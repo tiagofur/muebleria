@@ -166,7 +166,15 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
             widthMm: 600,
             thicknessMm: 18,
           },
-          defaultEdges: [],
+          // El resolve del CLIENTE exige las 4 asignaciones de canto por
+          // tabla (el fixture #1579: deshabilitadas = sin costo); sin ellas
+          // el preview sale bloqueado y no hay nada que reflejar.
+          defaultEdges: [
+            { side: 'L1' as const, enabled: false },
+            { side: 'L2' as const, enabled: false },
+            { side: 'W1' as const, enabled: false },
+            { side: 'W2' as const, enabled: false },
+          ],
           optionRoles: ['FRENTE'],
           active: true,
         },
@@ -693,7 +701,15 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
             widthMm: 600,
             thicknessMm: 18,
           },
-          defaultEdges: [],
+          // El resolve del CLIENTE exige las 4 asignaciones de canto por
+          // tabla (el fixture #1579: deshabilitadas = sin costo); sin ellas
+          // el preview sale bloqueado y no hay nada que reflejar.
+          defaultEdges: [
+            { side: 'L1' as const, enabled: false },
+            { side: 'L2' as const, enabled: false },
+            { side: 'W1' as const, enabled: false },
+            { side: 'W2' as const, enabled: false },
+          ],
           optionRoles: ['FRENTE'],
           active: true,
         },
@@ -829,11 +845,24 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
       // seleccionado) no puede deberle la frescura a un F5.
       await page.getByRole('link', { name: 'Muebles' }).click();
       await page.getByTestId(`module-card-${HWG_TALL_MODULE}`).click();
-      const herrajesRow = page.locator(
-        '[data-testid="module-detail-cost"] .module-cost-preview dl div',
-        { hasText: 'Herrajes' },
-      );
-      await expect(herrajesRow).toContainText('$120.00', { timeout: 30_000 });
+      const costSection = page.getByTestId('module-detail-cost');
+      try {
+        await expect(costSection).toBeVisible({ timeout: 20_000 });
+      } catch (err) {
+        const body = await page.locator('body').textContent().catch(() => 'n/a');
+        throw new Error(
+          `detalle sin sección de costo (url=${page.url()}): ${(body ?? '').slice(0, 500)}`,
+        );
+      }
+      const herrajesRow = costSection.locator('.module-cost-preview dl div', { hasText: 'Herrajes' });
+      try {
+        await expect(herrajesRow).toContainText('$120.00', { timeout: 30_000 });
+      } catch (err) {
+        const section = await costSection.innerText().catch(() => 'n/a');
+        throw new Error(
+          `preview sin $120.00 (url=${page.url()}): ${section.slice(0, 500)}`,
+        );
+      }
 
       // La cotización del servidor coincide con el preview: 3×$40 (puerta)
       // + 1×$12 (línea bulk del módulo sin puerta) = $132.00.
