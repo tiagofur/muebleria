@@ -184,8 +184,9 @@ func HingeDemandAboveLastBandMessage(doorHeightMm float64, count HingeCount) str
 }
 
 // HingeDemandTableMin/MaxHinges bound the quantity a hinge may declare per
-// band (#1579: "de 2 hasta 5 es la cantidad patrón"). The factory policy keeps
-// its wider 1..20 bound — it is an organization override, not a product spec.
+// band (#1579: "de 2 hasta 5 es la cantidad patrón") AND the factory-wide
+// doorHingeDemand policy (#1699 owner decision: same quantity decision, one
+// rung up — both parsers reject anything outside the range).
 const (
 	HingeDemandTableMinHinges = 2
 	HingeDemandTableMaxHinges = 5

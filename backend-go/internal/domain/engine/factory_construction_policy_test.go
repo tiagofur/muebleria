@@ -15,6 +15,7 @@ type factoryPolicyFixtureCase struct {
 		FloorToSide        *FactoryJointRule                         `json:"floorToSide"`
 		ShelfToSide        *FactoryJointRule                         `json:"shelfToSide"`
 		BackPanel          *FactoryJointRule                         `json:"backPanel"`
+		DoorHingeDemand    *domain.HingeDemandPolicy                 `json:"doorHingeDemand"`
 		ComponentOverrides map[string]*ComponentConstructionOverride `json:"componentOverrides"`
 	} `json:"expected"`
 }
@@ -45,11 +46,32 @@ func TestParseFactoryConstructionPolicyParityFixture(t *testing.T) {
 				t.Fatalf("rules = %+v, want floor=%+v shelf=%+v back=%+v",
 					policy, testCase.Expected.FloorToSide, testCase.Expected.ShelfToSide, testCase.Expected.BackPanel)
 			}
+			if hingeDemandDiffer(policy.DoorHingeDemand, testCase.Expected.DoorHingeDemand) {
+				t.Fatalf("doorHingeDemand = %+v, want %+v", policy.DoorHingeDemand, testCase.Expected.DoorHingeDemand)
+			}
 			if componentOverridesDiffer(policy.ComponentOverrides, testCase.Expected.ComponentOverrides) {
 				t.Fatalf("component overrides = %+v, want %+v", policy.ComponentOverrides, testCase.Expected.ComponentOverrides)
 			}
 		})
 	}
+}
+
+// hingeDemandDiffer compares the parsed doorHingeDemand family against the
+// fixture: nil-ness and each band's scalars (the optionRole and the surge
+// ride the JSON decode; the bands are the parity surface).
+func hingeDemandDiffer(got, want *domain.HingeDemandPolicy) bool {
+	if got == nil || want == nil {
+		return got != want
+	}
+	if len(got.Bands) != len(want.Bands) {
+		return true
+	}
+	for i, wantBand := range want.Bands {
+		if got.Bands[i] != wantBand {
+			return true
+		}
+	}
+	return false
 }
 
 func componentOverridesDiffer(got, want map[string]*ComponentConstructionOverride) bool {
@@ -64,7 +86,8 @@ func componentOverridesDiffer(got, want map[string]*ComponentConstructionOverrid
 		if scalarDiffer(gotEntry.StationsCount, wantEntry.StationsCount) ||
 			scalarDiffer(gotEntry.StartMarginMm, wantEntry.StartMarginMm) ||
 			scalarDiffer(gotEntry.EndMarginMm, wantEntry.EndMarginMm) ||
-			scalarDiffer(gotEntry.MaxSpacingMm, wantEntry.MaxSpacingMm) {
+			scalarDiffer(gotEntry.MaxSpacingMm, wantEntry.MaxSpacingMm) ||
+			hingeDemandDiffer(gotEntry.HingeDemand, wantEntry.HingeDemand) {
 			return true
 		}
 	}

@@ -198,8 +198,9 @@ func TestHingeBandBrokenChoiceFailsClosed(t *testing.T) {
 }
 
 func TestHingeBandFactoryPolicyOverridesLadder(t *testing.T) {
-	// Factory overlay: bandas 1200→2, 2400→6, surge explícitamente null.
-	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"optionRole":"BISAGRA","bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":6}],"widthSurgeOverMm":null}}}`
+	// Factory overlay: bandas 1200→2, 2400→5 (#1699: mismo tope 2..5 que la
+	// tabla de la bisagra), surge explícitamente null.
+	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"optionRole":"BISAGRA","bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":5}],"widthSurgeOverMm":null}}}`
 	policy, err := ParseFactoryConstructionPolicy([]byte(overlay))
 	if err != nil {
 		t.Fatalf("parse policy: %v", err)
@@ -207,7 +208,7 @@ func TestHingeBandFactoryPolicyOverridesLadder(t *testing.T) {
 	if policy == nil || policy.DoorHingeDemand == nil || len(policy.DoorHingeDemand.Bands) != 2 {
 		t.Fatalf("doorHingeDemand not parsed: %+v", policy)
 	}
-	if domain.HingesForDoor(1500, 900, policy.DoorHingeDemand) != 6 {
+	if domain.HingesForDoor(1500, 900, policy.DoorHingeDemand) != 5 {
 		t.Fatalf("factory ladder must replace the library ladder")
 	}
 	// widthSurgeOverMm: null = disabled — a 900-wide door buys no surge.
@@ -224,14 +225,14 @@ func TestHingeBandFactoryPolicyOverridesLadder(t *testing.T) {
 		t.Fatalf("resolve: %v", err)
 	}
 	bands := hingeBandLines(bom)
-	if len(bands) != 1 || int(bands[0].Quantity) != 6 {
-		t.Fatalf("quote must follow the factory ladder (6), got %+v", bands)
+	if len(bands) != 1 || int(bands[0].Quantity) != 5 {
+		t.Fatalf("quote must follow the factory ladder (5), got %+v", bands)
 	}
 }
 
 func TestHingeBandComponentExceptionOverridesFactory(t *testing.T) {
-	// Factory ladder 1200→2/2400→6; the door component's exception: always 2.
-	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"optionRole":"BISAGRA","bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":6}]},"componentOverrides":{"comp-pue":{"hingeDemand":{"bands":[{"upToHeightMm":2400,"hinges":2}]}}}}}`
+	// Factory ladder 1200→2/2400→5; the door component's exception: always 2.
+	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"optionRole":"BISAGRA","bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":5}]},"componentOverrides":{"comp-pue":{"hingeDemand":{"bands":[{"upToHeightMm":2400,"hinges":2}]}}}}}`
 	policy, err := ParseFactoryConstructionPolicy([]byte(overlay))
 	if err != nil {
 		t.Fatalf("parse policy: %v", err)
@@ -261,8 +262,12 @@ func TestHingeBandInvalidFactoryPolicyFailsClosed(t *testing.T) {
 	overlays := []string{
 		// non-ascending bands
 		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":1600,"hinges":3},{"upToHeightMm":900,"hinges":2}]}}}`,
-		// hinge count out of range
+		// hinge counts out of the 2..5 bound (#1699: same bound as a hinge table)
 		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":900,"hinges":0}]}}}`,
+		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":900,"hinges":1}]}}}`,
+		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":900,"hinges":6}]}}}`,
+		// fractional hinge count
+		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":900,"hinges":2.5}]}}}`,
 		// negative surge
 		`{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":900,"hinges":2}],"widthSurgeOverMm":-5}}}`,
 		// bands missing
@@ -356,14 +361,14 @@ func TestHingeTablePerHingeBuysDifferently(t *testing.T) {
 
 func TestHingeTableWithoutTableStaysByteIdentical(t *testing.T) {
 	// No table on the hinge → the factory family governs exactly as before.
-	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":6}]}}}`
+	overlay := `{"joint.constructionPolicy":{"version":1,"doorHingeDemand":{"bands":[{"upToHeightMm":1200,"hinges":2},{"upToHeightMm":2400,"hinges":4}]}}}`
 	policy, err := ParseFactoryConstructionPolicy([]byte(overlay))
 	if err != nil {
 		t.Fatalf("parse policy: %v", err)
 	}
 	mod, catalog := twoHingeDoorCatalog(1500, 600, policy)
-	if got := bandQuantityFor(t, mod, catalog, "hw-standard").Quantity; got != 6 {
-		t.Fatalf("hinge without table must follow the factory family: %v, want 6", got)
+	if got := bandQuantityFor(t, mod, catalog, "hw-standard").Quantity; got != 4 {
+		t.Fatalf("hinge without table must follow the factory family: %v, want 4", got)
 	}
 	// The chosen hinge's table outranks that factory family.
 	if got := bandQuantityFor(t, mod, catalog, "hw-reinforced").Quantity; got != 5 {
