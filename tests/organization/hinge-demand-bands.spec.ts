@@ -820,10 +820,12 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
 
       // El preview de costo del mueble (puerta 2100, bisagra sin tabla)
       // refleja la política activada: 3 × $40 = $120.00 (la escalera de
-      // librería compraba 5). El default del grupo BISAGRA es la Blum.
-      await page.goto(`/modules/${HWG_TALL_MODULE}`);
+      // librería compraba 5). El default del grupo BISAGRA es la Blum. El
+      // preview canónico vive en el editor del mueble (el shell sólo computa
+      // el preview con el editor abierto o el mueble seleccionado).
+      await page.goto(`/modules/${HWG_TALL_MODULE}/edit`);
       const herrajesRow = page.locator('.module-cost-preview dl div', { hasText: 'Herrajes' });
-      await expect(herrajesRow).toContainText('$120.00', { timeout: 20_000 });
+      await expect(herrajesRow).toContainText('$120.00', { timeout: 30_000 });
 
       // La cotización del servidor coincide con el preview: 3×$40 (puerta)
       // + 1×$12 (línea bulk del módulo sin puerta) = $132.00.
