@@ -119,6 +119,24 @@ Topología: Delegated Direct (trabajo multi-archivo, contexto pesado: dominio Go
   como el Go; harness parse-once + guard de sección vacía;
   ensurePublishedStandardRelease en el spec; stub del handler 6→5; guía
   fusiona «Cómo saber que quedó bien» y nombra la pestaña correcta.
+  Veredictos: A APPROVED mantenido para 8f4c7a77; B APPROVED en 8f4c7a77
+  (condicionados a gate verde + CI en el HEAD exacto).
+
+## Ronda 3 (causa raíz del preview, hallada con el diagnóstico del spec)
+
+- Los gates r8/r9 mostraron el preview bloqueado y luego con la ESCALERA DE
+  LIBRERÍA ($200 = 5×$40) a pesar de la política activada. Causa raíz: bug
+  de la entrega de #1218 — apiWorkspaceRepository.getCatalog pasaba al
+  mapper la RESPUESTA envuelta ({"construction_policy": …}) y
+  constructionPolicyFromApi espera la política directa: el catálogo del
+  cliente JAMÁS llevó doorHingeDemand (los tests del mapper usaban la forma
+  directa; la lectura y la cotización del servidor nunca dependieron de
+  esto, por eso #1078/#1579 quedaron verdes).
+- Fix: desenvolver 'construction_policy' en el fetch del repo
+  (packages/storage/src/apiWorkspaceRepository.ts) + 2 regresiones (wrapper
+  mapea, null sin overlay no inventa política). El gate r10 es la prueba V2
+  de la cadena completa (activar → catálogo fresco en SPA → preview →
+  cotización).
 
 ## Entrega
 
