@@ -715,14 +715,19 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
       modules: [
         ...catalog.modules.filter((m) => m.id !== HWG_TALL_MODULE && m.id !== HWG_FLAT_MODULE),
         {
-          // Sin tabla en la bisagra: la demanda deriva de la POLÍTICA.
+          // Sin tabla en la bisagra: la demanda deriva de la POLÍTICA. La
+          // línea bulk (mismo herraje que la primera opción del grupo) hace
+          // que el PREVIEW del módulo tenga elección por defecto — la banda
+          // la reemplaza (3×BLUM), igual que en la cotización.
           id: HWG_TALL_MODULE,
           code: 'HWG-ALTO-1078',
           name: 'Despensa 2100 (banda)',
           structureId: HWG_STRUCT,
           externalDims: { width: 600, height: 2100, depth: 560 },
           components: [],
-          hardwareLines: [],
+          hardwareLines: [
+            { id: 'e2e1699-tall-bulk', quantity: 1, optionRole: 'BISAGRA', hardwareId: HWG_BLUM },
+          ],
         },
         {
           id: HWG_FLAT_MODULE,
@@ -841,6 +846,17 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
         );
         await client.updateLibraryOverlay(owner.token, latest.id, latest.version, {
           overrides: remaining,
+        });
+      }
+      // El módulo alto vuelve a su forma del test 1 (sin línea bulk) para el
+      // resto de los specs del shard.
+      const latestCatalog = await repository.getCatalog();
+      if ((latestCatalog.modules ?? []).some((m) => m.id === HWG_TALL_MODULE)) {
+        await repository.saveCatalog({
+          ...latestCatalog,
+          modules: (latestCatalog.modules ?? []).map((m) =>
+            m.id === HWG_TALL_MODULE ? { ...m, hardwareLines: [] } : m,
+          ),
         });
       }
     }
