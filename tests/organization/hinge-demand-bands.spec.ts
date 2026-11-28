@@ -776,7 +776,17 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
     try {
       await loginToA(page);
       await page.goto('/settings');
-      await page.getByTestId('settings-tab-diseno').click();
+      // Mismo acceso que factory-construction-settings (rol, no testid): el
+      // deep-link puede botar a home si el snapshot de sesión no llegó.
+      const disenoTab = page.getByRole('tab', { name: /Diseño e Ingeniería/ });
+      try {
+        await disenoTab.click({ timeout: 30_000 });
+      } catch (err) {
+        const body = await page.locator('body').textContent().catch(() => 'n/a');
+        throw new Error(
+          `/settings no montó la pestaña Diseño (url=${page.url()}): ${(body ?? '').slice(0, 400)}`,
+        );
+      }
       await expect(page.getByTestId('construction-family-hinge-demand')).toBeVisible({ timeout: 20_000 });
       // El hook terminó de cargar cuando el badge del overlay ve el activo.
       await expect(page.getByTestId('overlay-active-badge')).toContainText('Personalizado (Overlay Activo)', { timeout: 20_000 });
