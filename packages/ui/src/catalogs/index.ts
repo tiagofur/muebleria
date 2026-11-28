@@ -62,6 +62,12 @@ export {
 } from './hardware/hardwareDraft';
 
 export {
+  HingeBandsEditor,
+  hingeBandsDraftIssues,
+  type HingeBandsEditorProps,
+} from './hardware/HingeBandsEditor';
+
+export {
   HardwareProfilesCatalog,
   type HardwareProfilesCatalogProps,
   type HardwareProfileRow,

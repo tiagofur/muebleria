@@ -7,7 +7,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConstructionSettingsSection } from './ConstructionSettingsSection';
-import { DEFAULT_FACTORY_CONSTRUCTION_POLICY, type FactoryConstructionPolicy } from '@granete/domain';
+import {
+  DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+  DEFAULT_HINGE_DEMAND_POLICY,
+  type FactoryConstructionPolicy,
+} from '@granete/domain';
 import type { LibraryReleaseSummary, LibraryOverlayConflictDetail } from '@granete/storage';
 
 afterEach(() => cleanup());
@@ -338,5 +342,128 @@ describe('ConstructionSettingsSection (#875)', () => {
     const switchBtn = screen.getByTestId('rebase-to-1.2.0-btn');
     await user.click(switchBtn);
     expect(onRebase).toHaveBeenCalledWith('rel-2');
+  });
+});
+
+describe('ConstructionSettingsSection — Bisagras por altura (#1699)', () => {
+  it('la familia hereda (Estándar) sin doorHingeDemand y la tabla sugerida la declara', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <ConstructionSettingsSection
+        policy={DEFAULT_FACTORY_CONSTRUCTION_POLICY}
+        activeOverlay={null}
+        onChange={onChange}
+        onSaveDraft={vi.fn()}
+        onActivateDraft={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('hinge-demand-provenance-badge').textContent).toBe('Estándar');
+    expect(screen.queryByTestId('restore-hinge-demand-inheritance')).toBeNull();
+
+    await user.click(screen.getByTestId('construction-hinge-band-suggest'));
+    const call = onChange.mock.calls[0]![0] as FactoryConstructionPolicy;
+    expect(call.doorHingeDemand?.bands).toEqual(DEFAULT_HINGE_DEMAND_POLICY.bands);
+    // Tri-state del recargo: vacío = hereda — la clave no viaja.
+    expect(call.doorHingeDemand?.widthSurgeOverMm).toBeUndefined();
+  });
+
+  it('edita bandas y recargo; el badge pasa a Fábrica y «Restaurar herencia» borra la familia', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <ConstructionSettingsSection
+        policy={DEFAULT_FACTORY_CONSTRUCTION_POLICY}
+        activeOverlay={null}
+        onChange={onChange}
+      />,
+    );
+
+    await user.click(screen.getByTestId('construction-hinge-band-add'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-height'), '2200');
+    await user.clear(screen.getByTestId('construction-hinge-band-0-hinges'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-hinges'), '3');
+    await user.type(screen.getByTestId('construction-hinge-width-surge'), '600');
+
+    const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1]![0] as FactoryConstructionPolicy;
+    expect(lastCall.doorHingeDemand).toEqual({
+      bands: [{ upToHeightMm: 2200, hinges: 3 }],
+      widthSurgeOverMm: 600,
+    });
+
+    rerender(
+      <ConstructionSettingsSection
+        policy={lastCall}
+        activeOverlay={null}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByTestId('hinge-demand-provenance-badge').textContent).toBe('Fábrica');
+
+    await user.click(screen.getByTestId('restore-hinge-demand-inheritance'));
+    const restored = onChange.mock.calls[onChange.mock.calls.length - 1]![0] as FactoryConstructionPolicy;
+    expect(restored.doorHingeDemand).toBeUndefined();
+  });
+
+  it('rechaza en línea bandas descendentes y cantidad fuera de 2..5; bloquea Guardar borrador', async () => {
+    const user = userEvent.setup();
+    const onSaveDraft = vi.fn();
+    render(
+      <ConstructionSettingsSection
+        policy={DEFAULT_FACTORY_CONSTRUCTION_POLICY}
+        activeOverlay={null}
+        onChange={vi.fn()}
+        onSaveDraft={onSaveDraft}
+        onActivateDraft={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByTestId('construction-hinge-band-add'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-height'), '900');
+    await user.clear(screen.getByTestId('construction-hinge-band-0-hinges'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-hinges'), '6');
+
+    const issues = screen.getByTestId('construction-hinge-band-issues');
+    expect(issues.textContent).toContain('entre 2 y 5');
+    expect((screen.getByTestId('construction-save-draft-btn') as HTMLButtonElement).disabled).toBe(true);
+
+    // Descendentes: segunda banda más baja que la primera.
+    await user.clear(screen.getByTestId('construction-hinge-band-0-hinges'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-hinges'), '3');
+    await user.click(screen.getByTestId('construction-hinge-band-add'));
+    await user.type(screen.getByTestId('construction-hinge-band-1-height'), '400');
+    await user.clear(screen.getByTestId('construction-hinge-band-1-hinges'));
+    await user.type(screen.getByTestId('construction-hinge-band-1-hinges'), '2');
+    expect(screen.getByTestId('construction-hinge-band-issues').textContent).toContain('ascender');
+
+    await user.click(screen.getByTestId('construction-save-draft-btn'));
+    expect(onSaveDraft).not.toHaveBeenCalled();
+  });
+
+  it('el optionRole guardado del servidor viaja intacto al editar bandas', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const withRole: FactoryConstructionPolicy = {
+      ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+      doorHingeDemand: {
+        optionRole: 'BISAGRA_PREMIUM',
+        bands: [{ upToHeightMm: 2000, hinges: 4 }],
+        widthSurgeOverMm: null,
+      },
+    };
+    const { rerender } = render(
+      <ConstructionSettingsSection policy={withRole} activeOverlay={null} onChange={onChange} />,
+    );
+
+    await user.clear(screen.getByTestId('construction-hinge-band-0-height'));
+    await user.type(screen.getByTestId('construction-hinge-band-0-height'), '2100');
+
+    const lastCall = onChange.mock.calls[onChange.mock.calls.length - 1]![0] as FactoryConstructionPolicy;
+    expect(lastCall.doorHingeDemand?.optionRole).toBe('BISAGRA_PREMIUM');
+    // El recargo desactivado (null → «0») no se pierde al editar.
+    expect(lastCall.doorHingeDemand?.widthSurgeOverMm).toBe(0);
+    rerender(<ConstructionSettingsSection policy={lastCall} activeOverlay={null} onChange={onChange} />);
+    expect((screen.getByTestId('construction-hinge-width-surge') as HTMLInputElement).value).toBe('0');
   });
 });

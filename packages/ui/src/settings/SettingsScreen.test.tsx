@@ -7,7 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SettingsScreen } from './SettingsScreen';
-import { resolveWorkshopSettings, type WorkshopSettings } from '@granete/domain';
+import {
+  DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+  resolveWorkshopSettings,
+  type FactoryConstructionPolicy,
+  type WorkshopSettings,
+} from '@granete/domain';
 
 afterEach(() => cleanup());
 
@@ -224,5 +229,42 @@ describe('SettingsScreen — vigencia de cotizaciones (#1648)', () => {
     await user.type(input, '30');
     await user.click(screen.getByRole('button', { name: /Guardar/i }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ quoteValidityDays: 30 }));
+  });
+});
+
+describe('SettingsScreen — política de construcción (#1699)', () => {
+  it('rechaza el guardado en línea cuando la política de construcción es inválida', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const invalidPolicy: FactoryConstructionPolicy = {
+      ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+      doorHingeDemand: { bands: [{ upToHeightMm: 900, hinges: 6 }] },
+    };
+    render(
+      <SettingsScreen
+        settings={base}
+        onSave={onSave}
+        constructionPolicyConfig={{ policy: invalidPolicy, activeOverlay: null, onChange: vi.fn() }}
+      />,
+    );
+
+    await user.click(screen.getByTestId('settings-save'));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('política de construcción tiene errores');
+  });
+
+  it('guarda cuando la política de construcción es válida', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    render(
+      <SettingsScreen
+        settings={base}
+        onSave={onSave}
+        constructionPolicyConfig={{ policy: DEFAULT_FACTORY_CONSTRUCTION_POLICY, activeOverlay: null, onChange: vi.fn() }}
+      />,
+    );
+
+    await user.click(screen.getByTestId('settings-save'));
+    expect(onSave).toHaveBeenCalled();
   });
 });
