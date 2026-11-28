@@ -241,8 +241,11 @@ func TestHingeDemandBandsContract(t *testing.T) {
 	// #1699 — the factory doorHingeDemand policy validates with the SAME
 	// 2..5 bound as a hinge table: an overlay the parser rejects must never
 	// activate, and a well-formed one must round-trip intact.
+	if len(fixture.FactoryPolicyValidationCases) == 0 {
+		t.Fatalf("fixture carries no factoryPolicyValidationCases — an empty or misnamed section must not pass silently")
+	}
 	for _, tc := range fixture.FactoryPolicyValidationCases {
-		_, err := ParseFactoryConstructionPolicy(tc.Overrides)
+		policy, err := ParseFactoryConstructionPolicy(tc.Overrides)
 		if tc.Rejects && err == nil {
 			t.Fatalf("factory policy validation %s: overlay must be rejected", tc.Name)
 		}
@@ -250,7 +253,6 @@ func TestHingeDemandBandsContract(t *testing.T) {
 			if err != nil {
 				t.Fatalf("factory policy validation %s: parse = %v, want accepted", tc.Name, err)
 			}
-			policy, _ := ParseFactoryConstructionPolicy(tc.Overrides)
 			if policy == nil || policy.DoorHingeDemand == nil {
 				t.Fatalf("factory policy validation %s: doorHingeDemand not parsed", tc.Name)
 			}

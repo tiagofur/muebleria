@@ -30,7 +30,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { ensurePublishedStandardRelease, required } from './support/api';
 
 const HWG_BLUM = '67777777-3333-4777-8777-333333333333';
 const HWG_ECO = '67777777-4444-4777-8777-444444444444';
@@ -623,6 +623,9 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
 
   test('#1699 — la política de fábrica de bisagras editada en la web gobierna la puerta sin tabla', async ({ page }) => {
     test.setTimeout(300_000);
+    // El ciclo borrador → activar necesita la release estándar publicada
+    // (correr solo con --grep contra una org fresca incluida).
+    await ensurePublishedStandardRelease();
     const repository = new APIWorkspaceRepository(required('ORGANIZATION_API_BASE'), {
       getAccessToken: () => owner.token,
     });
@@ -820,11 +823,16 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
 
       // El preview de costo del mueble (puerta 2100, bisagra sin tabla)
       // refleja la política activada: 3 × $40 = $120.00 (la escalera de
-      // librería compraba 5). El default del grupo BISAGRA es la Blum. El
-      // preview canónico vive en el editor del mueble (el shell sólo computa
-      // el preview con el editor abierto o el mueble seleccionado).
-      await page.goto(`/modules/${HWG_TALL_MODULE}/edit`);
-      const herrajesRow = page.locator('.module-cost-preview dl div', { hasText: 'Herrajes' });
+      // librería compraba 5). Navegación SPA (sin recargar el documento): la
+      // activación recarga el workspace, así que el catálogo del shell ya
+      // trae la política nueva — el preview del detalle (mueble
+      // seleccionado) no puede deberle la frescura a un F5.
+      await page.getByRole('link', { name: 'Muebles' }).click();
+      await page.getByTestId(`module-card-${HWG_TALL_MODULE}`).click();
+      const herrajesRow = page.locator(
+        '[data-testid="module-detail-cost"] .module-cost-preview dl div',
+        { hasText: 'Herrajes' },
+      );
       await expect(herrajesRow).toContainText('$120.00', { timeout: 30_000 });
 
       // La cotización del servidor coincide con el preview: 3×$40 (puerta)

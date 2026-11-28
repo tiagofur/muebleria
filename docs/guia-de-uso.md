@@ -356,8 +356,8 @@ veas el patrón; desactalos o editá sus precios como con cualquier herraje.
 
 ## 8b. Config de fábrica — Construcción y uniones
 
-**Quién:** administración o ingeniería de la fábrica. **Dónde:** Config →
-pestaña Ingeniería y Producción → Construcción y uniones; y en Componentes →
+**Quién:** administración o ingeniería de la fábrica. **Dónde:** Ajustes →
+pestaña Diseño e Ingeniería → Construcción y uniones; y en Componentes →
 Editar → pestaña Construcción para excepciones por pieza.
 
 La política de construcción define cómo tu taller ensambla y perfora:
@@ -680,23 +680,21 @@ elige ese herraje.
    se suma una bisagra. Vacío usa 650 mm; `0` lo desactiva.
 4. Guardá.
 
-**Cómo saber que quedó bien:** con la tabla declarada, la ficha deja de
-mostrar el rótulo de procedencia; sin tabla, la ficha muestra
-**«Hereda de la política de fábrica»** (§8b): la cantidad la decide la
-política general del taller y, si ésta no declara bandas, la escalera de
-librería.
-
 **Qué manda sobre qué:** si el componente de la puerta tiene una excepción en
 la config de fábrica (§8b), manda la excepción; si no, la tabla de la bisagra
 elegida; si la bisagra no tiene tabla, la política de fábrica; y si tampoco
 hay política, la escalera de librería. Quitar todas las filas deja la bisagra
 sin tabla (vuelve a heredar).
 
-**Cómo saber que quedó bien:** en el editor del mueble, el **Preview de
-costo** suma la cantidad de bisagras que corresponde al alto de la puerta.
-Si la puerta es más alta que la última banda, se usan las bisagras de esa
-banda y el preview muestra el aviso con el alto de la puerta y el de la
-banda: informa, no bloquea la cotización.
+**Cómo saber que quedó bien:** con la tabla declarada, la ficha deja de
+mostrar el rótulo de procedencia; sin tabla, la ficha muestra
+**«Hereda de la política de fábrica»** (§8b): la cantidad la decide la
+política general del taller y, si ésta no declara bandas, la escalera de
+librería. En el editor del mueble, el **Preview de costo** suma la cantidad
+de bisagras que corresponde al alto de la puerta. Si la puerta es más alta
+que la última banda, se usan las bisagras de esa banda y el preview muestra
+el aviso con el alto de la puerta y el de la banda: informa, no bloquea la
+cotización.
 
 ### 8c.6 Agarres: estilos del taller y del proyecto
 

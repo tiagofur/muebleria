@@ -4,6 +4,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState, type ReactNode } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ConstructionSettingsSection } from './ConstructionSettingsSection';
@@ -464,6 +465,70 @@ describe('ConstructionSettingsSection — Bisagras por altura (#1699)', () => {
     // El recargo desactivado (null → «0») no se pierde al editar.
     expect(lastCall.doorHingeDemand?.widthSurgeOverMm).toBe(0);
     rerender(<ConstructionSettingsSection policy={lastCall} activeOverlay={null} onChange={onChange} />);
+    expect((screen.getByTestId('construction-hinge-width-surge') as HTMLInputElement).value).toBe('0');
+  });
+});
+
+describe('ConstructionSettingsSection — resync con padre controlado (revisión B, #1699)', () => {
+  /** Espeja el wiring real: cada onChange ACTUALIZA el policy del padre. */
+  function ControlledHarness({ onChange }: { readonly onChange?: (p: FactoryConstructionPolicy) => void }): ReactNode {
+    const [policy, setPolicy] = useState<FactoryConstructionPolicy>(DEFAULT_FACTORY_CONSTRUCTION_POLICY);
+    return (
+      <ConstructionSettingsSection
+        policy={policy}
+        activeOverlay={null}
+        onChange={(next) => {
+          setPolicy(next);
+          onChange?.(next);
+        }}
+        onSaveDraft={vi.fn()}
+        onActivateDraft={vi.fn()}
+      />
+    );
+  }
+
+  it('añadir banda deja el alto vacío y limpiar/reescribir no rebota a «0»', async () => {
+    const user = userEvent.setup();
+    render(<ControlledHarness />);
+
+    await user.click(screen.getByTestId('construction-hinge-band-add'));
+    const height = screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement;
+    expect(height.value).toBe('');
+
+    await user.type(height, '2200');
+    expect((screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement).value).toBe('2200');
+
+    // Backspace total + reescritura: el resync no pisa el tecleo.
+    await user.type(height, '{backspace}'.repeat(4));
+    expect((screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement).value).toBe('');
+    await user.type(height, '900');
+    expect((screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement).value).toBe('900');
+
+    // Editar OTRA familia no reprime ni reescribe las filas de bisagras.
+    await user.selectOptions(screen.getByTestId('floor-system-select'), 'screw-only');
+    expect((screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement).value).toBe('900');
+  });
+
+  it('un resync externo (policy nuevo con la misma familia) re-deriva las filas', async () => {
+    const { rerender } = render(
+      <ConstructionSettingsSection
+        policy={DEFAULT_FACTORY_CONSTRUCTION_POLICY}
+        activeOverlay={null}
+        onChange={vi.fn()}
+      />,
+    );
+    const externa: FactoryConstructionPolicy = {
+      ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+      doorHingeDemand: { bands: [{ upToHeightMm: 2000, hinges: 4 }], widthSurgeOverMm: 0 },
+    };
+    rerender(
+      <ConstructionSettingsSection
+        policy={externa}
+        activeOverlay={null}
+        onChange={vi.fn()}
+      />,
+    );
+    expect((screen.getByTestId('construction-hinge-band-0-height') as HTMLInputElement).value).toBe('2000');
     expect((screen.getByTestId('construction-hinge-width-surge') as HTMLInputElement).value).toBe('0');
   });
 });

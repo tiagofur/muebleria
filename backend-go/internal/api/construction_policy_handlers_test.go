@@ -20,7 +20,7 @@ func TestHandleConstructionPolicyReturnsOverlayPolicy(t *testing.T) {
 		constructionPolicy: &engine.FactoryConstructionPolicy{
 			DoorHingeDemand: &domain.HingeDemandPolicy{
 				OptionRole:       "BISAGRA",
-				Bands:            []domain.HingeDemandBand{{UpToHeightMm: 1200, Hinges: 2}, {UpToHeightMm: 2400, Hinges: 6}},
+				Bands:            []domain.HingeDemandBand{{UpToHeightMm: 1200, Hinges: 2}, {UpToHeightMm: 2400, Hinges: 5}},
 				WidthSurgeOverMm: &surge,
 			},
 		},

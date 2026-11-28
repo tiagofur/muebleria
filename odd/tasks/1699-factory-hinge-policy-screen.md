@@ -77,10 +77,12 @@ Topología: Delegated Direct (trabajo multi-archivo, contexto pesado: dominio Go
 - [x] T8 Ficha: badge «Hereda de la política de fábrica» cuando no hay tabla.
 - [x] T9 Guía §8b (para qué, cuándo, pasos, cómo saber que quedó bien).
 - [x] T10 Spec navegador (4º test serial de hinge-demand-bands.spec.ts, con
-      limpieza joint.* en finally): editar por UI → Guardar borrador → Activar
-      → preview de costo del módulo refleja el cambio → cotización del
-      servidor coincide; camino negativo (bandas descendentes) rechazado en
-      línea. Limpieza espeja clearConstructionPolicy.
+      limpieza joint.* y del módulo en finally): editar por UI → Guardar
+      borrador → Activar → navegación SPA al mueble (sin recargar) → preview
+      de costo refleja el cambio → cotización del servidor coincide; camino
+      negativo (cantidad fuera de 2..5) rechazado en línea; las bandas
+      descendentes se fijan en jsdom + fixtures de contratos.
+      Limpieza espeja clearConstructionPolicy.
 
 ## Verificación (evidencia observada)
 
@@ -103,6 +105,20 @@ Topología: Delegated Direct (trabajo multi-archivo, contexto pesado: dominio Go
   curso.
 - Ruby/proyectar-visual: cero archivos Ruby en el diff; CI cubre rake verify
   y visual en el HEAD exacto.
+
+## Ronda de corrección (juicio dual)
+
+- Revisor A (APPROVED condicional tras delta): P1 loop componentOverrides
+  restaurado + regresión; P2 harness Go compara optionRole/surge.
+- Revisor B (CHANGES sobre 6b81681a): P0 = P1 de A (ya corregido); P1 resync
+  pisaba tecleo → lastEmittedRef + deps [policy.doorHingeDemand] + test de
+  padre controlado; P1 catálogo stale tras activar en SPA → ShellView
+  recarga el workspace tras activar/guardar + spec navega in-app; P1
+  harness (ya corregido). Resto: entry.hingeDemand valida el mismo bound en
+  el loop de excepciones + regresión; pickStored dropea hingeDemand null
+  como el Go; harness parse-once + guard de sección vacía;
+  ensurePublishedStandardRelease en el spec; stub del handler 6→5; guía
+  fusiona «Cómo saber que quedó bien» y nombra la pestaña correcta.
 
 ## Entrega
 

@@ -2293,6 +2293,10 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
             await saveWorkshopSettings(newSettings);
             if (factoryConstructionPolicy.policy && authToken) {
               await factoryConstructionPolicy.savePolicy(factoryConstructionPolicy.policy);
+              // #1699 (revisión B): la política horneada en el catálogo
+              // alimenta los previews; sin recargar el workspace, la
+              // navegación SPA seguiría resolviendo con la política previa.
+              await useWorkspaceStore.getState().loadWorkspace();
             }
           }}
           machineOutput={machineOutputConfig}
@@ -2320,10 +2324,16 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                         )
                       : null,
                   drafting: factoryConstructionPolicy.drafting,
-                  onSaveDraft: (nextPolicy) =>
-                    factoryConstructionPolicy.savePolicyDraft(nextPolicy),
-                  onActivateDraft: () =>
-                    factoryConstructionPolicy.activatePolicyDraft(),
+                  onSaveDraft: async (nextPolicy) => {
+                    await factoryConstructionPolicy.savePolicyDraft(nextPolicy);
+                  },
+                  // #1699 (revisión B): activar hace efectiva la política del
+                  // catálogo — el workspace se recarga para que los previews
+                  // en navegación SPA (sin F5) resuelvan con la nueva.
+                  onActivateDraft: async () => {
+                    await factoryConstructionPolicy.activatePolicyDraft();
+                    await useWorkspaceStore.getState().loadWorkspace();
+                  },
                 }
               : null
           }

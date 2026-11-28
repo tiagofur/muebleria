@@ -469,13 +469,54 @@ function pickStoredComponentOverrides(
       entry.startMarginMm === undefined &&
       entry.endMarginMm === undefined &&
       entry.maxSpacingMm === undefined &&
-      entry.hingeDemand === undefined
+      // #1699 (revisión B): JSON null carries no demand — Go's parser yields
+      // (nil, nil) for it and drops the entry; mirror that exactly.
+      entry.hingeDemand == null
     ) {
       continue;
     }
     out[componentId] = entry as ComponentConstructionOverride;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Band rules shared by the factory-wide doorHingeDemand family and the
+ * per-component hinge demand exceptions (#1699): non-empty, ascending
+ * positive heights, whole quantities within the SAME 2..5 bound as a hinge's
+ * own table, non-negative surge. `prefix` names the surface so the message
+ * points at the offending path.
+ */
+function pushHingeDemandIssues(
+  hingeDemand: HingeDemandPolicy,
+  prefix: string,
+  issues: string[],
+): void {
+  const bands = hingeDemand.bands ?? [];
+  if (bands.length === 0) {
+    issues.push(`${prefix}: bands must have at least one band`);
+  }
+  let previous = 0;
+  bands.forEach((band, i) => {
+    if (!Number.isFinite(band.upToHeightMm) || band.upToHeightMm <= 0 || band.upToHeightMm <= previous) {
+      issues.push(`${prefix}: bands[${i}].upToHeightMm must be positive and ascending (previous ${previous})`);
+    } else {
+      previous = band.upToHeightMm;
+    }
+    if (
+      !Number.isInteger(band.hinges) ||
+      band.hinges < HINGE_TABLE_MIN_HINGES ||
+      band.hinges > HINGE_TABLE_MAX_HINGES
+    ) {
+      issues.push(`${prefix}: bands[${i}].hinges must be an integer between ${HINGE_TABLE_MIN_HINGES} and ${HINGE_TABLE_MAX_HINGES}`);
+    }
+  });
+  if (
+    typeof hingeDemand.widthSurgeOverMm === 'number' &&
+    (!Number.isFinite(hingeDemand.widthSurgeOverMm) || hingeDemand.widthSurgeOverMm < 0)
+  ) {
+    issues.push(`${prefix}: widthSurgeOverMm must be a non-negative number`);
+  }
 }
 
 /** Validate construction policy parameters. */
@@ -528,34 +569,11 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
   // own table (non-empty, ascending positive heights, non-negative surge)
   // tightened to the SAME 2..5 quantity bound. Unlike a hinge table, the
   // factory family MAY name an optionRole (it consumes the group for every
-  // door). The Go parser rejects the same overlay server-side.
+  // door). The Go parser rejects the same overlay server-side — including
+  // the per-component exceptions, which delegate to the same parse.
   const hingeDemand = policy.doorHingeDemand;
   if (hingeDemand) {
-    const bands = hingeDemand.bands ?? [];
-    if (bands.length === 0) {
-      issues.push('doorHingeDemand: bands must have at least one band');
-    }
-    let previous = 0;
-    bands.forEach((band, i) => {
-      if (!Number.isFinite(band.upToHeightMm) || band.upToHeightMm <= 0 || band.upToHeightMm <= previous) {
-        issues.push(`doorHingeDemand: bands[${i}].upToHeightMm must be positive and ascending (previous ${previous})`);
-      } else {
-        previous = band.upToHeightMm;
-      }
-      if (
-        !Number.isInteger(band.hinges) ||
-        band.hinges < HINGE_TABLE_MIN_HINGES ||
-        band.hinges > HINGE_TABLE_MAX_HINGES
-      ) {
-        issues.push(`doorHingeDemand: bands[${i}].hinges must be an integer between ${HINGE_TABLE_MIN_HINGES} and ${HINGE_TABLE_MAX_HINGES}`);
-      }
-    });
-    if (
-      typeof hingeDemand.widthSurgeOverMm === 'number' &&
-      (!Number.isFinite(hingeDemand.widthSurgeOverMm) || hingeDemand.widthSurgeOverMm < 0)
-    ) {
-      issues.push('doorHingeDemand: widthSurgeOverMm must be a non-negative number');
-    }
+    pushHingeDemandIssues(hingeDemand, 'doorHingeDemand', issues);
   }
 
   for (const [componentId, entry] of Object.entries(policy.componentOverrides ?? {})) {
@@ -575,6 +593,12 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
     }
     if (entry.endMarginMm !== undefined && (entry.endMarginMm < 10 || entry.endMarginMm > 300)) {
       issues.push(`componentOverrides.${componentId}: endMarginMm must be between 10mm and 300mm`);
+    }
+    // #1699 (revisión B): the component's hinge demand exception rides the
+    // SAME 2..5 band rules — Go rejects it at parse time, so the editor must
+    // flag it before any save instead of discovering it at activation.
+    if (entry.hingeDemand) {
+      pushHingeDemandIssues(entry.hingeDemand, `componentOverrides.${componentId}.hingeDemand`, issues);
     }
   }
 

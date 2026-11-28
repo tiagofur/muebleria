@@ -10,7 +10,7 @@
  * (el bound 2..5 del servidor manda en la activación).
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type FactoryConstructionPolicy,
   type HingeDemandPolicy,
@@ -201,26 +201,34 @@ export function ConstructionSettingsSection({
   const draftValidation = policyDraft ? validateConstructionPolicy(policyDraft) : null;
 
   // #1699 — la familia se edita como filas de texto (el mismo draft de la
-  // ficha del herraje); cada cambio viaja al policy tipado y el efecto
-  // re-sincroniza cuando el policy cambia por afuera (carga, guardado).
+  // ficha del herraje); cada cambio viaja al policy tipado. El re-sync SOLO
+  // corre cuando el doorHingeDemand viene de afuera (carga inicial, guardado,
+  // activación, «Restaurar herencia»): el objeto emitido por el propio
+  // editor se recuerda y se salta, porque re-derivar del tipado convertiría
+  // el vacío intermedio de un campo en «0» y pisaría el tecleo (revisión B).
   const [hingeRows, setHingeRows] = useState<HingeBandsDraftRow[]>(() =>
     doorHingeDemandToRows(policy.doorHingeDemand),
   );
   const [hingeSurge, setHingeSurge] = useState<string>(() =>
     widthSurgeToDraft(policy.doorHingeDemand?.widthSurgeOverMm),
   );
+  const emittedHingeDemandRef = useRef<HingeDemandPolicy | undefined>(undefined);
   useEffect(() => {
+    if (policy.doorHingeDemand === emittedHingeDemandRef.current) return;
+    emittedHingeDemandRef.current = policy.doorHingeDemand;
     setHingeRows(doorHingeDemandToRows(policy.doorHingeDemand));
     setHingeSurge(widthSurgeToDraft(policy.doorHingeDemand?.widthSurgeOverMm));
-  }, [policy]);
+  }, [policy.doorHingeDemand]);
   const hingeIssues = hingeBandsDraftIssues(hingeRows, hingeSurge);
 
   const updateHingeDemand = (rows: readonly HingeBandsDraftRow[], surge: string) => {
     setHingeRows([...rows]);
     setHingeSurge(surge);
+    const next = rowsToDoorHingeDemand(rows, surge, policy.doorHingeDemand?.optionRole);
+    emittedHingeDemandRef.current = next;
     onChange({
       ...policy,
-      doorHingeDemand: rowsToDoorHingeDemand(rows, surge, policy.doorHingeDemand?.optionRole),
+      doorHingeDemand: next,
     });
   };
 

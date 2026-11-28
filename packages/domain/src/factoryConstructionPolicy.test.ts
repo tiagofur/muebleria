@@ -240,4 +240,40 @@ describe('FactoryConstructionPolicy (#875)', () => {
     expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: endMarginMm must be between 10mm and 300mm'))).toBe(true);
     expect(validateConstructionPolicy(DEFAULT_FACTORY_CONSTRUCTION_POLICY).valid).toBe(true);
   });
+
+  it('la excepción hingeDemand de un componente responde al mismo bound 2..5 (#1699)', () => {
+    const invalid: FactoryConstructionPolicy = {
+      ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+      componentOverrides: {
+        'comp-pue': {
+          componentId: 'comp-pue',
+          hingeDemand: {
+            bands: [
+              { upToHeightMm: 900, hinges: 6 },
+              { upToHeightMm: 400, hinges: 1 },
+            ],
+            widthSurgeOverMm: -3,
+          },
+          provenance: 'component',
+        },
+      },
+    };
+    const issues = validateConstructionPolicy(invalid).issues;
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-pue.hingeDemand: bands[0].hinges must be an integer between 2 and 5'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-pue.hingeDemand: bands[1].upToHeightMm must be positive and ascending'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-pue.hingeDemand: bands[1].hinges must be an integer between 2 and 5'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-pue.hingeDemand: widthSurgeOverMm must be a non-negative number'))).toBe(true);
+    expect(
+      validateConstructionPolicy({
+        ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+        componentOverrides: {
+          'comp-pue': {
+            componentId: 'comp-pue',
+            hingeDemand: { bands: [{ upToHeightMm: 2400, hinges: 5 }] },
+            provenance: 'component',
+          },
+        },
+      }).valid,
+    ).toBe(true);
+  });
 });
