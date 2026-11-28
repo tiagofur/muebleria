@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "#1078 — TS y Go derivan la MISMA demanda de bisagras por banda de altura de puerta: escalera ≤900→2, 901–1600→3, 1601–2000→4, 2001–2400→5 (clamp sobre la última banda), recargo Blum +1 si ancho>650, bandas custom de fábrica reemplazan la escalera. #1579 — cada bisagra puede declarar su propia tabla (hingeTables/hingeTableCases), el orden de resolución es excepción del componente → tabla de la bisagra elegida → política de fábrica → escalera de librería (ladder), y una puerta más alta que la última banda toma el máximo con un aviso (overflowCases). Una sola autoridad para ambas implementaciones (packages/domain vitest + backend-go/internal/domain/engine go test).",
+  "description": "#1078 — TS y Go derivan la MISMA demanda de bisagras por banda de altura de puerta: escalera ≤900→2, 901–1600→3, 1601–2000→4, 2001–2400→5 (clamp sobre la última banda), recargo Blum +1 si ancho>650, bandas custom de fábrica reemplazan la escalera. #1579 — cada bisagra puede declarar su propia tabla (hingeTables/hingeTableCases), el orden de resolución es excepción del componente → tabla de la bisagra elegida → política de fábrica → escalera de librería (ladder), y una puerta más alta que la última banda toma el máximo con un aviso (overflowCases). #1699 — la cantidad por banda de la política de fábrica queda acotada al MISMO 2..5 que la tabla de la bisagra: factoryPolicyValidationCases fija qué overlays de doorHingeDemand el parser Go rechaza y qué la validación TS marca antes de guardar. Una sola autoridad para ambas implementaciones (packages/domain vitest + backend-go/internal/domain/engine go test).",
   "defaultPolicy": {
     "optionRole": "BISAGRA",
     "bands": [
@@ -34,14 +34,14 @@
         "optionRole": "BISAGRA",
         "bands": [
           { "upToHeightMm": 1200, "hinges": 2 },
-          { "upToHeightMm": 2400, "hinges": 6 }
+          { "upToHeightMm": 2400, "hinges": 5 }
         ],
         "widthSurgeOverMm": 0
       },
       "cases": [
         { "heightMm": 1000, "widthMm": 900, "expectedHinges": 2 },
-        { "heightMm": 1500, "widthMm": 900, "expectedHinges": 6 },
-        { "heightMm": 2600, "widthMm": 900, "expectedHinges": 6 },
+        { "heightMm": 1500, "widthMm": 900, "expectedHinges": 5 },
+        { "heightMm": 2600, "widthMm": 900, "expectedHinges": 5 },
         { "heightMm": 720, "widthMm": 651, "expectedHinges": 2 }
       ]
     },
@@ -116,6 +116,68 @@
     { "name": "recargo negativo", "table": "negativeSurge", "expectedError": "widthSurgeOverMm debe ser un número no negativo" },
     { "name": "un herraje no elige grupo", "table": "withRole", "expectedError": "la tabla de bisagras por altura de un herraje no admite optionRole" }
   ],
+  "factoryPolicyValidationCases": [
+    {
+      "name": "la política de fábrica con bandas 2..5 es válida",
+      "overrides": {
+        "joint.constructionPolicy": {
+          "version": 1,
+          "doorHingeDemand": {
+            "bands": [
+              { "upToHeightMm": 900, "hinges": 2 },
+              { "upToHeightMm": 2400, "hinges": 5 }
+            ]
+          }
+        }
+      },
+      "rejects": false
+    },
+    {
+      "name": "una bisagra por banda se rechaza (#1699: mismo 2..5 que la tabla)",
+      "overrides": {
+        "joint.constructionPolicy": {
+          "version": 1,
+          "doorHingeDemand": { "bands": [{ "upToHeightMm": 900, "hinges": 1 }] }
+        }
+      },
+      "rejects": true
+    },
+    {
+      "name": "seis bisagras por banda se rechaza (#1699: mismo 2..5 que la tabla)",
+      "overrides": {
+        "joint.constructionPolicy": {
+          "version": 1,
+          "doorHingeDemand": { "bands": [{ "upToHeightMm": 900, "hinges": 6 }] }
+        }
+      },
+      "rejects": true
+    },
+    {
+      "name": "cantidad fraccional se rechaza",
+      "overrides": {
+        "joint.constructionPolicy": {
+          "version": 1,
+          "doorHingeDemand": { "bands": [{ "upToHeightMm": 900, "hinges": 2.5 }] }
+        }
+      },
+      "rejects": true
+    },
+    {
+      "name": "bandas descendentes se rechazan",
+      "overrides": {
+        "joint.constructionPolicy": {
+          "version": 1,
+          "doorHingeDemand": {
+            "bands": [
+              { "upToHeightMm": 1600, "hinges": 3 },
+              { "upToHeightMm": 900, "hinges": 2 }
+            ]
+          }
+        }
+      },
+      "rejects": true
+    }
+  ],
   "hingeTableCases": [
     {
       "name": "bisagra estándar: la escalera del fabricante como tabla propia",
@@ -163,7 +225,7 @@
       "optionRole": "BISAGRA",
       "bands": [
         { "upToHeightMm": 1200, "hinges": 2 },
-        { "upToHeightMm": 2400, "hinges": 6 }
+        { "upToHeightMm": 2400, "hinges": 4 }
       ],
       "widthSurgeOverMm": 0
     },
@@ -172,7 +234,7 @@
     },
     "cases": [
       { "name": "sin tabla y sin política: escalera de librería (byte-idéntico)", "factory": false, "table": null, "exception": false, "heightMm": 2100, "widthMm": 600, "expectedHinges": 5 },
-      { "name": "sin tabla: política de fábrica (byte-idéntico)", "factory": true, "table": null, "exception": false, "heightMm": 1500, "widthMm": 600, "expectedHinges": 6 },
+      { "name": "sin tabla: política de fábrica (byte-idéntico)", "factory": true, "table": null, "exception": false, "heightMm": 1500, "widthMm": 600, "expectedHinges": 4 },
       { "name": "tabla de la bisagra gana a la política de fábrica", "factory": true, "table": "reinforced", "exception": false, "heightMm": 1500, "widthMm": 600, "expectedHinges": 5 },
       { "name": "excepción del componente gana a la tabla y a la fábrica", "factory": true, "table": "reinforced", "exception": true, "heightMm": 1500, "widthMm": 600, "expectedHinges": 2 },
       { "name": "sin política de fábrica: la tabla gana a la escalera", "factory": false, "table": "reinforced", "exception": false, "heightMm": 2100, "widthMm": 600, "expectedHinges": 5 }

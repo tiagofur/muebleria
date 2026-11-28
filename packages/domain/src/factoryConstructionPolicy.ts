@@ -8,6 +8,12 @@
  * library without editing individual furniture definitions.
  */
 
+import {
+  HINGE_TABLE_MAX_HINGES,
+  HINGE_TABLE_MIN_HINGES,
+  type HingeDemandPolicy,
+} from './hingeDemand';
+
 export type JoinerySystemId =
   | 'minifix-dowel'
   | 'dowel-only'
@@ -68,6 +74,11 @@ export interface ComponentConstructionOverride {
   /** Spacing exception (#1065): replaces the whole pattern — the resolved
    * rule derives counts from the contact span instead of a fixed count. */
   readonly maxSpacingMm?: number;
+  /** #1078 C3: this component's hinge demand exception — replaces the
+   * factory-wide doorHingeDemand family for this component's doors (the
+   * Go override carries the same field; presence IS the override intent,
+   * which is why a hingeDemand-only entry survives the readers). */
+  readonly hingeDemand?: HingeDemandPolicy;
   readonly provenance?: JoineryProvenance;
 }
 
@@ -77,6 +88,14 @@ export interface FactoryConstructionPolicy {
   readonly topToSide: JointFamilyRule;
   readonly shelfToSide: JointFamilyRule;
   readonly backPanel: BackPanelFamilyRule;
+  /**
+   * #1078/#1699: the factory-wide hinge demand policy (joint.constructionPolicy
+   * .doorHingeDemand) — the rung between a hinge's own table and the library
+   * ladder. Absent = inherit the library ladder. Band quantities answer to the
+   * SAME 2..5 bound as a hinge table (validateConstructionPolicy flags them;
+   * the Go parser rejects the overlay outright).
+   */
+  readonly doorHingeDemand?: HingeDemandPolicy;
   readonly componentOverrides?: Readonly<Record<string, ComponentConstructionOverride>>;
 }
 
@@ -191,6 +210,7 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     topToSide?: ProjectedJointFamilyRule;
     shelfToSide?: ProjectedJointFamilyRule;
     backPanel?: BackPanelFamilyRule;
+    doorHingeDemand?: HingeDemandPolicy;
     componentOverrides?: Readonly<Record<string, ComponentConstructionOverride>>;
   } = {
     version: policy.version,
@@ -229,6 +249,13 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     overrides['joint.backPanel.endMarginMm'] = policy.backPanel.endMarginMm;
   }
 
+  // #1699 — the hinge demand family rides the structured blob (the granular
+  // surface has no band-array form). Absent → the key is omitted and the
+  // wholesale blob replacement IS the inheritance restore.
+  if (policy.doorHingeDemand) {
+    structuredPolicy.doorHingeDemand = policy.doorHingeDemand;
+  }
+
   if (policy.componentOverrides && Object.keys(policy.componentOverrides).length > 0) {
     structuredPolicy.componentOverrides = policy.componentOverrides;
   }
@@ -238,6 +265,7 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     structuredPolicy.topToSide ||
     structuredPolicy.shelfToSide ||
     structuredPolicy.backPanel ||
+    structuredPolicy.doorHingeDemand ||
     structuredPolicy.componentOverrides
   ) {
     overrides['joint.constructionPolicy'] = structuredPolicy;
@@ -273,6 +301,11 @@ export function overlayOverridesToPolicy(overrides: Record<string, unknown> | nu
             provenance: 'factory',
           }
         : DEFAULT_FACTORY_CONSTRUCTION_POLICY.backPanel,
+      // #1699: read the stored factory hinge demand back — a save from the
+      // web must never silently drop a policy the server governs by (#943,
+      // same class as the stripped component exceptions). Deep usability is
+      // the server parser's job; the editor surfaces it as validation.
+      doorHingeDemand: storedHingeDemandPolicy(structured.doorHingeDemand),
       componentOverrides: pickStoredComponentOverrides(structured.componentOverrides),
     };
   }
@@ -366,12 +399,25 @@ function readGranularJointFamily(
 }
 
 /**
+ * The stored factory hinge demand blob (#1699): read back when it is
+ * structurally a band policy so the read→save cycle is lossless; anything
+ * else is dead data the validator never sees — the Go parser is the one that
+ * fails closed on it.
+ */
+function storedHingeDemandPolicy(raw: unknown): HingeDemandPolicy | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const candidate = raw as Partial<HingeDemandPolicy>;
+  if (!Array.isArray(candidate.bands)) return undefined;
+  return candidate as HingeDemandPolicy;
+}
+
+/**
  * Remove an override for a family or component, restoring inheritance from Granete Standard.
  * Does not copy the current value as a hidden override.
  */
 export function restoreInheritance(
   policy: FactoryConstructionPolicy,
-  target: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel' | string
+  target: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel' | 'doorHingeDemand' | string
 ): FactoryConstructionPolicy {
   if (target === 'floorToSide') {
     return { ...policy, floorToSide: DEFAULT_FACTORY_CONSTRUCTION_POLICY.floorToSide };
@@ -384,6 +430,10 @@ export function restoreInheritance(
   }
   if (target === 'backPanel') {
     return { ...policy, backPanel: DEFAULT_FACTORY_CONSTRUCTION_POLICY.backPanel };
+  }
+  if (target === 'doorHingeDemand') {
+    // #1699: no hidden copy — the family falls back to the library ladder.
+    return { ...policy, doorHingeDemand: undefined };
   }
 
   // Component-level override removal
@@ -398,10 +448,12 @@ export function restoreInheritance(
 
 /**
  * The Go parser (#875 slice 3) stores a component entry only when it carries
- * at least one station-pattern scalar (presence of a stored field IS the
- * override intent) — the client reader mirrors that drop so both sides derive
- * identical policy from one overlay. Editor-only fields (role, faces, system)
- * never fabricate an entry the engine would not see.
+ * at least one station-pattern scalar or a hinge demand exception (#1078 C3 /
+ * #1699: a hingeDemand-only entry is a real factory decision) — presence of a
+ * stored field IS the override intent. The client reader mirrors that drop so
+ * both sides derive identical policy from one overlay, and a web save can
+ * never silently strip an exception the engine governs by. Editor-only fields
+ * (role, faces, system) never fabricate an entry the engine would not see.
  */
 function pickStoredComponentOverrides(
   raw: unknown,
@@ -416,13 +468,55 @@ function pickStoredComponentOverrides(
       entry.stationsCount === undefined &&
       entry.startMarginMm === undefined &&
       entry.endMarginMm === undefined &&
-      entry.maxSpacingMm === undefined
+      entry.maxSpacingMm === undefined &&
+      // #1699 (revisión B): JSON null carries no demand — Go's parser yields
+      // (nil, nil) for it and drops the entry; mirror that exactly.
+      entry.hingeDemand == null
     ) {
       continue;
     }
     out[componentId] = entry as ComponentConstructionOverride;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * Band rules shared by the factory-wide doorHingeDemand family and the
+ * per-component hinge demand exceptions (#1699): non-empty, ascending
+ * positive heights, whole quantities within the SAME 2..5 bound as a hinge's
+ * own table, non-negative surge. `prefix` names the surface so the message
+ * points at the offending path.
+ */
+function pushHingeDemandIssues(
+  hingeDemand: HingeDemandPolicy,
+  prefix: string,
+  issues: string[],
+): void {
+  const bands = hingeDemand.bands ?? [];
+  if (bands.length === 0) {
+    issues.push(`${prefix}: bands must have at least one band`);
+  }
+  let previous = 0;
+  bands.forEach((band, i) => {
+    if (!Number.isFinite(band.upToHeightMm) || band.upToHeightMm <= 0 || band.upToHeightMm <= previous) {
+      issues.push(`${prefix}: bands[${i}].upToHeightMm must be positive and ascending (previous ${previous})`);
+    } else {
+      previous = band.upToHeightMm;
+    }
+    if (
+      !Number.isInteger(band.hinges) ||
+      band.hinges < HINGE_TABLE_MIN_HINGES ||
+      band.hinges > HINGE_TABLE_MAX_HINGES
+    ) {
+      issues.push(`${prefix}: bands[${i}].hinges must be an integer between ${HINGE_TABLE_MIN_HINGES} and ${HINGE_TABLE_MAX_HINGES}`);
+    }
+  });
+  if (
+    typeof hingeDemand.widthSurgeOverMm === 'number' &&
+    (!Number.isFinite(hingeDemand.widthSurgeOverMm) || hingeDemand.widthSurgeOverMm < 0)
+  ) {
+    issues.push(`${prefix}: widthSurgeOverMm must be a non-negative number`);
+  }
 }
 
 /** Validate construction policy parameters. */
@@ -471,6 +565,17 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
     issues.push('backPanel: endMarginMm must be between 10mm and 300mm');
   }
 
+  // #1699 — the factory hinge demand family: same band rules as a hinge's
+  // own table (non-empty, ascending positive heights, non-negative surge)
+  // tightened to the SAME 2..5 quantity bound. Unlike a hinge table, the
+  // factory family MAY name an optionRole (it consumes the group for every
+  // door). The Go parser rejects the same overlay server-side — including
+  // the per-component exceptions, which delegate to the same parse.
+  const hingeDemand = policy.doorHingeDemand;
+  if (hingeDemand) {
+    pushHingeDemandIssues(hingeDemand, 'doorHingeDemand', issues);
+  }
+
   for (const [componentId, entry] of Object.entries(policy.componentOverrides ?? {})) {
     if (entry.stationsCount !== undefined && (entry.stationsCount < 1 || entry.stationsCount > 10)) {
       issues.push(`componentOverrides.${componentId}: stationsCount must be between 1 and 10`);
@@ -488,6 +593,12 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
     }
     if (entry.endMarginMm !== undefined && (entry.endMarginMm < 10 || entry.endMarginMm > 300)) {
       issues.push(`componentOverrides.${componentId}: endMarginMm must be between 10mm and 300mm`);
+    }
+    // #1699 (revisión B): the component's hinge demand exception rides the
+    // SAME 2..5 band rules — Go rejects it at parse time, so the editor must
+    // flag it before any save instead of discovering it at activation.
+    if (entry.hingeDemand) {
+      pushHingeDemandIssues(entry.hingeDemand, `componentOverrides.${componentId}.hingeDemand`, issues);
     }
   }
 

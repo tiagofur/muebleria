@@ -3,11 +3,17 @@
  * Enables workshop administrators to self-serve joint drilling rules,
  * hardware recipes, and back panel geometry overrides on top of Granete Standard
  * via the organization manufacturing overlay.
+ *
+ * #1699 — familia «Bisagras por altura de puerta»: la política de fábrica
+ * (doorHingeDemand) con el MISMO editor de bandas que la ficha del herraje,
+ * el mismo ciclo borrador → activar y validación en línea antes de guardar
+ * (el bound 2..5 del servidor manda en la activación).
  */
 
-import { type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type FactoryConstructionPolicy,
+  type HingeDemandPolicy,
   type JoinerySystemId,
   type JointFamilyRule,
   type BackPanelFamilyRule,
@@ -16,6 +22,8 @@ import {
 } from '@granete/domain';
 import { RefreshCw, Factory, AlertTriangle, ArrowUpCircle, History } from 'lucide-react';
 import type { LibraryOverlayDetail, LibraryReleaseSummary, LibraryOverlayConflictDetail } from '@granete/storage';
+import { HingeBandsEditor, hingeBandsDraftIssues } from '../catalogs/hardware/HingeBandsEditor';
+import type { HingeBandsDraftRow } from '../catalogs/hardware/hardwareDraft';
 
 export interface ConstructionSettingsSectionProps {
   readonly policy: FactoryConstructionPolicy;
@@ -136,6 +144,39 @@ function FamilyPatternFields({
   );
 }
 
+/** #1699: la tabla guardada como filas de texto del editor compartido. */
+function doorHingeDemandToRows(demand: HingeDemandPolicy | undefined): HingeBandsDraftRow[] {
+  return (demand?.bands ?? []).map((band) => ({
+    upToHeightMm: String(band.upToHeightMm),
+    hinges: String(band.hinges),
+  }));
+}
+
+/** Tri-state del recargo: vacío hereda la regla de librería, «0» desactiva. */
+function widthSurgeToDraft(value: number | null | undefined): string {
+  if (value === undefined) return '';
+  return String(value ?? 0);
+}
+
+/** Filas + recargo → dato de dominio; sin filas = sin política (hereda).
+ * El optionRole del dato guardado viaja intacto: esta pantalla no lo edita. */
+function rowsToDoorHingeDemand(
+  rows: readonly HingeBandsDraftRow[],
+  widthSurgeMm: string,
+  optionRole?: string,
+): HingeDemandPolicy | undefined {
+  if (rows.length === 0) return undefined;
+  const surge = widthSurgeMm.trim();
+  return {
+    ...(optionRole ? { optionRole } : {}),
+    bands: rows.map((row) => ({
+      upToHeightMm: Number(row.upToHeightMm),
+      hinges: Number(row.hinges),
+    })),
+    ...(surge === '' ? {} : { widthSurgeOverMm: Number(surge) }),
+  };
+}
+
 export function ConstructionSettingsSection({
   policy,
   activeOverlay,
@@ -158,6 +199,38 @@ export function ConstructionSettingsSection({
 }: ConstructionSettingsSectionProps): ReactNode {
   const validation = validateConstructionPolicy(policy);
   const draftValidation = policyDraft ? validateConstructionPolicy(policyDraft) : null;
+
+  // #1699 — la familia se edita como filas de texto (el mismo draft de la
+  // ficha del herraje); cada cambio viaja al policy tipado. El re-sync SOLO
+  // corre cuando el doorHingeDemand viene de afuera (carga inicial, guardado,
+  // activación, «Restaurar herencia»): el objeto emitido por el propio
+  // editor se recuerda y se salta, porque re-derivar del tipado convertiría
+  // el vacío intermedio de un campo en «0» y pisaría el tecleo (revisión B).
+  const [hingeRows, setHingeRows] = useState<HingeBandsDraftRow[]>(() =>
+    doorHingeDemandToRows(policy.doorHingeDemand),
+  );
+  const [hingeSurge, setHingeSurge] = useState<string>(() =>
+    widthSurgeToDraft(policy.doorHingeDemand?.widthSurgeOverMm),
+  );
+  const emittedHingeDemandRef = useRef<HingeDemandPolicy | undefined>(undefined);
+  useEffect(() => {
+    if (policy.doorHingeDemand === emittedHingeDemandRef.current) return;
+    emittedHingeDemandRef.current = policy.doorHingeDemand;
+    setHingeRows(doorHingeDemandToRows(policy.doorHingeDemand));
+    setHingeSurge(widthSurgeToDraft(policy.doorHingeDemand?.widthSurgeOverMm));
+  }, [policy.doorHingeDemand]);
+  const hingeIssues = hingeBandsDraftIssues(hingeRows, hingeSurge);
+
+  const updateHingeDemand = (rows: readonly HingeBandsDraftRow[], surge: string) => {
+    setHingeRows([...rows]);
+    setHingeSurge(surge);
+    const next = rowsToDoorHingeDemand(rows, surge, policy.doorHingeDemand?.optionRole);
+    emittedHingeDemandRef.current = next;
+    onChange({
+      ...policy,
+      doorHingeDemand: next,
+    });
+  };
 
   const updateFloor = (partial: Partial<JointFamilyRule>) => {
     onChange({
@@ -203,7 +276,7 @@ export function ConstructionSettingsSection({
     });
   };
 
-  const handleRestore = (family: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel') => {
+  const handleRestore = (family: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel' | 'doorHingeDemand') => {
     onChange(restoreInheritance(policy, family));
   };
 
@@ -212,6 +285,7 @@ export function ConstructionSettingsSection({
     next = restoreInheritance(next, 'topToSide');
     next = restoreInheritance(next, 'shelfToSide');
     next = restoreInheritance(next, 'backPanel');
+    next = restoreInheritance(next, 'doorHingeDemand');
     onChange(next);
   };
 
@@ -457,10 +531,12 @@ export function ConstructionSettingsSection({
               <button
                 type="button"
                 className="btn btn--secondary btn--small"
-                disabled={drafting || disabled}
+                disabled={drafting || disabled || !validation.valid || hingeIssues.length > 0}
                 onClick={() => void onSaveDraft(policy)}
                 data-testid="construction-save-draft-btn"
-                title="Guarda estos valores como borrador; la política activa no cambia hasta que actives"
+                title={validation.valid && hingeIssues.length === 0
+                  ? 'Guarda estos valores como borrador; la política activa no cambia hasta que actives'
+                  : 'Corregí los errores de la política antes de guardar el borrador'}
               >
                 {drafting ? 'Guardando…' : 'Guardar borrador'}
               </button>
@@ -484,7 +560,9 @@ export function ConstructionSettingsSection({
             ? draftValidation && !draftValidation.valid
               ? 'El borrador tiene errores y no puede activarse: corregilos y guardá el borrador de nuevo.'
               : 'El borrador está listo: «Activar política» lo hace efectivo para los nuevos cálculos.'
-            : '«Guardar borrador» guarda estos valores sin cambiar la política activa; activarlos es un paso explícito.'}
+            : validation.valid && hingeIssues.length === 0
+              ? '«Guardar borrador» guarda estos valores sin cambiar la política activa; activarlos es un paso explícito.'
+              : 'La política tiene errores: corregilos para poder guardar el borrador o activarla.'}
         </p>
       </div>
 
@@ -891,6 +969,67 @@ export function ConstructionSettingsSection({
             />
           </div>
         </div>
+      </div>
+
+      {/* Regla 5 (#1699): Bisagras por altura — la política de fábrica
+          (doorHingeDemand), el peldaño entre la tabla de cada bisagra y la
+          escalera de librería. Las excepciones por componente se editan en la
+          ficha del componente, no acá. */}
+      <div
+        className="machine-output-card"
+        data-testid="construction-family-hinge-demand"
+        style={{ display: 'grid', gap: 12 }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h4 style={{ margin: 0 }}>Bisagras por altura de puerta</h4>
+            <span
+              style={{
+                fontSize: 'var(--text-xs)',
+                padding: '2px 6px',
+                borderRadius: 4,
+                background: policy.doorHingeDemand ? 'var(--color-primary-100, #ebf5ff)' : 'var(--surface-hover)',
+                color: policy.doorHingeDemand ? 'var(--color-primary-800, #1e429f)' : 'var(--text-muted)',
+                fontWeight: 600,
+              }}
+              data-testid="hinge-demand-provenance-badge"
+            >
+              {policy.doorHingeDemand ? 'Fábrica' : 'Estándar'}
+            </span>
+          </div>
+          {policy.doorHingeDemand ? (
+            <button
+              type="button"
+              className="btn btn--secondary btn--small"
+              onClick={() => handleRestore('doorHingeDemand')}
+              disabled={disabled || saving}
+              data-testid="restore-hinge-demand-inheritance"
+              style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-xs)' }}
+            >
+              <RefreshCw size={12} aria-hidden />
+              Restaurar herencia
+            </button>
+          ) : null}
+        </div>
+
+        <p className="settings-hint" style={{ margin: 0 }}>
+          Cuántas bisagras lleva una PUERTA según su alto, para todo el taller. Gana la
+          excepción del componente (se edita en su ficha) y la tabla de la bisagra elegida;
+          sin tabla en el herraje, manda esta política y después la escalera de librería.
+          La cantidad por banda va de 2 a 5, igual que la tabla de cada bisagra.
+        </p>
+
+        <HingeBandsEditor
+          idPrefix="settings-hinge"
+          testIdPrefix="construction-hinge-band"
+          rows={hingeRows}
+          onRowsChange={(rows) => updateHingeDemand(rows, hingeSurge)}
+          widthSurgeMm={hingeSurge}
+          onWidthSurgeChange={(value) => updateHingeDemand(hingeRows, value)}
+          canMutate={!disabled && !saving}
+          errors={hingeIssues}
+          surgeTestId="construction-hinge-width-surge"
+        />
       </div>
 
       {/* Historial de Versiones Oficiales de Biblioteca (#944) */}

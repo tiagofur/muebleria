@@ -20,10 +20,17 @@
  * de 2100 pasa de 5 a 4 bisagras en la cotización del servidor (Go +
  * PostgreSQL reales), la Blum sin tabla sigue en la escalera de librería, y la
  * tabla vuelve a leerse tal cual por la API (columna hardwares.hinge_demand).
+ *
+ * #1699 — la política de fábrica (doorHingeDemand) editada desde la pantalla
+ * (cuarto test): Ajustes → Config de fábrica → «Bisagras por altura», ciclo
+ * borrador → activar con rechazo en línea de una banda fuera de 2..5; tras
+ * activar, el preview de costo del mueble (bisagra sin tabla) refleja la
+ * política y la cotización del servidor cotiza lo mismo. La limpieza devuelve
+ * el taller a la escalera de librería.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { ensurePublishedStandardRelease, required } from './support/api';
 
 const HWG_BLUM = '67777777-3333-4777-8777-333333333333';
 const HWG_ECO = '67777777-4444-4777-8777-444444444444';
@@ -40,6 +47,10 @@ const HWG_FLAT_LINE = '67777777-1313-4777-8777-131313131313';
 const HWG_TABLE_PROJECT = '67777777-2222-4777-8777-222222222222';
 const HWG_TABLE_TALL_LINE = '67777777-2323-4777-8777-232323232323';
 const HWG_TABLE_FLAT_LINE = '67777777-2424-4777-8777-242424242424';
+// #1699: obra propia para la política de fábrica activada desde la web.
+const HWG_POLICY_PROJECT = '67777777-2525-4777-8777-252525252525';
+const HWG_POLICY_TALL_LINE = '67777777-2626-4777-8777-262626262626';
+const HWG_POLICY_FLAT_LINE = '67777777-2727-4777-8777-272727272727';
 const ECO_TABLE = {
   bands: [
     { upToHeightMm: 900, hinges: 2 },
@@ -155,7 +166,15 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
             widthMm: 600,
             thicknessMm: 18,
           },
-          defaultEdges: [],
+          // El resolve del CLIENTE exige las 4 asignaciones de canto por
+          // tabla (el fixture #1579: deshabilitadas = sin costo); sin ellas
+          // el preview sale bloqueado y no hay nada que reflejar.
+          defaultEdges: [
+            { side: 'L1' as const, enabled: false },
+            { side: 'L2' as const, enabled: false },
+            { side: 'W1' as const, enabled: false },
+            { side: 'W2' as const, enabled: false },
+          ],
           optionRoles: ['FRENTE'],
           active: true,
         },
@@ -606,6 +625,281 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
           plainEco as (typeof latest.hardware)[number],
         ],
       });
+    }
+  });
+
+
+  test('#1699 — la política de fábrica de bisagras editada en la web gobierna la puerta sin tabla', async ({ page }) => {
+    test.setTimeout(300_000);
+    // El ciclo borrador → activar necesita la release estándar publicada
+    // (correr solo con --grep contra una org fresca incluida).
+    await ensurePublishedStandardRelease();
+    const repository = new APIWorkspaceRepository(required('ORGANIZATION_API_BASE'), {
+      getAccessToken: () => owner.token,
+    });
+
+    // AUTOCONTENIDO: siembra idempotente con los mismos ids del test 1 (correr
+    // solo con --grep funciona) y proyecto propio para la cotización.
+    const catalog = await repository.getCatalog();
+    const frenteMaterialId = '77777777-0000-4777-8777-000000000001';
+    const existingFrente = (catalog.optionGroups ?? []).find((g) => g.code === 'FRENTE');
+    const frenteGroupId = existingFrente?.id ?? '77777777-0000-4777-8777-000000000002';
+    const existingBisagra = (catalog.optionGroups ?? []).find((g) => g.code === 'BISAGRA');
+    const bisagraGroupId = existingBisagra?.id ?? HWG_GROUP;
+    await repository.saveCatalog({
+      ...catalog,
+      materials: [
+        ...(catalog.materials ?? []).filter((m) => m.id !== frenteMaterialId),
+        {
+          id: frenteMaterialId,
+          code: 'MEL-BL-18',
+          name: 'Melamina blanca 18',
+          widthMm: 2750,
+          lengthMm: 1850,
+          thicknessMm: 18,
+          grainDefault: false,
+          boardPrice: 480,
+          wastePercent: 10,
+          costPerM2: 132,
+          active: true,
+        },
+      ],
+      hardware: [
+        ...(catalog.hardware ?? []).filter((h) => h.id !== HWG_BLUM && h.id !== HWG_ECO),
+        { id: HWG_BLUM, code: 'HWG-BLUM-1078', name: 'Bisagra Blum CL', unit: 'piece' as const, costPerUnit: 40, active: true },
+        { id: HWG_ECO, code: 'HWG-ECO-1078', name: 'Bisagra económica', unit: 'piece' as const, costPerUnit: 12, active: true },
+      ],
+      optionGroups: [
+        {
+          id: frenteGroupId,
+          code: 'FRENTE',
+          name: 'Frente',
+          kind: 'board' as const,
+          required: true,
+          optionIds: [frenteMaterialId],
+        },
+        ...catalog.optionGroups.filter((g) => g.id !== bisagraGroupId && g.id !== frenteGroupId),
+        {
+          id: bisagraGroupId,
+          code: 'BISAGRA',
+          name: 'Bisagras',
+          kind: 'hardware' as const,
+          required: true,
+          optionIds: [HWG_BLUM, HWG_ECO],
+        },
+      ],
+      components: [
+        ...(catalog.components ?? []).filter((c) => c.id !== HWG_DOOR_COMP),
+        {
+          id: HWG_DOOR_COMP,
+          code: 'HWG-PUE-2100',
+          name: 'Puerta despensa 2100',
+          placement: 'puerta' as const,
+          geometry: {
+            kind: 'rectangular_board' as const,
+            lengthMm: 2100,
+            widthMm: 600,
+            thicknessMm: 18,
+          },
+          // El resolve del CLIENTE exige las 4 asignaciones de canto por
+          // tabla (el fixture #1579: deshabilitadas = sin costo); sin ellas
+          // el preview sale bloqueado y no hay nada que reflejar.
+          defaultEdges: [
+            { side: 'L1' as const, enabled: false },
+            { side: 'L2' as const, enabled: false },
+            { side: 'W1' as const, enabled: false },
+            { side: 'W2' as const, enabled: false },
+          ],
+          optionRoles: ['FRENTE'],
+          active: true,
+        },
+      ],
+      structures: [
+        ...(catalog.structures ?? []).filter((s) => s.id !== HWG_STRUCT),
+        {
+          id: HWG_STRUCT,
+          code: 'HWG-EST-ALTO',
+          name: 'Cuerpo despensa 2100',
+          externalDims: { width: 600, height: 2100, depth: 560 },
+          components: [
+            {
+              componentId: HWG_DOOR_COMP,
+              quantity: 1,
+              placementOverride: 'puerta' as const,
+            },
+          ],
+          active: true,
+        },
+      ],
+      modules: [
+        ...catalog.modules.filter((m) => m.id !== HWG_TALL_MODULE && m.id !== HWG_FLAT_MODULE),
+        {
+          // Sin tabla en la bisagra: la demanda deriva de la POLÍTICA. La
+          // línea POR ROL (sin hardwareId, patrón del fixture #1579) declara
+          // el grupo al preview — así tiene elección por defecto (primera
+          // opción = BLUM) y la banda la reemplaza (3×BLUM), igual que en la
+          // cotización. Con hardwareId el grupo no entra al gate del preview
+          // y sale bloqueado.
+          id: HWG_TALL_MODULE,
+          code: 'HWG-ALTO-1078',
+          name: 'Despensa 2100 (banda)',
+          structureId: HWG_STRUCT,
+          externalDims: { width: 600, height: 2100, depth: 560 },
+          components: [],
+          hardwareLines: [
+            { id: 'e2e1699-tall-bulk', quantity: 1, optionRole: 'BISAGRA' },
+          ],
+        },
+        {
+          id: HWG_FLAT_MODULE,
+          code: 'HWG-PLANO-1078',
+          name: 'Cajón plano (línea sobrevive)',
+          externalDims: { width: 500, height: 300, depth: 500 },
+          hardwareLines: [
+            { id: 'e2e1078-flat-line', quantity: 1, optionRole: 'BISAGRA', hardwareId: HWG_ECO },
+          ],
+        },
+      ],
+      customers: [
+        ...(catalog.customers ?? []).filter((c) => c.id !== HWG_CUSTOMER),
+        { id: HWG_CUSTOMER, name: 'Cliente 1078 E2E', active: true },
+      ],
+    });
+
+    // El ciclo borrador → activar necesita un overlay activo (sin él los
+    // botones no operan): sembrarlo ANTES de abrir la pantalla.
+    const activeOverlay = await client.getActiveStandardLibraryOverlay(owner.token);
+    if (!activeOverlay) {
+      const currentRel = await client.getStandardCurrentRelease(owner.token);
+      await client.createLibraryOverlay(owner.token, {
+        baseReleaseId: currentRel.id,
+        overrides: {},
+      });
+    }
+
+    const now = new Date().toISOString();
+    await repository.saveProject({
+      id: HWG_POLICY_PROJECT,
+      name: 'Política 1699 E2E',
+      customerId: HWG_CUSTOMER,
+      currency: 'MXN',
+      marginFactor: 1,
+      laborFixedCost: 0,
+      status: 'draft',
+      createdAt: now,
+      updatedAt: now,
+      items: [
+        {
+          id: HWG_POLICY_TALL_LINE,
+          moduleId: HWG_TALL_MODULE,
+          quantity: 1,
+          optionChoices: { FRENTE: frenteMaterialId, BISAGRA: HWG_BLUM },
+        },
+        { id: HWG_POLICY_FLAT_LINE, moduleId: HWG_FLAT_MODULE, quantity: 1, optionChoices: {} },
+      ],
+    });
+
+    try {
+      await loginToA(page);
+      await page.goto('/settings');
+      // Mismo acceso que factory-construction-settings (rol, no testid): el
+      // deep-link puede botar a home si el snapshot de sesión no llegó.
+      const disenoTab = page.getByRole('tab', { name: /Diseño e Ingeniería/ });
+      try {
+        await disenoTab.click({ timeout: 30_000 });
+      } catch (err) {
+        const body = await page.locator('body').textContent().catch(() => 'n/a');
+        throw new Error(
+          `/settings no montó la pestaña Diseño (url=${page.url()}): ${(body ?? '').slice(0, 400)}`,
+        );
+      }
+      await expect(page.getByTestId('construction-family-hinge-demand')).toBeVisible({ timeout: 20_000 });
+      // El hook terminó de cargar cuando el badge del overlay ve el activo.
+      await expect(page.getByTestId('overlay-active-badge')).toContainText('Personalizado (Overlay Activo)', { timeout: 20_000 });
+      await expect(page.getByTestId('hinge-demand-provenance-badge')).toHaveText('Estándar');
+
+      // La escalera de fábrica: ≤1200 → 2, ≤2200 → 3; recargo desactivado.
+      await page.getByTestId('construction-hinge-band-add').click();
+      await page.getByTestId('construction-hinge-band-0-height').fill('1200');
+      await page.getByTestId('construction-hinge-band-add').click();
+      await page.getByTestId('construction-hinge-band-1-height').fill('2200');
+      await page.getByTestId('construction-hinge-width-surge').fill('0');
+
+      // Rechazo EN LÍNEA: una cantidad fuera de 2..5 bloquea el guardado.
+      await page.getByTestId('construction-hinge-band-1-hinges').fill('6');
+      await expect(page.getByTestId('construction-hinge-band-issues')).toContainText('entre 2 y 5');
+      await expect(page.getByTestId('construction-save-draft-btn')).toBeDisabled();
+
+      // Corregido: el borrador se guarda y la activación lo hace efectivo.
+      await page.getByTestId('construction-hinge-band-1-hinges').fill('3');
+      await page.getByTestId('construction-save-draft-btn').click();
+      await expect(page.getByTestId('construction-draft-badge')).toContainText('Borrador guardado', { timeout: 20_000 });
+      await page.getByTestId('construction-activate-btn').click();
+      await expect(page.getByTestId('hinge-demand-provenance-badge')).toHaveText('Fábrica', { timeout: 20_000 });
+
+      // El preview de costo del mueble (puerta 2100, bisagra sin tabla)
+      // refleja la política activada: 3 × $40 = $120.00 (la escalera de
+      // librería compraba 5). Navegación SPA (sin recargar el documento): la
+      // activación recarga el workspace, así que el catálogo del shell ya
+      // trae la política nueva — el preview del detalle (mueble
+      // seleccionado) no puede deberle la frescura a un F5.
+      await page.getByRole('link', { name: 'Muebles' }).click();
+      await page.getByTestId(`module-card-${HWG_TALL_MODULE}`).click();
+      const costSection = page.getByTestId('module-detail-cost');
+      try {
+        await expect(costSection).toBeVisible({ timeout: 20_000 });
+      } catch (err) {
+        const body = await page.locator('body').textContent().catch(() => 'n/a');
+        throw new Error(
+          `detalle sin sección de costo (url=${page.url()}): ${(body ?? '').slice(0, 500)}`,
+        );
+      }
+      const herrajesRow = costSection.locator('.module-cost-preview dl div', { hasText: 'Herrajes' });
+      try {
+        await expect(herrajesRow).toContainText('$120.00', { timeout: 30_000 });
+      } catch (err) {
+        const section = await costSection.innerText().catch(() => 'n/a');
+        throw new Error(
+          `preview sin $120.00 (url=${page.url()}): ${section.slice(0, 500)}`,
+        );
+      }
+
+      // La cotización del servidor coincide con el preview: 3×$40 (puerta)
+      // + 1×$12 (línea bulk del módulo sin puerta) = $132.00.
+      const q1 = await client.createInitialProjectQuoteRevision(
+        owner.token,
+        HWG_POLICY_PROJECT,
+        { notes: '1699 — política de fábrica activa' },
+        'e2e1699-q1-create-20261128',
+      );
+      expect(q1.revisionNumber).toBe(1);
+      await page.goto(`/quotes/${HWG_POLICY_PROJECT}`);
+      await expect(page.locator('.project-totals')).toContainText('Herrajes$132.00 MXN', { timeout: 20_000 });
+    } finally {
+      // El taller vuelve a la escalera de librería para el resto del shard:
+      // sólo se quitan las claves joint.* (espeja clearConstructionPolicy).
+      const latest = await client.getActiveStandardLibraryOverlay(owner.token);
+      if (latest) {
+        const remaining = Object.fromEntries(
+          Object.entries((latest.overrides ?? {}) as Record<string, unknown>).filter(
+            ([key]) => !key.startsWith('joint.'),
+          ),
+        );
+        await client.updateLibraryOverlay(owner.token, latest.id, latest.version, {
+          overrides: remaining,
+        });
+      }
+      // El módulo alto vuelve a su forma del test 1 (sin línea bulk) para el
+      // resto de los specs del shard.
+      const latestCatalog = await repository.getCatalog();
+      if ((latestCatalog.modules ?? []).some((m) => m.id === HWG_TALL_MODULE)) {
+        await repository.saveCatalog({
+          ...latestCatalog,
+          modules: (latestCatalog.modules ?? []).map((m) =>
+            m.id === HWG_TALL_MODULE ? { ...m, hardwareLines: [] } : m,
+          ),
+        });
+      }
     }
   });
 });

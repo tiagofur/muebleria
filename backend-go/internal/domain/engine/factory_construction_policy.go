@@ -142,9 +142,11 @@ func ParseFactoryConstructionPolicy(overrides json.RawMessage) (*FactoryConstruc
 // parseFactoryHingeDemand decodes the doorHingeDemand family blob
 // (#1078): { optionRole?, bands: [{upToHeightMm, hinges}...],
 // widthSurgeOverMm? }. Bands are REQUIRED and must ascend with positive
-// heights and hinge counts 1..20 — a factory decision with an unusable
-// ladder fails closed (half-applying it silently would be worse than
-// refusing the resolve). widthSurgeOverMm is tri-state: absent inherits the
+// heights and hinge counts within the SAME 2..5 bound as a hinge's own
+// table (#1699 owner decision: the factory policy is the same quantity
+// decision, one rung up) — a factory decision with an unusable ladder
+// fails closed (half-applying it silently would be worse than refusing
+// the resolve). widthSurgeOverMm is tri-state: absent inherits the
 // library default surge, explicit JSON null disables it (mapped to a 0
 // sentinel — JSON cannot distinguish absent from null after unmarshal into
 // a map), and a positive number is the Blum width threshold. The granular
@@ -194,8 +196,8 @@ func parseFactoryHingeDemand(raw any) (*domain.HingeDemandPolicy, error) {
 		if err != nil {
 			return nil, err
 		}
-		if hingeCount != math.Trunc(hingeCount) || hingeCount < 1 || hingeCount > 20 {
-			return nil, fmt.Errorf("%s.bands[%d].hinges must be an integer between 1 and 20", path, i)
+		if hingeCount != math.Trunc(hingeCount) || hingeCount < domain.HingeDemandTableMinHinges || hingeCount > domain.HingeDemandTableMaxHinges {
+			return nil, fmt.Errorf("%s.bands[%d].hinges must be an integer between %d and %d", path, i, domain.HingeDemandTableMinHinges, domain.HingeDemandTableMaxHinges)
 		}
 		policy.Bands = append(policy.Bands, domain.HingeDemandBand{UpToHeightMm: height, Hinges: int(hingeCount)})
 	}

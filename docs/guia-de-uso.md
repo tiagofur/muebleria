@@ -356,8 +356,8 @@ veas el patrón; desactalos o editá sus precios como con cualquier herraje.
 
 ## 8b. Config de fábrica — Construcción y uniones
 
-**Quién:** administración o ingeniería de la fábrica. **Dónde:** Config →
-pestaña Ingeniería y Producción → Construcción y uniones; y en Componentes →
+**Quién:** administración o ingeniería de la fábrica. **Dónde:** Ajustes →
+pestaña Diseño e Ingeniería → Construcción y uniones; y en Componentes →
 Editar → pestaña Construcción para excepciones por pieza.
 
 La política de construcción define cómo tu taller ensambla y perfora:
@@ -370,8 +370,10 @@ cada definición**.
 1. **Editá** los valores que quieras (por ejemplo, entrepaños: 5 fijaciones,
    márgenes 35 mm).
 2. **«Guardar borrador»** guarda esos valores **sin cambiar nada** de lo que
-   la fábrica calcula hoy: un borrador incompleto o con errores también se
-   puede guardar.
+   la fábrica calcula hoy. Si algo está mal escrito (una banda descendente,
+   una cantidad fuera de rango), la pantalla te lo marca en el lugar y no
+   deja guardar hasta que lo corrijas — el servidor revalida todo de nuevo
+   al activar.
 3. **«Activar política»** hace efectivo el borrador: el servidor lo valida
    con el mismo motor que perfora, y si algo no cuadra te lo dice con el
    detalle. Si valida, pasa a ser la política activa **en un solo paso** —
@@ -380,6 +382,31 @@ cada definición**.
 Mientras haya un borrador, el banner lo dice: *«Borrador guardado — no
 gobierna la producción»*. Los cálculos y la producción siguen usando la
 política activa hasta que actives.
+
+### Bisagras por altura de puerta (política de fábrica)
+
+La tarjeta **«Bisagras por altura de puerta»** define cuántas bisagras lleva
+**cualquier puerta del taller** según su alto, sin editar cada mueble ni cada
+herraje: filas «puertas de hasta (mm) → bisagras» y el **recargo por ancho**
+(+1 bisagra si la puerta es más ancha que el umbral; vacío usa 650 mm, «0» lo
+desactiva).
+
+**Cuándo usarla:** cuando la regla general del taller difiere de la escalera
+de librería (por ejemplo, puertas de hasta 2200 mm con 3 bisagras). La
+cantidad por banda va **de 2 a 5**, igual que la tabla que cada bisagra puede
+declarar en su ficha.
+
+**Quién gana:** la excepción del componente (se edita en la ficha del
+componente, no acá) → la tabla de la bisagra elegida → **esta política** → la
+escalera de librería. Una puerta más alta que la última banda toma el máximo
+y la cotización lo avisa.
+
+**Pasos:** editá las filas (o «Usar la tabla sugerida», que carga la escalera
+del fabricante) → «Guardar borrador» → «Activar política». **Cómo saber que
+quedó bien:** el badge de la tarjeta pasa a *Fábrica*, y al abrir el preview
+de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
+de bisagras refleja la política activada — la cotización del servidor cotiza
+lo mismo.
 
 ### Excepciones por componente
 
@@ -659,11 +686,15 @@ elegida; si la bisagra no tiene tabla, la política de fábrica; y si tampoco
 hay política, la escalera de librería. Quitar todas las filas deja la bisagra
 sin tabla (vuelve a heredar).
 
-**Cómo saber que quedó bien:** en el editor del mueble, el **Preview de
-costo** suma la cantidad de bisagras que corresponde al alto de la puerta.
-Si la puerta es más alta que la última banda, se usan las bisagras de esa
-banda y el preview muestra el aviso con el alto de la puerta y el de la
-banda: informa, no bloquea la cotización.
+**Cómo saber que quedó bien:** con la tabla declarada, la ficha deja de
+mostrar el rótulo de procedencia; sin tabla, la ficha muestra
+**«Hereda de la política de fábrica»** (§8b): la cantidad la decide la
+política general del taller y, si ésta no declara bandas, la escalera de
+librería. En el editor del mueble, el **Preview de costo** suma la cantidad
+de bisagras que corresponde al alto de la puerta. Si la puerta es más alta
+que la última banda, se usan las bisagras de esa banda y el preview muestra
+el aviso con el alto de la puerta y el de la banda: informa, no bloquea la
+cotización.
 
 ### 8c.6 Agarres: estilos del taller y del proyecto
 

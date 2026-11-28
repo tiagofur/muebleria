@@ -87,6 +87,15 @@ func TestHingeDemandBandsContract(t *testing.T) {
 			Table         *string `json:"table"`
 			ExpectedError *string `json:"expectedError"`
 		} `json:"tableValidationCases"`
+		// #1699 — the factory-wide doorHingeDemand policy answers to the SAME
+		// 2..5 bound as a hinge's own table: the Go parser must reject an
+		// overlay outside it (server authority), the TS editor validation must
+		// flag it before any save (see the vitest consumer).
+		FactoryPolicyValidationCases []struct {
+			Name      string          `json:"name"`
+			Overrides json.RawMessage `json:"overrides"`
+			Rejects   bool            `json:"rejects"`
+		} `json:"factoryPolicyValidationCases"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("decode fixture: %v", err)
@@ -226,6 +235,27 @@ func TestHingeDemandBandsContract(t *testing.T) {
 		}
 		if got != derefOrEmpty(tc.ExpectedError) {
 			t.Fatalf("table validation %s: error = %q, want %q", tc.Name, got, derefOrEmpty(tc.ExpectedError))
+		}
+	}
+
+	// #1699 — the factory doorHingeDemand policy validates with the SAME
+	// 2..5 bound as a hinge table: an overlay the parser rejects must never
+	// activate, and a well-formed one must round-trip intact.
+	if len(fixture.FactoryPolicyValidationCases) == 0 {
+		t.Fatalf("fixture carries no factoryPolicyValidationCases — an empty or misnamed section must not pass silently")
+	}
+	for _, tc := range fixture.FactoryPolicyValidationCases {
+		policy, err := ParseFactoryConstructionPolicy(tc.Overrides)
+		if tc.Rejects && err == nil {
+			t.Fatalf("factory policy validation %s: overlay must be rejected", tc.Name)
+		}
+		if !tc.Rejects {
+			if err != nil {
+				t.Fatalf("factory policy validation %s: parse = %v, want accepted", tc.Name, err)
+			}
+			if policy == nil || policy.DoorHingeDemand == nil {
+				t.Fatalf("factory policy validation %s: doorHingeDemand not parsed", tc.Name)
+			}
 		}
 	}
 }

@@ -4,7 +4,11 @@
  */
 
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { WorkshopSettings, FactoryConstructionPolicy } from '@granete/domain';
+import {
+  validateConstructionPolicy,
+  type WorkshopSettings,
+  type FactoryConstructionPolicy,
+} from '@granete/domain';
 import type { LibraryOverlayDetail, LibraryReleaseSummary } from '@granete/storage';
 import type { GraneteApiClient } from '@granete/storage';
 import { GripStylesSection } from './GripStylesSection';
@@ -189,6 +193,14 @@ export function SettingsScreen({
     const botVal = Number(trimBottom);
     const leftVal = Number(trimLeft);
     const rightVal = Number(trimRight);
+
+    // #1699: guardar preferencias también guarda la política de construcción
+    // (el shell re-proyecta el overlay) — una política inválida se rechaza en
+    // línea, antes de tocar nada; el servidor revalida al activar.
+    if (constructionPolicyConfig && !validateConstructionPolicy(constructionPolicyConfig.policy).valid) {
+      setError('La política de construcción tiene errores: corregilos en la pestaña «Diseño e Ingeniería» antes de guardar.');
+      return;
+    }
 
     if (!Number.isFinite(marginFactor) || marginFactor <= 0) {
       setError('El factor de margen debe ser un número mayor que 0.');

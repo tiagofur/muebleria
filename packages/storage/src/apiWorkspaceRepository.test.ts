@@ -135,6 +135,57 @@ describe('APIWorkspaceRepository', () => {
     expect(ambient[0]?.previewTextureTileWidthMm).toBe(400);
   });
 
+  it('desenvuelve el wrapper de /catalog/construction-policy y mapea la política (#1699)', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/catalog/construction-policy')) {
+        return {
+          ok: true,
+          json: async () => ({
+            construction_policy: {
+              doorHingeDemand: {
+                optionRole: 'BISAGRA',
+                bands: [
+                  { upToHeightMm: 1200, hinges: 2 },
+                  { upToHeightMm: 2200, hinges: 3 },
+                ],
+                widthSurgeOverMm: 0,
+              },
+            },
+          }),
+        } as Response;
+      }
+      return { ok: true, json: async () => [] } as Response;
+    });
+
+    const repo = new APIWorkspaceRepository();
+    const ws = await repo.load();
+
+    // Sin el unwrap, el mapper recibía el wrapper entero (`doorHingeDemand`
+    // no estaba en él) y la política nunca llegaba al catálogo: el preview
+    // resolvía siempre la escalera de librería aunque la fábrica hubiera
+    // activado bandas propias.
+    expect(ws.catalog.constructionPolicy?.doorHingeDemand?.bands).toEqual([
+      { upToHeightMm: 1200, hinges: 2 },
+      { upToHeightMm: 2200, hinges: 3 },
+    ]);
+    expect(ws.catalog.constructionPolicy?.doorHingeDemand?.widthSurgeOverMm).toBe(0);
+  });
+
+  it('construction-policy null (sin overlay) no inventa política', async () => {
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/catalog/construction-policy')) {
+        return { ok: true, json: async () => ({ construction_policy: null }) } as Response;
+      }
+      return { ok: true, json: async () => [] } as Response;
+    });
+
+    const repo = new APIWorkspaceRepository();
+    const ws = await repo.load();
+    expect(ws.catalog.constructionPolicy).toBeUndefined();
+  });
+
   it('getCatalog tolerates a missing ambient-materials endpoint (older backend)', async () => {
     vi.mocked(fetch).mockImplementation(async (input) => {
       const url = String(input);

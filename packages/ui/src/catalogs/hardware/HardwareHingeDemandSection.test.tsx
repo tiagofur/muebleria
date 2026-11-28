@@ -167,6 +167,17 @@ describe('HardwareHingeDemandSection (#1579)', () => {
     await user.type(screen.getByTestId('hardware-hinge-width-surge'), '600');
     expect(screen.getByTestId('surge-out').textContent).toBe('600');
   });
+
+  it('#1699 — sin tabla la procedencia es «Hereda de la política de fábrica»; con tabla desaparece', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    const provenance = screen.getByTestId('hardware-hinge-demand-provenance');
+    expect(provenance.textContent).toContain('Hereda de la política de fábrica');
+
+    await user.click(screen.getByTestId('hardware-hinge-band-suggest'));
+    expect(screen.queryByTestId('hardware-hinge-demand-provenance')).toBeNull();
+  });
 });
 
 describe('hingeDemandFromDraft / toDraft (#1579)', () => {
