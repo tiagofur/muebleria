@@ -502,9 +502,19 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       // #1507: subgrupos de herrajes. `.catch(() => [])` = backend viejo.
       fetchJson('/catalog/hardware-categories').catch(() => []),
       // #1218: política de construcción de fábrica (overlay parseado).
+      // La respuesta viaja envuelta (`{"construction_policy": …}`) — se
+      // desenvuelve acá porque el mapper espera la política DIRECTA
+      // (#1699: con el wrapper entero `doorHingeDemand` no estaba y el
+      // preview resolvía siempre la escalera de librería).
       // `.catch(() => null)` = backend viejo — previews con la escalera de
       // librería, jamás un fallo de catálogo por la familia nueva.
-      fetchJson('/catalog/construction-policy').catch(() => null),
+      fetchJson('/catalog/construction-policy')
+        .then((res) =>
+          res && typeof res === 'object' && 'construction_policy' in res
+            ? (res as { construction_policy: unknown }).construction_policy
+            : res,
+        )
+        .catch(() => null),
       // #1130: perfiles de apertura (gola L/C…) para el sistema de apertura.
       fetchJson('/catalog/opening-profiles').catch(() => []),
     ]);
