@@ -558,5 +558,25 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
     }
   }
 
+  for (const [componentId, entry] of Object.entries(policy.componentOverrides ?? {})) {
+    if (entry.stationsCount !== undefined && (entry.stationsCount < 1 || entry.stationsCount > 10)) {
+      issues.push(`componentOverrides.${componentId}: stationsCount must be between 1 and 10`);
+    }
+    if (entry.maxSpacingMm !== undefined) {
+      if (!Number.isFinite(entry.maxSpacingMm) || entry.maxSpacingMm <= 0) {
+        issues.push(`componentOverrides.${componentId}: maxSpacingMm must be a positive finite number`);
+      }
+      if (entry.stationsCount !== undefined) {
+        issues.push(`componentOverrides.${componentId}: declare either stationsCount or maxSpacingMm, never both`);
+      }
+    }
+    if (entry.startMarginMm !== undefined && (entry.startMarginMm < 10 || entry.startMarginMm > 300)) {
+      issues.push(`componentOverrides.${componentId}: startMarginMm must be between 10mm and 300mm`);
+    }
+    if (entry.endMarginMm !== undefined && (entry.endMarginMm < 10 || entry.endMarginMm > 300)) {
+      issues.push(`componentOverrides.${componentId}: endMarginMm must be between 10mm and 300mm`);
+    }
+  }
+
   return { valid: issues.length === 0, issues };
 }

@@ -57,13 +57,17 @@ func TestParseFactoryConstructionPolicyParityFixture(t *testing.T) {
 }
 
 // hingeDemandDiffer compares the parsed doorHingeDemand family against the
-// fixture: nil-ness and each band's scalars (the optionRole and the surge
-// ride the JSON decode; the bands are the parity surface).
+// fixture: nil-ness, the optionRole, the surge (tri-state: an explicit JSON
+// null decodes to a 0 pointer on both sides of the comparison) and each
+// band's scalars.
 func hingeDemandDiffer(got, want *domain.HingeDemandPolicy) bool {
 	if got == nil || want == nil {
 		return got != want
 	}
-	if len(got.Bands) != len(want.Bands) {
+	if got.OptionRole != want.OptionRole || len(got.Bands) != len(want.Bands) {
+		return true
+	}
+	if scalarDiffer(got.WidthSurgeOverMm, want.WidthSurgeOverMm) {
 		return true
 	}
 	for i, wantBand := range want.Bands {

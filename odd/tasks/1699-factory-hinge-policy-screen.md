@@ -84,11 +84,25 @@ Topología: Delegated Direct (trabajo multi-archivo, contexto pesado: dominio Go
 
 ## Verificación (evidencia observada)
 
-- V0: gofmt sólo archivos editados; `pnpm typecheck` 0; drift OpenAPI n/a (sin
-  cambios de contrato HTTP); preflight final --require-clean.
-- V1: vitest workspace (domain/ui/web); suite Go completa por
-  scripts/backend-test.sh (PostgreSQL desechable).
-- V2: spec navegador real (gate de organización).
+- V0: gofmt limpio en los 5 archivos Go editados (drift preexistente de main
+  NO tocado); `pnpm typecheck` workspace 0; drift OpenAPI 0 (sin cambios de
+  contrato HTTP); preflight inicial OK.
+- V1: vitest workspace PASS (domain 2335 incl. paridad 22 casos; ui
+  settings/ficha con los casos nuevos; web; isolation 16); suite Go completa
+  `scripts/backend-test.sh ./...` contra PostgreSQL desechable: 16 paquetes
+  ok y `internal/storage` TIMEOUT 600s SOLO por contención (corrió en
+  paralelo con el gate completo); re-run solo del paquete: ok 596.9s exit 0.
+- V2: gate de organización — corrida completa local SIN sharding: 201 ok /
+  6 fallos, todos interferencia cross-spec de la corrida unsharded (409 de
+  códigos duplicados entre specs que siembran los mismos códigos; el CI
+  parte el suite en 3 shards y no cruza esos specs). Re-run focal con los
+  3 specs que tocan el overlay: factory-construction-settings 4/4 ok,
+  policy-draft-lifecycle 4/4 ok, hinge-demand-bands 3/4 con el test #1699
+  fallando (2 defectos del PROPIO spec corregidos: acceso a la pestaña por
+  rol + bulk del mismo herraje para el default del preview). Re-run solo en
+  curso.
+- Ruby/proyectar-visual: cero archivos Ruby en el diff; CI cubre rake verify
+  y visual en el HEAD exacto.
 
 ## Entrega
 

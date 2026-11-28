@@ -215,4 +215,29 @@ describe('FactoryConstructionPolicy (#875)', () => {
     const restoredComponent = restoreInheritance(restoredFloor, 'comp-1');
     expect(restoredComponent.componentOverrides?.['comp-1']).toBeUndefined();
   });
+
+  it('sigue validando los bounds de componentOverrides junto a la familia nueva (#1699)', () => {
+    // Regresión: la validación de excepciones por componente existía en base
+    // y no debe perderse al añadir doorHingeDemand.
+    const invalid: FactoryConstructionPolicy = {
+      ...DEFAULT_FACTORY_CONSTRUCTION_POLICY,
+      componentOverrides: {
+        'comp-locura': {
+          componentId: 'comp-locura',
+          stationsCount: 11,
+          maxSpacingMm: -5,
+          startMarginMm: 2,
+          endMarginMm: 900,
+          provenance: 'component',
+        },
+      },
+    };
+    const issues = validateConstructionPolicy(invalid).issues;
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: stationsCount must be between 1 and 10'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: maxSpacingMm must be a positive finite number'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: declare either stationsCount or maxSpacingMm, never both'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: startMarginMm must be between 10mm and 300mm'))).toBe(true);
+    expect(issues.some((issue) => issue.includes('componentOverrides.comp-locura: endMarginMm must be between 10mm and 300mm'))).toBe(true);
+    expect(validateConstructionPolicy(DEFAULT_FACTORY_CONSTRUCTION_POLICY).valid).toBe(true);
+  });
 });

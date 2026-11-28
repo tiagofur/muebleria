@@ -716,9 +716,11 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
         ...catalog.modules.filter((m) => m.id !== HWG_TALL_MODULE && m.id !== HWG_FLAT_MODULE),
         {
           // Sin tabla en la bisagra: la demanda deriva de la POLÍTICA. La
-          // línea bulk (mismo herraje que la primera opción del grupo) hace
-          // que el PREVIEW del módulo tenga elección por defecto — la banda
-          // la reemplaza (3×BLUM), igual que en la cotización.
+          // línea POR ROL (sin hardwareId, patrón del fixture #1579) declara
+          // el grupo al preview — así tiene elección por defecto (primera
+          // opción = BLUM) y la banda la reemplaza (3×BLUM), igual que en la
+          // cotización. Con hardwareId el grupo no entra al gate del preview
+          // y sale bloqueado.
           id: HWG_TALL_MODULE,
           code: 'HWG-ALTO-1078',
           name: 'Despensa 2100 (banda)',
@@ -726,7 +728,7 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
           externalDims: { width: 600, height: 2100, depth: 560 },
           components: [],
           hardwareLines: [
-            { id: 'e2e1699-tall-bulk', quantity: 1, optionRole: 'BISAGRA', hardwareId: HWG_BLUM },
+            { id: 'e2e1699-tall-bulk', quantity: 1, optionRole: 'BISAGRA' },
           ],
         },
         {
