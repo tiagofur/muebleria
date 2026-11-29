@@ -633,6 +633,95 @@ describe('HardwareCatalog — kit con partes anidadas (#1422 owner)', () => {
   });
 });
 
+describe('HardwareCatalog — Lado de la bisagra pos:hinge (#1734)', () => {
+  const kit: Hardware = { id: 'kit-1', code: 'HER-BIS-QA', name: 'Bisagra QA', unit: 'set', costPerUnit: 89, active: true };
+  const copa: Hardware = {
+    id: 'copa-1',
+    code: 'HER-BIS-QA-COPA',
+    name: 'Bisagra QA — Copa (fija al mueble)',
+    unit: 'piece',
+    costPerUnit: 0,
+    active: true,
+    kitHardwareId: 'kit-1',
+    designParts: [{ componentName: 'HER-BIS-QA-COPA', actorMembership: 'body', label: 'pos:hinge:0:-37:0' }],
+  } as Hardware;
+  const brazo: Hardware = {
+    id: 'brazo-1',
+    code: 'HER-BIS-QA-BRAZO',
+    name: 'Bisagra QA — Brazo (móvil de la puerta)',
+    unit: 'piece',
+    costPerUnit: 0,
+    active: true,
+    kitHardwareId: 'kit-1',
+  };
+  const agregado = {
+    id: 'agr-1',
+    code: 'AGR-PUE-QA',
+    name: 'Puerta QA',
+    commercialKitHardwareId: 'kit-1',
+    rigidMembers: [
+      { memberId: 'hinge_cup', role: 'hinge_cup', source: { kind: 'fixed', fixed: { hardwareId: 'copa-1' } }, placement: { x: { ref: 'min', offsetMm: 0 }, y: { ref: 'min', offsetMm: 0 }, z: { ref: 'min', offsetMm: 0 } }, bomRole: 'included_in_kit', actorMembership: 'body' },
+    ],
+  } as never;
+
+  async function openKit() {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn();
+    const onUpdateAgregado = vi.fn();
+    render(
+      <HardwareCatalog
+        hardware={[kit, copa, brazo]}
+        onCreate={vi.fn()}
+        onUpdate={onUpdate}
+        onDeactivate={vi.fn()}
+        onReactivate={vi.fn()}
+        agregados={[agregado]}
+        onUpdateAgregado={onUpdateAgregado}
+      />,
+    );
+    await user.click(screen.getByRole('row', { name: /^HER-BIS-QA\b/ }));
+    await user.click(screen.getByRole('button', { name: /Editar HER-BIS-QA$/i }));
+    return { user, onUpdate, onUpdateAgregado };
+  }
+
+  it('muestra el Lado y los desfases que el motor usa (no Izquierda/0)', async () => {
+    await openKit();
+    expect((screen.getByTestId('hardware-form-kit-part-xref-HER-BIS-QA-COPA') as HTMLSelectElement).value).toBe('hinge');
+    expect((screen.getByTestId('hardware-form-kit-part-yoffset-HER-BIS-QA-COPA') as HTMLInputElement).value).toBe('-37');
+    expect(screen.getByTestId('hardware-form-kit-part-xref-hint-HER-BIS-QA-COPA').textContent).toMatch(/mano de la puerta/);
+  });
+
+  it('editar otro campo conserva pos:hinge y la receta nunca recibe el ref hinge', async () => {
+    const { user, onUpdate, onUpdateAgregado } = await openKit();
+    await user.selectOptions(screen.getByTestId('hardware-form-kit-part-actor-HER-BIS-QA-COPA'), 'actor:door');
+    await vi.waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith(
+        'copa-1',
+        expect.objectContaining({
+          designParts: [expect.objectContaining({ actorMembership: 'actor:door', label: 'pos:hinge:0:-37:0' })],
+        }),
+      );
+    });
+    for (const [synced] of onUpdateAgregado.mock.calls as [{ rigidMembers: { placement?: { x?: { ref?: string } } }[] }][]) {
+      for (const m of synced.rigidMembers) expect(m.placement?.x?.ref).not.toBe('hinge');
+    }
+  });
+
+  it('el taller puede elegir «Lado de la bisagra» y se persiste pos:hinge', async () => {
+    const { user, onUpdate } = await openKit();
+    const xRef = screen.getByTestId('hardware-form-kit-part-xref-HER-BIS-QA-BRAZO');
+    await user.selectOptions(xRef, 'hinge');
+    await vi.waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith(
+        'brazo-1',
+        expect.objectContaining({
+          designParts: [expect.objectContaining({ label: 'pos:hinge:0:0:0' })],
+        }),
+      );
+    });
+  });
+});
+
 describe('HardwareCatalog — Dimensiones W×H×D (#1453 F1)', () => {
   const dimensionedHardware: Hardware = {
     ...sampleHardware,

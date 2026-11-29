@@ -52,7 +52,22 @@ const KIT_PART_XREF_OPTIONS = [
   { value: 'min', label: 'Izquierda' },
   { value: 'max', label: 'Derecha' },
   { value: 'center', label: 'Centro' },
+  // #1734 (#1715): la pieza va al costado de la bisagra — sirve a las dos manos.
+  { value: 'hinge', label: 'Lado de la bisagra (puerta)' },
 ] as const;
+
+type KitPartXRef = (typeof KIT_PART_XREF_OPTIONS)[number]['value'];
+
+/** #1734: Offset X al cambiar de Lado — derecha niega, centro vuelve a 0. */
+function offsetForXRef(nextRef: KitPartXRef, currentOffsetMm: number): number {
+  const absOff = Math.abs(currentOffsetMm);
+  if (nextRef === 'max') return -absOff;
+  if (nextRef === 'center') return 0;
+  return absOff;
+}
+
+const KIT_PART_HINGE_HINT =
+  'Sigue la mano de la puerta: costado derecho en puerta derecha, izquierdo en puerta izquierda. Sólo aplica a piezas montadas en puerta; en ensambles (cajones) se ignora.';
 
 export interface HardwareFormModalProps {
   /** K4 #1032: saved identity of the edited item, shown in the title. */
@@ -554,14 +569,11 @@ export function HardwareFormModal({
                           className="select select--sm"
                           value={partConfig.xRef}
                           onChange={(e) => {
-                            const nextRef = e.target.value as 'min' | 'max' | 'center';
-                            const absOff = Math.abs(partConfig.xOffsetMm);
-                            const nextOff =
-                              nextRef === 'max' ? -absOff : nextRef === 'min' ? absOff : 0;
+                            const nextRef = e.target.value as KitPartXRef;
                             onUpdateKitPartConfig(part, {
                               ...partConfig,
                               xRef: nextRef,
-                              xOffsetMm: nextOff,
+                              xOffsetMm: offsetForXRef(nextRef, partConfig.xOffsetMm),
                             });
                           }}
                           data-testid={`hardware-form-kit-part-xref-${part.code}`}
@@ -572,6 +584,11 @@ export function HardwareFormModal({
                             </option>
                           ))}
                         </select>
+                        {partConfig.xRef === 'hinge' ? (
+                          <span className="catalog-form__hint" data-testid={`hardware-form-kit-part-xref-hint-${part.code}`}>
+                            {KIT_PART_HINGE_HINT}
+                          </span>
+                        ) : null}
                       </label>
 
                       <label className="catalog-form__field">
@@ -705,11 +722,11 @@ export function HardwareFormModal({
                 <select
                   value={childPartConfig.xRef}
                   onChange={(e) => {
-                    const nextRef = e.target.value as 'min' | 'max' | 'center';
-                    const absOff = Math.abs(childPartConfig.xOffsetMm);
-                    const nextOff =
-                      nextRef === 'max' ? -absOff : nextRef === 'min' ? absOff : 0;
-                    updateChildPartConfig({ xRef: nextRef, xOffsetMm: nextOff });
+                    const nextRef = e.target.value as KitPartXRef;
+                    updateChildPartConfig({
+                      xRef: nextRef,
+                      xOffsetMm: offsetForXRef(nextRef, childPartConfig.xOffsetMm),
+                    });
                   }}
                   data-testid="hardware-part-kinematics-xref"
                 >
@@ -719,6 +736,11 @@ export function HardwareFormModal({
                     </option>
                   ))}
                 </select>
+                {childPartConfig.xRef === 'hinge' ? (
+                  <span className="catalog-form__hint" data-testid="hardware-part-kinematics-xref-hint">
+                    {KIT_PART_HINGE_HINT}
+                  </span>
+                ) : null}
               </label>
             </div>
             <div className="catalog-form__row">

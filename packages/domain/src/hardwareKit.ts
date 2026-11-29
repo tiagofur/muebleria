@@ -731,7 +731,12 @@ export function isHardwareKitPart(h: { readonly kitHardwareId?: string }): boole
 
 export interface KitPartPlacementConfig {
   readonly actorMembership: string;
-  readonly xRef: 'min' | 'max' | 'center';
+  /**
+   * #1734: `hinge` (#1715) = costado del lado de bisagra de la puerta. Es una
+   * declaración de pieza montada en PUERTA: como miembro de receta de un
+   * ensamble no aplica (ver kitPartMemberConfig).
+   */
+  readonly xRef: 'min' | 'max' | 'center' | 'hinge';
   readonly xOffsetMm: number;
   readonly yOffsetMm: number;
   readonly zOffsetMm: number;
@@ -750,7 +755,12 @@ export function formatKitPartPlacementLabel(
 
 export function parseKitPartPlacementLabel(
   label: string | undefined,
-): Pick<KitPartPlacementConfig, 'xRef' | 'xOffsetMm' | 'yOffsetMm' | 'zOffsetMm'> | null {
+): {
+  readonly xRef: 'min' | 'max' | 'center';
+  readonly xOffsetMm: number;
+  readonly yOffsetMm: number;
+  readonly zOffsetMm: number;
+} | null {
   if (!label || !label.startsWith(KIT_PART_POS_PREFIX)) return null;
   const parts = label.slice(KIT_PART_POS_PREFIX.length).split(':');
   if (parts.length !== 4) return null;
@@ -831,7 +841,9 @@ export function resolveKitPartConfig(
 ): KitPartPlacementConfig {
   const fallback = inferDefaultKitPartConfig(part, agregado?.code ?? '');
   const dp = part.designParts?.[0];
-  const parsedLabel = parseKitPartPlacementLabel(dp?.label);
+  // #1734: el editor lee también `hinge` — antes caía al default inferido
+  // (Izquierda/0) y al editar cualquier campo reescribía la etiqueta.
+  const parsedLabel = parseKitPartDoorPlacementLabel(dp?.label);
   const member = part.id
     ? agregado?.rigidMembers?.find((m) => m.source?.fixed?.hardwareId === part.id)
     : undefined;
@@ -842,7 +854,7 @@ export function resolveKitPartConfig(
     fallback.actorMembership;
 
   const memberXRef = member?.placement?.x?.ref;
-  const xRef: 'min' | 'max' | 'center' =
+  const xRef: KitPartPlacementConfig['xRef'] =
     parsedLabel?.xRef ??
     (memberXRef === 'min' || memberXRef === 'max' || memberXRef === 'center'
       ? memberXRef
@@ -872,6 +884,28 @@ export function resolveKitPartConfig(
     xOffsetMm,
     yOffsetMm,
     zOffsetMm,
+  };
+}
+
+/**
+ * #1734: configuración de una pieza de kit como MIEMBRO de receta de un
+ * ensamble. Una etiqueta `pos:hinge` declara una pieza montada en puerta: el
+ * eje del ensamble no tiene ref `hinge`, así que la etiqueta no aplica y el
+ * miembro toma la colocación sin declaración (la misma que sin etiqueta).
+ * Espejo Go: syncAgregadoRigidMembersFromCatalog / kitPartMember (layout.go).
+ */
+export function kitPartMemberConfig(
+  part: Parameters<typeof resolveKitPartConfig>[0],
+  agregado?: Parameters<typeof resolveKitPartConfig>[1],
+): KitPartPlacementConfig & { readonly xRef: 'min' | 'max' | 'center' } {
+  const cfg = resolveKitPartConfig(part, agregado);
+  if (cfg.xRef !== 'hinge') return cfg as KitPartPlacementConfig & { readonly xRef: 'min' | 'max' | 'center' };
+  const withoutLabel = {
+    ...part,
+    designParts: part.designParts?.map((dp, i) => (i === 0 ? { ...dp, label: undefined } : dp)),
+  };
+  return resolveKitPartConfig(withoutLabel, agregado) as KitPartPlacementConfig & {
+    readonly xRef: 'min' | 'max' | 'center';
   };
 }
 
@@ -1239,7 +1273,7 @@ function newKitPartMembers(
   },
   agregado: { readonly id: string; readonly code: string },
 ): any[] {
-  const cfg = resolveKitPartConfig(part, agregado);
+  const cfg = kitPartMemberConfig(part, agregado);
   const safeMemberId = `part_${part.code.toLowerCase().replace(/[^a-z0-9_]/g, '_')}`;
   // #1518 F1 (was #1512): piezas del catálogo — un miembro POR pieza con el
   // placement derivado del ancla (left→min/+, right→max/−). El pos: label NO

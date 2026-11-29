@@ -956,7 +956,11 @@ func syncAgregadoRigidMembersFromCatalog(agr domain.Agregado, catalog domain.Cat
 					// each side was being flattened onto the same X (superposed
 					// SKPs) before the label ruled.
 					dp := hw.DesignParts[0]
-					if xRef, xOff, yOff, zOff, okPos := parseKitPartPlacementLabelGo(dp.Label); okPos {
+					// #1734: a pos:hinge label declares a DOOR-mounted piece; the
+					// assembly axis has no hinge ref, so the label does not apply
+					// to a recipe member (same as no declaration — TS
+					// kitPartMemberConfig parity).
+					if xRef, xOff, yOff, zOff, okPos := parseKitPartPlacementLabelGo(dp.Label); okPos && xRef != domain.AxisRefHinge {
 						rm.Placement.X.Ref = xRef
 						rm.Placement.X.OffsetMm = xOff
 						rm.Placement.X.OffsetFormula = nil
@@ -1185,7 +1189,8 @@ func kitPartMember(hw domain.Hardware, agrCode string, hand string) domain.Agreg
 		if strings.TrimSpace(dp.ActorMembership) != "" {
 			actor = strings.TrimSpace(dp.ActorMembership)
 		}
-		if parsedRef, px, py, pz, okPos := parseKitPartPlacementLabelGo(dp.Label); okPos {
+		// #1734: pos:hinge is a door-board declaration — not a member anchor.
+		if parsedRef, px, py, pz, okPos := parseKitPartPlacementLabelGo(dp.Label); okPos && parsedRef != domain.AxisRefHinge {
 			xRef = parsedRef
 			xOff = px
 			yOff = py
