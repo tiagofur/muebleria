@@ -2046,7 +2046,9 @@
             var codes = [];
             for (var i = 0; i < groups.length; i++) {
               var g = groups[i];
-              if (g && g.kind === "hardware" && g.code && codes.indexOf(g.code) === -1) codes.push(g.code);
+              // #1580: agregado groups (drawer systems, doors) ride the
+              // same defaults map and render in the same card.
+              if (g && (g.kind === "hardware" || g.kind === "agregado") && g.code && codes.indexOf(g.code) === -1) codes.push(g.code);
             }
             return codes;
           },
@@ -2061,6 +2063,14 @@
             var list = (window.GraneteUI.inspector.getHardwareCatalog && window.GraneteUI.inspector.getHardwareCatalog()) || [];
             for (var i = 0; i < list.length; i++) {
               if (list[i] && list[i].id === id) return list[i];
+            }
+            return null;
+          },
+          // #1580: names the members of an agregado group (drawer systems).
+          agregadoById: function (id) {
+            var list = (window.GraneteUI.inspector.getAgregadosCatalog && window.GraneteUI.inspector.getAgregadosCatalog()) || [];
+            for (var i = 0; i < list.length; i++) {
+              if (list[i] && (list[i].id === id || list[i].code === id)) return list[i];
             }
             return null;
           },

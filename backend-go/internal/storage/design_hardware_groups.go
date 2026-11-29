@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
@@ -21,7 +22,26 @@ type ConsumedHardwareOptionGroup struct {
 	// items; project scope: project items) whose por-grupo demand carries
 	// this group.
 	ConsumedBy int `json:"consumed_by"`
+	// Kind (#1580) says which block of the card the group belongs to:
+	//   - "hardware": por-grupo hardware demand (#1252, unchanged);
+	//   - "agregado": an interchangeable sub-assembly role the definitions
+	//     place (drawer system, doors — #1482); members are agregado ids;
+	//   - "accessory": a kit-linked insert group (galería/BOXCOVER/BOXCAP,
+	//     option_groups.kit_hardware_id, #1502/#1555) offered by the
+	//     commercial kit of a consumed agregado; members are hardware ids.
+	Kind string `json:"kind"`
+	// AgregadoIDs (accessory only) lists the agregado options whose kit
+	// offers this group, so a client offers the insert only under the
+	// drawer system that really carries it — never derived client-side.
+	AgregadoIDs []string `json:"agregado_ids,omitempty"`
 }
+
+// Kinds of a consumed option group (#1580).
+const (
+	ConsumedGroupKindHardware  = "hardware"
+	ConsumedGroupKindAgregado  = "agregado"
+	ConsumedGroupKindAccessory = "accessory"
+)
 
 // DesignConsumedHardwareOptionGroups is the read model behind
 // GET /api/designs/{designId}/hardware-option-groups. Scope=design lists
@@ -71,12 +91,23 @@ func (s *PostgresStore) GetDesignConsumedHardwareOptionGroups(ctx context.Contex
 	}, nil
 }
 
-// consumedHardwareGroupsForDefinitions joins consumed roles against the
-// catalog's kind=hardware option groups. A consumed role with no matching
-// group is skipped: the card can only offer groups a member can actually be
-// chosen for (stale roles surface at the quote gate instead).
+// consumedHardwareGroupsForDefinitions projects every option group the
+// definitions consume, in three kinds (#1580):
+//   - hardware: consumed roles joined against kind=hardware groups that are
+//     NOT kit-linked (#1252). A consumed role with no matching group is
+//     skipped: the card only offers groups a member can be chosen for.
+//   - agregado: the option roles of the module's and structure's agregado
+//     instances joined against kind=agregado groups, members = ACTIVE
+//     agregados (the same membership the plugin's selector and the
+//     server composition use).
+//   - accessory: the kit-linked hardware groups of the commercial kit (and
+//     height-variant kits, #1493) of every active member of a consumed
+//     agregado group, members = ACTIVE hardware.
+//
+// Output is sorted by kind block (hardware, agregado, accessory) then code.
 func consumedHardwareGroupsForDefinitions(cat domain.Catalog, definitionIDs []string, choices map[string]string) []ConsumedHardwareOptionGroup {
 	roleDefs := map[string]map[string]bool{}
+	agregadoRoleDefs := map[string]map[string]bool{}
 	for _, id := range definitionIDs {
 		var module *domain.Module
 		for i := range cat.Modules {
@@ -89,16 +120,16 @@ func consumedHardwareGroupsForDefinitions(cat domain.Catalog, definitionIDs []st
 			continue
 		}
 		for _, role := range engine.CollectModuleConsumedHardwareRoles(*module, cat) {
-			if roleDefs[role] == nil {
-				roleDefs[role] = map[string]bool{}
-			}
-			roleDefs[role][id] = true
+			markConsumed(roleDefs, role, id)
+		}
+		for _, role := range moduleAgregadoOptionRoles(*module, cat) {
+			markConsumed(agregadoRoleDefs, role, id)
 		}
 	}
 
 	out := []ConsumedHardwareOptionGroup{}
 	for _, group := range cat.OptionGroups {
-		if group.Kind != "hardware" {
+		if group.Kind != "hardware" || isKitLinkedGroup(group) {
 			continue
 		}
 		defs, ok := roleDefs[group.Code]
@@ -113,9 +144,179 @@ func consumedHardwareGroupsForDefinitions(cat domain.Catalog, definitionIDs []st
 			OptionIDs:        members,
 			ChosenHardwareID: choices[group.Code],
 			ConsumedBy:       len(defs),
+			Kind:             ConsumedGroupKindHardware,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+
+	activeAgregados := map[string]domain.Agregado{}
+	for _, agr := range cat.Agregados {
+		if agr.Active {
+			activeAgregados[agr.ID] = agr
+		}
+	}
+	activeHardware := map[string]bool{}
+	for _, hw := range cat.Hardware {
+		if hw.Active {
+			activeHardware[hw.ID] = true
+		}
+	}
+
+	// accessory code → (agregado ids offering it, definitions consuming it)
+	accessoryAgregados := map[string][]string{}
+	accessoryDefs := map[string]map[string]bool{}
+	agregadoGroups := []ConsumedHardwareOptionGroup{}
+	for _, group := range cat.OptionGroups {
+		if group.Kind != "agregado" {
+			continue
+		}
+		defs, ok := agregadoRoleDefs[strings.ToUpper(strings.TrimSpace(group.Code))]
+		if !ok {
+			continue
+		}
+		members := []string{}
+		for _, optionID := range group.OptionIDs {
+			agr, active := activeAgregados[optionID]
+			if !active {
+				continue
+			}
+			members = append(members, optionID)
+			for _, acc := range kitLinkedGroupsForAgregado(agr, cat) {
+				if !containsID(accessoryAgregados[acc.Code], optionID) {
+					accessoryAgregados[acc.Code] = append(accessoryAgregados[acc.Code], optionID)
+				}
+				for def := range defs {
+					markConsumed(accessoryDefs, acc.Code, def)
+				}
+			}
+		}
+		agregadoGroups = append(agregadoGroups, ConsumedHardwareOptionGroup{
+			Code:             group.Code,
+			Name:             group.Name,
+			OptionIDs:        members,
+			ChosenHardwareID: choices[group.Code],
+			ConsumedBy:       len(defs),
+			Kind:             ConsumedGroupKindAgregado,
+		})
+	}
+
+	accessoryGroups := []ConsumedHardwareOptionGroup{}
+	seenAccessory := map[string]bool{}
+	for _, group := range cat.OptionGroups {
+		if group.Kind != "hardware" || !isKitLinkedGroup(group) || seenAccessory[group.Code] {
+			continue
+		}
+		agregadoIDs, ok := accessoryAgregados[group.Code]
+		if !ok {
+			continue
+		}
+		seenAccessory[group.Code] = true
+		members := []string{}
+		// Same code across variant kits merges members (the projection the
+		// plugin's configurator already uses, buildAccessoryGroupsForAgregado).
+		for _, other := range cat.OptionGroups {
+			if other.Code != group.Code || other.Kind != "hardware" || !isKitLinkedGroup(other) {
+				continue
+			}
+			for _, optionID := range other.OptionIDs {
+				if activeHardware[optionID] && !containsID(members, optionID) {
+					members = append(members, optionID)
+				}
+			}
+		}
+		ids := append([]string(nil), agregadoIDs...)
+		sort.Strings(ids)
+		accessoryGroups = append(accessoryGroups, ConsumedHardwareOptionGroup{
+			Code:             group.Code,
+			Name:             group.Name,
+			OptionIDs:        members,
+			ChosenHardwareID: choices[group.Code],
+			ConsumedBy:       len(accessoryDefs[group.Code]),
+			Kind:             ConsumedGroupKindAccessory,
+			AgregadoIDs:      ids,
+		})
+	}
+
+	byCode := func(list []ConsumedHardwareOptionGroup) {
+		sort.Slice(list, func(i, j int) bool { return list[i].Code < list[j].Code })
+	}
+	byCode(out)
+	byCode(agregadoGroups)
+	byCode(accessoryGroups)
+	out = append(out, agregadoGroups...)
+	return append(out, accessoryGroups...)
+}
+
+func markConsumed(index map[string]map[string]bool, code, definitionID string) {
+	if index[code] == nil {
+		index[code] = map[string]bool{}
+	}
+	index[code][definitionID] = true
+}
+
+func isKitLinkedGroup(group domain.OptionGroup) bool {
+	return group.KitHardwareID != nil && strings.TrimSpace(*group.KitHardwareID) != ""
+}
+
+func containsID(list []string, id string) bool {
+	for _, item := range list {
+		if item == id {
+			return true
+		}
+	}
+	return false
+}
+
+// moduleAgregadoOptionRoles lists the option roles (upper-cased, trimmed) of
+// the module's own agregado instances and of its structure's — the same
+// instances the workshop projection turns into agregadoRoles (#1482).
+func moduleAgregadoOptionRoles(module domain.Module, cat domain.Catalog) []string {
+	roles := []string{}
+	seen := map[string]bool{}
+	record := func(instances []domain.ModuleAgregadoInstance) {
+		for _, inst := range instances {
+			code := strings.ToUpper(strings.TrimSpace(inst.OptionRole))
+			if code == "" || seen[code] {
+				continue
+			}
+			seen[code] = true
+			roles = append(roles, code)
+		}
+	}
+	record(module.Agregados)
+	if module.StructureID != "" {
+		for _, st := range cat.Structures {
+			if st.ID == module.StructureID {
+				record(st.Agregados)
+				break
+			}
+		}
+	}
+	return roles
+}
+
+// kitLinkedGroupsForAgregado returns the kit-linked hardware groups offered
+// by the agregado's commercial kit and by its height-variant kits (#1493).
+func kitLinkedGroupsForAgregado(agr domain.Agregado, cat domain.Catalog) []domain.OptionGroup {
+	kits := map[string]bool{}
+	if agr.CommercialKitHardwareID != nil && strings.TrimSpace(*agr.CommercialKitHardwareID) != "" {
+		kits[strings.TrimSpace(*agr.CommercialKitHardwareID)] = true
+	}
+	for _, vs := range agr.VariantSets {
+		for _, v := range vs.Variants {
+			if kit := strings.TrimSpace(v.CommercialKitHardwareID); kit != "" {
+				kits[kit] = true
+			}
+		}
+	}
+	if len(kits) == 0 {
+		return nil
+	}
+	out := []domain.OptionGroup{}
+	for _, group := range cat.OptionGroups {
+		if group.Kind == "hardware" && isKitLinkedGroup(group) && kits[strings.TrimSpace(*group.KitHardwareID)] {
+			out = append(out, group)
+		}
+	}
 	return out
 }
 

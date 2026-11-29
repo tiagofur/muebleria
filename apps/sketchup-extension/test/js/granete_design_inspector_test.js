@@ -1549,6 +1549,79 @@ function run() {
     assert.strictEqual(mod.refreshDefaults(), false, 'pending draft suppresses the read');
     assert.strictEqual(ctx.sketchupCalls.length, before, 'no bridge call was issued');
   });
+
+  // --- #1580: «Herrajes del diseño» lists herrajes, sistemas and insertos;
+  // an insert is offered only under the drawer system that carries it, and
+  // the draft → Aplicar flow writes an agregado group's default.
+  test('#1580 design card lists hardware, agregado and insert blocks and applies an agregado default', () => {
+    const ctx = createSandbox();
+    const mod = ctx.sandbox.window.GraneteUI.designInspector;
+    const AGREGADOS = { 'agr-merivo': { id: 'agr-merivo', name: 'MERIVOBOX' }, 'agr-tandem': { id: 'agr-tandem', name: 'Tandembox' } };
+    const HARDWARE = { 'hw-bis': { id: 'hw-bis', name: 'Bisagra CL' }, 'hw-gal': { id: 'hw-gal', name: 'Galería' }, 'hw-cap': { id: 'hw-cap', name: 'Boxcap' } };
+    initModule(ctx.sandbox, {
+      agregadoById: (id) => AGREGADOS[id],
+      hardwareById: (id) => HARDWARE[id],
+      getHardwareGroupCodes: () => ['BISAGRA'],
+      getHardwareGroup: () => ({ optionIds: ['hw-bis'] })
+    });
+    mod.onBindingStatus(CONNECTED_A);
+    mod.handleNoSelection();
+    const requestId = ctx.sketchupCalls[0][1].requestId;
+    mod.onDesignDefaults({
+      requestId, designId: 'd-a', status: 'ready', workingVersion: 'v1',
+      authoringDefaults: { materialChoices: { INTERIOR: 'mat-white', SISTEMA_CAJON: 'agr-merivo', GALERIA: 'hw-gal' } }
+    });
+    mod.onHardwareGroups({
+      requestId, designId: 'd-a', status: 'ready', scope: 'design',
+      groups: [
+        { code: 'BISAGRA', name: 'Bisagras', optionIds: ['hw-bis'], consumedBy: 1 },
+        { code: 'SISTEMA_CAJON', name: 'Sistema de cajón', optionIds: ['agr-merivo', 'agr-tandem'], consumedBy: 1, kind: 'agregado' },
+        { code: 'GALERIA', name: 'Galería', optionIds: ['hw-gal'], consumedBy: 1, kind: 'accessory', agregadoIds: ['agr-merivo'] },
+        { code: 'BOXCAP', name: 'Boxcap', optionIds: ['hw-cap'], consumedBy: 1, kind: 'accessory', agregadoIds: ['agr-tandem'] }
+      ]
+    });
+    mod.render();
+
+    const hwBody = () => ctx.document.getElementById('design-inspector-hardware-body');
+    const ids = () => hwBody().children.map((c) => c.id);
+    assert.deepStrictEqual(ids(), [
+      'design-inspector-hardware-block-hardware', 'design-inspector-row-BISAGRA',
+      'design-inspector-hardware-block-agregado', 'design-inspector-row-SISTEMA_CAJON',
+      'design-inspector-hardware-block-accessory', 'design-inspector-row-GALERIA'
+    ], 'three blocks; only the insert of the chosen drawer system (MERIVOBOX) is offered');
+    assert.ok(/MERIVOBOX/.test(ctx.document.getElementById('design-inspector-row-SISTEMA_CAJON').textContent),
+      'the agregado row is named from the agregado catalog');
+    const materialRowIds = ctx.body().children.map((c) => c.id).filter(Boolean);
+    assert.ok(!materialRowIds.includes('design-inspector-row-SISTEMA_CAJON') && !materialRowIds.includes('design-inspector-row-GALERIA'),
+      'projected groups never render as material rows');
+
+    // Draft another drawer system: the insert block follows it.
+    mod.applyHardwarePick('SISTEMA_CAJON', 'agr-tandem');
+    mod.render();
+    assert.ok(ids().includes('design-inspector-row-BOXCAP') && !ids().includes('design-inspector-row-GALERIA'),
+      'the drafted drawer system offers ITS insert group');
+
+    ctx.document.getElementById('design-inspector-apply').click();
+    const applies = ctx.sketchupCalls.filter((c) => c[0] === 'apply_design_defaults');
+    assert.strictEqual(applies.length, 1, 'one Aplicar = one PUT');
+    assert.strictEqual(applies[0][1].authoringDefaults.materialChoices.SISTEMA_CAJON, 'agr-tandem');
+    assert.strictEqual(applies[0][1].expectedWorkingVersion, 'v1');
+  });
+
+  test('#1580 a hardware-only projection keeps the #1252 card without block headings', () => {
+    const ctx = createSandbox();
+    const mod = ctx.sandbox.window.GraneteUI.designInspector;
+    initModule(ctx.sandbox, { getHardwareGroupCodes: () => ['BISAGRA'], getHardwareGroup: () => ({ optionIds: ['hw-bis'] }), hardwareById: () => null });
+    mod.onBindingStatus(CONNECTED_A);
+    mod.handleNoSelection();
+    const requestId = ctx.sketchupCalls[0][1].requestId;
+    mod.onDesignDefaults({ requestId, designId: 'd-a', status: 'ready', workingVersion: 'v1', authoringDefaults: { materialChoices: {} } });
+    mod.onHardwareGroups({ requestId, designId: 'd-a', status: 'ready', scope: 'design',
+      groups: [{ code: 'BISAGRA', name: 'Bisagras', optionIds: ['hw-bis'], consumedBy: 1 }] });
+    mod.render();
+    const ids = ctx.document.getElementById('design-inspector-hardware-body').children.map((c) => c.id);
+    assert.deepStrictEqual(ids, ['design-inspector-row-BISAGRA']);
+  });
 }
 
 let failed = 0;

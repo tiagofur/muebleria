@@ -130,3 +130,52 @@ func TestHandleHardwareOptionGroups_InvalidDesignID(t *testing.T) {
 		t.Fatalf("status = %d, want 400 (body=%s)", rr.Code, rr.Body.String())
 	}
 }
+
+// #1580: the kind of every group and the agregado options of an insert
+// group ride the wire; a legacy row without kind is reported as hardware.
+func TestHandleHardwareOptionGroups_KindsAndAccessoryAgregados(t *testing.T) {
+	store := &stubStore{hardwareOptionGroups: &storage.DesignConsumedHardwareOptionGroups{
+		DesignID:  designTestDesignID,
+		ProjectID: designTestProjectID,
+		Scope:     "design",
+		Groups: []storage.ConsumedHardwareOptionGroup{
+			{Code: "BISAGRA", Name: "Bisagras", OptionIDs: []string{"hw-cl"}, ConsumedBy: 1},
+			{Code: "SISTEMA_CAJON", Name: "Sistema de cajón", OptionIDs: []string{"agr-merivo"},
+				ChosenHardwareID: "agr-merivo", ConsumedBy: 1, Kind: storage.ConsumedGroupKindAgregado},
+			{Code: "GALERIA", Name: "Galería", OptionIDs: []string{"hw-gal"}, ConsumedBy: 1,
+				Kind: storage.ConsumedGroupKindAccessory, AgregadoIDs: []string{"agr-merivo"}},
+		},
+	}}
+	srv := &Server{Store: store}
+	req := designRequest(http.MethodGet, "/api/designs/"+designTestDesignID+"/hardware-option-groups", "", string(domain.RoleAdmin))
+	rr := httptest.NewRecorder()
+
+	srv.HandleDesignHardwareOptionGroups(rr, req)
+
+	if rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body=%s)", rr.Code, rr.Body.String())
+	}
+	var body struct {
+		Groups []struct {
+			Code        string   `json:"code"`
+			Kind        string   `json:"kind"`
+			AgregadoIDs []string `json:"agregado_ids"`
+		} `json:"groups"`
+	}
+	if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v (%s)", err, rr.Body.String())
+	}
+	kinds := []string{}
+	for _, g := range body.Groups {
+		kinds = append(kinds, g.Code+":"+g.Kind)
+	}
+	if len(kinds) != 3 || kinds[0] != "BISAGRA:hardware" || kinds[1] != "SISTEMA_CAJON:agregado" || kinds[2] != "GALERIA:accessory" {
+		t.Fatalf("kinds = %v", kinds)
+	}
+	if len(body.Groups[2].AgregadoIDs) != 1 || body.Groups[2].AgregadoIDs[0] != "agr-merivo" {
+		t.Fatalf("accessory agregado_ids = %v", body.Groups[2].AgregadoIDs)
+	}
+	if body.Groups[0].AgregadoIDs != nil {
+		t.Fatalf("a non-accessory group carries no agregado_ids, got %v", body.Groups[0].AgregadoIDs)
+	}
+}

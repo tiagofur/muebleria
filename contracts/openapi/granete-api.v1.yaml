@@ -14772,12 +14772,13 @@
           "code",
           "name",
           "option_ids",
-          "consumed_by"
+          "consumed_by",
+          "kind"
         ],
         "properties": {
           "code": {
             "type": "string",
-            "description": "Hardware option group code (kind=hardware, e.g. BISAGRA)."
+            "description": "Option group code (e.g. BISAGRA, SISTEMA_CAJON, GALERIA)."
           },
           "name": {
             "type": "string",
@@ -14797,6 +14798,22 @@
           "consumed_by": {
             "type": "integer",
             "description": "Distinct definitions whose por-grupo demand consumes this group (design scope: working-copy items; project scope: project items)."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "hardware",
+              "agregado",
+              "accessory"
+            ],
+            "description": "#1580: card block of the group. hardware = por-grupo hardware demand; agregado = interchangeable sub-assembly role (members are agregado ids); accessory = kit-linked insert group offered by a consumed agregado's commercial kit (members are hardware ids)."
+          },
+          "agregado_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "#1580, accessory only: agregado options whose commercial kit offers this insert group (sorted)."
           }
         }
       },

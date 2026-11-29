@@ -45,7 +45,9 @@ module Granete
                                'name' => group.name,
                                'optionIds' => group.option_ids,
                                'chosenHardwareId' => group.chosen_hardware_id,
-                               'consumedBy' => group.consumed_by
+                               'consumedBy' => group.consumed_by,
+                               'kind' => group.kind || 'hardware',
+                               'agregadoIds' => Array(group.agregado_ids)
                              }
                            end
                          })

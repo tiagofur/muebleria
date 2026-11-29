@@ -50,8 +50,10 @@ module Granete
           DesignInheritance = Struct.new(:design_id, :project_id, :items, :inheritance_summary, keyword_init: true)
 
           # #1252: consumed hardware option groups for the Inspector card
+          # #1580: kind = hardware | agregado | accessory; agregado_ids = the
+          # agregado options whose kit offers an accessory (insert) group.
           HardwareOptionGroup = Struct.new(:code, :name, :option_ids, :chosen_hardware_id,
-                                           :consumed_by, keyword_init: true)
+                                           :consumed_by, :kind, :agregado_ids, keyword_init: true)
           DesignHardwareOptionGroups = Struct.new(:design_id, :project_id, :scope, :groups, keyword_init: true)
 
           # #784 R4: server-resolved definition-aware effective materials and modes
@@ -442,6 +444,9 @@ module Granete
         # (consumed hardware option groups for the Inspector card).
         module DesignHardwareOptionGroupsContract
           SCOPES = %w[design project].freeze
+          # #1580: a server that predates the field sends no kind — those are
+          # the #1252 hardware groups. An unknown kind fails closed.
+          KINDS = %w[hardware agregado accessory].freeze
 
           def self.parse!(body)
             raise Contract::ContractError, 'los grupos de herraje deben ser un objeto' unless body.is_a?(Hash)
@@ -476,8 +481,26 @@ module Granete
               code: code, name: entry['name'],
               option_ids: entry['option_ids'].dup.freeze,
               chosen_hardware_id: validate_chosen_hardware!(code, entry['chosen_hardware_id']),
-              consumed_by: entry['consumed_by']
+              consumed_by: entry['consumed_by'],
+              kind: validate_kind!(code, entry['kind']),
+              agregado_ids: validate_agregado_ids!(code, entry['agregado_ids'])
             )
+          end
+
+          def self.validate_kind!(code, kind)
+            return 'hardware' if kind.nil?
+            raise Contract::ContractError, "kind desconocido para #{code}: #{kind.inspect}" unless KINDS.include?(kind)
+
+            kind
+          end
+
+          def self.validate_agregado_ids!(code, ids)
+            return [].freeze if ids.nil?
+            unless ids.is_a?(Array) && ids.all? { |id| id.is_a?(String) && !id.empty? }
+              raise Contract::ContractError, "agregado_ids inválido para #{code}"
+            end
+
+            ids.dup.freeze
           end
 
           def self.validate_group_members!(code, option_ids)

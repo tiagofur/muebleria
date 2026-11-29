@@ -817,6 +817,35 @@ colocado en SketchUp, sin eliminarlo ni volver a insertarlo.
 inserto elegido; si cambiás el cajón a otro sistema sin insertos, la fila
 desaparece sola al instante.
 
+### 8d.5 Sistema de cajón e inserto por defecto del diseño
+
+**Para qué sirve:** decir una vez, para todo el diseño, qué sistema de cajón
+usan los muebles (por ejemplo MERIVOBOX) y con qué inserto (galería, BOXCOVER
+o BOXCAP), en vez de elegirlo mueble por mueble.
+
+**Pasos:**
+
+1. En SketchUp, con el modelo conectado, hacé clic en un lugar vacío (sin
+   nada seleccionado): el panel muestra el **Diseño**.
+2. En la tarjeta **Herrajes del diseño** aparecen tres bloques:
+   **Herrajes** (bisagras, correderas…), **Sistemas** (sistema de cajón,
+   puertas) e **Insertos**. Los insertos aparecen sólo para el sistema de
+   cajón elegido en el bloque **Sistemas**: si cambiás el sistema, cambian
+   los insertos que se ofrecen.
+3. Elegí el sistema y el inserto y pulsá **Aplicar**.
+4. Insertá un mueble desde **Biblioteca** sin tocar sus selectores: nace con
+   ese sistema y ese inserto, y figura como **Diseño**, no como
+   «Personalizado». La fila del inserto dice **Default del diseño**.
+
+Si en la Biblioteca elegís otro inserto a mano, ese mueble queda con tu
+elección. Si elegís otro sistema de cajón, el inserto del diseño se aplica
+sólo si pertenece a ese sistema; si no, el cajón lleva el inserto que trae
+por defecto. Los muebles que ya estaban en el modelo no cambian solos.
+
+**Cómo saber que quedó bien:** el mueble insertado muestra en el Inspector el
+sistema y el inserto del diseño, y al cambiar el default del diseño los
+muebles insertados sin tocar lo siguen.
+
 > Cada cambio de catálogo exige publicar una versión nueva: SketchUp no ve
 > la base de datos viva, ve la versión publicada (excepto el modo
 > desarrollo de biblioteca, que es de ingeniería — ver su propia entrada
