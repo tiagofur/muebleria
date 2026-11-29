@@ -154,6 +154,19 @@ async function seedFixtures(token: string): Promise<void> {
     const res = await api(token, 'POST', '/catalog/hardware', { id, code, name, unit: 'piece', cost_per_unit: 12 });
     expect(res.status, `create hardware ${code}: ${JSON.stringify(res.body)}`).toBe(201);
   }
+  // #1589: la receta referencia COMPONENT_ID — el componente existe de
+  // verdad (una receta colgante deja al catálogo compartido del shard sin
+  // poder publicar el release Standard, que falla cerrado ante referencias
+  // a recursos que no viajan en él).
+  const component = await api(token, 'POST', '/catalog/components', {
+    id: COMPONENT_ID, code: 'RCS-FONDO', name: 'Fondo cajón (gate)', placement: 'interno',
+    geometry_kind: 'rectangular_board', thickness_mm: 15,
+    length_mm: 500, width_mm: 542, length_formula: '', width_formula: '',
+    x_formula: '', y_formula: '', z_formula: '',
+    rotate_x: null, rotate_y: null, rotate_z: null,
+    default_edges: [], option_roles: ['INTERIOR'], notes: '', active: true,
+  });
+  expect(component.status, `create component: ${JSON.stringify(component.body)}`).toBe(201);
   // El POST crea la fila (v1) sin revisión; la receta entra con el PUT
   // guardado (If-Match v1 ⇒ v2 + revisión 1), igual que desde el editor.
   const created = await api(token, 'POST', '/catalog/agregados', recipeBody(KIT_A));

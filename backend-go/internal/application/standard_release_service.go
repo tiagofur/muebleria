@@ -205,6 +205,12 @@ func BuildStandardReleaseInputs(
 	if profileCount == 0 {
 		return nil, nil, ErrNoHardwareProfileResource
 	}
+	// #1589: a frozen resource must never point at one the release does not
+	// carry (excluded non-UUID or missing) — fail closed naming each one. The
+	// skip list still rides along so the caller can report it.
+	if err := checkReleaseReferences(catalog, inputs, skipped); err != nil {
+		return nil, skipped, err
+	}
 	return inputs, skipped, nil
 }
 

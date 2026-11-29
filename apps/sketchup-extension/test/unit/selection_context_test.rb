@@ -7,6 +7,7 @@ require_relative '../../src/granete_for_sketchup/library/layout_contract'
 require_relative '../../src/granete_for_sketchup/model/furniture_builder'
 require_relative '../../src/granete_for_sketchup/metadata/store'
 require_relative '../../src/granete_for_sketchup/motion/presentation_pose_store'
+require_relative '../../src/granete_for_sketchup/motion/hinge_side'
 require_relative '../../src/granete_for_sketchup/selection/capabilities'
 require_relative '../../src/granete_for_sketchup/selection/capability_reasons'
 require_relative '../../src/granete_for_sketchup/selection/selection_context'
@@ -139,6 +140,72 @@ class SelectionContextTest < Minitest::Test
 
     assert_equal [['door', false], ['drawer', false]], poses.call(@resolver.resolve(furniture).to_payload),
                  'un registro corrupto se publica cerrado, sin ocultar los demás actores'
+  end
+
+  # #1574: the door's hinge side travels on its actor, read from where its
+  # mounted hardware really sits (the edge the motion adapter pivots on) —
+  # a single door is never left to the card's 'left' default.
+  def test_door_actor_publishes_the_hinge_side_of_its_mounted_hardware
+    furniture, ref = furniture_with_door(hinge_center_x: 18.0)
+
+    assert_equal 'left', door_actor(furniture)['swingSide'],
+                 'bisagras más allá de la mitad (MAX-X) ⇒ left, el borde que pivota el adaptador'
+
+    furniture.definition.entities.to_a.last.bounds = center_bounds(2.0)
+
+    assert_equal 'right', door_actor(furniture)['swingSide'],
+                 'bisagras al borde MIN-X ⇒ right (hoy la puerta giraba por el lado de la jaladera)'
+    assert ref
+  end
+
+  def test_hinge_side_from_hardware_wins_over_the_door_swing_parameter
+    furniture, = furniture_with_door(hinge_center_x: 2.0, door_swing: 'left')
+
+    assert_equal 'right', door_actor(furniture)['swingSide'],
+                 'el herraje montado es el hecho: el parámetro no contradice al movimiento'
+  end
+
+  def test_without_mounted_hardware_the_door_swing_parameter_governs
+    furniture, = furniture_with_door(hinge_center_x: nil, door_swing: 'right')
+
+    assert_equal 'right', door_actor(furniture)['swingSide']
+  end
+
+  def test_without_hardware_nor_parameter_no_side_is_invented
+    furniture, = furniture_with_door(hinge_center_x: nil)
+
+    refute door_actor(furniture).key?('swingSide'),
+           'sin herrajes ni doorSwing la card conserva su convención interna'
+  end
+
+  def furniture_with_door(hinge_center_x:, door_swing: nil)
+    result = @builder.insert_furniture(@model, @provider.find_definition('kitchen-base-standard'),
+                                       { 'widthMm' => 700 })
+    furniture = @model.active_entities.instances.first
+    if door_swing
+      metadata = @store.read(furniture)
+      metadata['intent']['parameters'] = (metadata['intent']['parameters'] || {}).merge('doorSwing' => door_swing)
+      @store.write(furniture, metadata)
+    end
+    door = add_opening_child(furniture, result['instance_id'], 'door-1', 'role' => 'door', 'placement' => 'puerta')
+    door_box = Geom::BoundingBox.new(20.0)
+    door_box.min = Geom::Point3d.new(0.0, 0.0, 0.0)
+    door_box.max = Geom::Point3d.new(20.0, 1.0, 30.0)
+    door.bounds = door_box
+    if hinge_center_x
+      hinge = add_opening_child(furniture, result['instance_id'], 'hinge-1',
+                                'entityClass' => 'hardware', 'hostComponentInstanceId' => 'door-1')
+      hinge.bounds = center_bounds(hinge_center_x)
+    end
+    [furniture, result['instance_id']]
+  end
+
+  def center_bounds(center_x)
+    Struct.new(:center).new(Geom::Point3d.new(center_x, 0.5, 15.0))
+  end
+
+  def door_actor(furniture)
+    @resolver.resolve(furniture).to_payload['doorActors'].find { |actor| actor['kind'] == 'door' }
   end
 
   def add_opening_child(furniture, furniture_ref, instance_ref, intent)

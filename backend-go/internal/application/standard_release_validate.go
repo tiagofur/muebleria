@@ -131,7 +131,8 @@ func ValidateStandardDraft(
 func validateDraftCompile(release *domain.LibraryRelease, catalog domain.Catalog, materialCategories []domain.MaterialCategory, profiles []domain.HardwareProfile) (DraftCompileCheck, []SkippedReleaseResource) {
 	inputs, skipped, err := BuildStandardReleaseInputs(catalog, materialCategories, profiles)
 	if err != nil {
-		return DraftCompileCheck{OK: false, Error: err.Error()}, nil
+		// #1589: a dangling-reference rejection still reports the skips.
+		return DraftCompileCheck{OK: false, Error: err.Error()}, skipped
 	}
 	result, err := CompileLibraryRelease(CompilationInput{
 		Library:   &domain.ManufacturingLibrary{ID: release.LibraryID, Code: "0001", Kind: domain.LibraryKindStandard, Status: "active"},
