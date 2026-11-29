@@ -129,6 +129,7 @@ function buildSandbox() {
         delete_selected_furniture: (p) => bridgeCalls.push({ action: 'delete_selected_furniture', payload: JSON.parse(p) }),
         select_furniture: (p) => bridgeCalls.push({ action: 'select_furniture', payload: JSON.parse(p) }),
         open_material_selector: (p) => bridgeCalls.push({ action: 'open_material_selector', payload: JSON.parse(p) }),
+        toggle_door_motion: (p) => bridgeCalls.push({ action: 'toggle_door_motion', payload: JSON.parse(p) }),
         login: () => {}, logout: () => {}, close_dialog: () => {}
       }
     }
@@ -558,6 +559,42 @@ function runTests() {
     doorActors: [{ slotIndex: 0, kind: 'door' }]
   }));
   check(doorBtn() && doorBtn().textContent === 'Abrir', 'actor sin isOpen se interpreta cerrado');
+
+  // --- #1574: el lado de bisagra viaja desde Ruby (herrajes montados) —
+  // una puerta única con bisagras a la derecha NUNCA cae al default «left».
+  const doorTitle = () => descendants(el(sandbox, 'inspector-opening-accessories-container'))
+    .find((node) => node.className && String(node.className).includes('door-group-title'));
+  const toggleCalls = () => sandbox.__bridge.filter((c) => c.action === 'toggle_door_motion');
+  dialog.onSelectionChange(furnitureContext({
+    furnitureInstanceRef: 'ref-1574',
+    doorActors: [{ slotIndex: 0, kind: 'door', swingSide: 'right', isOpen: false }]
+  }));
+  check(doorTitle() && doorTitle().textContent === 'Puerta 1 · Derecha',
+    'puerta única con swingSide publicado se rotula con SU lado');
+  const before = toggleCalls().length;
+  doorBtn().onclick({ stopPropagation: () => {} });
+  const sent = toggleCalls()[before];
+  check(sent && sent.payload.swingSide === 'right' && sent.payload.doorSlotIndex === 0,
+    'Abrir envía el lado publicado, no el default de la convención');
+
+  // Sin dato publicado: una puerta única no inventa rótulo de lado.
+  dialog.onSelectionChange(furnitureContext({
+    furnitureInstanceRef: 'ref-1574b',
+    doorActors: [{ slotIndex: 0, kind: 'door', isOpen: false }]
+  }));
+  check(doorTitle() && doorTitle().textContent === 'Puerta 1',
+    'puerta única sin swingSide no se rotula con un lado desconocido');
+
+  // Par de puertas: cada una con su lado publicado (aunque contradiga el slot).
+  dialog.onSelectionChange(furnitureContext({
+    furnitureInstanceRef: 'ref-1574c',
+    doorActors: [{ slotIndex: 0, kind: 'door', swingSide: 'right' }, { slotIndex: 1, kind: 'door', swingSide: 'left' }]
+  }));
+  const titles = descendants(el(sandbox, 'inspector-opening-accessories-container'))
+    .filter((node) => node.className && String(node.className).includes('door-group-title'))
+    .map((node) => node.textContent);
+  check(titles.join('|') === 'Puerta 1 · Derecha|Puerta 2 · Izquierda',
+    'par de puertas: el rótulo sigue el lado publicado, no la convención de slots');
 
   return { success: true, testsPassed: passed };
 }

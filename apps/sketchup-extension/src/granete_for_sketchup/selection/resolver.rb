@@ -104,7 +104,7 @@ module Granete
               item_choices: intent['materialChoices'] || {}
             )
           )
-          publish_door_actors(context, entity)
+          publish_door_actors(context, entity, intent['parameters'] || {})
           context
         end
 
@@ -114,14 +114,20 @@ module Granete
         # #1717: each actor carries the pose it REALLY has — the record the
         # motion adapter keeps on the entity itself — so the button is right
         # for every furniture and after saving and reopening the model.
-        def publish_door_actors(context, entity)
+        # #1574: each door also carries the side it REALLY hinges on, so the
+        # card never invents it from the slot convention.
+        def publish_door_actors(context, entity, parameters = {})
           scanned = DoorActors.scan(entity, @metadata_store)
           actors = []
           scanned.doors.each_with_index do |door, slot_index|
-            actors << {
+            actor = {
               'slotIndex' => slot_index, 'kind' => 'door',
               'isOpen' => Motion::PresentationPoseStore.open?(door)
             }
+            side = door_swing_side(door, scanned.hardware_by_host["door-comp-#{slot_index}"],
+                                   slot_index, scanned.doors.size, parameters)
+            actor['swingSide'] = side if side
+            actors << actor
           end
           scanned.drawers.each do |drawer|
             actors << {
@@ -136,6 +142,26 @@ module Granete
           # Discovery is presentation affordance only: a scan failure must
           # never take the whole SelectionContext down.
           context.door_actors = []
+        end
+
+        # #1574: the hinge side of one door, in order of authority:
+        #   1. the mounted hardware's real position (Motion::HingeSide — the
+        #      very edge the motion adapter pivots on, so card and motion
+        #      never disagree);
+        #   2. the definition's doorSwing parameter, when the design has one
+        #      ('left'/'right', or 'pair' ⇒ first door left, the rest right);
+        #   3. nil — no fact to publish; the card keeps its internal
+        #      convention and never labels a side it does not know.
+        # Never names, roles or visual geometry other than hardware bounds.
+        def door_swing_side(door, hardware, slot_index, door_count, parameters)
+          mounted = Motion::HingeSide.from_mounted_hardware(door, hardware)
+          return mounted if mounted
+
+          swing = (parameters || {})['doorSwing'].to_s
+          return swing if %w[left right].include?(swing)
+          return slot_index.zero? ? 'left' : 'right' if swing == 'pair' && door_count >= 2
+
+          nil
         end
 
         def definition_option_roles(definition)

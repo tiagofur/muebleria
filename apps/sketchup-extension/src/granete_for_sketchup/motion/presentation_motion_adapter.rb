@@ -200,30 +200,11 @@ module Granete
           ::Geom::Transformation.rotation(pivot_pt, axis_vec, angle_rad)
         end
 
-        # #1575: 'left'/'right' resolved from the mounted hardware's WORLD
-        # position: hinges clustered past the door's mid-width ⇒ the max-X
-        # edge pivots (the adapter's existing 'left'), else the min-X edge
-        # ('right'). Purely geometric — never reads names, roles or labels.
-        # nil when the door has no bounds-bearing hardware (caller falls
-        # back to the side string).
+        # #1575: 'left'/'right' from the mounted hardware's WORLD position
+        # (Motion::HingeSide — the same rule the selection payload publishes
+        # as swingSide, #1574). nil without bounds-bearing hardware.
         def pivot_side_from_mounted_hardware(comp_id, door_instance)
-          hardware = Array(@hardware_by_host[comp_id])
-          centers = hardware.filter_map do |entity|
-            next unless entity.respond_to?(:bounds) && entity.bounds.respond_to?(:center)
-
-            entity.bounds.center.x
-          rescue StandardError
-            nil
-          end
-          return nil if centers.empty?
-          return nil unless door_instance.respond_to?(:bounds) &&
-                            door_instance.bounds.respond_to?(:min) && door_instance.bounds.respond_to?(:max)
-
-          mid_x = (door_instance.bounds.min.x + door_instance.bounds.max.x) / 2.0
-          avg_x = centers.sum / centers.length
-          avg_x > mid_x ? 'left' : 'right'
-        rescue StandardError
-          nil
+          HingeSide.from_mounted_hardware(door_instance, @hardware_by_host[comp_id])
         end
 
         # Hinge edge and rotation sign for one swing side, in furniture

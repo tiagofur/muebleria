@@ -3,6 +3,7 @@
 require 'json'
 require_relative '../test_helper'
 require_relative '../../src/granete_for_sketchup/motion/presentation_pose_store'
+require_relative '../../src/granete_for_sketchup/motion/hinge_side'
 require_relative '../../src/granete_for_sketchup/motion/presentation_motion_adapter'
 require_relative '../../src/granete_for_sketchup/host/operation_journal'
 require_relative '../../src/granete_for_sketchup/ui/bridges/inspector_bridge'
