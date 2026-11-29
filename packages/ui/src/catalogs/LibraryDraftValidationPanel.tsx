@@ -9,6 +9,20 @@ import type { StandardDraftValidationReport } from '@granete/storage';
  * batch de todas las definiciones de muebles, con la lista de fallas.
  */
 
+/** #1589: nombre en español del tipo de recurso salteado. */
+const SKIPPED_KIND_LABEL: Record<string, string> = {
+  agregado: 'Receta',
+  module: 'Módulo',
+  structure: 'Estructura',
+  component: 'Componente',
+  hardware: 'Herraje',
+  material: 'Material',
+  edge_band: 'Canto',
+  option_group: 'Grupo de opciones',
+  module_category: 'Categoría de módulo',
+  material_category: 'Categoría de material',
+};
+
 export interface LibraryDraftValidationPanelProps {
   readonly report: StandardDraftValidationReport | null;
   readonly validating: boolean;
@@ -108,6 +122,23 @@ export function LibraryDraftValidationPanel({
             </li>
           ))}
         </ul>
+      ) : null}
+      {(report.skipped ?? []).length > 0 ? (
+        <div data-testid="library-draft-validation-skipped">
+          <p style={{ margin: 0, fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+            Quedan fuera del release {(report.skipped ?? []).length} recurso(s) con un id que no
+            es UUID (formato viejo). Si un módulo los usa, el release no se publica: recrealos
+            con un id nuevo y volvé a vincularlos.
+          </p>
+          <ul style={{ margin: 0, paddingLeft: 'var(--space-5)', fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+            {(report.skipped ?? []).map((resource) => (
+              <li key={`${resource.kind}:${resource.id}`}>
+                {SKIPPED_KIND_LABEL[resource.kind] ?? resource.kind} <strong>{resource.label}</strong>{' '}
+                <code>{resource.id}</code>
+              </li>
+            ))}
+          </ul>
+        </div>
       ) : null}
     </div>
   );
