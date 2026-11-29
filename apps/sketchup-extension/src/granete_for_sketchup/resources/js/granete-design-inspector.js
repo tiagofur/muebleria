@@ -151,6 +151,12 @@
   // as material roles (kind=hardware option groups, #1046/#1153). This
   // discriminator splits "Acabados del diseño" from "Herrajes del diseño".
   function isHardwareRole(role) {
+    // #1580: every group the server projection lists (hardware, agregado
+    // or insert) renders in its own card, never as a material row.
+    var projected = (state.hardwareGroups && state.hardwareGroups.groups) || [];
+    for (var p = 0; p < projected.length; p++) {
+      if (matchRole(projected[p].code, role)) return true;
+    }
     if (!hasDeps(["getHardwareGroupCodes"])) return false;
     var codes = deps.getHardwareGroupCodes() || [];
     for (var i = 0; i < codes.length; i++) {
@@ -158,6 +164,23 @@
     }
     return false;
   }
+
+  // #1580: an agregado group's members are agregados (drawer systems,
+  // doors), named from the agregado catalog.
+  function agregadoName(id) {
+    if (!hasDeps(["agregadoById"])) return null;
+    var agr = deps.agregadoById(id);
+    return agr && (agr.name || agr.code) ? (agr.name || agr.code) : null;
+  }
+
+  var GROUP_KIND_COPY = {
+    hardware: { noun: "herraje", unavailable: "Herraje no disponible en el catálogo actual",
+      unassigned: "Sin herraje asignado", meta: "Clic para elegir un herraje del catálogo" },
+    agregado: { noun: "sistema", unavailable: "Sistema no disponible en el catálogo actual",
+      unassigned: "Sin sistema asignado", meta: "Clic para elegir un sistema del catálogo" },
+    accessory: { noun: "inserto", unavailable: "Inserto no disponible en el catálogo actual",
+      unassigned: "Sin inserto asignado", meta: "Clic para elegir un inserto del juego" }
+  };
 
   function hardwareName(id) {
     if (!hasDeps(["hardwareById"])) return null;
@@ -264,8 +287,11 @@
     render();
   }
 
-  function renderRow(role, materialId, isHw) {
-    var label = deps.getRoleLabel(role);
+  function renderRow(role, materialId, isHw, group) {
+    var label = group && group.name ? group.name : deps.getRoleLabel(role);
+    var groupKind = (group && GROUP_KIND_COPY[group.kind]) ? group.kind : "hardware";
+    var kindCopy = GROUP_KIND_COPY[groupKind];
+    var memberName = groupKind === "agregado" ? agregadoName : hardwareName;
     var row = document.createElement("div");
     row.id = "design-inspector-row-" + role;
     row.className = "design-insp-row material-role-block";
@@ -284,11 +310,13 @@
     var baseVal = findRoleInObject(baseChoices, role);
 
     var changeBtn = null;
-    if (isHw && hasDeps(["getHardwareGroup"])) {
+    if (isHw && (group || hasDeps(["getHardwareGroup"]))) {
       // #1198-inspector: hardware group defaults change through the
       // floating hardware catalog (open_hardware_selector, context
-      // "design") — never through the finishes catalog.
-      var hwGroup = deps.getHardwareGroup(role);
+      // "design") — never through the finishes catalog. #1580: the
+      // members are the SERVER projection's (agregados or kit inserts
+      // too; the selector resolves agregado ids natively).
+      var hwGroup = group || deps.getHardwareGroup(role);
       var hwOptionIds = (hwGroup && hwGroup.optionIds) || [];
       changeBtn = document.createElement("button");
       changeBtn.id = "design-inspector-change-" + role;
@@ -353,7 +381,7 @@
     preview.title = isHw ? "Clic para abrir el catálogo de herrajes" : "Clic para abrir el catálogo de acabados";
     preview.setAttribute("role", "button");
     preview.setAttribute("tabindex", "0");
-    preview.setAttribute("aria-label", (materialId || drafted ? "Cambiar" : "Asignar") + " " + (isHw ? "herraje" : "acabado") + " de " + label);
+    preview.setAttribute("aria-label", (materialId || drafted ? "Cambiar" : "Asignar") + " " + (isHw ? kindCopy.noun : "acabado") + " de " + label);
 
     var currentMatId = drafted || defaultId;
     var currentMat = currentMatId ? deps.materialById(currentMatId) : null;
@@ -399,22 +427,22 @@
 
     if (isHw) {
       if (drafted && drafted !== baseVal) {
-        var hwFrom = (baseVal && (hardwareName(baseVal) || baseVal)) || "Sin asignar";
-        var hwTo = hardwareName(drafted) || drafted;
+        var hwFrom = (baseVal && (memberName(baseVal) || baseVal)) || "Sin asignar";
+        var hwTo = memberName(drafted) || drafted;
         valueEl.textContent = hwFrom + " → " + hwTo;
         valueEl.title = drafted;
         valueEl.className += " design-insp-draft";
       } else if (defaultId) {
-        var hwValue = hardwareName(defaultId);
+        var hwValue = memberName(defaultId);
         if (hwValue) {
           valueEl.textContent = hwValue;
         } else {
-          valueEl.textContent = "Herraje no disponible en el catálogo actual";
+          valueEl.textContent = kindCopy.unavailable;
           valueEl.title = defaultId;
           valueEl.className += " design-insp-unavailable";
         }
       } else {
-        valueEl.textContent = "Sin herraje asignado";
+        valueEl.textContent = kindCopy.unassigned;
         valueEl.className += " design-insp-unassigned";
         valueEl.style.color = "var(--text-muted)";
         valueEl.style.fontWeight = "normal";
@@ -445,7 +473,7 @@
     var metaEl = document.createElement("div");
     metaEl.className = "material-selected-meta";
     if (isHw) {
-      metaEl.textContent = "Clic para elegir un herraje del catálogo";
+      metaEl.textContent = kindCopy.meta;
     } else if (currentMat) {
       var parts = [];
       if (currentMat.code) parts.push(currentMat.code);
@@ -818,22 +846,63 @@
     // consumed por-grupo demand (design scope, project fallback) — never
     // from locally-derived roles: the server is the only authority for what
     // the furniture consumes. Fail-closed: no ready payload, no card.
+    // #1580: three blocks — herrajes, sistemas (agregado groups) and
+    // insertos (kit accessory groups). An insert is offered only under the
+    // drawer system it belongs to: the current (drafted or saved) default
+    // of an agregado group must be one of the group's agregadoIds.
     var hardwareGroups = state.hardwareGroups;
     var hwGroupRows = (hardwareGroups && hardwareGroups.groups) || [];
-    if (hardwareCardEl) hardwareCardEl.style.display = hwGroupRows.length > 0 ? "block" : "none";
+    var blocks = { hardware: [], agregado: [], accessory: [] };
+    var chosenAgregados = {};
+    for (var g = 0; g < hwGroupRows.length; g++) {
+      if (hwGroupRows[g].kind !== "agregado") continue;
+      var agrChoice = findRoleInObject(state.draft, hwGroupRows[g].code) ||
+        findRoleInObject(state.defaults, hwGroupRows[g].code);
+      if (agrChoice) chosenAgregados[agrChoice] = true;
+    }
+    for (var b = 0; b < hwGroupRows.length; b++) {
+      var row = hwGroupRows[b];
+      var kind = blocks[row.kind] ? row.kind : "hardware";
+      if (kind === "accessory") {
+        var offered = false;
+        for (var a = 0; a < (row.agregadoIds || []).length; a++) {
+          if (chosenAgregados[row.agregadoIds[a]]) offered = true;
+        }
+        if (!offered) continue;
+      }
+      blocks[kind].push(row);
+    }
+    var visibleRows = blocks.hardware.length + blocks.agregado.length + blocks.accessory.length;
+    if (hardwareCardEl) hardwareCardEl.style.display = visibleRows > 0 ? "block" : "none";
     if (hardwareBodyEl) {
       hardwareBodyEl.innerHTML = "";
-      if (hwGroupRows.length > 0) {
+      if (visibleRows > 0) {
         if (hardwareGroups.scope === "project") {
           var scopeNote = document.createElement("p");
           scopeNote.className = "design-insp-note";
           scopeNote.textContent = "Este mueble no consume grupos de herrajes todavía — grupos usados por los modelos del proyecto:";
           hardwareBodyEl.appendChild(scopeNote);
         }
-        for (var h = 0; h < hwGroupRows.length; h++) {
-          var hwCode = hwGroupRows[h].code;
-          hardwareBodyEl.appendChild(renderRow(hwCode, state.defaults[hwCode], true));
-        }
+        // Only with more than one block do the sub-headings help: a design
+        // that consumes hardware alone keeps the #1252 card as it was.
+        var showHeadings = (blocks.agregado.length + blocks.accessory.length) > 0;
+        var BLOCK_TITLES = { hardware: "Herrajes", agregado: "Sistemas", accessory: "Insertos" };
+        ["hardware", "agregado", "accessory"].forEach(function (blockKind) {
+          var list = blocks[blockKind];
+          if (list.length === 0) return;
+          if (showHeadings) {
+            var heading = document.createElement("p");
+            heading.id = "design-inspector-hardware-block-" + blockKind;
+            heading.className = "design-insp-block-title";
+            heading.textContent = BLOCK_TITLES[blockKind];
+            hardwareBodyEl.appendChild(heading);
+          }
+          for (var h = 0; h < list.length; h++) {
+            var hwCode = list[h].code;
+            hardwareBodyEl.appendChild(renderRow(hwCode, state.defaults[hwCode], true,
+              blockKind === "hardware" ? null : list[h]));
+          }
+        });
       }
     }
   }
@@ -1211,7 +1280,10 @@
               name: group.name,
               optionIds: group.optionIds || [],
               chosenHardwareId: group.chosenHardwareId || null,
-              consumedBy: group.consumedBy || 0
+              consumedBy: group.consumedBy || 0,
+              // #1580: legacy payloads carry no kind — #1252 hardware.
+              kind: group.kind === "agregado" || group.kind === "accessory" ? group.kind : "hardware",
+              agregadoIds: Array.isArray(group.agregadoIds) ? group.agregadoIds : []
             };
           })
         };

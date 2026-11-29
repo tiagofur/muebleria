@@ -1725,6 +1725,8 @@ type ConsumedHardwareOptionGroup struct {
 	OptionIds        []string `json:"option_ids"`
 	ChosenHardwareID *string  `json:"chosen_hardware_id,omitempty"`
 	ConsumedBy       int64    `json:"consumed_by"`
+	Kind             string   `json:"kind"`
+	AgregadoIds      []string `json:"agregado_ids,omitempty"`
 }
 
 type DesignConsumedHardwareOptionGroups struct {

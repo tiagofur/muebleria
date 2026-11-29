@@ -1378,4 +1378,65 @@ test('accessories #1627: a required group offers no «Sin inserto» button', () 
   assert.strictEqual(accRow.children[2], undefined);
 });
 
+// ---------------------------------------------------------------------------
+// #1580: el inserto (grupo accesorio del agregado ELEGIDO) se siembra desde
+// el default del diseño sólo si es miembro del grupo; sembrado sin tocar
+// se hereda (no viaja como override); elegido a mano sí viaja.
+// ---------------------------------------------------------------------------
+function accessoryDesignFixture(designDefaults) {
+  const sandbox = runModule({ getDesignDefaults: () => designDefaults });
+  const def = accessoryFixture(sandbox);
+  def.agregadoRoles[0].options[0].accessoryGroups[0].optionIds = ['hw-gal-e', 'hw-gal-m'];
+  sandbox.__state.connected = true;
+  sandbox.window.GraneteUI.configurator.open(def);
+  return sandbox;
+}
+
+test('#1580 accessories: a Design default member of the chosen drawer\'s group is seeded and not an override', () => {
+  const sandbox = accessoryDesignFixture({ CAJON: 'agr-e', LATERAL_E: 'hw-gal-m' });
+
+  const accRow = el(sandbox, 'library-agregados-container').children[1];
+  assert.strictEqual(accRow.children[1].children[1].children[0].textContent, 'Galería M',
+    'the insert row shows the Design default');
+  assert.strictEqual(accRow.children[1].children[1].children[1].textContent, 'Default del diseño · GAL-M');
+  const sent = sendInsert(sandbox);
+  assert.strictEqual(sent.payload.materialChoices.LATERAL_E, 'hw-gal-m');
+  assert.deepStrictEqual(sent.payload.materialOverrides, {},
+    'an untouched insert seeded from the Design is inherited — the server composes it');
+});
+
+test('#1580 accessories: a Design default outside the group or of another kit is not seeded', () => {
+  const outside = accessoryDesignFixture({ LATERAL_E: 'hw-retired' });
+  assert(!('LATERAL_E' in sendInsert(outside).payload.materialChoices), 'incompatible default ignored');
+
+  // LATERAL_M belongs to the M kit: with drawer E chosen it is not offered.
+  const otherKit = accessoryDesignFixture({ LATERAL_M: 'hw-gal-m' });
+  const sent = sendInsert(otherKit);
+  assert(!('LATERAL_M' in sent.payload.materialChoices), 'the other kit\'s insert is never seeded');
+  assert.deepStrictEqual(sent.payload.materialOverrides, {});
+});
+
+test('#1580 accessories: without a Design default nothing is seeded (explicit choice, #1555)', () => {
+  const sandbox = accessoryDesignFixture({});
+  const sent = sendInsert(sandbox);
+  assert(!('LATERAL_E' in sent.payload.materialChoices));
+  assert.deepStrictEqual(sent.payload.materialOverrides, {});
+});
+
+test('#1580 accessories: a hand-picked insert still rides as override over the Design default', () => {
+  const sandbox = accessoryDesignFixture({ LATERAL_E: 'hw-gal-m' });
+  sandbox.window.GraneteUI.configurator.applyHardwareChoice('LATERAL_E', 'hw-gal-e');
+  const sent = sendInsert(sandbox);
+  assert.deepStrictEqual(sent.payload.materialOverrides, { LATERAL_E: 'hw-gal-e' });
+});
+
+test('#1580 accessories: changing the drawer clears the seeded insert of the previous kit', () => {
+  const sandbox = accessoryDesignFixture({ LATERAL_E: 'hw-gal-m' });
+  sandbox.window.GraneteUI.configurator.applyHardwareChoice('CAJON', 'agr-m');
+  const sent = sendInsert(sandbox);
+  assert(!('LATERAL_E' in sent.payload.materialChoices), '#1555 regression: orphan insert dropped');
+  assert(!('LATERAL_M' in sent.payload.materialChoices), 'the M kit has no Design default: nothing seeded');
+  assert.deepStrictEqual(sent.payload.materialOverrides, { CAJON: 'agr-m' });
+});
+
 console.log(JSON.stringify({ success: true, testsPassed }));

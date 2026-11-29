@@ -18,6 +18,13 @@ func toConsumedHardwareOptionGroupDTO(group storage.ConsumedHardwareOptionGroup)
 		Name:       group.Name,
 		OptionIds:  group.OptionIDs,
 		ConsumedBy: int64(group.ConsumedBy),
+		Kind:       group.Kind,
+	}
+	if group.Kind == "" {
+		dto.Kind = storage.ConsumedGroupKindHardware
+	}
+	if len(group.AgregadoIDs) > 0 {
+		dto.AgregadoIds = append([]string(nil), group.AgregadoIDs...)
 	}
 	if group.ChosenHardwareID != "" {
 		dto.ChosenHardwareID = &group.ChosenHardwareID

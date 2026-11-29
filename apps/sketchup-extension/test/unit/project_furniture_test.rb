@@ -2379,6 +2379,33 @@ class ProjectFurnitureTest < Minitest::Test
     end
   end
 
+  # #1580: agregado and accessory (insert) groups ride the same projection
+  # with their kind; an insert group names the agregados offering it. A
+  # legacy row without kind is hardware; an unknown kind fails closed.
+  def test_design_hardware_option_groups_parses_kinds
+    body = {
+      'design_id' => DESIGN_ID, 'project_id' => PROJECT_ID, 'scope' => 'design',
+      'groups' => [
+        { 'code' => 'BISAGRA', 'name' => 'Bisagras', 'option_ids' => %w[hw-cl], 'consumed_by' => 1 },
+        { 'code' => 'SISTEMA_CAJON', 'name' => 'Sistema de cajón', 'option_ids' => %w[agr-merivo],
+          'chosen_hardware_id' => 'agr-merivo', 'consumed_by' => 1, 'kind' => 'agregado' },
+        { 'code' => 'GALERIA', 'name' => 'Galería', 'option_ids' => %w[hw-gal], 'consumed_by' => 1,
+          'kind' => 'accessory', 'agregado_ids' => %w[agr-merivo] }
+      ]
+    }
+    parsed = PF::DesignHardwareOptionGroupsContract.parse!(body)
+
+    assert_equal %w[hardware agregado accessory], parsed.groups.map(&:kind)
+    assert_equal %w[agr-merivo], parsed.groups.last.agregado_ids
+    assert_empty parsed.groups.first.agregado_ids
+
+    [{ 'kind' => 'catalog' }, { 'kind' => 'accessory', 'agregado_ids' => [''] },
+     { 'kind' => 'accessory', 'agregado_ids' => 'agr-merivo' }].each do |patch|
+      bad = body.merge('groups' => [body['groups'].last.merge(patch)])
+      assert_raises(PF::Contract::ContractError) { PF::DesignHardwareOptionGroupsContract.parse!(bad) }
+    end
+  end
+
   private
 
   def restore_item(parameters: {}, choices: {}, translation: [0.0, 0.0, 0.0], rotation: [0.0, 0.0, 0.0],

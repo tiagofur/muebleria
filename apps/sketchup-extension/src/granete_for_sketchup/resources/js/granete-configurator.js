@@ -152,6 +152,8 @@
     renderLibraryHardwareRoles(def);
     // #1482: agregados por grupo (cajones/puertas) — elijo el modelo ANTES de insertar.
     seedLibraryAgregadoChoices(def);
+    // #1580: insertos del cajón elegido, desde el default del diseño.
+    seedLibraryAccessoryChoices(def);
     renderLibraryAgregadoRoles(def);
     renderRegisteredMeasuresButton(def);
     renderPresetChips();
@@ -228,6 +230,7 @@
     // A re-seeded drawer system may orphan the accessory choice of the
     // previous kit (#1555).
     dropOrphanAccessoryChoices(def);
+    seedLibraryAccessoryChoices(def);
     return JSON.stringify(libMaterialChoices) !== before;
   }
 
@@ -441,6 +444,8 @@
     // accesorio del kit anterior quedan huérfanas — se dropean antes de
     // re-renderizar (el gate de requeridos vuelve a exigir elección).
     dropOrphanAccessoryChoices(activeLibDef);
+    // #1580: el cajón nuevo hereda el inserto del diseño si es suyo.
+    seedLibraryAccessoryChoices(activeLibDef);
     clearCatalogIntentKey();
     renderLibraryHardwareRoles(activeLibDef);
     renderLibraryAgregadoRoles(activeLibDef);
@@ -473,6 +478,37 @@
 
   function agregadoRoles(def) {
     return (def && Array.isArray(def.agregadoRoles)) ? def.agregadoRoles : [];
+  }
+
+  // #1580: un grupo de inserto (galería/BOXCOVER/BOXCAP) del agregado
+  // ELEGIDO se siembra desde el default del diseño SÓLO si ese default es
+  // miembro activo del grupo — exactamente lo que compone el servidor
+  // (ExplicitChoiceOnly). Sin default compatible no se siembra nada: el
+  // inserto sigue siendo elección explícita (#1555) y el motor monta el
+  // default del juego. Lo que el usuario eligió a mano nunca se mueve.
+  function seedLibraryAccessoryChoices(def) {
+    var designDefaults = typeof deps.getDesignDefaults === "function" ? (deps.getDesignDefaults() || {}) : {};
+    var offered = {};
+    agregadoRoles(def).forEach(function (role) {
+      var chosenId = libMaterialChoices[role.code];
+      if (!chosenId) return;
+      (role.options || []).forEach(function (opt) {
+        if (opt.agregadoId !== chosenId) return;
+        (opt.accessoryGroups || []).forEach(function (acc) {
+          if (acc && acc.code) offered[acc.code] = acc;
+        });
+      });
+    });
+    for (var code in offered) {
+      if (libUserCustomizedRoles && libUserCustomizedRoles[code]) continue;
+      var acc = offered[code];
+      var designDefault = designDefaults[code];
+      if (designDefault && Array.isArray(acc.optionIds) && acc.optionIds.indexOf(designDefault) !== -1) {
+        libMaterialChoices[code] = designDefault;
+      } else {
+        delete libMaterialChoices[code];
+      }
+    }
   }
 
   function seedLibraryAgregadoChoices(def) {
@@ -641,6 +677,10 @@
             : (acc.optionIds && acc.optionIds.length > 0)
               ? ((accChosen && accChosen.code) ? accChosen.code : "Clic para elegir un accesorio del catálogo")
               : "Sin miembros activos en el catálogo";
+          // #1580: un inserto sembrado (no tocado) viene del diseño.
+          if (!accNone && accExplicit && !(libUserCustomizedRoles && libUserCustomizedRoles[acc.code])) {
+            accMeta.textContent = "Default del diseño" + (accChosen && accChosen.code ? " · " + accChosen.code : "");
+          }
           accInfo.appendChild(accMeta);
           accPreview.appendChild(accInfo);
 
@@ -1173,8 +1213,11 @@
         (role.options || []).forEach(function (opt) {
           if (opt.agregadoId !== chosenAgregadoId) return;
           (opt.accessoryGroups || []).forEach(function (acc) {
+            // #1580: sólo la elección hecha a mano viaja; un inserto
+            // sembrado desde el default del diseño se hereda (el servidor
+            // lo compone), igual que los herrajes y agregados (#1577).
             var accChoice = libMaterialChoices[acc.code];
-            if (accChoice && hardwareEntryById(accChoice)) {
+            if (accChoice && hardwareEntryById(accChoice) && libUserCustomizedRoles[acc.code]) {
               overrides[acc.code] = accChoice;
             }
           });
