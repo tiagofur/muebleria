@@ -98,6 +98,7 @@ module Granete
         selection/resolver
         selection/batch_context
         motion/presentation_pose_store
+        motion/hinge_side
         motion/presentation_motion_adapter
         host/batch_items_contract
         observers/selection_observer

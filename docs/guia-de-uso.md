@@ -759,6 +759,13 @@ Los cajones y las puertas con bisagras traen su cinemática: la tarjeta
 que salen, puertas que giran con sus bisagras). Es la misma receta que
 cotiza — si el cajón abre en SketchUp, el despiece coincide.
 
+**El lado de la bisagra sale de las bisagras:** cada puerta gira por el
+borde donde están montadas sus bisagras, y la tarjeta lo dice en el
+rótulo (por ejemplo **Puerta 1 · Derecha**), también cuando el mueble
+tiene una sola puerta. Si la puerta no tiene bisagras montadas, manda el
+lado de apertura que fije el diseño (`doorSwing`), si lo tiene; sin ninguno de los
+dos, la tarjeta muestra sólo **Puerta 1**, sin inventar un lado.
+
 **El estado se guarda con el modelo:** cada mueble recuerda por su cuenta
 qué dejó abierto. Si guardás el SKP con puertas o cajones abiertos y volvés
 a abrirlo, la tarjeta sigue mostrando **Cerrar** en lo que quedó abierto y

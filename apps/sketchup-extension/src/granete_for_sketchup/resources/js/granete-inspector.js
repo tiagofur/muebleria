@@ -411,14 +411,20 @@
     for (var i = 0; i < actors.length; i++) {
       var a = actors[i];
       var slot = a && a.slotIndex !== undefined ? a.slotIndex : i;
-      var side = actors.length === 1 ? "left" : (slot === 0 ? "left" : "right");
+      // #1574: el lado de bisagra es un hecho que Ruby publica desde los
+      // herrajes montados (o el parámetro doorSwing). Sólo sin ese dato se
+      // cae a la convención de slots — y entonces una puerta única no se
+      // rotula con un lado que nadie conoce.
+      var publishedSide = a && (a.swingSide === "left" || a.swingSide === "right") ? a.swingSide : null;
+      var side = publishedSide || (actors.length === 1 ? "left" : (slot === 0 ? "left" : "right"));
+      var showSide = publishedSide !== null || actors.length > 1;
       var defaultLabel = a && a.kind === "drawer"
         ? (actors.length === 1 ? "Cajón" : "Cajón " + (Number(slot) + 1))
-        : ("Puerta " + (Number(slot) + 1) + (actors.length > 1 ? " · " + (side === "left" ? "Izquierda" : "Derecha") : ""));
+        : ("Puerta " + (Number(slot) + 1) + (showSide ? " · " + (side === "left" ? "Izquierda" : "Derecha") : ""));
       doors.push({
         doorSlotIndex: slot,
         doorLabel: a && a.label ? a.label : defaultLabel,
-        swingSide: a && a.swingSide ? a.swingSide : side,
+        swingSide: side,
         kind: a && a.kind ? a.kind : "door",
         // #1717: pose real del actor, publicada por Ruby con la selección
         // (registro que la apertura guarda en la propia entidad). El label

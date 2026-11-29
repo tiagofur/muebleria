@@ -2,6 +2,7 @@
 
 require_relative '../test_helper'
 require_relative '../../src/granete_for_sketchup/motion/presentation_pose_store'
+require_relative '../../src/granete_for_sketchup/motion/hinge_side'
 require_relative '../../src/granete_for_sketchup/motion/presentation_motion_adapter'
 
 # PresentationMotionAdapter (#529). Geometry contract under test (#414
