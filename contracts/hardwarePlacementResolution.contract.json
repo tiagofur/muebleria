@@ -79,6 +79,37 @@
       "expectedPositioned": [{ "hardwareId": "hw-bisagra-cl", "quantity": 6 }],
       "expectedBulkKept": ["hl-other"],
       "expectedBulkDropped": ["hl-bulk"]
+    },
+    {
+      "name": "#1452: un herraje dirigido a una copia compra una unidad, no una por copia; sin copyIndex sigue multiplicando por la cantidad",
+      "componentQuantity": 2,
+      "placements": [
+        {
+          "optionRole": "BISAGRA",
+          "anchorFace": "front",
+          "relativePosition": { "xMm": 10, "yMm": 10 },
+          "copyIndex": 0
+        },
+        {
+          "optionRole": "BISAGRA",
+          "anchorFace": "back",
+          "relativePosition": { "xMm": 10, "yMm": 10 },
+          "copyIndex": 1
+        },
+        {
+          "optionRole": "BISAGRA",
+          "anchorFace": "front",
+          "relativePosition": { "xMm": 30, "yMm": 30 }
+        }
+      ],
+      "bulkLines": [
+        { "id": "hl-bulk", "quantity": 4, "optionRole": "BISAGRA" },
+        { "id": "hl-other", "quantity": 1, "hardwareId": "hw-tornillo" }
+      ],
+      "choices": { "BISAGRA": "hw-bisagra-cl" },
+      "expectedPositioned": [{ "hardwareId": "hw-bisagra-cl", "quantity": 4 }],
+      "expectedBulkKept": ["hl-other"],
+      "expectedBulkDropped": ["hl-bulk"]
     }
   ]
 }

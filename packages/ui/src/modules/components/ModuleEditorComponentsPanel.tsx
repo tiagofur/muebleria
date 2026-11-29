@@ -172,6 +172,7 @@ export function ModuleEditorComponentsPanel({
                 <InstanceOverridesEditor
                   overrides={comp.overrides}
                   testIdSuffix={String(idx)}
+                  copies={comp.quantity}
                   catalogHardware={catalogHardware}
                   optionGroups={optionGroups}
                   onChange={(next) => {

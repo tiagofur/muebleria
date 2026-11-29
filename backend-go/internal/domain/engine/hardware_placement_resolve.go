@@ -113,3 +113,41 @@ func consumePlacementOptionRoles(
 		}
 	}
 }
+
+// placementsForCopy (#1452) keeps the placements that land on copy
+// copyIndex of a row with `copies` copies: placements without CopyIndex
+// ride every copy; an aimed placement rides only its copy. An aimed index
+// outside [0, copies) fails closed — the recipe names a copy that does not
+// exist, and silently dropping the hardware would hide a drilling error.
+func placementsForCopy(placements []domain.HardwarePlacement, copyIndex, copies int, hostID string) ([]domain.HardwarePlacement, error) {
+	if len(placements) == 0 {
+		return placements, nil
+	}
+	out := make([]domain.HardwarePlacement, 0, len(placements))
+	for _, hp := range placements {
+		if hp.CopyIndex == nil {
+			out = append(out, hp)
+			continue
+		}
+		if *hp.CopyIndex < 0 || *hp.CopyIndex >= copies {
+			return nil, fmt.Errorf("herraje dirigido a la copia %d de %s, que tiene %d copia(s)", *hp.CopyIndex+1, hostID, copies)
+		}
+		if *hp.CopyIndex == copyIndex {
+			out = append(out, hp)
+		}
+	}
+	return out, nil
+}
+
+// placementCopyCount (#1452) is how many copies of a row with quantity
+// `quantity` one placement lands on: every copy without CopyIndex, exactly
+// one when aimed at an existing copy. An index outside the row fails closed.
+func placementCopyCount(hp domain.HardwarePlacement, quantity int, hostID string) (int, error) {
+	if hp.CopyIndex == nil {
+		return quantity, nil
+	}
+	if *hp.CopyIndex < 0 || *hp.CopyIndex >= quantity {
+		return 0, fmt.Errorf("herraje dirigido a la copia %d de %s, que tiene %d copia(s)", *hp.CopyIndex+1, hostID, quantity)
+	}
+	return 1, nil
+}

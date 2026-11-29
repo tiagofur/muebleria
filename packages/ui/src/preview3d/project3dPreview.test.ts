@@ -1174,3 +1174,35 @@ describe('resolveProject3DPreview — #1493 slice 2 assemblyRejections', () => {
     expect(svs[0]!.hardwareId).toBe('hw-mbox-e');
   });
 });
+
+// #1452: el preview dibuja un herraje dirigido sólo en su copia de la fila;
+// sin dirigir, en todas (comportamiento histórico).
+describe('resolveModuleHardwarePlacements — herraje por copia (#1452)', () => {
+  const parts = ['mod-c-puerta-copy-0', 'mod-c-puerta-copy-1'].map((id) => ({
+    id,
+    widthMm: 596,
+    thicknessMm: 18,
+    lengthMm: 720,
+  })) as unknown as Parameters<typeof resolveModuleHardwarePlacements>[1];
+  const knob = (copyIndex?: number) => ({
+    hardwareId: 'hw-knob',
+    anchorFace: 'front' as const,
+    relativePosition: { xMm: 50, yMm: 50 },
+    ...(copyIndex !== undefined ? { copyIndex } : {}),
+  });
+  const moduleWith = (placements: ReturnType<typeof knob>[]) => ({
+    ...modWithHandle,
+    structureId: undefined,
+    components: [{ componentId: 'c-puerta', quantity: 2, overrides: { hardwarePlacements: placements } }],
+  });
+
+  it('dirigido a la copia 2: sólo mod-c-puerta-copy-1 lo lleva', () => {
+    const placements = resolveModuleHardwarePlacements(moduleWith([knob(1)]), parts, catalogWithHardware.hardware);
+    expect(placements.map((p) => p.componentInstanceId)).toEqual(['mod-c-puerta-copy-1']);
+  });
+
+  it('sin dirigir: las dos copias', () => {
+    const placements = resolveModuleHardwarePlacements(moduleWith([knob()]), parts, catalogWithHardware.hardware);
+    expect(placements.map((p) => p.componentInstanceId).sort()).toEqual(['mod-c-puerta-copy-0', 'mod-c-puerta-copy-1']);
+  });
+});

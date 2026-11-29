@@ -41,7 +41,7 @@ import {
 import { defaultPoseForPlacement } from '../spatialPlacement';
 import { materialBindingRole } from '../materialRole';
 import { resolveStructureForPin } from '../structures/versioning';
-import { resolvePlacementHardwareId } from '../hardwarePlacement';
+import { placementCopyCount, resolvePlacementHardwareId } from '../hardwarePlacement';
 import type {
   BoardPart,
   Catalog,
@@ -435,9 +435,11 @@ export function collectPlacementHardwareCounts(
         );
       }
       if (resolution.status === 'unresolved') continue;
+      // #1452: an aimed placement buys one unit, not one per copy.
       counts.set(
         resolution.hardwareId,
-        (counts.get(resolution.hardwareId) ?? 0) + quantity,
+        (counts.get(resolution.hardwareId) ?? 0) +
+          placementCopyCount(placement, quantity, inst.componentId),
       );
     }
   }

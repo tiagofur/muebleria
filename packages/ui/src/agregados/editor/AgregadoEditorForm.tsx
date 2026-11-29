@@ -419,6 +419,7 @@ export function AgregadoEditorForm({
                           overrides={comp.overrides}
                           testIdSuffix={String(idx)}
                           isDoor={(comp.placementOverride ?? info?.placement) === 'puerta'}
+                          copies={comp.quantity}
                           onChange={(nextOverrides) =>
                             updateComponentInstance(idx, { overrides: nextOverrides })
                           }
@@ -716,6 +717,7 @@ export function AgregadoEditorForm({
                           containerLabel={info ? info.code : comp.componentId}
                           testIdSuffix={`hw-pc-${idx}`}
                           isDoor={(comp.placementOverride ?? info?.placement) === 'puerta'}
+                          copies={comp.quantity}
                           onChange={(next) => {
                             const current = comp.overrides ?? {};
                             if (!next || next.length === 0) {

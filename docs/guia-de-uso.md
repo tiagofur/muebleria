@@ -667,6 +667,32 @@ receta.
 **Cómo saber que quedó bien:** al volver a la receta, los campos en solo
 lectura muestran el valor nuevo y el 3D del cajón lo refleja.
 
+### 8c.5b2 Herraje distinto en cada copia de una pieza repetida
+
+**Para qué sirve:** cuando una fila de la receta tiene cantidad 2 o más
+(por ejemplo **costados × 2**), poner un herraje sólo en una de las copias:
+el izquierdo lleva el suyo y el derecho otro, en vez de perforar los dos.
+
+**Pasos:**
+
+1. En la receta (módulo, estructura o agregado), abrí la pieza repetida y su
+   sección **Herrajes**.
+2. En el herraje, el campo **Aplica a** dice **Todas las copias** (lo de
+   siempre). Elegí **Copia 1**, **Copia 2**…: la copia 1 es la primera que
+   arma la receta, la misma «i» de las fórmulas.
+3. Para el otro lado, tocá **Duplicar espejada**: crea un herraje nuevo en la
+   cara opuesta del tablero y en la otra copia, con las mismas X e Y.
+   Es un herraje aparte: cambiar o quitar uno no toca el otro.
+4. Guardá la receta.
+
+Las perforaciones, el 3D y la compra siguen la copia elegida: un herraje
+dirigido a una copia se compra una vez, no una por copia. Si después bajás
+la cantidad de la pieza y el herraje apunta a una copia que ya no existe, el
+editor lo marca en rojo y el mueble no se resuelve hasta que lo corrijas.
+
+**Cómo saber que quedó bien:** en el 3D sólo la copia elegida muestra el
+herraje, y la cotización compra una unidad por cada herraje dirigido.
+
 ### 8c.5c Bisagras por altura de puerta
 
 **Para qué sirve:** que cada modelo de bisagra declare cuántas bisagras

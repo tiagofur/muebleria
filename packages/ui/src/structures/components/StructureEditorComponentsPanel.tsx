@@ -194,6 +194,7 @@ export function StructureEditorComponentsPanel({
                     <InstanceOverridesEditor
                       overrides={comp.overrides}
                       testIdSuffix={String(idx)}
+                      copies={comp.quantity}
                       catalogHardware={catalogInput?.hardware}
                       optionGroups={catalogInput?.optionGroups}
                       onChange={(next) => {

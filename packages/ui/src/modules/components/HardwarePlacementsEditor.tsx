@@ -40,7 +40,42 @@ export type HardwarePlacementsEditorProps = {
    * Ausente (piezas que no son puerta) el patrón no se ofrece.
    */
   readonly isDoor?: boolean;
+  /**
+   * #1452: copias de la fila (cantidad de la pieza). Con más de una, cada
+   * herraje elige «Aplica a» (todas o una copia) y puede duplicarse espejado
+   * hacia la otra copia. Ausente o 1: el editor queda como siempre.
+   */
+  readonly copies?: number;
 };
+
+/**
+ * #1452: el herraje gemelo para la otra copia — un registro NUEVO e
+ * independiente (nunca un espejo implícito del contrato). Cruza la cara
+ * por el espesor del tablero (frente ↔ dorso): dos costados de la misma
+ * fila comparten orientación, así que la cara interior de uno es la
+ * opuesta del otro; X e Y sobre la cara no cambian. Con dos copias apunta
+ * a la otra; con más, a la siguiente.
+ */
+export function mirroredPlacementForCopy(
+  placement: HardwarePlacement,
+  copies: number,
+): HardwarePlacement {
+  const face: AnchorFace =
+    placement.anchorFace === 'front'
+      ? 'back'
+      : placement.anchorFace === 'back'
+        ? 'front'
+        : placement.anchorFace;
+  const from = placement.copyIndex ?? 0;
+  const target = copies > 1 ? (from + 1) % copies : undefined;
+  const { copyIndex: _omit, ...rest } = placement;
+  return {
+    ...rest,
+    anchorFace: face,
+    relativePosition: { ...placement.relativePosition },
+    ...(target !== undefined ? { copyIndex: target } : {}),
+  };
+}
 
 const ANCHOR_FACE_OPTIONS: readonly { value: AnchorFace; label: string }[] = [
   { value: 'front', label: 'Frente' },
@@ -78,8 +113,10 @@ export function HardwarePlacementsEditor({
   testIdSuffix,
   containerLabel,
   isDoor,
+  copies,
 }: HardwarePlacementsEditorProps): ReactNode {
   const suffix = testIdSuffix ? `-${testIdSuffix}` : '';
+  const copyCount = copies && copies > 1 ? Math.floor(copies) : 1;
   const pickerItems = catalogHardware.map((h) => ({
     id: h.id,
     code: h.code,
@@ -92,6 +129,22 @@ export function HardwarePlacementsEditor({
     onChange(
       placements.map((p, i) => (i === idx ? { ...p, ...patch } : p)),
     );
+  };
+
+  const duplicateMirrored = (idx: number) => {
+    const current = placements[idx];
+    if (!current) return;
+    const next = [...placements];
+    next.splice(idx + 1, 0, mirroredPlacementForCopy(current, copyCount));
+    onChange(next);
+  };
+
+  const setCopy = (idx: number, value: string) => {
+    const current = placements[idx];
+    if (!current) return;
+    const { copyIndex: _omit, ...rest } = current;
+    const next = value === 'all' ? rest : { ...rest, copyIndex: Number(value) };
+    onChange(placements.map((p, i) => (i === idx ? next : p)));
   };
 
   const remove = (idx: number) => {
@@ -195,6 +248,17 @@ export function HardwarePlacementsEditor({
                     ? `Herraje ${idx + 1} · en ${containerLabel}`
                     : `Herraje ${idx + 1}`}
                 </span>
+                {copyCount > 1 ? (
+                  <button
+                    type="button"
+                    className="btn btn--small"
+                    onClick={() => duplicateMirrored(idx)}
+                    title="Crea otro herraje, independiente, en la cara opuesta de la otra copia"
+                    data-testid={`instance-hardware-placement-${idx}${suffix}-mirror`}
+                  >
+                    Duplicar espejada
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="btn btn--small btn--danger"
@@ -214,6 +278,40 @@ export function HardwarePlacementsEditor({
                   Elegí un grupo de opciones o un herraje específico: sin uno de
                   los dos este herraje no resuelve y bloquea el guardado.
                 </p>
+              ) : null}
+              {copyCount > 1 || p.copyIndex !== undefined ? (
+                <div className="catalog-form__field">
+                  <label htmlFor={`hw-placement-copy-${idx}${suffix}`}>Aplica a</label>
+                  <select
+                    id={`hw-placement-copy-${idx}${suffix}`}
+                    value={p.copyIndex === undefined ? 'all' : String(p.copyIndex)}
+                    onChange={(e) => setCopy(idx, e.target.value)}
+                    data-testid={`instance-hardware-placement-${idx}${suffix}-copy`}
+                  >
+                    <option value="all">Todas las copias ({copyCount})</option>
+                    {Array.from({ length: copyCount }, (_, c) => (
+                      <option key={c} value={String(c)}>
+                        Copia {c + 1}
+                      </option>
+                    ))}
+                    {p.copyIndex !== undefined && p.copyIndex >= copyCount ? (
+                      <option value={String(p.copyIndex)}>Copia {p.copyIndex + 1} (no existe)</option>
+                    ) : null}
+                  </select>
+                  {p.copyIndex !== undefined && p.copyIndex >= copyCount ? (
+                    <p
+                      className="catalog-form__error"
+                      role="alert"
+                      data-testid={`instance-hardware-placement-${idx}${suffix}-copy-error`}
+                    >
+                      La pieza tiene {copyCount} copia(s): elegí una que exista o «Todas las copias».
+                    </p>
+                  ) : (
+                    <p className="catalog-form__hint">
+                      La copia 1 es la primera que arma la receta (la misma «i» de las fórmulas).
+                    </p>
+                  )}
+                </div>
               ) : null}
               <div className="module-editor__grid">
                 {hardwareGroups.length > 0 ? (

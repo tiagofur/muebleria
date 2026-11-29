@@ -73,7 +73,12 @@ func collectPlacementHardwareDemand(
 			if err != nil {
 				return nil, nil, fmt.Errorf("placement demand on component %s: %w", inst.ComponentID, err)
 			}
-			counts[hw.ID] += qty
+			// #1452: an aimed placement buys one unit, not one per copy.
+			landed, err := placementCopyCount(p, qty, inst.ComponentID)
+			if err != nil {
+				return nil, nil, err
+			}
+			counts[hw.ID] += landed
 		}
 	}
 

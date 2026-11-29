@@ -990,6 +990,16 @@ export interface HardwarePlacement {
    * it remain authored intent and keep winning.
    */
   readonly countRule?: HingeCountRule;
+  /**
+   * #1452: aims the placement at ONE copy of a repeated recipe row
+   * (quantity > 1) — the 0-based index of the copy within its row, the same
+   * `i` the row's spatial formulas see. Absent = every copy of the row (the
+   * historical behavior). Explicit only: nothing mirrors a placement onto
+   * another copy — a mirrored sibling is its own record («Duplicar
+   * espejada»). An index outside the row's copies is an authoring error.
+   * Mirrors Go `HardwarePlacement.CopyIndex`.
+   */
+  readonly copyIndex?: number;
 }
 
 /**

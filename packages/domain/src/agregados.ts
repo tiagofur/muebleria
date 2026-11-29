@@ -18,6 +18,7 @@ import {
   type HingeDemandPolicy,
 } from './hingeDemand';
 import { hingePolicyForDoor, type CatalogHingePolicySource } from './engine/hingeBandDemand';
+import { placementCopyCount } from './hardwarePlacement';
 import type {
   Agregado,
   ComponentPlacement,
@@ -219,9 +220,11 @@ export function resolveAgregadoInstance(
         (p.optionRole && countRuleContext?.effectiveChoices?.[p.optionRole]) ||
         '';
       if (!resolvedId) continue;
+      // #1452: an aimed placement buys one unit, not one per copy.
       fixedPlacementCounts.set(
         resolvedId,
-        (fixedPlacementCounts.get(resolvedId) ?? 0) + comp.quantity,
+        (fixedPlacementCounts.get(resolvedId) ?? 0) +
+          placementCopyCount(p, comp.quantity, comp.componentId),
       );
     }
   }

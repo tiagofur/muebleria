@@ -28,6 +28,8 @@ export type InstanceOverridesEditorProps = {
   readonly optionGroups?: readonly OptionGroup[];
   /** #1579 PR2: la pieza es una puerta — habilita el patrón de bisagras. */
   readonly isDoor?: boolean;
+  /** #1452: copias de la fila — con más de una, «Aplica a» por herraje. */
+  readonly copies?: number;
 };
 
 export function InstanceOverridesEditor({
@@ -37,6 +39,7 @@ export function InstanceOverridesEditor({
   catalogHardware,
   optionGroups,
   isDoor,
+  copies,
 }: InstanceOverridesEditorProps): ReactNode {
   const formId = useId();
   const [open, setOpen] = useState(false);
@@ -284,6 +287,7 @@ export function InstanceOverridesEditor({
           onChange={handlePlacementsChange}
           testIdSuffix={testIdSuffix}
           isDoor={isDoor}
+          copies={copies}
         />
       ) : null}
     </div>

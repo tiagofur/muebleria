@@ -70,6 +70,8 @@ function cloneHardwarePlacement(p: HardwarePlacement): HardwarePlacement {
     rotationDeg: p.rotationDeg ? { ...p.rotationDeg } : undefined,
     scale: p.scale,
     partRole: p.partRole,
+    // #1452: el herraje dirigido a una copia sigue en esa copia.
+    ...(p.copyIndex !== undefined ? { copyIndex: p.copyIndex } : {}),
   };
 }
 

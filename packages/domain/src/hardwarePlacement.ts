@@ -93,6 +93,78 @@ export function findHardwarePlacementsWithoutIdentity(
 }
 
 /**
+ * #1452: the placements of one recipe row that land on copy `copyIndex` of
+ * its `copies` copies — every placement without `copyIndex`, an aimed one
+ * only on its copy. An aimed index outside the row throws: the recipe names
+ * a copy that does not exist (mirrors Go `placementsForCopy`, fail closed).
+ */
+export function placementsForCopy<P extends Pick<HardwarePlacement, 'copyIndex'>>(
+  placements: readonly P[],
+  copyIndex: number,
+  copies: number,
+  host: string,
+): P[] {
+  const out: P[] = [];
+  for (const placement of placements) {
+    if (placement.copyIndex === undefined || placement.copyIndex === null) {
+      out.push(placement);
+      continue;
+    }
+    assertPlacementCopyInRange(placement.copyIndex, copies, host);
+    if (placement.copyIndex === copyIndex) out.push(placement);
+  }
+  return out;
+}
+
+/**
+ * #1452: how many copies of a row with `quantity` copies one placement lands
+ * on — all of them without `copyIndex`, exactly one when aimed (mirrors Go
+ * `placementCopyCount`). An aimed index outside the row throws.
+ */
+export function placementCopyCount(
+  placement: Pick<HardwarePlacement, 'copyIndex'>,
+  quantity: number,
+  host: string,
+): number {
+  if (placement.copyIndex === undefined || placement.copyIndex === null) return quantity;
+  assertPlacementCopyInRange(placement.copyIndex, quantity, host);
+  return 1;
+}
+
+function assertPlacementCopyInRange(copyIndex: number, copies: number, host: string): void {
+  if (!Number.isInteger(copyIndex) || copyIndex < 0 || copyIndex >= copies) {
+    throw new Error(
+      `herraje dirigido a la copia ${copyIndex + 1} de ${host}, que tiene ${copies} copia(s)`,
+    );
+  }
+}
+
+/**
+ * #1452: which row and which copy of it a composed part id
+ * (`<prefix><componentId>-copy-<N>`) is. `N` is the scope-global counter
+ * per component (#434): rows of the same component consume consecutive
+ * numbers in list order, so the row is the one whose range holds `N`.
+ * Null when the id carries no copy number or `N` is past every row.
+ */
+export function rowCopyOfPart<R extends { readonly componentId: string; readonly quantity: number }>(
+  rows: readonly R[],
+  componentId: string,
+  partId: string,
+): { readonly row: R; readonly copyIndex: number } | null {
+  const match = partId.match(/-copy-(\d+)$/);
+  if (!match) return null;
+  const globalCopy = Number(match[1]);
+  let offset = 0;
+  for (const row of rows) {
+    if (row.componentId !== componentId) continue;
+    const copies = Math.max(0, Math.floor(row.quantity) || 0);
+    if (globalCopy < offset + copies) return { row, copyIndex: globalCopy - offset };
+    offset += copies;
+  }
+  return null;
+}
+
+/**
  * Default hardware projection (mm) when the hardware has no previewProjectionMm.
  * The renderer positions each hardware's group at `face + projection` so the
  * primitive (authored +Y-outward, body extending toward the face in −Y) sits

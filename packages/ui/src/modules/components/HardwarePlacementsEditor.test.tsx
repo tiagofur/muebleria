@@ -424,3 +424,64 @@ describe('HardwarePlacementsEditor — anclaje panel↔herraje (#1453 F2)', () =
     expect(anchor.value).toBe('hole:h1');
   });
 });
+
+// #1452: piezas con cantidad > 1 — «Aplica a» por herraje y «Duplicar
+// espejada» como registro independiente (nunca un espejo implícito).
+describe('HardwarePlacementsEditor — herraje por copia (#1452)', () => {
+  function CopiesHarness({ copies, initial }: { readonly copies: number; readonly initial: readonly HardwarePlacement[] }) {
+    const [placements, setPlacements] = useState<readonly HardwarePlacement[]>(initial);
+    return (
+      <>
+        <HardwarePlacementsEditor
+          placements={placements}
+          catalogHardware={mockHardware}
+          copies={copies}
+          onChange={(next) => setPlacements(next ?? [])}
+        />
+        <pre data-testid="copies-state">{JSON.stringify(placements)}</pre>
+      </>
+    );
+  }
+  const state = () => JSON.parse(screen.getByTestId('copies-state').textContent ?? '[]') as HardwarePlacement[];
+  const base: HardwarePlacement = { hardwareId: 'hw-1', anchorFace: 'front', relativePosition: { xMm: 40, yMm: 300 } };
+
+  it('con una sola copia no se ofrece «Aplica a» ni el espejado (editor como siempre)', () => {
+    render(<CopiesHarness copies={1} initial={[base]} />);
+    expect(screen.queryByTestId('instance-hardware-placement-0-copy')).toBeNull();
+    expect(screen.queryByTestId('instance-hardware-placement-0-mirror')).toBeNull();
+  });
+
+  it('el default honesto es «Todas las copias»; elegir una copia la guarda y volver la quita', async () => {
+    const user = userEvent.setup();
+    render(<CopiesHarness copies={2} initial={[base]} />);
+    const select = screen.getByTestId('instance-hardware-placement-0-copy') as HTMLSelectElement;
+    expect(select.value).toBe('all');
+    expect(select.textContent).toContain('Todas las copias (2)');
+
+    await user.selectOptions(select, '0');
+    expect(state()[0]?.copyIndex).toBe(0);
+
+    await user.selectOptions(select, 'all');
+    expect('copyIndex' in (state()[0] ?? {})).toBe(false);
+  });
+
+  it('«Duplicar espejada» crea otro registro en la cara opuesta de la otra copia, independiente', async () => {
+    const user = userEvent.setup();
+    render(<CopiesHarness copies={2} initial={[{ ...base, copyIndex: 0 }]} />);
+
+    await user.click(screen.getByTestId('instance-hardware-placement-0-mirror'));
+    const [left, right] = state();
+    expect(left).toMatchObject({ anchorFace: 'front', copyIndex: 0 });
+    expect(right).toMatchObject({ anchorFace: 'back', copyIndex: 1, relativePosition: { xMm: 40, yMm: 300 } });
+
+    // Editar el espejado no toca el original.
+    await user.selectOptions(screen.getByTestId('instance-hardware-placement-1-face'), 'left');
+    expect(state()[0]?.anchorFace).toBe('front');
+    expect(state()[1]?.anchorFace).toBe('left');
+  });
+
+  it('una copia que ya no existe (bajó la cantidad) se muestra como error visible', () => {
+    render(<CopiesHarness copies={2} initial={[{ ...base, copyIndex: 3 }]} />);
+    expect(screen.getByTestId('instance-hardware-placement-0-copy-error').textContent).toContain('2 copia(s)');
+  });
+});
