@@ -765,6 +765,29 @@ export function parseKitPartPlacementLabel(
   return { xRef: rawRef, xOffsetMm, yOffsetMm, zOffsetMm };
 }
 
+/**
+ * #1719: etiqueta `pos:` de una pieza fija de kit montada en tablero de PUERTA
+ * — espejo de parseKitPartPlacementLabelGo (layout.go), que además del ref
+ * min/max/center (#1702) acepta `hinge` (#1715): el panel ancla es el lado de
+ * bisagra de esa puerta, derivado del propio placement. Sólo el camino de
+ * puerta lo consume; los miembros de receta siguen con
+ * parseKitPartPlacementLabel (su eje no tiene ref `hinge`).
+ */
+export type KitPartDoorPlacementRef = 'min' | 'max' | 'center' | 'hinge';
+
+export function parseKitPartDoorPlacementLabel(label: string | undefined): {
+  readonly xRef: KitPartDoorPlacementRef;
+  readonly xOffsetMm: number;
+  readonly yOffsetMm: number;
+  readonly zOffsetMm: number;
+} | null {
+  if (label?.startsWith(`${KIT_PART_POS_PREFIX}hinge:`)) {
+    const parsed = parseKitPartPlacementLabel(`${KIT_PART_POS_PREFIX}min:${label.slice(`${KIT_PART_POS_PREFIX}hinge:`.length)}`);
+    return parsed ? { ...parsed, xRef: 'hinge' } : null;
+  }
+  return parseKitPartPlacementLabel(label);
+}
+
 export function inferDefaultKitPartConfig(
   part: { readonly code: string; readonly name: string; readonly previewShape?: string },
   agregadoCode = '',

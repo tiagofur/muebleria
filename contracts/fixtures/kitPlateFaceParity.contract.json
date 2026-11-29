@@ -7,7 +7,10 @@
       "id": "alacena-puerta-derecha",
       "furnitureWidthMm": 800,
       "sideThicknessMm": 15,
-      "board": { "x": 402, "widthMm": 397 },
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
       "placementLocalXMm": 20.5,
       "expectedWorldX": 785,
       "expectedPanelLocalX": 14
@@ -16,10 +19,99 @@
       "id": "alacena-puerta-izquierda",
       "furnitureWidthMm": 800,
       "sideThicknessMm": 15,
-      "board": { "x": 2, "widthMm": 397 },
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
       "placementLocalXMm": 377,
       "expectedWorldX": 15,
       "expectedPanelLocalX": 384
     }
-  ]
+  ],
+  "declaredComment": "#1719 — paridad TS↔Go de la pieza fija de kit en puerta que DECLARA su ancla (etiqueta pos:<ref>:<x>:<y>:<z> del editor de piezas, #1702/#1715). Geometría alacena 2P (W=800, costados 15, puerta w=397, pose rotateX 90 + rotateY 180). min/max = cara interior de ESE costado y X positivo hacia adentro; center = punto de montaje; hinge = costado del lado de bisagra (umbral #1592). Y/Z = deltas de profundidad/altura en el marco del mueble (sin defaults: 0 = sin desplazamiento). Go: resolveHardwareOrKitToWorld (X absoluto y delta vs la base sin etiqueta); TS: kitPlateDeclaredPanelLocalX + kitPieceWorkshopDeltaToBoardLocal (project3dPreview.ts).",
+  "declaredCases": [
+    {
+      "id": "hinge-puerta-derecha-owner",
+      "label": "pos:hinge:0:-37:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 785,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "hinge-puerta-izquierda-owner",
+      "label": "pos:hinge:0:-37:0",
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedWorldX": 15,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "hinge-ceros-sin-desplazamiento",
+      "label": "pos:hinge:0:0:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 785,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "min-offset-hacia-adentro",
+      "label": "pos:min:10:-37:5",
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "expectedWorldX": 25,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 5,
+      "xFormula": "PW-20.5"
+    },
+    {
+      "id": "max-offset-hacia-adentro",
+      "label": "pos:max:3:0:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 782,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "center-punto-de-montaje",
+      "label": "pos:center:4:0:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 782.5,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    }
+  ],
+  "declaredGeometry": {
+    "furnitureWidthMm": 800,
+    "sideThicknessMm": 15,
+    "boardRotation": {
+      "rotateX": 90,
+      "rotateY": 180,
+      "rotateZ": 0
+    }
+  }
 }
