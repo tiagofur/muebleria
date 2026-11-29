@@ -571,6 +571,17 @@ abre con la puerta), su **lado** y sus **offsets** — editable desde la
 misma tarjeta, sin salir del juego. **Crear parte nueva** y **Vincular
 herraje existente** suman partes; **Quitar** las desvincula sin borrarlas.
 
+**Lado de una parte de bisagra (piezas en puerta):** además de Izquierda,
+Derecha y Centro, el **Lado (Eje X)** ofrece **Lado de la bisagra
+(puerta)**. Esa opción pone la pieza fija (la base o copa) en el costado
+donde está la bisagra de cada puerta: el derecho en una puerta derecha y el
+izquierdo en una puerta izquierda. Así el mismo juego sirve para las dos
+manos, sin dar de alta una pieza por lado. El Offset X se mide desde ese
+costado, y los Offsets Y/Z mueven la pieza en profundidad y altura (por
+ejemplo, Offset Y = −37 la lleva 37 mm hacia el fondo). Si todo queda en 0,
+no se mueve nada. En ensambles que no son puerta (cajones) esta opción no
+aplica y la parte se coloca como si no declarara lado.
+
 **Cómo saber que quedó bien:** la lista agrupa las partes bajo el juego con
 la marca «N partes de diseño», y el mueble dibuja cada parte en su lugar.
 

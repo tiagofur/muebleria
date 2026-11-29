@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
+  kitPartMemberConfig,
+  resolveKitPartConfig,
   parseKitPartDoorPlacementLabel,
   parseKitPartPlacementLabel,
   accessoryKitMemberHardwareIds,
@@ -1052,5 +1054,48 @@ describe('parseKitPartDoorPlacementLabel (#1719)', () => {
   });
   it('el parser de miembros de receta sigue sin hinge', () => {
     expect(parseKitPartPlacementLabel('pos:hinge:0:-37:0')).toBeNull();
+  });
+});
+
+// #1734: el editor lee y conserva pos:hinge; como miembro de receta no aplica.
+describe('pos:hinge en el editor y en la receta (#1734)', () => {
+  const copa = {
+    id: 'hw-copa',
+    code: 'HER-BIS-QA1031-COPA',
+    name: 'Bisagra QA — Copa (fija al mueble)',
+    designParts: [{ componentName: 'HER-BIS-QA1031-COPA', actorMembership: 'body', label: 'pos:hinge:0:-37:0' }],
+  };
+
+  it('resolveKitPartConfig devuelve el Lado y los desfases declarados', () => {
+    expect(resolveKitPartConfig(copa, null)).toEqual({
+      actorMembership: 'body', xRef: 'hinge', xOffsetMm: 0, yOffsetMm: -37, zOffsetMm: 0,
+    });
+  });
+
+  it('kitPartMemberConfig: la etiqueta de puerta no aplica al miembro (colocación sin declaración)', () => {
+    const cfg = kitPartMemberConfig(copa, null);
+    expect(cfg.xRef).not.toBe('hinge');
+    expect(cfg).toEqual(kitPartMemberConfig({ ...copa, designParts: [{ ...copa.designParts[0]!, label: undefined }] }, null));
+    expect(cfg.actorMembership).toBe('body');
+  });
+
+  it('ensureAgregadoKitParts nunca escribe el ref hinge en la receta', () => {
+    const agr = { id: 'agr-1', code: 'AGR-PUE-QA', rigidMembers: [] } as never;
+    const synced = ensureAgregadoKitParts(agr, [{ ...copa, active: true, kitHardwareId: 'kit-1' } as never]);
+    const member = synced.rigidMembers.find((m: any) => m.source?.fixed?.hardwareId === 'hw-copa');
+    expect(member).toBeDefined();
+    expect(member!.placement.x.ref).not.toBe('hinge');
+    expect(member!.placement.y.offsetMm).toBe(0);
+  });
+
+  it('syncAgregadoWithKitParts conserva la colocación guardada del miembro', () => {
+    const placement = { x: { ref: 'max', offsetMm: -4 }, y: { ref: 'min', offsetMm: 2 }, z: { ref: 'min', offsetMm: 0 } };
+    const agr = {
+      id: 'agr-1',
+      code: 'AGR-PUE-QA',
+      rigidMembers: [{ memberId: 'hinge_cup', role: 'hinge_cup', source: { kind: 'fixed', fixed: { hardwareId: 'hw-copa' } }, placement, bomRole: 'included_in_kit' }],
+    } as never;
+    const synced = syncAgregadoWithKitParts(agr, [{ ...copa, active: true, kitHardwareId: 'kit-1' } as never]);
+    expect(synced.rigidMembers[0]!.placement).toEqual(placement);
   });
 });
