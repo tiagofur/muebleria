@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { eulerXyzMatrix, parseKitPartDoorPlacementLabel, type Hardware } from '@granete/domain';
 import {
+  kitPieceWorkshopDeltaToBoardLocal,
+  kitPlateDeclaredPanelLocalX,
   kitPlatePanelLocalX,
   kitPlateWorldTargetX,
+  resolveModuleHardwarePlacements,
 } from './project3dPreview';
 import parityFixture from '../../../../contracts/fixtures/kitPlateFaceParity.contract.json';
 
@@ -35,5 +39,140 @@ describe('kitPlateFaceParity (#1592)', () => {
     // Frontera exacta w/2 cae del lado world-max (determinístico, misma
     // dirección que el shift histórico).
     expect(kitPlateWorldTargetX(198.5, 397, 800, 15)).toBe(785);
+  });
+});
+
+// #1719 — paridad TS↔Go de la pieza fija que DECLARA su ancla (etiqueta
+// pos:<ref>:<x>:<y>:<z> del editor de piezas, #1702/#1715). Mismos casos que
+// TestKitPlateDeclaredParityFixture (Go). El preview monta el herraje en el
+// marco local del tablero: X = panel-local del marco volteado y los deltas
+// Y/Z (marco del mueble) pasan a local con la inversa de la rotación.
+describe('kitPlateFaceParity declarada (#1719)', () => {
+  const g = parityFixture.declaredGeometry;
+
+  /** Delta local del tablero → marco del mueble (render = M·local, workshop = swap Y/Z). */
+  const localDeltaToWorkshop = (d: readonly [number, number, number]) => {
+    const m = eulerXyzMatrix(g.boardRotation.rotateX, g.boardRotation.rotateY, g.boardRotation.rotateZ);
+    const r = [
+      m[0]! * d[0] + m[1]! * d[1] + m[2]! * d[2],
+      m[3]! * d[0] + m[4]! * d[1] + m[5]! * d[2],
+      m[6]! * d[0] + m[7]! * d[1] + m[8]! * d[2],
+    ];
+    return { depth: r[2]!, height: r[1]! };
+  };
+
+  it.each(parityFixture.declaredCases.map((c) => [c.id, c] as const))(
+    '%s: X del lado declarado y deltas Y/Z verbatim',
+    (_id, c) => {
+      const declared = parseKitPartDoorPlacementLabel(c.label);
+      expect(declared).not.toBeNull();
+      const panelLocal = kitPlateDeclaredPanelLocalX(
+        declared!,
+        c.placementLocalXMm,
+        c.board.x,
+        c.board.widthMm,
+        g.furnitureWidthMm,
+        g.sideThicknessMm,
+      );
+      expect(c.board.x + c.board.widthMm - panelLocal).toBeCloseTo(c.expectedWorldX, 6);
+
+      const local = kitPieceWorkshopDeltaToBoardLocal(
+        declared!.yOffsetMm,
+        declared!.zOffsetMm,
+        g.boardRotation,
+      );
+      const back = localDeltaToWorkshop(local);
+      expect(back.depth).toBeCloseTo(c.expectedDepthDeltaMm, 6);
+      expect(back.height).toBeCloseTo(c.expectedHeightDeltaMm, 6);
+    },
+  );
+
+  // Extremo a extremo por resolveModuleHardwarePlacements: la base del kit QA
+  // (dueño: pos:hinge:0:-37:0) en ambas manos — costado correcto y 37 mm
+  // hacia atrás del plano de la puerta respecto a la misma pieza sin etiqueta.
+  const parentId = 'hw-bis-qa1031';
+  const catalog = (copaLabel?: string): Hardware[] =>
+    [
+      { id: parentId, code: 'HER-BIS-QA1031', name: 'Bisagra QA' },
+      {
+        id: 'hw-brazo',
+        code: 'HER-BIS-QA1031-BRAZO',
+        name: 'Bisagra QA — Brazo (móvil)',
+        kitHardwareId: parentId,
+        designParts: [{ componentName: 'BRAZO', actorMembership: 'actor:door' }],
+      },
+      {
+        id: 'hw-copa',
+        code: 'HER-BIS-QA1031-COPA',
+        name: 'Bisagra QA — Copa (fija al mueble)',
+        kitHardwareId: parentId,
+        designParts: [
+          { componentName: 'COPA', actorMembership: 'body', ...(copaLabel ? { label: copaLabel } : {}) },
+        ],
+      },
+    ].map((h) => ({ ...h, unit: 'piece', costPerUnit: 0, active: true, previewShape: 'hinge', previewSizeMm: 35 })) as unknown as Hardware[];
+
+  const copaFor = (doorX: number, xFormula: string | undefined, copaLabel?: string) => {
+    const door = {
+      id: 'mod-comp-door-copy-0',
+      componentPlacement: 'puerta',
+      widthMm: 397,
+      thicknessMm: 18,
+      lengthMm: 716,
+      x: doorX,
+      y: 320,
+      z: 2,
+      rotateX: 90,
+      rotateY: 180,
+      rotateZ: 0,
+    };
+    const side = { id: 'mod-comp-side-copy-0', componentPlacement: 'lateral_izquierdo', widthMm: 320, thicknessMm: 15, lengthMm: 720 };
+    const module = {
+      structureId: 'st',
+      widthMm: 800,
+      components: [
+        {
+          componentId: 'comp-door',
+          quantity: 1,
+          overrides: {
+            hardwarePlacements: [
+              {
+                hardwareId: parentId,
+                anchorFace: 'back',
+                rotationDeg: { y: 180 },
+                relativePosition: { xMm: 20.5, yMm: 90, ...(xFormula ? { xFormula } : {}) },
+              },
+            ],
+          },
+        },
+      ],
+    } as unknown as Parameters<typeof resolveModuleHardwarePlacements>[0];
+    const rows = resolveModuleHardwarePlacements(
+      module,
+      [door, side] as unknown as Parameters<typeof resolveModuleHardwarePlacements>[1],
+      catalog(copaLabel),
+    );
+    const copa = rows.find((r) => r.hardwareId === 'hw-copa');
+    expect(copa).toBeDefined();
+    return { copa: copa!, door };
+  };
+
+  it.each([
+    ['derecha', 402, undefined, 785],
+    ['izquierda', 2, 'PW-20.5', 15],
+  ] as const)('puerta %s: la base va al costado de bisagra y 37 mm atrás', (_hand, doorX, xFormula, worldX) => {
+    const { copa, door } = copaFor(doorX, xFormula, 'pos:hinge:0:-37:0');
+    const { copa: base } = copaFor(doorX, xFormula);
+    expect(door.x + door.widthMm - copa.localPosition[0]).toBeCloseTo(worldX, 6);
+    const d = [0, 1, 2].map((i) => copa.localPosition[i]! - base.localPosition[i]!) as [number, number, number];
+    const back = localDeltaToWorkshop(d);
+    expect(back.depth).toBeCloseTo(-37, 6);
+    expect(back.height).toBeCloseTo(0, 6);
+  });
+
+  it('0/0/0 no desplaza nada (sin defaults ocultos)', () => {
+    const { copa } = copaFor(402, undefined, 'pos:hinge:0:0:0');
+    const { copa: base } = copaFor(402, undefined);
+    expect(copa.localPosition).toEqual(base.localPosition);
   });
 });

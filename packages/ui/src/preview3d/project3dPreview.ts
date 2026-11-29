@@ -18,7 +18,7 @@ import type {
   Structure,
   VisualAssetLookup,
 } from '@granete/domain';
-import { hasHingeCountRuleDoor } from '@granete/domain';
+import { eulerXyzMatrix, hasHingeCountRuleDoor, parseKitPartDoorPlacementLabel } from '@granete/domain';
 import {
   defaultMeasurePresetId,
   evaluatePartFormula,
@@ -520,6 +520,66 @@ export function kitPlatePanelLocalX(
   return boardXMm + boardWidthMm - worldTargetX;
 }
 
+/**
+ * #1719: panel-local x of a fixed door-kit piece whose workshop DECLARED its
+ * anchor (`pos:` label, #1702/#1715). Mirror of the declared branches of
+ * resolveHardwareOrKitToWorld (layout.go): min/max pin the inner face of that
+ * side, center keeps the mount point, hinge derives the hinge-side panel from
+ * the placement half (the #1592 threshold). The board-local X runs OPPOSITE
+ * the furniture X on the flipped door frame, so min/center negate the web
+ * offset (positive = into the cabinet) and max/hinge keep it — verbatim Go.
+ */
+export function kitPlateDeclaredPanelLocalX(
+  declared: { readonly xRef: 'min' | 'max' | 'center' | 'hinge'; readonly xOffsetMm: number },
+  xMm: number,
+  boardXMm: number,
+  boardWidthMm: number,
+  furnitureWidthMm: number,
+  sideThicknessMm: number,
+): number {
+  let target: number;
+  let offset = declared.xOffsetMm;
+  switch (declared.xRef) {
+    case 'hinge':
+      target = kitPlateWorldTargetX(xMm, boardWidthMm, furnitureWidthMm, sideThicknessMm);
+      break;
+    case 'min':
+      target = sideThicknessMm;
+      offset = -offset;
+      break;
+    case 'max':
+      target = furnitureWidthMm - sideThicknessMm;
+      break;
+    case 'center':
+      target = boardXMm + boardWidthMm - xMm;
+      offset = -offset;
+      break;
+  }
+  return kitPlatePanelLocalX(boardXMm, boardWidthMm, target) + offset;
+}
+
+/**
+ * #1719: the declared depth (y) / height (z) deltas of a fixed door-kit piece
+ * ride in the WORKSHOP frame (Go applyKitPieceDepthHeightDeltas adds them to
+ * the resolved world translation). The preview mounts hardware in the board
+ * group's local frame, so the delta goes workshop → render (swap Y/Z) →
+ * board-local through the inverse (transpose) of the board's Euler XYZ.
+ */
+export function kitPieceWorkshopDeltaToBoardLocal(
+  depthDeltaMm: number,
+  heightDeltaMm: number,
+  rotation: { readonly rotateX?: number; readonly rotateY?: number; readonly rotateZ?: number },
+): readonly [number, number, number] {
+  const m = eulerXyzMatrix(rotation.rotateX ?? 0, rotation.rotateY ?? 0, rotation.rotateZ ?? 0);
+  const r = [0, heightDeltaMm, depthDeltaMm];
+  const clean = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
+  return [
+    clean(m[0]! * r[0]! + m[3]! * r[1]! + m[6]! * r[2]!),
+    clean(m[1]! * r[0]! + m[4]! * r[1]! + m[7]! * r[2]!),
+    clean(m[2]! * r[0]! + m[5]! * r[1]! + m[8]! * r[2]!),
+  ];
+}
+
 export function resolveModuleHardwarePlacements(
   /** Pick: synthetic drafts (agregado/structure editor previews) pass only these fields. */
   module: Pick<Module, 'structureId' | 'components' | 'agregados'> & {
@@ -696,6 +756,10 @@ export function resolveModuleHardwarePlacements(
             part.optionRole?.toUpperCase() === 'FRENTES';
           for (const targetHw of targetsToResolve) {
             let effectivePlacement = placement;
+            // #1719: workshop-frame depth/height deltas of a declared fixed
+            // kit piece (Go applyKitPieceDepthHeightDeltas), applied after
+            // the resolve in board-local frame.
+            let declaredLocalDelta: readonly [number, number, number] | null = null;
             if (kitChildren.length > 0 && isDoorPart) {
               const explicitActor = targetHw.designParts?.[0]?.actorMembership?.trim();
               const lowerText = `${targetHw.code} ${targetHw.name}`.toLowerCase();
@@ -743,8 +807,25 @@ export function resolveModuleHardwarePlacements(
                 // to panel-local through the rotateY-180 flip). Isolated
                 // editor drafts (no furniture width) keep the historic
                 // in-context shift.
-                const shiftedX =
-                  typeof module.widthMm === 'number' && module.widthMm > 0
+                const hasFurnitureWidth =
+                  typeof module.widthMm === 'number' && module.widthMm > 0;
+                // #1719 (Go parity #1702/#1715): a piece that DECLARES its
+                // anchor (web pieces editor `pos:` label) rules the X
+                // reference; the #1592 half heuristic stays for pieces
+                // without a declaration. 0/0/0 = no shift (no defaults).
+                const declared = hasFurnitureWidth
+                  ? parseKitPartDoorPlacementLabel(targetHw.designParts?.[0]?.label)
+                  : null;
+                const shiftedX = declared
+                  ? kitPlateDeclaredPanelLocalX(
+                      declared,
+                      xMm,
+                      part.x ?? 0,
+                      w,
+                      module.widthMm!,
+                      sideThicknessMm,
+                    )
+                  : hasFurnitureWidth
                     ? kitPlatePanelLocalX(
                         part.x ?? 0,
                         w,
@@ -761,6 +842,13 @@ export function resolveModuleHardwarePlacements(
                   placement.relativePosition.xRef != null ||
                   placement.relativePosition.yRef != null ||
                   placement.hwAnchor != null;
+                if (declared && !hasAuthoredAnchoring && (declared.yOffsetMm !== 0 || declared.zOffsetMm !== 0)) {
+                  declaredLocalDelta = kitPieceWorkshopDeltaToBoardLocal(
+                    declared.yOffsetMm,
+                    declared.zOffsetMm,
+                    part,
+                  );
+                }
                 effectivePlacement = hasAuthoredAnchoring
                   ? placement
                   : {
@@ -785,7 +873,11 @@ export function resolveModuleHardwarePlacements(
               },
               hardware: targetHw,
             });
-            if (resolved) out.push(resolved);
+            if (resolved && declaredLocalDelta) {
+              const [dx, dy, dz] = declaredLocalDelta;
+              const [px, py, pz] = resolved.localPosition;
+              out.push({ ...resolved, localPosition: [px + dx, py + dy, pz + dz] });
+            } else if (resolved) out.push(resolved);
           }
         }
       }

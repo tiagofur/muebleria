@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import {
+  parseKitPartDoorPlacementLabel,
+  parseKitPartPlacementLabel,
   accessoryKitMemberHardwareIds,
   DEFAULT_FIXED_OFFSET_MM,
   DEFAULT_MOVING_OFFSET_MM,
@@ -1027,5 +1029,28 @@ describe('#1613 — exclusión de miembros de grupos accesorios en el sync', () 
     const hwIds = got.rigidMembers.map((m: { source?: { fixed?: { hardwareId?: string } } }) => m.source?.fixed?.hardwareId);
     expect(hwIds).not.toContain(galId);
     expect(hwIds).toContain(fijId);
+  });
+});
+
+// #1719: el ref `hinge` (#1715) sólo existe en el camino de puerta — los
+// miembros de receta siguen sin él (su eje no tiene ese ref).
+describe('parseKitPartDoorPlacementLabel (#1719)', () => {
+  it('acepta hinge con sus desfases verbatim', () => {
+    expect(parseKitPartDoorPlacementLabel('pos:hinge:0:-37:0')).toEqual({
+      xRef: 'hinge', xOffsetMm: 0, yOffsetMm: -37, zOffsetMm: 0,
+    });
+  });
+  it('min/max/center igual que parseKitPartPlacementLabel', () => {
+    expect(parseKitPartDoorPlacementLabel('pos:min:10:-37:5')).toEqual(
+      parseKitPartPlacementLabel('pos:min:10:-37:5'),
+    );
+  });
+  it('rechaza etiquetas mal formadas', () => {
+    expect(parseKitPartDoorPlacementLabel('pos:hinge:0:-37')).toBeNull();
+    expect(parseKitPartDoorPlacementLabel('pos:hinge:a:0:0')).toBeNull();
+    expect(parseKitPartDoorPlacementLabel(undefined)).toBeNull();
+  });
+  it('el parser de miembros de receta sigue sin hinge', () => {
+    expect(parseKitPartPlacementLabel('pos:hinge:0:-37:0')).toBeNull();
   });
 });
