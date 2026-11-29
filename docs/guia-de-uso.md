@@ -795,6 +795,19 @@ panel se actualiza solo a esa versión publicada.
 **Cómo saber que quedó bien:** la fila de sesión muestra la versión
 publicada nueva (vN) y los herrajes nuevos aparecen al insertar.
 
+**Si la publicación se rechaza por «referencias a recursos que no viajan en
+él»:** un módulo, una estructura, una receta o un grupo de recetas usa algo
+que la versión no puede llevar. Puede ser una receta con un id de formato
+viejo (`agr-…`, no UUID) o algo que ya no existe en el catálogo. El mensaje
+nombra cada caso, por ejemplo «el módulo MOD-ALA-2P referencia la receta
+AGR-PUE-ALA-DER (agr-…), que quedó fuera del release por tener un id que no
+es UUID». La publicación no se hace a medias: la versión anterior sigue
+vigente. Para resolverlo, recreá esa receta (sale con un id nuevo), volvé a
+vincularla en los módulos que la usaban y publicá de nuevo. **Probar
+borrador** muestra el mismo rechazo antes de publicar, junto con la lista de
+recursos que quedan fuera del release por tener un id viejo. Si nadie usa
+esos recursos, sólo se informan y no bloquean la publicación.
+
 ### 8d.4 Cambiar cajones e insertos desde el Inspector
 
 **Para qué sirve:** elegir o cambiar el sistema de cajón (por ejemplo

@@ -67,4 +67,34 @@ describe('LibraryDraftValidationPanel (#1102)', () => {
     expect(failures.textContent).toContain('VIG-B');
     expect(failures.textContent).toContain('sin medidas válidas');
   });
+
+  // #1589: el inventario de ids no-UUID (lo que queda fuera del release) se
+  // muestra al bibliotecario junto al motivo del rechazo.
+  it('lista los recursos que quedan fuera del release por id no-UUID', () => {
+    render(
+      <LibraryDraftValidationPanel
+        report={{
+          ...brokenReport,
+          compile: {
+            ok: false,
+            resourceCount: 0,
+            error:
+              'el release no se puede publicar: 1 referencia(s) a recursos que no viajan en él — el módulo MOD-ALA-2P referencia la receta AGR-PUE-ALA-DER (agr-1788636544276-xfbr), que quedó fuera del release por tener un id que no es UUID',
+          },
+          skipped: [{ kind: 'agregado', id: 'agr-1788636544276-xfbr', label: 'AGR-PUE-ALA-DER' }],
+        }}
+        validating={false}
+      />,
+    );
+    expect(screen.getByTestId('library-draft-validation-panel').textContent).toContain('MOD-ALA-2P');
+    const skipped = screen.getByTestId('library-draft-validation-skipped');
+    expect(skipped.textContent).toContain('1 recurso(s)');
+    expect(skipped.textContent).toContain('Receta AGR-PUE-ALA-DER');
+    expect(skipped.textContent).toContain('agr-1788636544276-xfbr');
+  });
+
+  it('sin salteados no muestra la sección', () => {
+    render(<LibraryDraftValidationPanel report={cleanReport} validating={false} />);
+    expect(screen.queryByTestId('library-draft-validation-skipped')).toBeNull();
+  });
 });
