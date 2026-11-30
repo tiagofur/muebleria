@@ -125,7 +125,8 @@ Rules:
   the product page and must be taken from the datasheet.
 - Corner pieces and runs across several cabinets are a design-level concern
   (multi-module runs); first slices resolve one module, and the run aggregation
-  is explicit later scope, never silently approximated.
+  is explicit later scope, never silently approximated. Target: §15
+  (Amendment 2, #1584).
 
 ## 5. Opening Layout and grip boundaries
 
@@ -662,4 +663,100 @@ Every migration runs on fresh and upgraded databases and writes a per-row report
 | 3. Web | #1533 (styles), #1534 (profile editor) |
 | 4. SketchUp | #1535 (Inspector), #1536 (host render) |
 | 5. Verification | #1537 |
+
+## 15. Amendment 2 — Gola runs and corner pieces (target)
+
+Decision: [ADR-0009, Amendment 2](../adr/0009-opening-front-system.md#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29).
+The owner's phase-0 answers are in [#1584](https://github.com/tiagofur/muebleria/issues/1584).
+This section is the **target**. Until the engine slices land, every furniture quotes its own top profile (§14).
+
+### 15.1. Inputs
+
+A run is computed from the design revision's items only:
+
+| Input | Source |
+| --- | --- |
+| Position and orientation | the item's design transform (`translationMm`, `rotationDeg`) |
+| Box `W × D × H` | the item's resolved dimensions, in the furniture frame (§13 and #414: X width, Y depth with the front at +Y, Z up, origin at the minimum corner) |
+| Side panel thickness | `StructureSidePanelThicknessMm`, the same body fact the interior width uses today |
+| Top grip | the item's resolved front stack: `TopGrip` and its frozen top profile (§14.3) |
+| Room | the item's `roomId` (empty is a value of its own) |
+| Run breaks | the item's `gripRunBreaks` (§15.4) |
+
+The furniture's world box is `T + R · [0, W] × [0, D] × [0, H]`, where `T` is `translationMm` and `R` the rotation. The run direction of a furniture is `u = R · x̂`, and its front normal is `n = R · ŷ`.
+
+### 15.2. Membership and tolerances
+
+Two items **A** and **B** are run neighbours, with A before B along `u`, when every condition holds:
+
+1. **Same top profile.** Both resolve `TopGrip = true` with the **same frozen top profile**: the same profile id and version, and the same `profile`, `supports` and `endCaps` parts. A style name is not a criterion: two styles that freeze the same profile values still join.
+2. **Same room:** `A.roomId = B.roomId`.
+3. **Upright and parallel:** both have `rotationDeg.x = rotationDeg.y = 0`, and the same `rotationDeg.z` modulo 360, within **0.5°**.
+4. **Side by side:** along `u`, the gap between A's right face and B's left face is in **[−1, 3] mm**. Up to 1 mm of overlap covers modelling noise.
+5. **Fronts aligned:** the front planes (`y = D` in each frame) are within **2 mm** along `n`.
+6. **Same top height:** the world Z of the top boundary (`T.z + H`) is within **2 mm**.
+7. **Not split:** neither A's right side nor B's left side carries a run break.
+
+A run is a maximal chain of neighbours ordered along `u`. A furniture with no neighbour is a **single** and keeps today's quote (§15.6).
+
+The tolerances are server constants, pinned by the parity fixture of the engine slice. Changing them is a contract change.
+
+### 15.3. What a run quotes
+
+For a run with first member `F` and last member `L`, and side thickness `t`:
+
+- **Length:** `length = (L's right face − F's left face, along u) − t_F,left − t_L,right`. The profile passes over the shared sides of the members. For a single furniture this equals the interior width.
+- **Profile:** `bars = ceil(length / barLengthMm)`. The line is presented in meters as today: `quantity = bars × barLengthMm / 1000`, with `cutLengthMm = length`.
+- **Supports:** `ceil(length / spacingMm) + 1` (#1219 convention).
+- **End caps:** one per exposed run end. An end is exposed unless it meets a corner piece (§15.5). Walls are not modelled: both ends are exposed by default, as `OpeningBOMDefaultEnds` does today.
+- **Identity:** one line per run and per member key, identified by the run id (§15.6) and the profile.
+
+`barLengthMm` is a new optional field of the profile's `profile` part (the SCILM 8006 L datasheet value is 4100). Until the workshop declares it, a run quotes the exact length in meters, with the non-blocking issue `GRIP_RUN_BAR_LENGTH_MISSING` that names the profile.
+
+### 15.4. Splitting a run
+
+`gripRunBreaks: ["left" | "right"]` is optional on the design item, and absent means no break. It is authored in the SketchUp Inspector with the furniture selected («Cortar la gola a la izquierda / a la derecha»), and the design sync carries it like any other authoring fact. A break never changes the furniture's own resolve.
+
+### 15.5. Corner pieces
+
+Two runs, or a run and a single, form a corner when:
+
+- their direction vectors are at 90° within 0.5°;
+- one run's last end and the other run's first end meet: the corner points of their top-front edges are within 3 mm in plan;
+- conditions 1, 2 and 6 of §15.2 hold.
+
+The corner is **internal** when the fronts face each other, a concave kitchen corner. Otherwise it is **external**. It adds one piece from the profile's `cornerInternal` or `cornerExternal` role (Cymisa 328.161 / 328.162). Both are new fixed roles of the gola profile and take a catalog hardware, like `endCaps`. The ends that meet at a corner take no end cap. A missing role quotes no piece and shows the non-blocking issue `GRIP_CORNER_PIECE_MISSING`.
+
+The geometry of the corner furniture is unchanged: no cuts and no notch changes.
+
+### 15.6. Quote and freezing
+
+- Runs are computed when the quote revision is frozen, from that revision's items. The run lines are design-level quote lines («Perfil de gola por corrida»).
+- The per-furniture top-profile lines (`top|profile`, `top|supports`, `top|endCaps`) of every run member are left out of those members' unit quotes, so a run is never counted twice. Between-front lines stay with each furniture.
+- A single keeps its per-furniture lines byte-identical to today, including the meter quantity and two end caps. It is **not** rounded to bars: the existing `opening_bom_contract_test.go` fixtures do not change.
+- The run id is deterministic: the sorted member furniture-instance ids and the boundary (`top`). It never derives from names or positions.
+- The frozen quote stores each run: members, length, bars, supports, end caps, corner pieces, and the profile values used (A7). Later workshop or design edits never change it.
+
+### 15.7. Out of scope
+
+- **Between-front profiles across furniture.** Their height depends on each furniture's front stack, so they stay per furniture. Aggregating them needs its own decision (which edges join, and what the height tolerance is).
+- **Wall-closed ends** (cap saving against a wall).
+- **Cut lists, and offcut reuse between runs.**
+- **Continuous drawing** and corner cuts in SketchUp.
+
+### 15.8. Delivery
+
+| Slice | Content |
+| --- | --- |
+| 0 | This amendment (ADR-0009 Amendment 2 and §15). |
+| 1 | Engine and quote: run detection (§15.2), bars, supports and caps per run (§15.3), quote freezing (§15.6), `barLengthMm` on the profile part, and a Go+TS parity fixture with the tolerance constants. |
+| 2 | Corner pieces: the `cornerInternal` / `cornerExternal` roles in the profile editor and the BOM (§15.5). |
+| 3 | SketchUp: «Cortar la gola» in the Inspector (§15.4) and the run shown in the quote. |
+
+Acceptance of the engine slices (from #1584):
+
+- three adjacent 600 base cabinets with gola L form one run of `3 × 600 − 2t`. It buys `ceil(length / 4100)` bars and has end caps only at its two outer ends;
+- the same cabinets separated (gap > 3 mm), or split with a break, quote three singles, exactly as today;
+- an L-shaped corner adds one corner piece to the BOM, and the two ends that meet take no end cap;
+- Go+TS parity fixtures, and the owner's live check.
 

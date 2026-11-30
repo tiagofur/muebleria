@@ -193,3 +193,46 @@ The resolution precision must represent half millimetres. The rounding and remai
 - **Keep the six capability controls and add consumers.** The decision users actually make is a style, not a capability matrix.
 - **Gate workshop values on a verified datasheet.** Workshops deviate from manufacturer values and use other profiles (#1524, Q5). The workshop's declared number is the authoritative input, and a missing number still blocks.
 - **Keep `opening.bottom-overhang` as a separate overlay blob.** It hid the only required value from every screen.
+## Amendment 2 — Gola runs across furniture and corner pieces (2026-11-29)
+
+- Status: **Proposed.** The owner's phase-0 answers are recorded in [#1584](https://github.com/tiagofur/muebleria/issues/1584) (2026-11-11), and the owner approves this amendment through the PR that adds it.
+- Scope: this amendment adds design-level aggregation of the **top** gola profile. It restates the boundary in [`opening-front-system.md` §4](../architecture/opening-front-system.md#4-opening-profile-gola-is-a-manufacturing-entity) («runs across several cabinets are a design-level concern»). Amendment 1 and every other decision still apply.
+- Canonical detail: [`opening-front-system.md` §15](../architecture/opening-front-system.md#15-amendment-2--gola-runs-and-corner-pieces-target).
+
+### Context
+
+The project grip (Amendment 1) quotes the gola per furniture: each furniture buys its own top profile length (`interior_width`), its own supports and two end caps. In a real kitchen the top profile runs continuously over several adjacent cabinets, is cut from 4100 mm bars and turns at corners with internal or external corner pieces (SCILM 8006 datasheet: AG8006 / SG8006; Cymisa 328.161 / 328.162). Quoting per furniture over-counts end caps, ignores bar waste and has no corner pieces.
+
+### Decisions
+
+**R1. A run is a design fact, detected automatically.** Furniture items of the same design revision form a top-profile run when they are side by side, at the same height, and mount the same frozen top profile. The server detects runs from the items' design transforms and resolved dimensions, with declared tolerances (§15.2). The furniture resolve never sees neighbours: a single furniture resolves exactly as today.
+
+**R2. The designer can split a run.** A furniture may carry a run break on its left or right side. A break on either of two facing sides separates them. It is authored in the SketchUp Inspector with the furniture selected, and stored on the design item.
+
+**R3. What a run quotes:**
+
+- **Profile:** whole bars. The run length is measured from the inner face of the run's first side panel to the inner face of its last one. The quote buys `ceil(length / barLengthMm)` bars, where `barLengthMm` is declared on the profile's `profile` part (datasheet: 4100). Bars are never shared between runs, and there is no cut list.
+- **Supports:** the existing rule (`ceil(length / spacing) + 1`), over the run length.
+- **End caps:** only at the run's exposed ends. An end that meets a corner piece takes no end cap.
+
+**R4. Corners are BOM only.** Two runs whose ends meet at 90° with the same profile at the same height add one corner piece: internal (concave corner) or external (convex corner). The pieces are new fixed roles of the gola profile, `cornerInternal` and `cornerExternal`. The geometry and cuts of the corner furniture do not change.
+
+**R5. Drawing does not change.** SketchUp keeps drawing the profile per furniture. Runs change the quote only.
+
+**R6. Unchanged:**
+
+- a furniture outside any run (no neighbour, or split) quotes exactly as today, including the meter quantity and the two end caps: the existing fixtures do not change;
+- between-front profiles stay per furniture (see §15.7);
+- server authority: the plugin reports positions through the design transform; the server groups and freezes;
+- adjacency is never inferred from names.
+
+**R7. Freezing.** The quote freezes the runs it priced: members, length, bars, supports, end caps and corner pieces, with the profile values each one used. A later workshop edit, or a later edit of the design, never changes a frozen quote.
+
+**R8. Fail closed, visibly.** A missing `barLengthMm` or corner part never blocks the quote and is never approximated. The run quotes the exact length in meters, or no corner piece, and the quote shows a named, non-blocking issue: `GRIP_RUN_BAR_LENGTH_MISSING` or `GRIP_CORNER_PIECE_MISSING`.
+
+### Rejected alternatives (amendment 2)
+
+- **The designer declares every run.** The owner chose automatic detection with a manual split: most runs follow the room layout, so declaring them all would be repetitive work.
+- **Cut lists per bar.** Out of scope by owner decision: whole bars per run are enough to quote. Optimising offcuts across runs is not assumed.
+- **A continuous profile drawn in SketchUp, with corner cuts.** Out of scope by owner decision (phase 3 of the #1584 proposal).
+- **Detecting runs inside the furniture resolve.** A run is a design fact. Putting adjacency in a single furniture's resolve would break the rule that a furniture resolves the same whatever its neighbours.
