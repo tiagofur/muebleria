@@ -41,7 +41,7 @@ module Granete
                         source_revision_ref host_locator semantic_path representation
                         placement_kind owner_recovery display definition parameters
                         component_placement assembly_translation_mm authoring_capability
-                        material_choices capabilities option_role hardware_groups].freeze
+                        material_choices capabilities option_role hardware_groups bay_insert].freeze
 
         # JSON name → context attribute; the payload never invents fields and
         # never copies one namespace's value into another.
@@ -77,7 +77,10 @@ module Granete
           # #1046 S3: grupo del placement (hijo hardware) y grupos consumidos
           # por el mueble con su elección vigente (card de herrajes por grupo).
           'optionRole' => :option_role,
-          'hardwareGroups' => :hardware_groups
+          'hardwareGroups' => :hardware_groups,
+          # #1583: the selected piece's drawer bay and its insert exception
+          # inputs (owner furniture intent + the bay's insert groups).
+          'bayInsert' => :bay_insert
         }.freeze
 
         attr_reader :kind, *ATTRIBUTES

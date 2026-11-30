@@ -341,6 +341,9 @@
       partAuthoringCard.style.display = "none";
     }
 
+    // #1583: el inserto de ESTE cajón, cuando la pieza pertenece a uno.
+    if (window.GraneteUI.bayInsert) window.GraneteUI.bayInsert.render(context);
+
     renderChildFacts(context);
     renderCapabilityList(childCapabilities, context.capabilities);
   }
@@ -618,6 +621,7 @@
     hide: function () {
       inspectorChild.style.display = "none";
       activeChildContext = null;
+      if (window.GraneteUI.bayInsert) window.GraneteUI.bayInsert.hide();
     }
   };
 })();

@@ -452,6 +452,10 @@ const (
 	// are UUIDs, so it can never collide with a real option. Shared with the
 	// TS engine (ACCESSORY_CHOICE_NONE) through the accessoryKitParity fixture.
 	AccessoryChoiceNone = "none"
+	// AccessoryBayChoiceSeparator (#1583) joins an insert group code and a
+	// bay key in the choice map: `GALERIA@asm-<instance>-u1` is that bay's
+	// own insert exception.
+	AccessoryBayChoiceSeparator = "@"
 )
 
 // ValidOptionGroupDefaultChoice reports whether v is an accepted

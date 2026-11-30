@@ -23606,6 +23606,13 @@
                   "type": "string",
                   "description": "#1633: etiqueta de la altura elegida en esta bahía (dato o letra Blum deducida); ausente si el ensamble no tiene alturas."
                 },
+                "accessoryGroupCodes": {
+                  "type": "array",
+                  "description": "#1583: insert groups (kit-linked option groups) the kit mounted in THIS bay offers — the only groups a per-bay insert exception `<group>@<assemblyInstanceId>` may name. Absent when the bay offers none.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
                 "selectedVariants": {
                   "type": "array",
                   "description": "#1493: commercial variant chosen per variant set in this bay (kit and dimensions derive from it).",

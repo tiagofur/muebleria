@@ -1195,6 +1195,7 @@ module Granete
           hardware_count = 0
           assemblies_count = 0
           height_labels = {}
+          accessory_groups = {}
           if native_layout.respond_to?(:assemblies) && native_layout.assemblies
             native_layout.assemblies.each do |assembly|
               counts = render_native_assembly(model, furniture_definition, instance_id, assembly, mirror_width_mm)
@@ -1204,7 +1205,14 @@ module Granete
               if assembly.respond_to?(:height_label) && assembly.height_label
                 height_labels[assembly.assembly_instance_id] = assembly.height_label
               end
+              if assembly.respond_to?(:accessory_group_codes) && !Array(assembly.accessory_group_codes).empty?
+                accessory_groups[assembly.assembly_instance_id] = assembly.accessory_group_codes
+              end
             end
+          end
+          # #1583: los grupos de inserto de cada cajón (excepción por bahía).
+          if defined?(Metadata::AssemblyAccessoryGroups)
+            Metadata::AssemblyAccessoryGroups.write(furniture_definition, accessory_groups)
           end
           # #1633: la altura de cada cajón, para rotularlo en el Inspector.
           if defined?(Metadata::AssemblyHeightLabels)

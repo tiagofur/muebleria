@@ -182,7 +182,8 @@ module Granete
             host_locator: host_locator(entity, owner_entity),
             semantic_path: semantic_path(entity, owner_entity),
             display: child_display(entity, intent),
-            owner_recovery: recovery
+            owner_recovery: recovery,
+            bay_insert: bay_insert_context(intent, identity, owner_entity)
           }
 
           case entity_class
@@ -207,6 +208,39 @@ module Granete
               **common
             )
           end
+        end
+
+        # #1583: a piece of a drawer (box board, rail, insert) names its bay
+        # through the assemblyInstanceId the layout gave it — an insert
+        # sub-assembly `<bay>-acc-<group>` belongs to its base bay (#1555
+        # contract suffix). The bay's insert groups come from the server
+        # layout (Metadata::AssemblyAccessoryGroups); without them there is
+        # no exception to offer and nothing is published (fail closed). The
+        # owner's intent rides along so the Inspector can write the
+        # exception on the furniture without a second lookup.
+        def bay_insert_context(intent, identity, owner_entity)
+          return nil unless owner_entity.respond_to?(:definition)
+
+          raw = (intent['assemblyInstanceId'] || identity['assemblyInstanceId']).to_s.strip
+          return nil if raw.empty?
+
+          bay_key = raw.match?(/-acc-[a-z0-9_-]+\z/) ? raw.split('-acc-', 2).first.to_s : raw
+          return nil if bay_key.strip.empty?
+          return nil unless defined?(Metadata::AssemblyAccessoryGroups)
+
+          codes = Array(Metadata::AssemblyAccessoryGroups.read(owner_entity.definition)[bay_key])
+          return nil if codes.empty?
+
+          owner_intent = (@metadata_store.read(owner_entity) || {})['intent'] || {}
+          {
+            'bayKey' => bay_key,
+            'groupCodes' => codes,
+            'furnitureDefinitionId' => owner_intent['furnitureDefinitionId'],
+            'parameters' => owner_intent['parameters'] || {},
+            'materialChoices' => owner_intent['materialChoices'] || {}
+          }
+        rescue StandardError
+          nil
         end
 
         def hardware_context(metadata, common)

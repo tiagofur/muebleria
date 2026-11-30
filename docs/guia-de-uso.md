@@ -863,6 +863,29 @@ colocado en SketchUp, sin eliminarlo ni volver a insertarlo.
 inserto elegido; si cambiás el cajón a otro sistema sin insertos, la fila
 desaparece sola al instante.
 
+### 8d.4b Un inserto distinto en un solo cajón
+
+**Para qué sirve:** que el mueble conserve su inserto (por ejemplo, galería)
+y que un cajón concreto lleve otro (por ejemplo, BOXCOVER), o ninguno.
+
+**Pasos:**
+
+1. En SketchUp, entrá al mueble (doble clic) y seleccioná una pieza del cajón:
+   la caja, una corredera o el inserto.
+2. En el Inspector aparece la tarjeta **Inserto de este cajón**, con los
+   insertos que ofrece el sistema de ese cajón.
+3. Elegí el inserto. **Igual que el mueble** vuelve a usar el inserto del
+   mueble; **Sin inserto** deja ese cajón sin inserto (sólo si el inserto no es
+   obligatorio).
+
+El cambio se aplica al mueble y lo reconstruye: sólo ese cajón cambia, y la
+cotización cobra el inserto de cada cajón. Si cambiás el inserto del mueble
+desde **Herrajes del mueble**, los cajones con su propio inserto lo conservan.
+
+**Cómo saber que quedó bien:** al volver a seleccionar la pieza del cajón, la
+tarjeta muestra su inserto y dice «Este cajón lleva su propio inserto»; los
+demás cajones dicen «Este cajón usa el inserto del mueble».
+
 ### 8d.5 Sistema de cajón e inserto por defecto del diseño
 
 **Para qué sirve:** decir una vez, para todo el diseño, qué sistema de cajón

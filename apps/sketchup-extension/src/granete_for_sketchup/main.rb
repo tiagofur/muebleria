@@ -19,6 +19,7 @@ module Granete
         transport/multipart_body
         metadata/store
         metadata/assembly_height_labels
+        metadata/assembly_accessory_groups
         connection/model_binding
         connection/transform_contract
         connection/position_journal

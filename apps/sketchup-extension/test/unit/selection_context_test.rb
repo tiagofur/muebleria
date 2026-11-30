@@ -15,6 +15,7 @@ require_relative '../../src/granete_for_sketchup/selection/door_actors'
 require_relative '../../src/granete_for_sketchup/selection/hardware_inventory'
 require_relative '../../src/granete_for_sketchup/selection/capability_policy'
 require_relative '../../src/granete_for_sketchup/selection/resolver'
+require_relative '../../src/granete_for_sketchup/metadata/assembly_accessory_groups'
 
 # Canonical SelectionContext contract (#476): stable Granete identity for
 # furniture/aggregate/part/hardware, strictly separated ID namespaces,
@@ -632,6 +633,49 @@ class SelectionContextTest < Minitest::Test
     context = @resolver.resolve(shelf)
     assert_equal 'none', context.owner_recovery
     assert_nil context.host_locator['furniturePersistentId']
+  end
+
+  # #1583: a piece of a drawer publishes its bay and the bay's insert groups
+  # (server layout), with the owner's intent — the Inspector offers the
+  # drawer's own insert from that alone. An insert sub-assembly piece
+  # belongs to its base bay; a bay without insert groups publishes nothing.
+  def test_drawer_piece_publishes_its_bay_insert_context
+    layout = native_layout(board('box-a', 'st-comp-box', 'interno', 'Fondo cajón'))
+    @builder.insert_furniture(@model, fixture_definition, { 'widthMm' => 600 }, resolved_layout: layout)
+    furniture = @model.active_entities.instances.first
+    piece = furniture.definition.entities.instances.first
+    owner_meta = @store.read(furniture)
+    owner_meta['intent']['materialChoices'] = { 'LATERAL_E' => 'hw-gal', 'LATERAL_E@asm-inst-u1' => 'hw-cap' }
+    @store.write(furniture, owner_meta)
+    groups = Granete::SketchUpExtension::Metadata::AssemblyAccessoryGroups
+
+    set_piece_assembly(piece, 'asm-inst-u1')
+    assert_nil @resolver.resolve(piece).to_payload['bayInsert'],
+               'sin grupos de inserto publicados no hay excepción que ofrecer'
+
+    groups.write(furniture.definition, { 'asm-inst-u1' => ['LATERAL_E'] })
+    bay = @resolver.resolve(piece).to_payload['bayInsert']
+    assert_equal 'asm-inst-u1', bay['bayKey']
+    assert_equal ['LATERAL_E'], bay['groupCodes']
+    assert_equal owner_meta['intent']['furnitureDefinitionId'], bay['furnitureDefinitionId']
+    assert_equal 'hw-cap', bay['materialChoices']['LATERAL_E@asm-inst-u1']
+
+    set_piece_assembly(piece, 'asm-inst-u1-acc-lateral_e')
+    assert_equal 'asm-inst-u1', @resolver.resolve(piece).to_payload['bayInsert']['bayKey'],
+                 'la pieza del inserto pertenece a su bahía base'
+
+    set_piece_assembly(piece, nil)
+    assert_nil @resolver.resolve(piece).to_payload['bayInsert'], 'una pieza fuera de un cajón no publica bahía'
+  end
+
+  def set_piece_assembly(piece, assembly_id)
+    meta = @store.read(piece)
+    if assembly_id
+      meta['intent']['assemblyInstanceId'] = assembly_id
+    else
+      meta['intent'].delete('assemblyInstanceId')
+    end
+    @store.write(piece, meta)
   end
 
   def test_payload_exposes_contract_keys_and_capabilities

@@ -60,6 +60,20 @@ func linkedAccessoryGroups(catalog domain.Catalog, kitID string) []domain.Option
 	return groups
 }
 
+// accessoryGroupCodesOf (#1583) lists the codes of the insert groups linked
+// to the kit (deterministic order) — nil when the kit offers none.
+func accessoryGroupCodesOf(catalog domain.Catalog, kitID string) []string {
+	groups := linkedAccessoryGroups(catalog, kitID)
+	if len(groups) == 0 {
+		return nil
+	}
+	codes := make([]string, 0, len(groups))
+	for _, og := range groups {
+		codes = append(codes, og.Code)
+	}
+	return codes
+}
+
 // accessoryKitMemberHardwareIDs (#1613) indexes the hardware that is a
 // MEMBER of any accessory option group linked to the kit. Those pieces are
 // consumable choices (Galería/Boxcap/Boxcover resolved per bay through
@@ -166,7 +180,7 @@ func effectiveAccessoryChoice(catalog domain.Catalog, og domain.OptionGroup, opt
 
 // AccessoryBayChoiceSeparator joins an insert group code and a bay key in
 // the choice map (#1583): `GALERIA@asm-<instance>-u1`.
-const AccessoryBayChoiceSeparator = "@"
+const AccessoryBayChoiceSeparator = domain.AccessoryBayChoiceSeparator
 
 // AccessoryBayChoiceKey (#1583) is the choice-map key of ONE bay's insert
 // exception for a kit-linked group. The bay key is the bay's assembly

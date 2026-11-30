@@ -876,6 +876,13 @@
             </div>
 
             <!-- Internal Component Authoring Card (#467 / SU-AUTH-1) -->
+            <!-- #1583: inserto de ESTE cajón (excepción por bahía). -->
+            <div id="inspector-bay-insert-card" class="card" style="display: none; margin-bottom: var(--space-3);" data-testid="inspector-bay-insert-card">
+              <div class="card-header-row">
+                <h3 class="card-title">Inserto de este cajón</h3>
+              </div>
+              <div id="inspector-bay-insert-body"></div>
+            </div>
             <div id="part-authoring-card" class="card" style="display: none; margin-bottom: var(--space-3);">
               <div class="card-title">Componente interno</div>
 
@@ -1291,6 +1298,8 @@
          toast/capability helpers plus a call-time hardware catalog
          accessor via GraneteUI.inspectorChild.init in the bootstrap. -->
     <script src="js/granete-inspector-child.js"></script>
+    <!-- #1583: «Inserto de este cajón» (excepción de inserto por bahía). -->
+    <script src="js/granete-bay-insert.js"></script>
 
     <!-- #848 Phase B C4.7: inspector module under window.GraneteUI. It
          owns the Inspector working selection context (selectedContext +
@@ -1957,6 +1966,23 @@
           capabilityEnabled: capabilityEnabled,
           getHardwareCatalog: function () { return window.GraneteUI.inspector.getHardwareCatalog(); },
           getOptionGroups: function () { return window.GraneteUI.inspector.getOptionGroups(); }
+        });
+        // #1583: the bay insert card reads names/members from the library and
+        // writes through the owner furniture's update (server resolves).
+        if (window.GraneteUI.bayInsert) window.GraneteUI.bayInsert.init({
+          showToast: showToast,
+          findDefinitionById: function (id) { return window.GraneteUI.library.findDefinitionById(id); },
+          hardwareById: function (id) {
+            var list = window.GraneteUI.inspector.getHardwareCatalog() || [];
+            for (var i = 0; i < list.length; i++) {
+              if (list[i] && list[i].id === id) return list[i];
+            }
+            return null;
+          },
+          canEdit: function () {
+            return !window.GraneteUI.modelBinding || typeof window.GraneteUI.modelBinding.canEditWorkingCopy !== "function" ||
+              window.GraneteUI.modelBinding.canEditWorkingCopy();
+          }
         });
 
         // #848 C4.7: the inspector module owns the selection working copy,
