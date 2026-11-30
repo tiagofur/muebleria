@@ -699,7 +699,7 @@ Two items **A** and **B** are run neighbours, with A before B along `u`, when ev
 
 A run is a maximal chain of neighbours ordered along `u`. A furniture with no neighbour is a **single** and keeps today's quote (§15.6).
 
-The tolerances are server constants, pinned by the parity fixture of the engine slice. Changing them is a contract change.
+The tolerances are server constants, pinned by the parity fixture of the engine slice. Changing them is a contract change. The owner accepted these values on 2026-11-29.
 
 ### 15.3. What a run quotes
 
