@@ -127,9 +127,11 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 			QuoteLineID:           quoteLineID,
 			Parameters:            designItem.Parameters,
 			MaterialChoices:       designItem.MaterialChoices,
+			Transform:             designItem.Transform,
+			RoomID:                designItem.RoomID,
 		})
 	}
-	opening, err := s.deriveDesignOpeningCommercial(ctx, inputs.Quote.ProjectID, previewUnits)
+	opening, err := s.deriveDesignOpeningCommercial(ctx, inputs.Quote.ProjectID, previewUnits, nil)
 	if err != nil {
 		return nil, err
 	}

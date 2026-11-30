@@ -512,7 +512,7 @@ describe('OpeningProfilesCatalog — Uso honesto y round-trip (#1534 aceptación
       notchClearanceMm: '1',
       bevelEnabled: true,
       bevelSizeMm: '25.2',
-      members: [{ key: 'strip', kind: 'component', hardwareId: '', componentId: 'comp-tira', rule: 'interior_width', unit: 'piece', spacingMm: '', dims: ['', '', ''] as [string, string, string], heightMm: '70' }],
+      members: [{ key: 'strip', kind: 'component', hardwareId: '', componentId: 'comp-tira', rule: 'interior_width', unit: 'piece', spacingMm: '', barLengthMm: '', dims: ['', '', ''] as [string, string, string], heightMm: '70' }],
     };
     const body = openingProfileWriteBody(draft);
     // The complete envelope WITH origin derives the verified datasheet —

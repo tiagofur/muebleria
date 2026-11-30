@@ -25,22 +25,41 @@ import (
 // declares no members legitimately produces no lines and no demand.
 
 // designOpeningUnit is the design-unit slice the derivation resolves against:
-// one furniture of the design with its stable commercial line.
+// one furniture of the design with its stable commercial line. Transform,
+// RoomID and GripRunBreaks are the design item's placement facts the gola
+// runs read (#1584 §15.1); a unit without a transform never joins a run.
 type designOpeningUnit struct {
 	FurnitureInstanceID   string
 	FurnitureDefinitionID string
 	QuoteLineID           string
 	Parameters            map[string]any
 	MaterialChoices       map[string]string
+	Transform             *domain.Transform3D
+	RoomID                string
+	GripRunBreaks         []string
 }
 
 // designOpeningCommercial is the derived commercial truth of one design's
 // opening: the frozen snapshot section plus the pricing demand per furniture
 // instance (merged into the profileDemandPerItem matrix by the snapshot
-// builders — the one hardware channel, one validation).
+// builders — the one hardware channel, one validation). Runs are the frozen
+// gola runs across furniture (#1584): their lines ride in the anchor
+// member's section entry and demand.
 type designOpeningCommercial struct {
 	Snapshot         []domain.QuoteCommercialOpeningBOM
 	DemandByInstance map[string][]engine.HardwareProfileDemandLine
+	Runs             []domain.QuoteCommercialGripRun
+}
+
+// designOpeningUnitState is one gola unit after the first pass: everything
+// its own BOM and the run detection need.
+type designOpeningUnitState struct {
+	unit          designOpeningUnit
+	recipe        *domain.GripSnapshotRecipe
+	dims          *domain.ItemCustomDims
+	interiorWidth int
+	sideThickness int
+	placement     engine.OpeningGripPlacement
 }
 
 // deriveDesignOpeningCommercial resolves the design's opening from the
@@ -51,11 +70,18 @@ type designOpeningCommercial struct {
 // stack. nil return = nothing to contribute (no grip anywhere, or every
 // governed unit declares no members) — pricing stays byte-identical.
 //
+// #1584: adjacent units that mount the same frozen top profile form a gola
+// run (§15.2). The run quotes its profile, supports and caps once, through
+// its anchor (first member along the run); the members' own top lines are
+// left out. frozenRuns (price refresh) replays a quote's frozen membership
+// and lengths instead of detecting — the configuration is the quoted one.
+// A unit alone keeps its lines byte-identical.
+//
 // Fail-closed: a grip that cannot produce its BOM fails the quote with
 // ErrInvalidRevisionSnapshot — a design that DECLARES a gola never quotes
 // without it (never a silent under-quote). A recipe without declared
 // members legitimately produces no lines and no demand.
-func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, projectID string, units []designOpeningUnit) (*designOpeningCommercial, error) {
+func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, projectID string, units []designOpeningUnit, frozenRuns []domain.QuoteCommercialGripRun) (*designOpeningCommercial, error) {
 	if len(units) == 0 {
 		return nil, nil
 	}
@@ -67,10 +93,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 	if err != nil {
 		return nil, err
 	}
-	commercial := &designOpeningCommercial{
-		Snapshot:         []domain.QuoteCommercialOpeningBOM{},
-		DemandByInstance: map[string][]engine.HardwareProfileDemandLine{},
-	}
+	states := make([]designOpeningUnitState, 0, len(units))
 	for _, unit := range units {
 		var override *domain.GripSnapshot
 		for _, candidate := range grip.Overrides {
@@ -100,13 +123,41 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		if dims == nil {
 			return nil, fmt.Errorf("%w: la apertura del diseño no puede resolverse sin dimensiones explícitas", domain.ErrInvalidRevisionSnapshot)
 		}
-		interiorWidth := openingQuoteInteriorWidth(unit, dims.WidthMm, catalog)
 		placement, err := s.designGripPlacement(ctx, catalog, unit, recipe, dims)
 		if err != nil {
 			return nil, err
 		}
+		states = append(states, designOpeningUnitState{
+			unit:          unit,
+			recipe:        recipe,
+			dims:          dims,
+			interiorWidth: openingQuoteInteriorWidth(unit, dims.WidthMm, catalog),
+			sideThickness: openingQuoteSideThickness(unit, catalog),
+			placement:     placement,
+		})
+	}
+	runs := designGripRuns(states, frozenRuns)
+	runOf := map[string]*engine.GripRun{}
+	for i := range runs {
+		for _, member := range runs[i].MemberIDs {
+			runOf[member] = &runs[i]
+		}
+	}
+
+	commercial := &designOpeningCommercial{
+		Snapshot:         []domain.QuoteCommercialOpeningBOM{},
+		DemandByInstance: map[string][]engine.HardwareProfileDemandLine{},
+	}
+	for _, state := range states {
+		unit, recipe := state.unit, state.recipe
+		placement := state.placement
+		run := runOf[unit.FurnitureInstanceID]
+		if run != nil {
+			// The run buys this member's top profile (§15.6).
+			placement.TopGrip = false
+		}
 		lines, bomErr := engine.ResolveProjectGripBOM(engine.ProjectGripBOMInput{
-			CabinetInteriorWidthMm: interiorWidth,
+			CabinetInteriorWidthMm: state.interiorWidth,
 			Ends:                   engine.OpeningBOMDefaultEnds,
 			Top:                    frozenBOMProfile(recipe.TopProfile),
 			Between:                frozenBOMProfile(recipe.BetweenProfile),
@@ -114,6 +165,30 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		})
 		if bomErr != nil {
 			return nil, fmt.Errorf("%w: el BOM de apertura del diseño no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, bomErr.Code)
+		}
+		if run != nil && run.MemberIDs[0] == unit.FurnitureInstanceID {
+			runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile))
+			if runErr != nil {
+				return nil, fmt.Errorf("%w: la corrida de gola %s no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, run.RunID, runErr.Code)
+			}
+			if len(runBOM.Lines) > 0 {
+				lines = append(lines, runBOM.Lines...)
+				commercial.Runs = append(commercial.Runs, domain.QuoteCommercialGripRun{
+					RunID:                      run.RunID,
+					Boundary:                   run.Boundary,
+					MemberFurnitureInstanceIDs: append([]string(nil), run.MemberIDs...),
+					AnchorQuoteLineID:          unit.QuoteLineID,
+					LengthMm:                   run.LengthMm,
+					Bars:                       runBOM.Bars,
+					BarLengthMm:                runBOM.BarLengthMm,
+					Supports:                   runBOM.Supports,
+					EndCaps:                    runBOM.EndCaps,
+					ProfileID:                  recipe.TopProfile.ProfileID,
+					ProfileCode:                recipe.TopProfile.Code,
+					ProfileVersion:             recipe.TopProfile.BOMVersion,
+					Issues:                     runBOM.Issues,
+				})
+			}
 		}
 		if len(lines) == 0 {
 			// The frozen profiles declare no hardware members — or the
@@ -153,6 +228,88 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		return nil, nil
 	}
 	return commercial, nil
+}
+
+// designGripRuns returns the gola runs of the gola units: the frozen
+// membership when the caller replays a quote (a frozen run whose members are
+// no longer all mountable gola tops is dropped — the replay then differs and
+// the caller reports the configuration change), otherwise the detection.
+func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCommercialGripRun) []engine.GripRun {
+	topUnits := map[string]designOpeningUnitState{}
+	for _, state := range states {
+		if state.placement.TopGrip && state.recipe.TopProfile != nil {
+			topUnits[state.unit.FurnitureInstanceID] = state
+		}
+	}
+	if frozenRuns != nil {
+		runs := []engine.GripRun{}
+		for _, frozen := range frozenRuns {
+			complete := len(frozen.MemberFurnitureInstanceIDs) >= 2
+			for _, member := range frozen.MemberFurnitureInstanceIDs {
+				if _, ok := topUnits[member]; !ok {
+					complete = false
+				}
+			}
+			if !complete {
+				continue
+			}
+			runs = append(runs, engine.GripRun{
+				RunID: frozen.RunID, Boundary: frozen.Boundary,
+				MemberIDs: append([]string(nil), frozen.MemberFurnitureInstanceIDs...), LengthMm: frozen.LengthMm,
+			})
+		}
+		return runs
+	}
+	candidates := make([]engine.GripRunCandidate, 0, len(topUnits))
+	for _, state := range states {
+		if _, ok := topUnits[state.unit.FurnitureInstanceID]; !ok || state.unit.Transform == nil || state.sideThickness <= 0 {
+			continue
+		}
+		key := gripRunProfileKey(state.recipe.TopProfile)
+		if key == "" {
+			continue
+		}
+		candidates = append(candidates, engine.GripRunCandidate{
+			FurnitureInstanceID:  state.unit.FurnitureInstanceID,
+			RoomID:               state.unit.RoomID,
+			TranslationMm:        state.unit.Transform.TranslationMm,
+			RotationDeg:          state.unit.Transform.RotationDeg,
+			WidthMm:              float64(state.dims.WidthMm),
+			DepthMm:              float64(state.dims.DepthMm),
+			HeightMm:             float64(state.dims.HeightMm),
+			SidePanelThicknessMm: float64(state.sideThickness),
+			ProfileKey:           key,
+			Breaks:               state.unit.GripRunBreaks,
+		})
+	}
+	return engine.DetectGripRuns(candidates)
+}
+
+// gripRunProfileKey is the frozen top profile's run identity (§15.2 rule 1):
+// id, version and the profile/supports/endCaps parts — never the style name.
+// "" = the profile declares no purchasable part (nothing to run).
+func gripRunProfileKey(top *domain.FrozenGripProfile) string {
+	if top == nil {
+		return ""
+	}
+	parts := map[string]domain.OpeningBOMMember{}
+	for _, key := range []string{domain.GolaRoleProfile, domain.GolaRoleSupports, domain.GolaRoleEndCaps} {
+		if member, ok := top.BOMMembers[key]; ok {
+			parts[key] = member
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	raw, err := json.Marshal(struct {
+		ID      string                             `json:"id"`
+		Version int64                              `json:"version"`
+		Parts   map[string]domain.OpeningBOMMember `json:"parts"`
+	}{top.ProfileID, top.BOMVersion, parts})
+	if err != nil {
+		return ""
+	}
+	return string(raw)
 }
 
 // designGripPlacement resolves the unit's stack grip distribution (#1706) —
@@ -199,6 +356,7 @@ func frozenBOMProfile(profile *domain.FrozenGripProfile) *engine.ProjectGripBOMP
 		members[key] = engine.OpeningContractBOMMember{
 			HardwareID: member.HardwareID, ComponentID: member.ComponentID,
 			Rule: member.Rule, Unit: member.Unit, SpacingMm: member.SpacingMm,
+			BarLengthMm: member.BarLengthMm,
 		}
 	}
 	return &engine.ProjectGripBOMProfile{
@@ -274,6 +432,26 @@ func openingQuoteInteriorWidth(unit designOpeningUnit, widthMm int, catalog doma
 			if thickness, ok := engine.StructureSidePanelThicknessMm(structure, catalog); ok {
 				if interior := widthMm - 2*thickness; interior > 0 {
 					return interior
+				}
+			}
+		}
+		break
+	}
+	return 0
+}
+
+// openingQuoteSideThickness is the unit's lateral panel thickness (the body
+// fact the run length subtracts at its outer ends); 0 = underivable — the
+// unit then never joins a run (it keeps its own lines).
+func openingQuoteSideThickness(unit designOpeningUnit, catalog domain.Catalog) int {
+	for _, module := range catalog.Modules {
+		if module.ID != unit.FurnitureDefinitionID || module.StructureID == "" {
+			continue
+		}
+		for _, structure := range catalog.Structures {
+			if structure.ID == module.StructureID {
+				if thickness, ok := engine.StructureSidePanelThicknessMm(structure, catalog); ok {
+					return thickness
 				}
 			}
 		}

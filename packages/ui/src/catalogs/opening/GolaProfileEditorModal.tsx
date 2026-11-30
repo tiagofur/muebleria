@@ -458,6 +458,7 @@ export function GolaProfileEditorModal({
             rule: 'interior_width',
             unit: 'piece',
             spacingMm: '',
+            barLengthMm: '',
             dims: ['', '', ''] as [string, string, string],
             heightMm: '',
             ...patch,
@@ -467,6 +468,7 @@ export function GolaProfileEditorModal({
     });
 
   const supportsMember = draft.members.find((m) => m.key === 'supports');
+  const profileMember = draft.members.find((m) => m.key === 'profile');
   const stripMember = draft.members.find((m) => m.key === STRIP_MEMBER_ROLE);
   const unknownMembers = draft.members.filter((m) => !isKnownMemberRole(m.key));
 
@@ -767,6 +769,25 @@ export function GolaProfileEditorModal({
             disabled={saving}
             onChange={(id) => upsertMember('profile', 'hardware', id, { rule: 'interior_width', unit: 'meter' })}
           />
+          {profileMember?.hardwareId ? (
+            <label className="catalog-form__field">
+              <span>Largo de barra (mm)</span>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={profileMember.barLengthMm}
+                disabled={saving}
+                placeholder="Ej. 4100"
+                data-testid="gola-part-profile-bar-length"
+                aria-describedby="gola-part-profile-bar-length-hint"
+                onChange={(e) => setDraft((current) => ({ ...current, members: current.members.map((m) => (m.key === 'profile' ? { ...m, barLengthMm: e.target.value } : m)) }))}
+              />
+              <small id="gola-part-profile-bar-length-hint" className="catalog-form__hint">
+                Muebles juntos con la misma gola forman una corrida: se compran barras enteras de este largo.
+              </small>
+            </label>
+          ) : null}
           <CatalogPicker
             label="Soportes"
             data-testid="gola-part-supports"

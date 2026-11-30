@@ -46,6 +46,8 @@ export interface OpeningProfileMemberDraft {
   readonly rule: string;
   readonly unit: string;
   readonly spacingMm: string;
+  /** #1584 — the profile role's commercial bar length; '' = undeclared. */
+  readonly barLengthMm: string;
   /** Declared envelope [along-run, depth, height]; empty strings = undeclared. */
   readonly dims: readonly [string, string, string];
   /** #1534 — the strip's height (tira italiana, 70 by default). */
@@ -134,7 +136,7 @@ export function emptyOpeningProfileDraft(): OpeningProfileDraft {
 }
 
 export function emptyMemberDraft(): OpeningProfileMemberDraft {
-  return { key: '', kind: 'hardware', hardwareId: '', componentId: '', rule: 'interior_width', unit: 'piece', spacingMm: '', dims: ['', '', ''], heightMm: '' };
+  return { key: '', kind: 'hardware', hardwareId: '', componentId: '', rule: 'interior_width', unit: 'piece', spacingMm: '', barLengthMm: '', dims: ['', '', ''], heightMm: '' };
 }
 
 /**
@@ -281,6 +283,7 @@ function membersOfMap(members: OpeningProfileBOMMembersLike | null): readonly Op
         rule: member.rule ?? '',
         unit: member.unit ?? '',
         spacingMm: member.spacing_mm != null ? formatMmInput(member.spacing_mm) : '',
+        barLengthMm: member.bar_length_mm != null ? formatMmInput(member.bar_length_mm) : '',
         dims: (member.dimensions_mm ?? [null, null, null]).map((d) => (d != null ? formatMmInput(d) : '')) as [string, string, string],
         heightMm: member.height_mm != null ? formatMmInput(member.height_mm) : '',
       };
@@ -311,6 +314,7 @@ export function membersMapOfDraft(
       rule: member.rule,
       ...(member.unit.trim() !== '' ? { unit: member.unit.trim() } : {}),
       ...(member.spacingMm.trim() !== '' ? { spacing_mm: Number(member.spacingMm) } : {}),
+      ...(key === 'profile' && member.barLengthMm.trim() !== '' ? { bar_length_mm: Number(member.barLengthMm) } : {}),
       ...(dims.some((d) => d != null) ? { dimensions_mm: dims.map((d) => (d == null ? 0 : d)) } : {}),
       ...(member.heightMm.trim() !== '' ? { height_mm: Number(member.heightMm) } : {}),
     };

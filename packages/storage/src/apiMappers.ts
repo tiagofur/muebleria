@@ -809,6 +809,7 @@ export function openingProfileFromApi(raw: Record<string, unknown>): OpeningProf
       rule: str(member.rule),
       unit: str(member.unit ?? member.Unit) || undefined,
       spacingMm: openingProfileInt(member.spacing_mm ?? member.spacingMm),
+      barLengthMm: openingProfileInt(member.bar_length_mm ?? member.barLengthMm),
       dimensionsMm: dims,
       componentId: str(member.component_id ?? member.componentId) || undefined,
       heightMm: openingProfileInt(member.height_mm ?? member.heightMm),
@@ -881,6 +882,7 @@ export function openingProfileToApi(profile: OpeningProfile): Record<string, unk
         rule: member.rule,
         unit: member.unit ?? null,
         spacing_mm: member.spacingMm ?? null,
+        ...(member.barLengthMm !== undefined ? { bar_length_mm: member.barLengthMm } : {}),
         dimensions_mm: member.dimensionsMm ? [...member.dimensionsMm] : null,
         ...(member.heightMm !== undefined ? { height_mm: member.heightMm } : {}),
       };

@@ -16198,6 +16198,83 @@
             "items": {
               "$ref": "#/components/schemas/QuoteCommercialOpeningBom"
             }
+          },
+          "gripRuns": {
+            "type": "array",
+            "description": "#1584 — frozen gola runs across furniture (ADR-0009 Amendment 2, §15.6). The run lines (lineId run|top|<member>) ride in the anchor's openingBom entry; the members' own top lines are left out. Optional and additive.",
+            "items": {
+              "$ref": "#/components/schemas/QuoteCommercialGripRun"
+            }
+          }
+        }
+      },
+      "QuoteCommercialGripRun": {
+        "type": "object",
+        "description": "#1584 — one frozen gola run: members along the run (the first is the anchor), length and purchase.",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "boundary",
+          "memberFurnitureInstanceIds",
+          "anchorQuoteLineId",
+          "lengthMm",
+          "bars",
+          "supports",
+          "endCaps",
+          "profileId",
+          "profileVersion"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string"
+          },
+          "boundary": {
+            "type": "string",
+            "enum": [
+              "top"
+            ]
+          },
+          "memberFurnitureInstanceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2
+          },
+          "anchorQuoteLineId": {
+            "type": "string"
+          },
+          "lengthMm": {
+            "type": "integer"
+          },
+          "bars": {
+            "type": "integer",
+            "description": "Whole bars bought; 0 when the profile does not declare its bar length."
+          },
+          "barLengthMm": {
+            "type": "integer"
+          },
+          "supports": {
+            "type": "integer"
+          },
+          "endCaps": {
+            "type": "integer"
+          },
+          "profileId": {
+            "type": "string"
+          },
+          "profileCode": {
+            "type": "string"
+          },
+          "profileVersion": {
+            "type": "integer"
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Non-blocking issues, e.g. GRIP_RUN_BAR_LENGTH_MISSING."
           }
         }
       },
@@ -21555,6 +21632,13 @@
               "integer",
               "null"
             ]
+          },
+          "bar_length_mm": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "#1584 — commercial bar length of the profile role (SCILM 8006 L: 4100). A gola run buys whole bars."
           },
           "dimensions_mm": {
             "type": [

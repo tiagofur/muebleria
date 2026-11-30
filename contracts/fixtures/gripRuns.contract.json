@@ -1,0 +1,1098 @@
+{
+  "$comment": "#1584 slice 1 — corridas de gola entre muebles (ADR-0009 enmienda 2, §15). Autoridad única para Go (backend-go/internal/domain/engine/opening_grip_runs_parity_test.go) y TS (packages/domain/src/gripRuns.test.ts). Cambiar una tolerancia es un cambio de contrato.",
+  "tolerances": {
+    "gapMinMm": -1,
+    "gapMaxMm": 3,
+    "frontMm": 2,
+    "topMm": 2,
+    "rotationDeg": 0.5
+  },
+  "detection": [
+    {
+      "name": "tres bajos de 600 juntos forman una corrida",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1200,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1764,
+          "runId": "gola-run:top:u-a+u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "los mismos separados 5 mm quedan sueltos",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            605,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1210,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "corte manual a la izquierda del segundo",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "breaks": [
+            "left"
+          ]
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1200,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1164,
+          "runId": "gola-run:top:u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "corte manual a la derecha del primero",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "breaks": [
+            "right"
+          ]
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1200,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1164,
+          "runId": "gola-run:top:u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "tolerancias en el borde: solape de 1 mm y hueco de 3 mm",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            599,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1202,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1766,
+          "runId": "gola-run:top:u-a+u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "hueco de 3,5 mm corta",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            603.5,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "frentes desalineados 2 mm se unen, 2,5 mm no",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            2,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1200,
+            4.5,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b"
+          ],
+          "lengthMm": 1164,
+          "runId": "gola-run:top:u-a+u-b"
+        }
+      ]
+    },
+    {
+      "name": "tapa a otra altura (3 mm) corta",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 723,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "otro cuarto no se une",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "roomId": "cocina"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "roomId": "lavadero"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "otro perfil congelado no se une",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "Q"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "sin gola arriba no se une",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": ""
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": ""
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "fila girada 90 grados a lo largo de +Y",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            1000,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            1000,
+            600,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1000,
+            1200,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90.4
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1764,
+          "runId": "gola-run:top:u-a+u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "giro de 1 grado no es paralelo",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            1
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": []
+    },
+    {
+      "name": "anchos distintos: 400 + 900 + 600",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 400,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            400,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 900,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1300,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b",
+            "u-c"
+          ],
+          "lengthMm": 1864,
+          "runId": "gola-run:top:u-a+u-b+u-c"
+        }
+      ]
+    },
+    {
+      "name": "dos corridas en el mismo cuarto",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-b",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            3000,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-d",
+          "translationMm": [
+            3600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-e",
+          "translationMm": [
+            6000,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [
+        {
+          "memberIds": [
+            "u-a",
+            "u-b"
+          ],
+          "lengthMm": 1164,
+          "runId": "gola-run:top:u-a+u-b"
+        },
+        {
+          "memberIds": [
+            "u-c",
+            "u-d"
+          ],
+          "lengthMm": 1164,
+          "runId": "gola-run:top:u-c+u-d"
+        }
+      ]
+    }
+  ],
+  "profile": {
+    "profileId": "prof-8006",
+    "version": 3,
+    "bomMembers": {
+      "profile": {
+        "hardwareId": "hw-8006",
+        "rule": "interior_width",
+        "unit": "meter",
+        "barLengthMm": 4100
+      },
+      "supports": {
+        "hardwareId": "hw-su116",
+        "rule": "per_length",
+        "unit": "piece",
+        "spacingMm": 400
+      },
+      "endCaps": {
+        "hardwareId": "hw-tapa",
+        "rule": "per_exposed_end",
+        "unit": "piece"
+      }
+    }
+  },
+  "bom": [
+    {
+      "name": "corrida de 1764 mm con barra de 4100",
+      "lengthMm": 1764,
+      "barLengthMm": 4100,
+      "expect": {
+        "bars": 1,
+        "supports": 6,
+        "endCaps": 2,
+        "lines": [
+          {
+            "lineId": "run|top|profile",
+            "memberKey": "profile",
+            "hardwareId": "hw-8006",
+            "quantity": 4.1,
+            "unit": "meter",
+            "cutLengthMm": 1764
+          },
+          {
+            "lineId": "run|top|supports",
+            "memberKey": "supports",
+            "hardwareId": "hw-su116",
+            "quantity": 6,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|endCaps",
+            "memberKey": "endCaps",
+            "hardwareId": "hw-tapa",
+            "quantity": 2,
+            "unit": "piece"
+          }
+        ],
+        "barLengthMm": 4100
+      }
+    },
+    {
+      "name": "corrida de 4164 mm con barra de 4100",
+      "lengthMm": 4164,
+      "barLengthMm": 4100,
+      "expect": {
+        "bars": 2,
+        "supports": 12,
+        "endCaps": 2,
+        "lines": [
+          {
+            "lineId": "run|top|profile",
+            "memberKey": "profile",
+            "hardwareId": "hw-8006",
+            "quantity": 8.2,
+            "unit": "meter",
+            "cutLengthMm": 4164
+          },
+          {
+            "lineId": "run|top|supports",
+            "memberKey": "supports",
+            "hardwareId": "hw-su116",
+            "quantity": 12,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|endCaps",
+            "memberKey": "endCaps",
+            "hardwareId": "hw-tapa",
+            "quantity": 2,
+            "unit": "piece"
+          }
+        ],
+        "barLengthMm": 4100
+      }
+    },
+    {
+      "name": "corrida de 4100 mm con barra de 4100",
+      "lengthMm": 4100,
+      "barLengthMm": 4100,
+      "expect": {
+        "bars": 1,
+        "supports": 12,
+        "endCaps": 2,
+        "lines": [
+          {
+            "lineId": "run|top|profile",
+            "memberKey": "profile",
+            "hardwareId": "hw-8006",
+            "quantity": 4.1,
+            "unit": "meter",
+            "cutLengthMm": 4100
+          },
+          {
+            "lineId": "run|top|supports",
+            "memberKey": "supports",
+            "hardwareId": "hw-su116",
+            "quantity": 12,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|endCaps",
+            "memberKey": "endCaps",
+            "hardwareId": "hw-tapa",
+            "quantity": 2,
+            "unit": "piece"
+          }
+        ],
+        "barLengthMm": 4100
+      }
+    },
+    {
+      "name": "corrida de 1764 mm sin largo de barra",
+      "lengthMm": 1764,
+      "expect": {
+        "bars": 0,
+        "supports": 6,
+        "endCaps": 2,
+        "lines": [
+          {
+            "lineId": "run|top|profile",
+            "memberKey": "profile",
+            "hardwareId": "hw-8006",
+            "quantity": 1.764,
+            "unit": "meter",
+            "cutLengthMm": 1764
+          },
+          {
+            "lineId": "run|top|supports",
+            "memberKey": "supports",
+            "hardwareId": "hw-su116",
+            "quantity": 6,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|endCaps",
+            "memberKey": "endCaps",
+            "hardwareId": "hw-tapa",
+            "quantity": 2,
+            "unit": "piece"
+          }
+        ],
+        "issues": [
+          "GRIP_RUN_BAR_LENGTH_MISSING"
+        ]
+      }
+    }
+  ]
+}

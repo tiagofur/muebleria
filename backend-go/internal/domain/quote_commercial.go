@@ -186,6 +186,13 @@ type QuoteCommercialSnapshot struct {
 	// lengths, full provenance. Additive optional section under schema v1:
 	// existing frozen revisions never grow one.
 	OpeningBOM []QuoteCommercialOpeningBOM `json:"openingBom,omitempty"`
+	// GripRuns freezes the gola runs across furniture (#1584, ADR-0009
+	// Amendment 2, §15.6): members, length and purchase of each run, computed
+	// from the quoted design's items. The run's lines are priced through the
+	// anchor member's OpeningBOM entry (lineIds "run|top|<member>"); the
+	// members' own top-profile lines are left out, so a run is never counted
+	// twice. Absent = no run (every gola furniture quotes its own top).
+	GripRuns []QuoteCommercialGripRun `json:"gripRuns,omitempty"`
 }
 
 // QuoteCommercialOpeningBOM freezes the opening BOM one quote line contributed
@@ -195,6 +202,26 @@ type QuoteCommercialOpeningBOM struct {
 	QuoteLineID  string                          `json:"quoteLineId"`
 	UnitQuantity int                             `json:"unitQuantity"`
 	Lines        []QuoteCommercialOpeningBOMLine `json:"lines"`
+}
+
+// QuoteCommercialGripRun is one frozen gola run (#1584 §15.6). Later
+// workshop or design edits never change it.
+type QuoteCommercialGripRun struct {
+	RunID    string `json:"runId"`
+	Boundary string `json:"boundary"`
+	// MemberFurnitureInstanceIDs is ordered along the run; the first is the
+	// anchor whose quote line carries the run lines.
+	MemberFurnitureInstanceIDs []string `json:"memberFurnitureInstanceIds"`
+	AnchorQuoteLineID          string   `json:"anchorQuoteLineId"`
+	LengthMm                   int      `json:"lengthMm"`
+	Bars                       int      `json:"bars"`
+	BarLengthMm                int      `json:"barLengthMm,omitempty"`
+	Supports                   int      `json:"supports"`
+	EndCaps                    int      `json:"endCaps"`
+	ProfileID                  string   `json:"profileId"`
+	ProfileCode                string   `json:"profileCode,omitempty"`
+	ProfileVersion             int64    `json:"profileVersion"`
+	Issues                     []string `json:"issues,omitempty"`
 }
 
 // QuoteCommercialOpeningBOMLine mirrors one engine-resolved opening BOM line
@@ -300,6 +327,26 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 				return fmt.Errorf("%w: opening BOM provenance %s repeats the line identity %s", ErrInvalidRevisionSnapshot, opening.QuoteLineID, line.LineID)
 			}
 			seenLineIDs[line.LineID] = true
+		}
+	}
+	// #1584: a frozen run cites its anchor's opening entry and has a real
+	// purchase; a furniture belongs to one run at most.
+	anchorLines := map[string]bool{}
+	for _, opening := range snapshot.OpeningBOM {
+		anchorLines[opening.QuoteLineID] = true
+	}
+	runMembers := map[string]bool{}
+	for _, run := range snapshot.GripRuns {
+		if strings.TrimSpace(run.RunID) == "" || run.Boundary != "top" || len(run.MemberFurnitureInstanceIDs) < 2 ||
+			run.LengthMm <= 0 || strings.TrimSpace(run.ProfileID) == "" || run.ProfileVersion <= 0 ||
+			!anchorLines[run.AnchorQuoteLineID] {
+			return fmt.Errorf("%w: gola run %s is incomplete", ErrInvalidRevisionSnapshot, run.RunID)
+		}
+		for _, member := range run.MemberFurnitureInstanceIDs {
+			if strings.TrimSpace(member) == "" || runMembers[member] {
+				return fmt.Errorf("%w: gola run %s repeats a member", ErrInvalidRevisionSnapshot, run.RunID)
+			}
+			runMembers[member] = true
 		}
 	}
 	breakdown := snapshot.Breakdown
@@ -650,4 +697,26 @@ type ProjectCommercialSummary struct {
 	FurnitureQuantity         int64                        `json:"furnitureQuantity"`
 	CommercialActivityAt      *string                      `json:"commercialActivityAt"`
 	OwnerUserID               string                       `json:"-"`
+}
+
+// WithQuoteCommercialGripRuns returns the snapshot with the frozen gola runs
+// (#1584) attached and the whole payload validated again — the runs cite the
+// opening section, so they are checked against it. nil/empty runs return the
+// snapshot unchanged (byte-identical to a quote without runs).
+func WithQuoteCommercialGripRuns(snapshot *QuoteCommercialSnapshot, runs []QuoteCommercialGripRun) (*QuoteCommercialSnapshot, error) {
+	if snapshot == nil || len(runs) == 0 {
+		return snapshot, nil
+	}
+	withRuns := *snapshot
+	withRuns.GripRuns = make([]QuoteCommercialGripRun, len(runs))
+	for i, run := range runs {
+		run.MemberFurnitureInstanceIDs = append([]string(nil), run.MemberFurnitureInstanceIDs...)
+		run.Issues = append([]string(nil), run.Issues...)
+		withRuns.GripRuns[i] = run
+	}
+	sort.SliceStable(withRuns.GripRuns, func(i, j int) bool { return withRuns.GripRuns[i].RunID < withRuns.GripRuns[j].RunID })
+	if err := ValidateQuoteCommercialSnapshot(&withRuns); err != nil {
+		return nil, err
+	}
+	return &withRuns, nil
 }

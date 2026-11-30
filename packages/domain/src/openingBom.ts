@@ -60,6 +60,9 @@ export type OpeningContractBOMMember = {
   readonly rule: string;
   readonly unit?: string;
   readonly spacingMm?: number;
+  /** #1584 §15.3: the profile's commercial bar length. Read only by the
+   * gola RUN quote; the per-furniture BOM ignores it. */
+  readonly barLengthMm?: number;
 };
 
 /** The library slice the BOM resolution consumes (a projection of the #1130
@@ -100,7 +103,8 @@ export type OpeningBOMResolutionResult =
 
 const MEMBER_KEYS: readonly OpeningBOMMemberKey[] = ['profile', 'supports', 'endCaps'];
 
-const resolveLine = (
+/** @internal one member line — shared with the gola run quote (gripRuns.ts). */
+export const resolveOpeningBOMMemberLine = (
   profile: OpeningProfileBOMData,
   key: OpeningBOMMemberKey,
   member: OpeningContractBOMMember,
@@ -249,7 +253,7 @@ export function resolveOpeningBOM(
       if (!member) {
         continue;
       }
-      const result = resolveLine(profile, key, member, boundary.boundary, cabinetInteriorWidthMm, exposedEnds);
+      const result = resolveOpeningBOMMemberLine(profile, key, member, boundary.boundary, cabinetInteriorWidthMm, exposedEnds);
       if (!result.ok) {
         return result;
       }

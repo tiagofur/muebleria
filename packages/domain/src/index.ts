@@ -963,6 +963,21 @@ export type {
 } from './openingBom';
 export { resolveOpeningBOM, OPENING_BOM_INVALID } from './openingBom';
 
+// --- Gola runs across furniture (#1584, ADR-0009 Amendment 2) ---
+export type { GripRun, GripRunBOM, GripRunBOMProfile, GripRunBOMResult, GripRunBreak, GripRunCandidate } from './gripRuns';
+export {
+  detectGripRuns,
+  resolveGripRunBOM,
+  gripRunId,
+  gripRunLineId,
+  GRIP_RUN_GAP_MIN_MM,
+  GRIP_RUN_GAP_MAX_MM,
+  GRIP_RUN_FRONT_TOLERANCE_MM,
+  GRIP_RUN_TOP_TOLERANCE_MM,
+  GRIP_RUN_ROTATION_TOLERANCE_DEG,
+  GRIP_RUN_ISSUE_BAR_LENGTH_MISSING,
+} from './gripRuns';
+
 // --- Opening capabilities (#1134; projected from the grip styles since #1531) ---
 export type {
   OpeningGripSystem,

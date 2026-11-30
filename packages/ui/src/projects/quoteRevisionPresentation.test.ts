@@ -275,6 +275,50 @@ describe('quoteRevisionPresentation', () => {
       });
     });
 
+    it('#1584 muestra la corrida de gola en el ancla y en los demás miembros', () => {
+      const run = { profileId: 'profile.gola-l.8006', profileCode: 'GOLA-L-8006', profileVersion: 8, boundary: 'top' as const };
+      const snapshot: QuoteCommercialSnapshot = {
+        ...sampleSnapshot,
+        openingBom: [
+          {
+            quoteLineId: 'line-2',
+            unitQuantity: 1,
+            lines: [
+              { ...run, lineId: 'run|top|profile', memberKey: 'profile', hardwareId: 'hw-8006', rule: 'interior_width', quantity: 4.1, unit: 'meter', cutLengthMm: 1764 },
+              { ...run, lineId: 'run|top|supports', memberKey: 'supports', hardwareId: 'hw-su116', rule: 'per_length', quantity: 6, unit: 'piece' },
+              { ...run, lineId: 'run|top|endCaps', memberKey: 'endCaps', hardwareId: 'hw-cap', rule: 'per_exposed_end', quantity: 2, unit: 'piece' },
+            ],
+          },
+        ],
+        gripRuns: [
+          {
+            ...run,
+            runId: 'gola-run:top:fi-1+fi-2+fi-3',
+            memberFurnitureInstanceIds: ['fi-3', 'fi-1', 'fi-2'],
+            anchorQuoteLineId: 'line-2',
+            lengthMm: 1764,
+            bars: 1,
+            barLengthMm: 4100,
+            supports: 6,
+            endCaps: 2,
+          },
+        ],
+      };
+      const result = buildRevisionLines(snapshot);
+      const anchor = result.find((l) => l.quoteLineId === 'line-2')!;
+      // Only run lines: the run summarizes them, not the per-furniture provenance.
+      expect(anchor.openingProvenance).toBeNull();
+      expect(anchor.gripRun).toEqual({
+        isAnchor: true,
+        memberCount: 3,
+        summary: '1764 mm · 1 barra de 4100 mm · 6 soportes · 2 tapas',
+        barLengthMissing: false,
+      });
+      const member = result.find((l) => l.quoteLineId === 'line-1')!;
+      expect(member.gripRun?.isAnchor).toBe(false);
+      expect(member.gripRun?.memberCount).toBe(3);
+    });
+
     it('#1330 una línea sin apertura del snapshot no inventa procedencia', () => {
       const result = buildRevisionLines(sampleSnapshot);
       expect(result.map((l) => l.openingProvenance)).toEqual([null, null]);

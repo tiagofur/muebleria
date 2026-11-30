@@ -320,6 +320,12 @@ export function OpeningProfilesCatalog({
       (!Number.isInteger(Number(supports.spacingMm)) || Number(supports.spacingMm) <= 0)) {
       return 'Indica cada cuántos mm van los soportes (un número entero mayor a 0)';
     }
+    // #1584 — the bar length is optional; when declared it is a whole mm > 0.
+    const profilePart = current.members.find((m) => m.key === 'profile');
+    if (profilePart && profilePart.barLengthMm.trim() !== '' &&
+      (!Number.isInteger(Number(profilePart.barLengthMm)) || Number(profilePart.barLengthMm) <= 0)) {
+      return 'El largo de barra del perfil debe ser un número entero de mm mayor a 0 (o déjalo vacío)';
+    }
     return null;
   };
 

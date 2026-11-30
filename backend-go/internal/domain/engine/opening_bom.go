@@ -76,6 +76,9 @@ type OpeningContractBOMMember struct {
 	Rule        string `json:"rule"`
 	Unit        string `json:"unit,omitempty"`
 	SpacingMm   *int   `json:"spacingMm,omitempty"`
+	// BarLengthMm (#1584 §15.3) is read only by the gola RUN quote; the
+	// per-furniture BOM ignores it (a single stays byte-identical).
+	BarLengthMm *int `json:"barLengthMm,omitempty"`
 }
 
 // openingContractBOMMember maps the persisted entity member onto the
@@ -87,6 +90,7 @@ func openingContractBOMMember(entity domain.OpeningBOMMember) OpeningContractBOM
 		Rule:        entity.Rule,
 		Unit:        entity.Unit,
 		SpacingMm:   entity.SpacingMm,
+		BarLengthMm: entity.BarLengthMm,
 	}
 }
 

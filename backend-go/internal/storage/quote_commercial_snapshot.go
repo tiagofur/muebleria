@@ -255,10 +255,12 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		return nil, err
 	}
 	var openingSection []domain.QuoteCommercialOpeningBOM
+	var gripRuns []domain.QuoteCommercialGripRun
 	if opening != nil {
 		openingSection = opening.Snapshot
+		gripRuns = opening.Runs
 	}
-	return domain.BuildQuoteCommercialSnapshot(
+	built, err := domain.BuildQuoteCommercialSnapshot(
 		time.Now().UTC(),
 		envelope.Currency,
 		domain.QuoteCommercialIdentity{ID: envelope.CustomerID, Name: envelope.CustomerName},
@@ -269,6 +271,11 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		demandProvenance,
 		openingSection,
 	)
+	if err != nil {
+		return nil, err
+	}
+	// #1584: the frozen gola runs ride with the opening section they price.
+	return domain.WithQuoteCommercialGripRuns(built, gripRuns)
 }
 
 // mergeOpeningDemand folds the opening BOM demand into the profile-demand
@@ -440,10 +447,12 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		return nil, err
 	}
 	var openingSection []domain.QuoteCommercialOpeningBOM
+	var gripRuns []domain.QuoteCommercialGripRun
 	if opening != nil {
 		openingSection = opening.Snapshot
+		gripRuns = opening.Runs
 	}
-	return domain.BuildQuoteCommercialSnapshot(
+	built, err := domain.BuildQuoteCommercialSnapshot(
 		time.Now().UTC(),
 		envelope.Currency,
 		domain.QuoteCommercialIdentity{ID: envelope.CustomerID, Name: envelope.CustomerName},
@@ -454,6 +463,11 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		demandProvenance,
 		openingSection,
 	)
+	if err != nil {
+		return nil, err
+	}
+	// #1584: the frozen gola runs ride with the opening section they price.
+	return domain.WithQuoteCommercialGripRuns(built, gripRuns)
 }
 
 // deriveSnapshotProfileDemand derives the per-item profile hardware demand for

@@ -10,6 +10,7 @@ import { compareByCommittedDelivery, type Customer, type Project } from '@granet
 import type {
   ProjectCommercialQuoteStatus,
   ProjectCommercialSummary,
+  QuoteCommercialGripRun,
   QuoteCommercialOpeningBom,
   QuoteCommercialOption,
   QuoteCommercialSnapshot,
@@ -40,6 +41,35 @@ export interface ProjectRevisionLineView {
    * contributes no opening BOM; snapshots frozen before #1263/#1330 render
    * the truthful absences they carry). */
   readonly openingProvenance: ProjectRevisionOpeningProvenance | null;
+  /** #1584 — the frozen gola run this line belongs to (null = none). */
+  readonly gripRun: ProjectRevisionGripRunView | null;
+}
+
+/** #1584 — a frozen gola run across furniture, as one line sees it. */
+export interface ProjectRevisionGripRunView {
+  /** The anchor line carries the run's purchase; the others only belong. */
+  readonly isAnchor: boolean;
+  readonly memberCount: number;
+  /** Plain summary, e.g. «1764 mm · 1 barra de 4100 mm · 6 soportes · 2 tapas». */
+  readonly summary: string;
+  /** True when the profile has no bar length (exact meters are quoted). */
+  readonly barLengthMissing: boolean;
+}
+
+function gripRunViewOf(run: QuoteCommercialGripRun, quoteLineId: string): ProjectRevisionGripRunView {
+  const parts = [`${run.lengthMm} mm`];
+  if (run.bars > 0 && run.barLengthMm) {
+    parts.push(`${run.bars} ${run.bars === 1 ? 'barra' : 'barras'} de ${run.barLengthMm} mm`);
+  } else {
+    parts.push('perfil al metro (sin largo de barra)');
+  }
+  parts.push(`${run.supports} soportes`, `${run.endCaps} tapas`);
+  return {
+    isAnchor: run.anchorQuoteLineId === quoteLineId,
+    memberCount: run.memberFurnitureInstanceIds.length,
+    summary: parts.join(' · '),
+    barLengthMissing: (run.issues ?? []).includes('GRIP_RUN_BAR_LENGTH_MISSING'),
+  };
 }
 
 export interface ProjectRevisionOpeningProvenance {
@@ -56,10 +86,12 @@ const OPENING_MEMBER_LABELS: Readonly<Record<string, string>> = {
   endCaps: 'tapas',
 };
 
-function openingProvenanceOf(entry: QuoteCommercialOpeningBom): ProjectRevisionOpeningProvenance {
+function openingProvenanceOf(entry: QuoteCommercialOpeningBom): ProjectRevisionOpeningProvenance | null {
   const first = entry.lines[0];
   const quantities = new Map<string, number>();
   for (const line of entry.lines) {
+    // #1584: the run's lines are summarized by the run itself.
+    if (line.lineId.startsWith('run|')) continue;
     quantities.set(line.memberKey, (quantities.get(line.memberKey) ?? 0) + line.quantity);
   }
   const parts: string[] = [];
@@ -69,11 +101,26 @@ function openingProvenanceOf(entry: QuoteCommercialOpeningBom): ProjectRevisionO
     const label = OPENING_MEMBER_LABELS[key] ?? key;
     parts.push(key === 'supports' && quantity !== 1 ? `${quantity} ${label}` : label);
   }
+  // #1584: an anchor whose only lines are the run's shows the run alone.
+  if (parts.length === 0 && entry.lines.length > 0) return null;
   return {
     profileCode: first?.profileCode ?? null,
     profileVersion: first?.profileVersion ?? 0,
     membersSummary: parts.join(' + '),
   };
+}
+
+function gripRunOfLine(
+  runs: ReadonlyArray<QuoteCommercialGripRun> | undefined,
+  quoteLineId: string,
+  furnitureInstanceIds: ReadonlyArray<string>,
+): ProjectRevisionGripRunView | null {
+  const run = runs?.find(
+    (candidate) =>
+      candidate.anchorQuoteLineId === quoteLineId ||
+      candidate.memberFurnitureInstanceIds.some((id) => furnitureInstanceIds.includes(id)),
+  );
+  return run ? gripRunViewOf(run, quoteLineId) : null;
 }
 
 function parseFiniteDim(val: unknown): number | null {
@@ -220,6 +267,7 @@ export function buildRevisionLines(
       units,
       isMultiUnit: line.quantity > 1 || units.length > 1,
       openingProvenance: openingEntry ? openingProvenanceOf(openingEntry) : null,
+      gripRun: gripRunOfLine(snapshot.gripRuns, line.quoteLineId, line.furnitureInstanceIds),
     };
   });
 }

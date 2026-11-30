@@ -167,6 +167,9 @@ export type OpeningBOMMember = {
   readonly rule: string;
   readonly unit?: string;
   readonly spacingMm?: number;
+  /** #1584 — commercial bar length of the `profile` role (SCILM 8006 L:
+   * 4100). A gola run across furniture buys whole bars of it. */
+  readonly barLengthMm?: number;
   /** Declared accessory envelope [along-run, depth, height] from the pinned
    * datasheet (#1283 / §13.2). Nil = the member declares no geometry and the
    * layout places nothing for it (fail-closed, never an engine default). */
