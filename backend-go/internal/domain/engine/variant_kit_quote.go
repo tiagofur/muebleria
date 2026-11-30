@@ -120,7 +120,7 @@ func collectVariantKitHardwareLines(
 			// bulk del kit principal (ese dedupe sólo evita duplicar el kit,
 			// nunca sus accesorios). Sin elección cotiza la primera opción
 			// activa, la misma que el layout dibuja (effectiveAccessoryChoice).
-			lines = append(lines, collectAccessoryKitHardwareLines(catalog, optionChoices, kit, instanceKey, unit.index)...)
+			lines = append(lines, collectAccessoryKitHardwareLines(catalog, optionChoices, kit, instanceKey, unit.index, agregadoAssemblyInstanceID(inst, quantity, unit.index))...)
 			if agregadoBulkLinesReferenceKit(agr, optionChoices, kit) {
 				continue
 			}

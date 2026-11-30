@@ -28,7 +28,7 @@ import type {
   Structure,
 } from './types';
 import { calculateAgregadoSubspaceUnits, resolveEffectiveAgregadoId, type SubspaceUnit } from './agregados';
-import { ACCESSORY_CHOICE_NONE, accessoryKitMemberHardwareIds, effectiveAccessoryChoice, ensureAgregadoKitParts, isNoAccessoryChoice } from './hardwareKit';
+import { ACCESSORY_CHOICE_NONE, accessoryKitMemberHardwareIds, agregadoBayKey, effectiveAccessoryChoice, ensureAgregadoKitParts, isNoAccessoryChoice } from './hardwareKit';
 import type { HardwareDesignPart } from './hardwareDesignParts';
 import { resolveHardwareDimensions, type EffectiveHardwareDimensions } from './hardwarePlacement';
 import { evaluatePartFormula } from './engine/shared';
@@ -2105,6 +2105,8 @@ function resolveAccessoryAssembliesForUnit(
   unit: SubspaceUnit,
   hardwareDimensions: Record<string, EffectiveHardwareDimensions>,
   visualLookup: VisualAssetLookup,
+  /** #1583: la clave de la bahía (`agregadoBayKey`) para su excepción de inserto. */
+  bayKey?: string,
 ): ResolvedModuleAssemblies {
   const target = effectiveKit.trim();
   // Guard del gemelo Go (linkedAccessoryGroups): un target VACÍO (bahía
@@ -2122,7 +2124,7 @@ function resolveAccessoryAssembliesForUnit(
   const rejections: ModuleAssemblyRejection[] = [];
   for (const og of groups) {
     const accInstanceId = `${accBaseInstanceId}-acc-${og.code.toLowerCase()}`;
-    const choice = effectiveAccessoryChoice(og, catalog.hardware, optionChoices);
+    const choice = effectiveAccessoryChoice(og, catalog.hardware, optionChoices, bayKey);
     if (isNoAccessoryChoice(choice)) {
       if (og.required) {
         rejections.push({
@@ -2454,6 +2456,7 @@ export function resolveModuleAgregadoAssembliesDetailed(
           unit,
           hardwareDimensions,
           visualLookup,
+          agregadoBayKey(agrInst, Math.max(1, agrInst.quantity), unit.unitIndex),
         );
         rejections.push(...accessories.rejections);
         for (const accAsm of accessories.assemblies) out.push(accAsm);

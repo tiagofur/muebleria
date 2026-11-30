@@ -85,9 +85,12 @@ func IntersectConsumedOptionChoices(item domain.DesignRevisionItem, catalog doma
 		return item.MaterialChoices, false
 	}
 	mountedAccessories := mountedAccessoryGroupCodes(resolved.module, catalog, item.MaterialChoices)
+	// #1583: a bay's insert exception is never BOM-neutral to drop either.
+	mountedBayKeys := mountedAccessoryBayKeys(resolved.module, catalog, item.MaterialChoices)
 	filtered := make(map[string]string, len(item.MaterialChoices))
 	for role, id := range item.MaterialChoices {
-		if _, consumedRole := resolved.consumed[role]; consumedRole || baseTreatmentRoles[role] || mountedAccessories[role] {
+		_, mountedBay := mountedBayKeys[role]
+		if _, consumedRole := resolved.consumed[role]; consumedRole || baseTreatmentRoles[role] || mountedAccessories[role] || mountedBay {
 			filtered[role] = id
 		}
 	}
