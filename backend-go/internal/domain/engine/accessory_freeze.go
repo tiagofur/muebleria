@@ -27,12 +27,24 @@ func FrozenAccessoryChoices(module domain.Module, catalog domain.Catalog, choice
 		if !codes[og.Code] || og.Kind != "hardware" || og.KitHardwareID == nil {
 			continue
 		}
-		choice := effectiveAccessoryChoice(catalog, og, choices)
+		choice := effectiveAccessoryChoice(catalog, og, choices, "")
 		if hw, ok := accessoryMemberForChoice(catalog, og, choice); ok {
 			frozen[og.Code] = hw.ID
 			continue
 		}
 		frozen[og.Code] = domain.AccessoryChoiceNone
+	}
+	// #1583: a bay with its own exception freezes what IT resolves to; bays
+	// without one follow the group's frozen value above.
+	for key, og := range mountedAccessoryBayKeys(module, catalog, choices) {
+		if strings.TrimSpace(choices[key]) == "" {
+			continue
+		}
+		if hw, ok := accessoryMemberForChoice(catalog, og, strings.TrimSpace(choices[key])); ok {
+			frozen[key] = hw.ID
+			continue
+		}
+		frozen[key] = domain.AccessoryChoiceNone
 	}
 	if len(frozen) == 0 {
 		return nil
@@ -77,6 +89,16 @@ func ApplyFrozenAccessoryChoices(module domain.Module, catalog domain.Catalog, c
 			continue
 		}
 		out[code] = domain.AccessoryChoiceNone
+	}
+	// #1583: a frozen bay exception releases exactly as quoted (never a
+	// «none» on a required group). An unfrozen bay key stays as the item has
+	// it — it either is the same exception or none at all.
+	for key, og := range mountedAccessoryBayKeys(module, catalog, choices) {
+		value, wasFrozen := frozen[key]
+		if !wasFrozen || (value == domain.AccessoryChoiceNone && og.Required) {
+			continue
+		}
+		out[key] = value
 	}
 	return out
 }

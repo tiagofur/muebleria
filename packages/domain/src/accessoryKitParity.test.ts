@@ -389,3 +389,89 @@ describe('#1627 — default del selector y «Sin inserto» (paridad con Go)', ()
     });
   }
 });
+
+// #1583: inserto por bahía — bloque perBayException del MISMO fixture. El
+// preview TS nombra sus ensambles distinto que el layout Go (`inst:u1` vs
+// `asm-inst-u1`), así que la paridad se fija por bahía (unitIndex) en
+// miembros y en las líneas de cotización (mismo id en los dos motores); la
+// clave de la excepción es siempre la del servidor (`agregadoBayKey`).
+interface PerBayFixture {
+  perBayException: {
+    quantity: number;
+    bayHeightFormula: string;
+    furnitureChoice: string;
+    bayExceptions: Record<string, string>;
+    expectedPerUnit: {
+      unitIndex: number;
+      goAssemblyInstanceId: string;
+      memberHardwareIds: string[];
+      kitLineId: string;
+      kitLineHardwareId: string;
+    }[];
+    invalidException: Record<string, string>;
+    invalidExceptionRejectionNames: string;
+  };
+}
+const pb = (JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as PerBayFixture).perBayException;
+
+describe('#1583 — inserto por bahía (paridad con Go)', () => {
+  const perBayScenario = () => {
+    const scenario = buildScenario(true, true);
+    const module = {
+      ...scenario.module,
+      agregados: [
+        { id: 'inst-bajo', agregadoId: 'agr-mbox-acc', quantity: pb.quantity, dimensions: { heightFormula: pb.bayHeightFormula } },
+      ],
+    } as unknown as Module;
+    return { ...scenario, module };
+  };
+  const dims = { width: f.module.widthMm, height: f.module.heightMm, depth: f.module.depthMm };
+
+  it('la clave de bahía es la del layout del servidor', async () => {
+    const { agregadoBayKey, accessoryBayChoiceKey } = await import('./hardwareKit');
+    expect(agregadoBayKey({ id: 'inst-bajo', agregadoId: 'agr' }, 2, 1)).toBe('asm-inst-bajo-u1');
+    expect(agregadoBayKey({ id: 'inst-bajo', agregadoId: 'agr' }, 1, 0)).toBe('inst-bajo');
+    expect(agregadoBayKey({ agregadoId: 'agr' }, 2, 1)).toBe('asm-agr-1');
+    expect(accessoryBayChoiceKey('LATERAL_E', 'asm-inst-bajo-u1')).toBe(Object.keys(pb.bayExceptions)[0]);
+  });
+
+  it('galería en el mueble, BOXCOVER en la bahía 2: dos ensambles y dos líneas distintas', () => {
+    const { catalog, module, groupCode } = perBayScenario();
+    const choices = { [groupCode]: pb.furnitureChoice, ...pb.bayExceptions };
+
+    const detailed = resolveModuleAgregadoAssembliesDetailed(module, dims, catalog, { optionChoices: choices });
+    expect(detailed.rejections).toHaveLength(0);
+    const acc = accAssembliesOf(detailed.assemblies);
+    expect(acc).toHaveLength(pb.expectedPerUnit.length);
+    const bom = resolveBom(module, choices, catalog);
+    const lines = new Map(
+      bom.hardwareLines.filter((line) => line.id.startsWith('kit-acc-')).map((line) => [line.id, line.hardwareId]),
+    );
+    expect(lines.size).toBe(pb.expectedPerUnit.length);
+    for (const want of pb.expectedPerUnit) {
+      const asm = acc.find((a) => a.assemblyInstanceId.includes(`u${want.unitIndex}-acc-`));
+      expect(asm, `bahía ${want.unitIndex}`).toBeDefined();
+      expect([...asm!.resolvedAssembly!.rigidMembers.map((m) => m.hardwareId)].sort()).toEqual(
+        [...want.memberHardwareIds].sort(),
+      );
+      expect(lines.get(want.kitLineId)).toBe(want.kitLineHardwareId);
+    }
+  });
+
+  it('sin excepción: cada bahía sigue la elección del mueble (byte-idéntico)', () => {
+    const { catalog, module, groupCode } = perBayScenario();
+    const bom = resolveBom(module, { [groupCode]: pb.furnitureChoice }, catalog);
+    const accLines = bom.hardwareLines.filter((line) => line.id.startsWith('kit-acc-'));
+    expect(accLines).toHaveLength(pb.quantity);
+    expect(accLines.every((line) => line.hardwareId === pb.furnitureChoice)).toBe(true);
+  });
+
+  it('una excepción que no es miembro del grupo rechaza nombrando el grupo y no cotiza esa bahía', () => {
+    const { catalog, module, groupCode } = perBayScenario();
+    const choices = { [groupCode]: pb.furnitureChoice, ...pb.invalidException };
+    const detailed = resolveModuleAgregadoAssembliesDetailed(module, dims, catalog, { optionChoices: choices });
+    expect(detailed.rejections.some((r) => (r.detail ?? '').includes(pb.invalidExceptionRejectionNames))).toBe(true);
+    const bom = resolveBom(module, choices, catalog);
+    expect(bom.hardwareLines.filter((line) => line.id.startsWith('kit-acc-') && line.id.includes('-u1-'))).toHaveLength(0);
+  });
+});

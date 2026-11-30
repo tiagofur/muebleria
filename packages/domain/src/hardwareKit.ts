@@ -1059,6 +1059,35 @@ export function agregadoKitHardwareIds(agregado: {
  */
 export const ACCESSORY_CHOICE_NONE = 'none';
 
+/** #1583: separa el código del grupo de insertos y la bahía en el mapa de elecciones. */
+export const ACCESSORY_BAY_CHOICE_SEPARATOR = '@';
+
+/**
+ * #1583: clave de la EXCEPCIÓN de inserto de una bahía — `GALERIA@asm-<inst>-u1`.
+ * Espejo de Go `AccessoryBayChoiceKey`.
+ */
+export function accessoryBayChoiceKey(groupCode: string, bayKey: string): string {
+  return `${groupCode}${ACCESSORY_BAY_CHOICE_SEPARATOR}${bayKey}`;
+}
+
+/**
+ * #1583: la clave estable de una bahía — el id de ensamble que publica el
+ * layout del SERVIDOR (Go `agregadoAssemblyInstanceID`), el mismo que el
+ * cajón lleva en SketchUp como assemblyInstanceId. Nunca un nombre ni una
+ * posición. (El preview TS nombra sus ensambles distinto; la clave de la
+ * excepción es siempre ésta.)
+ */
+export function agregadoBayKey(
+  agrInst: { readonly id?: string; readonly agregadoId: string },
+  quantity: number,
+  unitIndex: number,
+): string {
+  const qty = quantity > 0 ? quantity : 1;
+  const id = (agrInst.id ?? '').trim();
+  if (id) return qty > 1 ? `asm-${id}-u${unitIndex}` : id;
+  return `asm-${agrInst.agregadoId}-${unitIndex}`;
+}
+
 /** #1627: true si la elección efectiva deja la bahía sin inserto. */
 export function isNoAccessoryChoice(choice: string): boolean {
   return choice === '' || choice === ACCESSORY_CHOICE_NONE;
@@ -1082,7 +1111,16 @@ export function effectiveAccessoryChoice(
   },
   hardware: readonly { readonly id: string; readonly active?: boolean }[] | undefined,
   optionChoices: Readonly<Record<string, string | undefined>> | undefined,
+  /**
+   * #1583: la bahía — su propia excepción gana sobre la elección del mueble
+   * (`accessoryBayChoiceKey`). Ausente = sólo la elección del mueble.
+   */
+  bayKey?: string,
 ): string {
+  if (bayKey) {
+    const bayChoice = (optionChoices?.[accessoryBayChoiceKey(og.code, bayKey)] ?? '').trim();
+    if (bayChoice) return bayChoice;
+  }
   const explicit = (optionChoices?.[og.code] ?? '').trim();
   if (explicit) return explicit;
   // #1627: default del selector «ninguno» — sin elección no hay inserto.

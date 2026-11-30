@@ -46,5 +46,18 @@
     "id": "kit-acc-inst-bajo-u0-lateral_e",
     "hardwareId": "kit-acc-galeria",
     "quantity": 1
+  },
+  "perBayException": {
+    "comment": "#1583 — inserto por bahía: dos bahías E (cantidad 2, altura PH → 280 mm c/u). El mueble elige galería; la bahía 2 lleva su propia excepción bajo la clave «<grupo>@<id de ensamble de la bahía>» (el assemblyInstanceId que publica el layout Go, el que ve SketchUp). Precedencia: excepción de la bahía → elección del mueble → default. Resultado: dos ensambles accesorio distintos y dos líneas de cotización distintas.",
+    "quantity": 2,
+    "bayHeightFormula": "PH",
+    "furnitureChoice": "kit-acc-galeria",
+    "bayExceptions": { "LATERAL_E@asm-inst-bajo-u1": "kit-acc-boxcover" },
+    "expectedPerUnit": [
+      { "unitIndex": 0, "goAssemblyInstanceId": "asm-inst-bajo-u0-acc-lateral_e", "memberHardwareIds": ["hw-gal-d", "hw-gal-i"], "kitLineId": "kit-acc-inst-bajo-u0-lateral_e", "kitLineHardwareId": "kit-acc-galeria" },
+      { "unitIndex": 1, "goAssemblyInstanceId": "asm-inst-bajo-u1-acc-lateral_e", "memberHardwareIds": ["kit-acc-boxcover"], "kitLineId": "kit-acc-inst-bajo-u1-lateral_e", "kitLineHardwareId": "kit-acc-boxcover" }
+    ],
+    "invalidException": { "LATERAL_E@asm-inst-bajo-u1": "hw-gal-d" },
+    "invalidExceptionRejectionNames": "LATERAL_E"
   }
 }

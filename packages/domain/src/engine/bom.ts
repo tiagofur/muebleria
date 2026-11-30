@@ -27,7 +27,7 @@ import {
   type AssemblyResolutionParams,
   type SelectedAssemblyVariant,
 } from '../agregadoAssembly';
-import { effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
+import { agregadoBayKey, effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
 import {
   applyBaseTreatment,
   filterComponentInstancesForBaseMode,
@@ -1072,8 +1072,10 @@ export function resolveComposedModule(
           (og) => og.kind === 'hardware' && (og.kitHardwareId ?? '').trim() === (unitKitId ?? '').trim() && unitKitId,
         )
         .sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
+      // #1583: la excepción de inserto de ESTA bahía gana sobre la del mueble.
+      const bayKey = agregadoBayKey(agrInst, quantity, unit.unitIndex);
       for (const og of accessoryGroups) {
-        const choice = effectiveAccessoryChoice(og, catalog.hardware, optionChoices);
+        const choice = effectiveAccessoryChoice(og, catalog.hardware, optionChoices, bayKey);
         if (isNoAccessoryChoice(choice)) continue;
         const isActiveMember =
           og.optionIds.includes(choice) &&

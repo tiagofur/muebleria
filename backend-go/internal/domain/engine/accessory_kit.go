@@ -138,7 +138,18 @@ func accessoryMemberForChoice(catalog domain.Catalog, og domain.OptionGroup, cho
 // #1627: AccessoryChoiceNone means «no insert» — explicit (the furniture's
 // «Sin inserto») or the group's DefaultChoice "none" when nothing was chosen.
 // Callers treat it like an empty result.
-func effectiveAccessoryChoice(catalog domain.Catalog, og domain.OptionGroup, optionChoices map[string]string) string {
+//
+// #1583: a bay may carry its OWN exception under AccessoryBayChoiceKey(code,
+// bay) — precedence: the bay's exception → the furniture's choice for the
+// group (which the server already composed with the Design default) → the
+// group's default. bayKey "" (callers without a bay) reads the furniture
+// choice only — byte-identical to the pre-#1583 rule.
+func effectiveAccessoryChoice(catalog domain.Catalog, og domain.OptionGroup, optionChoices map[string]string, bayKey string) string {
+	if bayKey != "" {
+		if choice := strings.TrimSpace(optionChoices[AccessoryBayChoiceKey(og.Code, bayKey)]); choice != "" {
+			return choice
+		}
+	}
 	if choice := strings.TrimSpace(optionChoices[og.Code]); choice != "" {
 		return choice
 	}
@@ -151,6 +162,19 @@ func effectiveAccessoryChoice(catalog domain.Catalog, og domain.OptionGroup, opt
 		}
 	}
 	return ""
+}
+
+// AccessoryBayChoiceSeparator joins an insert group code and a bay key in
+// the choice map (#1583): `GALERIA@asm-<instance>-u1`.
+const AccessoryBayChoiceSeparator = "@"
+
+// AccessoryBayChoiceKey (#1583) is the choice-map key of ONE bay's insert
+// exception for a kit-linked group. The bay key is the bay's assembly
+// instance id exactly as the layout publishes it (agregadoAssemblyInstanceID —
+// the id SketchUp's drawer carries as assemblyInstanceId): an exact id, never
+// a name or a position.
+func AccessoryBayChoiceKey(groupCode, bayKey string) string {
+	return groupCode + AccessoryBayChoiceSeparator + bayKey
 }
 
 // resolveAccessoryAssemblies resolves the accessory assemblies one bay
@@ -173,7 +197,7 @@ func resolveAccessoryAssemblies(
 	var rejections []LayoutAssemblyRejection
 	for _, og := range groups {
 		accInstanceID := fmt.Sprintf("%s-acc-%s", bayInstanceID, strings.ToLower(og.Code))
-		choice := effectiveAccessoryChoice(catalog, og, optionChoices)
+		choice := effectiveAccessoryChoice(catalog, og, optionChoices, bayInstanceID)
 		if choice == "" || choice == domain.AccessoryChoiceNone {
 			if og.Required {
 				detail := fmt.Sprintf("el grupo «%s» es obligatorio para el kit montado en esta bahía y no tiene ninguna opción activa", og.Code)
@@ -263,6 +287,9 @@ func collectAccessoryKitHardwareLines(
 	kitID string,
 	instanceKey string,
 	unitIndex int,
+	// bayKey (#1583): the bay's assembly instance id — the key of its own
+	// insert exception (AccessoryBayChoiceKey). Same id the layout uses.
+	bayKey string,
 ) []domain.HardwareLine {
 	groups := linkedAccessoryGroups(catalog, kitID)
 	if len(groups) == 0 {
@@ -270,7 +297,7 @@ func collectAccessoryKitHardwareLines(
 	}
 	lines := make([]domain.HardwareLine, 0, len(groups))
 	for _, og := range groups {
-		choice := effectiveAccessoryChoice(catalog, og, optionChoices)
+		choice := effectiveAccessoryChoice(catalog, og, optionChoices, bayKey)
 		if choice == "" || choice == domain.AccessoryChoiceNone {
 			continue
 		}
@@ -356,6 +383,54 @@ func consumeAgregadoAndAccessoryChoices(module domain.Module, catalog domain.Cat
 			}
 		}
 	}
+	// #1583: a bay's own exception is consulted by the same resolve — the
+	// same membership rule decides whether it is a real statement.
+	for key, og := range mountedAccessoryBayKeys(module, catalog, choices) {
+		choice := strings.TrimSpace(choices[key])
+		if choice == "" {
+			continue
+		}
+		if hw, ok := accessoryMemberForChoice(catalog, og, choice); ok {
+			consumed[key] = hw.ID
+			continue
+		}
+		if choice == domain.AccessoryChoiceNone && !og.Required {
+			consumed[key] = domain.AccessoryChoiceNone
+		}
+	}
+}
+
+// mountedAccessoryBayKeys (#1583) maps every bay exception key the module
+// can consult — AccessoryBayChoiceKey(group, bay) for each bay of each
+// instance and each kit-linked group of the instance's effective agregado —
+// to its group. The bay key is agregadoAssemblyInstanceID, the id the layout
+// gives the bay. Only these keys are real exceptions; any other `code@…`
+// key names no bay of this module.
+func mountedAccessoryBayKeys(module domain.Module, catalog domain.Catalog, choices map[string]string) map[string]domain.OptionGroup {
+	keys := map[string]domain.OptionGroup{}
+	instances := append(append([]domain.ModuleAgregadoInstance{}, structureAgregadosOf(module, catalog)...), module.Agregados...)
+	for _, inst := range instances {
+		effectiveID := ResolveEffectiveAgregadoID(inst, choices)
+		if effectiveID == "" {
+			continue
+		}
+		agr, ok := findAgregado(catalog, effectiveID)
+		if !ok {
+			continue
+		}
+		qty := inst.Quantity
+		if qty <= 0 {
+			qty = 1
+		}
+		for _, kitID := range AgregadoKitIDs(agr) {
+			for _, og := range linkedAccessoryGroups(catalog, kitID) {
+				for unit := 0; unit < qty; unit++ {
+					keys[AccessoryBayChoiceKey(og.Code, agregadoAssemblyInstanceID(inst, qty, unit))] = og
+				}
+			}
+		}
+	}
+	return keys
 }
 
 // mountedAccessoryGroupCodes (#1620) lists the codes of the kit-linked
