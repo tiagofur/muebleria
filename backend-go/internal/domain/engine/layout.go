@@ -281,6 +281,12 @@ type LayoutAssembly struct {
 	// la letra Blum deducida en variantes previas sin etiqueta). Sólo en la
 	// respuesta del layout — nunca entra a snapshots ni hashes publicados.
 	HeightLabel string `json:"heightLabel,omitempty"`
+	// AccessoryGroupCodes (#1583): the kit-linked insert groups the kit this
+	// bay mounts offers — the groups a per-bay insert exception
+	// (AccessoryBayChoiceKey) can name for THIS bay. Server authority: the
+	// host offers exactly these, never a group of another height. Layout
+	// response only, like HeightLabel.
+	AccessoryGroupCodes []string `json:"accessoryGroupCodes,omitempty"`
 }
 
 // selectedHeightLabel resolves the effective label of the height variant the
@@ -845,6 +851,8 @@ func resolveLayoutAssemblies(module domain.Module, catalog domain.Catalog, dims 
 				RigidMembers:     resolvedAssembly.RigidMembers,
 				SelectedVariants: resolvedAssembly.SelectedVariants,
 				HeightLabel:      selectedHeightLabel(agr, resolvedAssembly.SelectedVariants),
+				// #1583: los grupos de inserto que esta bahía puede llevar.
+				AccessoryGroupCodes: accessoryGroupCodesOf(catalog, effectiveKit),
 			})
 		}
 	}

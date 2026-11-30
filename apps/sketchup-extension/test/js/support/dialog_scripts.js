@@ -3,7 +3,7 @@
 // (granete-media.js, granete-account.js, granete-library.js,
 // granete-configurator.js, granete-finish-selector.js,
 // granete-hardware-group-selector.js,
-// granete-material-roles.js, granete-inspector-child.js,
+// granete-material-roles.js, granete-inspector-child.js, granete-bay-insert.js,
 // granete-inspector.js, granete-model-binding.js,
 // granete-project-furniture.js, granete-param-form.js). Harnesses execute
 // the REAL files in dialog.html load order — never a copy of their contents.
@@ -28,6 +28,7 @@ function dialogSources() {
     hardwareGroupSelector: fs.readFileSync(path.join(RESOURCES, 'js/granete-hardware-group-selector.js'), 'utf8'),
     materialRoles: fs.readFileSync(path.join(RESOURCES, 'js/granete-material-roles.js'), 'utf8'),
     inspectorChild: fs.readFileSync(path.join(RESOURCES, 'js/granete-inspector-child.js'), 'utf8'),
+    bayInsert: fs.readFileSync(path.join(RESOURCES, 'js/granete-bay-insert.js'), 'utf8'),
     inspector: fs.readFileSync(path.join(RESOURCES, 'js/granete-inspector.js'), 'utf8'),
     grip: fs.readFileSync(path.join(RESOURCES, 'js/granete-grip.js'), 'utf8'),
     designInspector: fs.readFileSync(path.join(RESOURCES, 'js/granete-design-inspector.js'), 'utf8'),
@@ -54,6 +55,7 @@ function runDialogScripts(sandbox) {
   vm.runInContext(sources.hardwareGroupSelector, sandbox, { filename: 'granete-hardware-group-selector.js' });
   vm.runInContext(sources.materialRoles, sandbox, { filename: 'granete-material-roles.js' });
   vm.runInContext(sources.inspectorChild, sandbox, { filename: 'granete-inspector-child.js' });
+  vm.runInContext(sources.bayInsert, sandbox, { filename: 'granete-bay-insert.js' });
   vm.runInContext(sources.designInspector, sandbox, { filename: 'granete-design-inspector.js' });
   vm.runInContext(sources.inspector, sandbox, { filename: 'granete-inspector.js' });
   vm.runInContext(sources.grip, sandbox, { filename: 'granete-grip.js' });

@@ -189,3 +189,29 @@ func TestAccessoryBayExceptionConsumedAndFrozen_1583(t *testing.T) {
 		}
 	}
 }
+
+// The bay publishes the insert groups its kit offers — the only groups the
+// host may offer as a per-bay exception (never a group of another height).
+func TestBayAssemblyPublishesItsAccessoryGroupCodes_1583(t *testing.T) {
+	f, _, catalog, mod := perBayScenario(t)
+	layout, err := engine.ResolveFurnitureLayout(mod, catalog, nil, accessoryTestChoices(f, nil))
+	if err != nil {
+		t.Fatalf("layout: %v", err)
+	}
+	bays := 0
+	for _, asm := range layout.Assemblies {
+		if strings.Contains(asm.AssemblyInstanceID, "-acc-") {
+			if len(asm.AccessoryGroupCodes) != 0 {
+				t.Errorf("an insert sub-assembly publishes no groups, got %v", asm.AccessoryGroupCodes)
+			}
+			continue
+		}
+		bays++
+		if strings.Join(asm.AccessoryGroupCodes, ",") != f.AccessoryGroup.Code {
+			t.Errorf("bay %s groups = %v, want [%s]", asm.AssemblyInstanceID, asm.AccessoryGroupCodes, f.AccessoryGroup.Code)
+		}
+	}
+	if bays != 2 {
+		t.Fatalf("expected the two E bays, got %d", bays)
+	}
+}

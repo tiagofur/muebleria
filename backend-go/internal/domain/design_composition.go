@@ -87,6 +87,34 @@ func ComposeEffectiveDefinitionMaterials(
 		}
 	}
 
+	// #1583: a bay's own insert exception (`<group>@<bay>`) is an override
+	// of an ExplicitChoiceOnly insert group. It is carried only when the
+	// value is a member of that group or the explicit «Sin inserto»; the
+	// resolve validates the bay against the layout (a key naming no bay of
+	// the module is never consumed). Design defaults never reach a bay.
+	explicitOnly := make(map[string][]string)
+	for _, spec := range roles {
+		if spec.ExplicitChoiceOnly {
+			explicitOnly[strings.TrimSpace(spec.Role)] = spec.OptionIDs
+		}
+	}
+	for key, value := range overrides {
+		group, bay, found := strings.Cut(key, AccessoryBayChoiceSeparator)
+		if !found || strings.TrimSpace(bay) == "" {
+			continue
+		}
+		options, ok := explicitOnly[group]
+		choice := strings.TrimSpace(value)
+		if !ok || choice == "" {
+			continue
+		}
+		if choice != AccessoryChoiceNone && !isOptionCompatibleWithRole(choice, options) {
+			continue
+		}
+		out.MaterialChoices[key] = choice
+		out.MaterialChoiceModes[key] = DesignMaterialChoiceModeOverride
+	}
+
 	return out
 }
 

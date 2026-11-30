@@ -157,7 +157,7 @@ func TestComposeEffectiveDefinitionMaterials_UnrestrictedOptionIDsInherits(t *te
 
 func TestComposeEffectiveDefinitionMaterials_UnrestrictedRoleWithoutDefaultCarriesNoStatement(t *testing.T) {
 	roles := []DefinitionRoleOptionSpec{
-		{Role: "SPECIAL", OptionIDs: []string{}}, // unrestricted, no Design default
+		{Role: "SPECIAL", OptionIDs: []string{}},  // unrestricted, no Design default
 		{Role: "BODY", OptionIDs: []string{"  "}}, // curated list holding only a blank id
 	}
 	res := ComposeEffectiveDefinitionMaterials("BASE-750", roles, DesignAuthoringDefaults{}, nil)
@@ -267,5 +267,40 @@ func TestComposeEffectiveDefinitionMaterialsAcceptsHardwareRoleOverride(t *testi
 	// definition fallback (first option) with mode definition.
 	if res.MaterialChoices["FRENTE"] != "mat-1" || res.MaterialChoiceModes["FRENTE"] != DesignMaterialChoiceModeDefinition {
 		t.Fatalf("untouched role keeps the definition fallback, got %+v", res.MaterialChoices)
+	}
+}
+
+// #1583: the per-bay insert exception (`<group>@<bay>`) survives the
+// composition as an override — only for an insert group, only with a member
+// value or «Sin inserto». The Design default never reaches a bay.
+func TestComposeEffectiveDefinitionMaterials_BayInsertException_1583(t *testing.T) {
+	roles := []DefinitionRoleOptionSpec{
+		{Role: "BISAGRA", OptionIDs: []string{"hw-bis"}},
+		{Role: "LATERAL_E", OptionIDs: []string{"hw-gal-e", "hw-cap-e"}, ExplicitChoiceOnly: true},
+	}
+	defaults := DesignAuthoringDefaults{MaterialChoices: map[string]string{"LATERAL_E": "hw-gal-e"}}
+	overrides := map[string]string{
+		"LATERAL_E@asm-inst-u1": "hw-cap-e",   // valid member → carried
+		"LATERAL_E@asm-inst-u2": "none",       // explicit «Sin inserto» → carried
+		"LATERAL_E@asm-inst-u3": "hw-retired", // not a member → dropped
+		"BISAGRA@asm-inst-u1":   "hw-bis",     // not an insert group → dropped
+		"OTRO@asm-inst-u1":      "hw-gal-e",   // unknown group → dropped
+		"LATERAL_E@":            "hw-cap-e",   // no bay → dropped
+	}
+
+	got := ComposeEffectiveDefinitionMaterials("def-1", roles, defaults, overrides)
+
+	for key, want := range map[string]string{"LATERAL_E@asm-inst-u1": "hw-cap-e", "LATERAL_E@asm-inst-u2": "none"} {
+		if got.MaterialChoices[key] != want || got.MaterialChoiceModes[key] != DesignMaterialChoiceModeOverride {
+			t.Errorf("%s: choice=%q mode=%q, want %q override", key, got.MaterialChoices[key], got.MaterialChoiceModes[key], want)
+		}
+	}
+	for _, key := range []string{"LATERAL_E@asm-inst-u3", "BISAGRA@asm-inst-u1", "OTRO@asm-inst-u1", "LATERAL_E@"} {
+		if _, ok := got.MaterialChoices[key]; ok {
+			t.Errorf("%s must not survive the composition", key)
+		}
+	}
+	if got.MaterialChoices["LATERAL_E"] != "hw-gal-e" || got.MaterialChoiceModes["LATERAL_E"] != DesignMaterialChoiceModeDesign {
+		t.Errorf("the furniture-level insert keeps inheriting the Design default, got %+v", got)
 	}
 }

@@ -328,6 +328,13 @@ module Granete
         attr_reader :assembly_instance_id, :agregado_id, :recipe_revision,
                     :snapshot_id, :is_historical, :dimensions_mm, :placement,
                     :rigid_members, :fabricated_components, :height_label
+        # #1583: insert groups the bay's kit offers (server layout). Set by the
+        # parser after construction; [] when the bay offers none.
+        attr_writer :accessory_group_codes
+
+        def accessory_group_codes
+          @accessory_group_codes || []
+        end
 
         def initialize(assembly_instance_id:, agregado_id:, placement:,
                        rigid_members: [], fabricated_components: [],
@@ -890,11 +897,9 @@ module Granete
                                                    recipe_revision: recipe_rev, snapshot_id: snapshot_id)
           fabricated_components = parse_fabricated_components_list(raw['fabricatedComponents'], inst_id, agr_id)
 
-          if rigid_members.empty? && fabricated_components.empty?
-            raise LayoutContract::ContractError, "Assembly #{inst_id} no contiene miembros ni piezas fabricadas"
-          end
+          assert_assembly_content!(inst_id, rigid_members, fabricated_components)
 
-          LayoutAssembly.new(
+          assembly = LayoutAssembly.new(
             assembly_instance_id: inst_id,
             agregado_id: agr_id,
             placement: placement,
@@ -906,6 +911,18 @@ module Granete
             dimensions_mm: dims,
             height_label: parse_height_label(raw['heightLabel'])
           )
+          with_bay_offering(raw, inst_id, assembly)
+        end
+
+        def assert_assembly_content!(inst_id, rigid_members, fabricated_components)
+          return unless rigid_members.empty? && fabricated_components.empty?
+
+          raise LayoutContract::ContractError, "Assembly #{inst_id} no contiene miembros ni piezas fabricadas"
+        end
+
+        def with_bay_offering(raw, inst_id, assembly)
+          assembly.accessory_group_codes = parse_accessory_group_codes(raw['accessoryGroupCodes'], inst_id)
+          assembly
         end
 
         def validate_historical_assembly!(inst_id, recipe_rev, snapshot_id)
@@ -917,6 +934,17 @@ module Granete
 
           raise LayoutContract::ContractError,
                 "Assembly histórico #{inst_id} requiere snapshotId no vacío"
+        end
+
+        # #1583: grupos de inserto que ofrece el kit de la bahía. Ausente =
+        # ninguno; una forma inválida falla cerrado (nunca se adivina un grupo).
+        def parse_accessory_group_codes(raw, inst_id)
+          return [] if raw.nil?
+          unless raw.is_a?(Array) && raw.all? { |code| code.is_a?(String) && !code.strip.empty? }
+            raise LayoutContract::ContractError, "accessoryGroupCodes inválido en #{inst_id}"
+          end
+
+          raw.map(&:strip).uniq.freeze
         end
 
         # #1633: etiqueta de la altura de la bahía (presentación); vacía = nil.

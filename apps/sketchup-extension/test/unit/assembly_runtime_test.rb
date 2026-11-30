@@ -11,6 +11,7 @@ require_relative '../../src/granete_for_sketchup/assets/asset_loader'
 require_relative '../../src/granete_for_sketchup/model/furniture_builder'
 require_relative '../../src/granete_for_sketchup/metadata/store'
 require_relative '../../src/granete_for_sketchup/metadata/assembly_height_labels'
+require_relative '../../src/granete_for_sketchup/metadata/assembly_accessory_groups'
 
 class AssemblyRuntimeTest < Minitest::Test
   MM = 1.0 / 25.4
@@ -95,6 +96,39 @@ class AssemblyRuntimeTest < Minitest::Test
     furniture = @model.active_entities.instances.first
     labels = Granete::SketchUpExtension::Metadata::AssemblyHeightLabels.read(furniture.definition)
     assert_equal({ 'drawer-inst-1' => 'E' }, labels)
+  end
+
+  # #1583: los grupos de inserto de la bahía se leen del layout; ausentes =
+  # ninguno; una forma inválida falla cerrado.
+  def test_layout_assembly_accessory_group_codes
+    contract = Granete::SketchUpExtension::Library::LayoutContract
+    layout_data = build_drawer_assembly_layout(width_mm: 600.0)
+    assert_equal [], contract.parse!(layout_data).assemblies.first.accessory_group_codes
+
+    with_groups = JSON.parse(JSON.generate(layout_data))
+    with_groups['assemblies'][0]['accessoryGroupCodes'] = ['LATERAL_E']
+    assert_equal ['LATERAL_E'], contract.parse!(with_groups).assemblies.first.accessory_group_codes
+
+    [['LATERAL_E', ''], 'LATERAL_E', [3]].each do |bad|
+      broken = JSON.parse(JSON.generate(layout_data))
+      broken['assemblies'][0]['accessoryGroupCodes'] = bad
+      assert_raises(contract::ContractError) { contract.parse!(broken) }
+    end
+  end
+
+  # #1583: al materializar, los grupos de inserto de cada bahía quedan en la
+  # definición del mueble (los lee el Inspector de la pieza del cajón).
+  def test_insert_records_bay_accessory_groups_on_the_furniture_definition
+    layout_data = build_drawer_assembly_layout(width_mm: 600.0)
+    layout_data['assemblies'][0]['accessoryGroupCodes'] = ['LATERAL_E']
+    parsed = Granete::SketchUpExtension::Library::LayoutContract.parse!(layout_data)
+    result = @builder.insert_furniture(@model, { 'name' => 'Drawer Unit', 'furniture_definition_id' => 'f-def-1' },
+                                       {}, resolved_layout: parsed)
+    assert result['success']
+
+    furniture = @model.active_entities.instances.first
+    groups = Granete::SketchUpExtension::Metadata::AssemblyAccessoryGroups.read(furniture.definition)
+    assert_equal({ 'drawer-inst-1' => ['LATERAL_E'] }, groups)
   end
 
   # D1: Layout contract parses assemblies, validates basis, fails closed on invalid input
