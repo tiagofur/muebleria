@@ -62,6 +62,17 @@ func TestWorkingCopyContractFixture_AcceptedByGeneratedGoHandler(t *testing.T) {
 				t.Fatalf("authoritative integer version = %v, want 7", version)
 			}
 			assertDesignDefaultsScenario(t, scenario.ID, store.updateDesignWorkingCopyCmd)
+			// #1584 §15.4: the SketchUp «Cortar la gola» intent reaches the
+			// command; every other scenario omits it (nil keeps the stored
+			// breaks).
+			breaks := store.updateDesignWorkingCopyCmd.Items[0].GripRunBreaks
+			if scenario.ID == "gola-run-break-authored" {
+				if breaks == nil || len(*breaks) != 2 || (*breaks)[0] != "left" || (*breaks)[1] != "right" {
+					t.Fatalf("grip run breaks = %v, want [left right]", breaks)
+				}
+			} else if breaks != nil {
+				t.Fatalf("scenario %s must not state grip run breaks, got %v", scenario.ID, *breaks)
+			}
 		})
 	}
 }

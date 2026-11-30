@@ -12,7 +12,7 @@ module Granete
 
           WorkingItem = Struct.new(:furniture_instance_id, :furniture_definition_id, :definition_version,
                                    :parameters, :material_choices, :material_choice_modes,
-                                   :transform, :technical_client_locator, :room_id,
+                                   :transform, :technical_client_locator, :room_id, :grip_run_breaks, # #1584
                                    keyword_init: true)
           # updated_at is the VERBATIM server string: the canonical
           # workingVersion token every write echoes back (#810).
@@ -77,6 +77,7 @@ module Granete
               item['transform'] = transform if transform
               item['technical_client_locator'] = technical_client_locator if technical_client_locator
               item['room_id'] = room_id if room_id
+              item['grip_run_breaks'] = grip_run_breaks if grip_run_breaks.is_a?(Array)
               item
             end
 
@@ -270,7 +271,7 @@ module Granete
                 parameters: shape[:parameters], material_choices: shape[:choices],
                 material_choice_modes: shape[:modes],
                 transform: shape[:transform], technical_client_locator: shape[:locator],
-                room_id: shape[:room_id]
+                room_id: shape[:room_id], grip_run_breaks: shape[:grip_run_breaks]
               )
             end
 
@@ -289,11 +290,12 @@ module Granete
               version = Contract.authoritative_definition_version(entry['definition_version'])
               room_id = entry['room_id']
               room_id = nil unless room_id.is_a?(String) && !room_id.strip.empty?
+              grip_run_breaks = GripRunBreaksContract.parse(entry['grip_run_breaks'])
 
               {
                 parameters: parameters, choices: choices, modes: modes,
                 transform: transform, locator: locator,
-                definition_id: definition_id, version: version, room_id: room_id
+                definition_id: definition_id, version: version, room_id: room_id, grip_run_breaks: grip_run_breaks
               }
             end
 
@@ -599,6 +601,22 @@ module Granete
         # persisted placement intent (what was rendered), still preserving
         # every field SketchUp does not author (room). A first-time item is
         # always built from the placement intent metadata.
+        # #1584 §15.4: canonical gola run breaks («left» before «right»).
+        # Absent → [] (no break); an unknown side fails closed.
+        module GripRunBreaksContract
+          SIDES = %w[left right].freeze
+
+          def self.parse(raw)
+            return [] if raw.nil?
+            raise Contract::ContractError, "grip_run_breaks inválido: #{raw.inspect}" unless raw.is_a?(Array)
+
+            unknown = raw - SIDES
+            raise Contract::ContractError, "grip_run_breaks inválido: #{raw.inspect}" unless unknown.empty?
+
+            SIDES.select { |side| raw.include?(side) }
+          end
+        end
+
         module WorkingCopyMerger # rubocop:disable Metrics/ModuleLength
           module_function
 
@@ -661,7 +679,16 @@ module Granete
               intent['definitionVersion'], intent['definition_version']
             )
             item.definition_version = version unless version.nil?
+            apply_grip_run_breaks_intent!(item, intent)
             item
+          end
+
+          # #1584 §15.4: «Cortar la gola» authors the breaks; absent keeps
+          # the server value verbatim.
+          def apply_grip_run_breaks_intent!(item, intent)
+            return unless intent.key?('gripRunBreaks') && intent['gripRunBreaks'].is_a?(Array)
+
+            item.grip_run_breaks = GripRunBreaksContract.parse(intent['gripRunBreaks'])
           end
 
           def apply_material_authoring_intent!(item, intent)
@@ -693,7 +720,7 @@ module Granete
               material_choice_modes: build_material_choice_modes(choices, intent),
               transform: TransformContract.from_host(entity.transformation),
               technical_client_locator: locator
-            )
+            ).tap { |item| apply_grip_run_breaks_intent!(item, intent) }
           end
 
           # #784 R3: lineage for a NEW item. Without an explicit intent

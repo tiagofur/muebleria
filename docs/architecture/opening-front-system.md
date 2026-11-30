@@ -668,7 +668,7 @@ Every migration runs on fresh and upgraded databases and writes a per-row report
 
 Decision: [ADR-0009, Amendment 2](../adr/0009-opening-front-system.md#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29).
 The owner's phase-0 answers are in [#1584](https://github.com/tiagofur/muebleria/issues/1584).
-This section was the **target**; slices 1 and 2 are now **implemented** (see §15.9 and §15.10). The SketchUp break authoring (§15.4) is still target.
+This section was the **target**; slices 1, 2 and 3 are now **implemented** (see §15.9, §15.10 and §15.11).
 
 ### 15.1. Inputs
 
@@ -760,7 +760,7 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - A run member needs a design transform and a derivable side thickness. Otherwise it stays a single.
 - `bar_length_mm` is declared on the profile part in the gola profile editor («Largo de barra»).
 - The quote card shows the run on the anchor («Gola en corrida de N muebles: …») and marks the other members.
-- **Not yet:** `gripRunBreaks` is an engine input only. Its persistence and authoring land with slice 3. The production release BOM still lists each furniture's own top profile; aggregating it is follow-up work.
+- **Not yet:** the production release BOM still lists each furniture's own top profile; aggregating it is follow-up work. (`gripRunBreaks` persistence and authoring landed with slice 3, §15.11.)
 
 ### 15.10. Implemented (slice 2 — corner pieces)
 
@@ -772,6 +772,13 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - The profile roles `cornerInternal` / `cornerExternal` take a catalog hardware with rule `per_corner` (validated on write). The per-furniture BOM knows the keys but never emits them. The gola profile editor offers «Esquina interna» / «Esquina externa».
 - **Snapshot:** each `gripRuns` entry freezes `firstEndCorner`, `lastEndCorner` and `cornerPieces`. A price refresh replays them. The quote card shows «Gola en esquina: … · 1 esquina interna» and warns when the profile lacks the piece (`GRIP_CORNER_PIECE_MISSING`).
 - **Known limit:** the rule matches corners where the two top-front corner points meet. In a blind-corner layout, one cabinet runs into the corner and the other butts against its front. There, the meeting point is in the middle of the first run, not at its end, so no corner is detected and both runs quote their caps. Supporting it needs an owner decision on where the first run's gola is cut.
+
+### 15.11. Implemented (slice 3 — «Cortar la gola»)
+
+- **Persistence:** `grip_run_breaks TEXT[]` on `design_working_items` and `design_revision_items` (migration 000196, `CHECK ⊆ {left, right}`, default `{}`). The design API carries it as `grip_run_breaks` on the working-copy and revision items. Writes are canonical (`domain.NormalizeGripRunBreaks`: deduplicated, `left` before `right`); an unknown side is an invalid design command.
+- **Absent keeps:** a working-copy writer that omits `grip_run_breaks` keeps the stored breaks of that furniture instance (a web save never erases a cut authored in SketchUp); `[]` clears them. Reset-from-revision and publish copy them verbatim.
+- **Quote:** the design-first Q1 reads the working item's breaks and the requote reads the revision item's; both feed `DetectGripRuns` / `DetectGripCorners` (a break on the meeting side also blocks a corner).
+- **SketchUp (0.1.132):** the furniture Inspector shows «Corrida de gola» with «Cortar la gola a la izquierda / a la derecha» (`granete-grip-run-break.js`). The `set_grip_run_breaks` bridge writes `intent.gripRunBreaks` and the authoring-dirty flag in one undoable operation («Cortar Gola»), without geometry changes; the debounced design sync carries it (`WorkingCopyMerger`, pinned by the `gola-run-break-authored` scenario of `sketchupWorkingCopyUpdate.contract.json`).
 
 Acceptance of the engine slices (from #1584):
 

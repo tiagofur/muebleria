@@ -1372,6 +1372,7 @@ type DesignRevisionItem struct {
 	MaterialChoiceModes    *map[string]DesignMaterialChoiceMode `json:"material_choice_modes,omitempty"`
 	Transform              *Transform3D                         `json:"transform,omitempty"`
 	RoomID                 *string                              `json:"room_id,omitempty"`
+	GripRunBreaks          []string                             `json:"grip_run_breaks,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator              `json:"technical_client_locator,omitempty"`
 	CreatedAt              string                               `json:"created_at"`
 	DescriptorState        DesignRevisionDescriptorState        `json:"descriptor_state"`
@@ -1580,6 +1581,7 @@ type PublishDesignRevisionItem struct {
 	OptionFinishes         *map[string]string                  `json:"option_finishes,omitempty"`
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 *string                             `json:"room_id,omitempty"`
+	GripRunBreaks          []string                            `json:"grip_run_breaks,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
 }
 
@@ -1595,6 +1597,7 @@ type DesignWorkingCopyItem struct {
 	MaterialChoiceModes    map[string]DesignMaterialChoiceMode `json:"material_choice_modes"`
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 *string                             `json:"room_id,omitempty"`
+	GripRunBreaks          []string                            `json:"grip_run_breaks,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
 	CreatedAt              string                              `json:"created_at"`
 	UpdatedAt              string                              `json:"updated_at"`

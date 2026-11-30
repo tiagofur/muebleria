@@ -54,6 +54,8 @@ type PublishDesignRevisionItemCommand struct {
 	Transform              domain.Transform3D
 	RoomID                 string
 	TechnicalClientLocator *domain.TechnicalClientLocator
+	// GripRunBreaks (#1584 §15.4) is copied verbatim from the working item.
+	GripRunBreaks []string
 }
 
 type PublishDesignRevisionCommand struct {
@@ -76,6 +78,9 @@ type UpdateDesignWorkingCopyItemCommand struct {
 	Transform              domain.Transform3D
 	RoomID                 string
 	TechnicalClientLocator *domain.TechnicalClientLocator
+	// GripRunBreaks (#1584 §15.4): nil keeps the stored breaks of this
+	// furniture instance; a non-nil slice (possibly empty) replaces them.
+	GripRunBreaks *[]string
 }
 
 // #810 — WorkingCopy optimistic-concurrency frontier. The canonical
@@ -419,21 +424,21 @@ func (s *PostgresStore) GetModelBindingContext(ctx context.Context, projectID, d
 	out := &ModelBindingContext{ProjectID: projectID}
 
 	// 1. Project + owning organization (display summary for the plugin dialog).
-		var authoringSurface string
-		err := s.db(ctx).QueryRow(ctx, `
+	var authoringSurface string
+	err := s.db(ctx).QueryRow(ctx, `
 			SELECT p.name, p.organization_id::text, o.name, c.id::text, c.name, p.authoring_surface
 			FROM projects p
 			JOIN organizations o ON o.id = p.organization_id
 			JOIN customers c ON c.id = p.customer_id AND c.organization_id = p.organization_id
 			WHERE p.id = $1 AND p.organization_id = $2
 		`, projectID, OrgFromCtx(ctx)).Scan(&out.ProjectName, &out.OrganizationID, &out.OrganizationName, &out.CustomerID, &out.CustomerName, &authoringSurface)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return nil, domain.ErrDesignNotFound
-			}
-			return nil, fmt.Errorf("resolve binding project: %w", err)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrDesignNotFound
 		}
-		out.AuthoringSurface = string(domain.NormalizeAuthoringSurface(authoringSurface))
+		return nil, fmt.Errorf("resolve binding project: %w", err)
+	}
+	out.AuthoringSurface = string(domain.NormalizeAuthoringSurface(authoringSurface))
 
 	// 2. Design must exist AND belong to the exact path project. A design from
 	// another project (or another organization, hidden by RLS) is uniformly

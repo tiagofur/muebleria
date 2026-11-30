@@ -51,8 +51,16 @@ module Granete
               ProjectFurniture::Contract.authoritative_definition_version(server_item.definition_version) ==
                 ProjectFurniture::Contract.authoritative_definition_version(intended_item.definition_version) &&
               server_item.room_id == intended_item.room_id &&
+              grip_run_breaks_equal?(server_item.grip_run_breaks, intended_item.grip_run_breaks) &&
               transform_equivalent?(server_item.transform, intended_item.transform) &&
               locator_equal?(server_item.technical_client_locator, intended_item.technical_client_locator)
+          end
+
+          # #1584: absent (nil) on the intended side keeps the server value.
+          def grip_run_breaks_equal?(server_breaks, intended_breaks)
+            return true if intended_breaks.nil?
+
+            Array(server_breaks).sort == Array(intended_breaks).sort
           end
 
           def transform_equivalent?(server_transform, intended_transform)

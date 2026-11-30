@@ -724,6 +724,16 @@
                 </div>
               </div>
 
+              <!-- #1584 fase 3: «Corrida de gola» — cortar la gola a la
+                   izquierda / derecha de este mueble. Rendering in
+                   js/granete-grip-run-break.js. -->
+              <div class="card" id="inspector-grip-run-card" style="display: none;" data-testid="inspector-grip-run-card">
+                <div class="card-header-row">
+                  <div class="card-title">Corrida de gola</div>
+                </div>
+                <div id="inspector-grip-run-body" style="margin-top: var(--space-1); font-size: var(--text-xs);"></div>
+              </div>
+
               <!-- #529 / #1377: Card condicional de presentación y apertura (puertas y cajones).
                    Se muestra si el mueble tiene puertas o cajones detectados (metadata
                    gestionada, parámetro doorSwing o doorAccessories del resolve).
@@ -1300,6 +1310,8 @@
     <script src="js/granete-inspector-child.js"></script>
     <!-- #1583: «Inserto de este cajón» (excepción de inserto por bahía). -->
     <script src="js/granete-bay-insert.js"></script>
+    <!-- #1584 fase 3: «Cortar la gola» (corrida de gola del mueble). -->
+    <script src="js/granete-grip-run-break.js"></script>
 
     <!-- #848 Phase B C4.7: inspector module under window.GraneteUI. It
          owns the Inspector working selection context (selectedContext +
@@ -1764,6 +1776,11 @@
             window.GraneteUI.configurator.onInsertionResult(result);
           },
 
+          // #1584 fase 3: «Cortar la gola» answer.
+          onGripRunBreaksResult: function (result) {
+            if (window.GraneteUI.gripRunBreak) window.GraneteUI.gripRunBreak.onResult(result);
+          },
+
           // #848 C4.7: the inspector result/selection/material-choice
           // handlers live in js/granete-inspector.js. Ruby keeps calling
           // these wrappers — thin delegation with unchanged names and
@@ -1969,6 +1986,23 @@
         });
         // #1583: the bay insert card reads names/members from the library and
         // writes through the owner furniture's update (server resolves).
+        // #1584 fase 3: the gola run break card writes the furniture's
+        // intent through Ruby and schedules the design sync.
+        if (window.GraneteUI.gripRunBreak) window.GraneteUI.gripRunBreak.init({
+          showToast: showToast,
+          canEdit: function () {
+            return !window.GraneteUI.modelBinding || typeof window.GraneteUI.modelBinding.canEditWorkingCopy !== "function" ||
+              window.GraneteUI.modelBinding.canEditWorkingCopy();
+          },
+          rerender: function (breaks, instanceRef) {
+            var ctx = window.GraneteUI.inspector.getSelectedContext();
+            if (ctx && breaks && ctx.furnitureInstanceRef === instanceRef) ctx.gripRunBreaks = breaks;
+            if (ctx) window.GraneteUI.gripRunBreak.render(ctx);
+          },
+          scheduleSync: function () {
+            if (window.GraneteUI.projectFurniture) window.GraneteUI.projectFurniture.scheduleDebouncedSync();
+          }
+        });
         if (window.GraneteUI.bayInsert) window.GraneteUI.bayInsert.init({
           showToast: showToast,
           findDefinitionById: function (id) { return window.GraneteUI.library.findDefinitionById(id); },

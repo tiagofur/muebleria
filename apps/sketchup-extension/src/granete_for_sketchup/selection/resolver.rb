@@ -91,6 +91,7 @@ module Granete
             definition: definition,
             parameters: intent['parameters'] || {},
             material_choices: intent['materialChoices'] || {},
+            grip_run_breaks: intent['gripRunBreaks'].is_a?(Array) ? intent['gripRunBreaks'] : [],
             # #1046 S3 + #1258: grupos de herrajes que este mueble consume —
             # la unión de los roles de la definición (la misma proyección del
             # taller que ofrece el Configurador antes de insertar) y el

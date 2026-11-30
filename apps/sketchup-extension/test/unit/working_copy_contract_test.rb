@@ -5,6 +5,7 @@ require_relative '../test_helper'
 require_relative '../../src/granete_for_sketchup/connection/transform_contract'
 require_relative '../../src/granete_for_sketchup/connection/project_furniture_opening_contract'
 require_relative '../../src/granete_for_sketchup/connection/project_furniture_contract'
+require_relative '../../src/granete_for_sketchup/connection/design_sync'
 
 class WorkingCopyContractTest < Minitest::Test
   FIXTURE_PATH = File.expand_path('../../../../contracts/sketchupWorkingCopyUpdate.contract.json', __dir__)
@@ -86,5 +87,43 @@ class WorkingCopyContractTest < Minitest::Test
                                                                      locator: nil)
     assert_equal 'def-server', merged.first.furniture_definition_id
     assert_equal 7, merged.first.definition_version
+  end
+
+  # #1584 §15.4 — «Cortar la gola»: the authored breaks reach an existing
+  # item only while the entity is authoring-dirty; absent keeps the server
+  # value; the server shape parses canonical and fails closed.
+  def test_grip_run_breaks_follow_the_authoring_intent
+    shape = PF::Contract::WorkingCopyContract.normalize_working_item_shape!('grip_run_breaks' => ['right'])
+    assert_equal ['right'], shape[:grip_run_breaks]
+    server = PF::Contract::WorkingItem.new(furniture_instance_id: '51000000-0000-0000-0000-0000000000f1',
+                                           grip_run_breaks: shape[:grip_run_breaks])
+    working = PF::Contract::WorkingCopy.new(items: [server])
+    entity = Entity.new(Geom::Transformation.new)
+
+    kept = PF::WorkingCopyMerger.merge(working, server.furniture_instance_id, entity, intent: {}, authoring_dirty: true)
+    assert_equal ['right'], kept.first.grip_run_breaks
+    assert_equal ['right'], kept.first.to_contract_h['grip_run_breaks']
+
+    authored = PF::WorkingCopyMerger.merge(working, server.furniture_instance_id, entity,
+                                           intent: { 'gripRunBreaks' => %w[right left] }, authoring_dirty: true)
+    assert_equal %w[left right], authored.first.grip_run_breaks
+
+    cleared = PF::WorkingCopyMerger.merge(working, server.furniture_instance_id, entity,
+                                          intent: { 'gripRunBreaks' => [] }, authoring_dirty: true)
+    assert_equal [], cleared.first.to_contract_h['grip_run_breaks']
+
+    not_dirty = PF::WorkingCopyMerger.merge(working, server.furniture_instance_id, entity,
+                                            intent: { 'gripRunBreaks' => [] }, authoring_dirty: false)
+    assert_equal ['right'], not_dirty.first.grip_run_breaks
+  end
+
+  def test_grip_run_breaks_equivalence_and_fail_closed_parse
+    eq = Granete::SketchUpExtension::Connection::DesignSync::ItemsEquivalence
+    assert eq.grip_run_breaks_equal?(['right'], nil)
+    assert eq.grip_run_breaks_equal?(%w[left right], %w[right left])
+    refute eq.grip_run_breaks_equal?([], ['left'])
+    assert_equal [], PF::GripRunBreaksContract.parse(nil)
+    assert_raises(PF::Contract::ContractError) { PF::GripRunBreaksContract.parse(['top']) }
+    assert_raises(PF::Contract::ContractError) { PF::GripRunBreaksContract.parse('left') }
   end
 end

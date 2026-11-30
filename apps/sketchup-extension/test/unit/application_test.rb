@@ -202,7 +202,7 @@ class ApplicationTest < Minitest::Test
       refresh_media_url refresh_model_binding
       remove_project_furniture
       rescan_duplicates restore_furniture_instance
-      select_furniture select_project_furniture
+      select_furniture select_project_furniture set_grip_run_breaks
       synchronize_design toggle_door_motion undo_project_grip update_furniture update_furniture_batch
       validate_design_revision validate_managed_furniture_identity
     ]

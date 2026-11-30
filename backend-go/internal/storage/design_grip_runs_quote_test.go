@@ -2,6 +2,7 @@ package storage_test
 
 import (
 	"context"
+	"errors"
 	"math"
 	"testing"
 
@@ -24,12 +25,20 @@ func placeDesignItems(t *testing.T, fx *designQuoteFixture, secondX float64) {
 
 func placeDesignItemsAt(t *testing.T, fx *designQuoteFixture, second domain.Transform3D) {
 	t.Helper()
+	placeDesignItemsWithBreaks(t, fx, second, nil)
+}
+
+// placeDesignItemsWithBreaks writes the two items; firstBreaks is the first
+// item's gola run breaks (nil = the writer omits them and the stored value
+// is kept).
+func placeDesignItemsWithBreaks(t *testing.T, fx *designQuoteFixture, second domain.Transform3D, firstBreaks *[]string) {
+	t.Helper()
 	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
 		if _, err := UpdateWorkingCopyCurrent(ctx, fx.store, storage.UpdateDesignWorkingCopyCommand{
 			DesignID: fx.designID, SourceType: domain.DesignRevisionSourceSketchup, ActorUserID: rlsUserA,
 			Items: []storage.UpdateDesignWorkingCopyItemCommand{
 				{FurnitureInstanceID: fx.instances[0], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial},
-					Transform: domain.Transform3D{TranslationMm: [3]float64{0, 0, 0}}, RoomID: "cocina"},
+					Transform: domain.Transform3D{TranslationMm: [3]float64{0, 0, 0}}, RoomID: "cocina", GripRunBreaks: firstBreaks},
 				{FurnitureInstanceID: fx.instances[1], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial2},
 					Transform: second, RoomID: "cocina"},
 			},
@@ -205,5 +214,90 @@ func TestDesignQuoteAddsCornerPieceAtLShapedCorner(t *testing.T) {
 	// one corner piece (+100).
 	if math.Abs(snapshot.Breakdown.HardwareTotal-(232.8-10+100)) > 1e-6 {
 		t.Fatalf("hardware total = %v, want 322.8", snapshot.Breakdown.HardwareTotal)
+	}
+}
+
+// #1584 slice 3 — «Cortar la gola». The designer cuts the run on the right of
+// the first cabinet: the break persists on the working item, survives a
+// writer that omits it (a web save), and the two adjacent cabinets quote as
+// two singles, exactly as if they were apart.
+func TestDesignQuoteGolaRunBreakSplitsAdjacentFurniture(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	seedOpeningQuoteContext(t, fx)
+	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+	declareBarLength(t, fx.store, openingProfileID, 4100)
+	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L corrida", openingProfileID))
+	adjacent := domain.Transform3D{TranslationMm: [3]float64{800, 0, 0}}
+	breaks := []string{"right", "right"}
+	placeDesignItemsWithBreaks(t, fx, adjacent, &breaks)
+
+	readBreaks := func() []string {
+		var got []string
+		err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+			wc, err := fx.store.GetDesignWorkingCopy(ctx, fx.designID)
+			if err != nil {
+				return err
+			}
+			for _, item := range wc.Items {
+				if item.FurnitureInstanceID == fx.instances[0] {
+					got = item.GripRunBreaks
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("read working copy: %v", err)
+		}
+		return got
+	}
+	if got := readBreaks(); len(got) != 1 || got[0] != "right" {
+		t.Fatalf("stored breaks = %v, want the canonical [right]", got)
+	}
+	// A writer that omits the breaks keeps them (nil-keeps).
+	placeDesignItemsWithBreaks(t, fx, adjacent, nil)
+	if got := readBreaks(); len(got) != 1 || got[0] != "right" {
+		t.Fatalf("omitting writer erased the break: %v", got)
+	}
+
+	var result *storage.CreateInitialQuoteRevisionResult
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		var err error
+		result, err = createDesignQuote(ctx, fx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("design-first Q1: %v", err)
+	}
+	snapshot := result.Revision.CommercialSnapshot
+	if len(snapshot.GripRuns) != 0 || len(snapshot.OpeningBOM) != 2 {
+		t.Fatalf("a cut run must quote two singles: runs=%+v opening=%d", snapshot.GripRuns, len(snapshot.OpeningBOM))
+	}
+	if math.Abs(snapshot.Breakdown.HardwareTotal-232.8) > 1e-6 {
+		t.Fatalf("hardware total = %v, want 232.8", snapshot.Breakdown.HardwareTotal)
+	}
+
+	// An explicit [] clears it: the run comes back.
+	cleared := []string{}
+	placeDesignItemsWithBreaks(t, fx, adjacent, &cleared)
+	if got := readBreaks(); len(got) != 0 {
+		t.Fatalf("explicit [] must clear the breaks: %v", got)
+	}
+}
+
+func TestDesignWorkingCopyRejectsUnknownGolaRunBreak(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	bad := []string{"top"}
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		_, err := UpdateWorkingCopyCurrent(ctx, fx.store, storage.UpdateDesignWorkingCopyCommand{
+			DesignID: fx.designID, SourceType: domain.DesignRevisionSourceSketchup, ActorUserID: rlsUserA,
+			Items: []storage.UpdateDesignWorkingCopyItemCommand{
+				{FurnitureInstanceID: fx.instances[0], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0},
+					MaterialChoices: map[string]string{"INTERIOR": csMaterial}, GripRunBreaks: &bad},
+			},
+		})
+		return err
+	})
+	if !errors.Is(err, domain.ErrInvalidDesignCommand) {
+		t.Fatalf("unknown break side must be an invalid design command, got %v", err)
 	}
 }

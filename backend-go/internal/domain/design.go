@@ -370,7 +370,11 @@ type DesignRevisionItem struct {
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 string                              `json:"room_id,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
-	CreatedAt              time.Time                           `json:"created_at"`
+	// GripRunBreaks (#1584 §15.4): the sides where the designer cut the gola
+	// run («left» / «right»); empty = no break. A placement fact like RoomID:
+	// it never changes the furniture's own resolve.
+	GripRunBreaks []string  `json:"grip_run_breaks,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 
 	OrganizationID string `json:"-"`
 }
@@ -449,8 +453,12 @@ type DesignWorkingItem struct {
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 string                              `json:"room_id,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
-	CreatedAt              time.Time                           `json:"created_at"`
-	UpdatedAt              time.Time                           `json:"updated_at"`
+	// GripRunBreaks (#1584 §15.4): the sides where the designer cut the gola
+	// run («left» / «right»); empty = no break. A placement fact like RoomID:
+	// it never changes the furniture's own resolve.
+	GripRunBreaks []string  `json:"grip_run_breaks,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
 
 	OrganizationID string `json:"-"`
 }
@@ -471,4 +479,35 @@ type DesignWorkingCopy struct {
 	UpdatedBy         string                  `json:"updated_by,omitempty"`
 
 	OrganizationID string `json:"-"`
+}
+
+// Gola run break sides (#1584 §15.4).
+const (
+	GripRunBreakLeft  = "left"
+	GripRunBreakRight = "right"
+)
+
+// NormalizeGripRunBreaks validates a design item's gola run breaks and
+// returns them canonical: deduplicated, «left» before «right», never nil.
+// Any other value is an invalid design command (never silently dropped).
+func NormalizeGripRunBreaks(breaks []string) ([]string, error) {
+	left, right := false, false
+	for _, raw := range breaks {
+		switch strings.TrimSpace(raw) {
+		case GripRunBreakLeft:
+			left = true
+		case GripRunBreakRight:
+			right = true
+		default:
+			return nil, fmt.Errorf("%w: grip_run_breaks only accepts left or right, got %q", ErrInvalidDesignCommand, raw)
+		}
+	}
+	out := []string{}
+	if left {
+		out = append(out, GripRunBreakLeft)
+	}
+	if right {
+		out = append(out, GripRunBreakRight)
+	}
+	return out, nil
 }

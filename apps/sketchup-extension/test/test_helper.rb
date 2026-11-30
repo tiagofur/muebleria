@@ -35,6 +35,7 @@ require_relative '../src/granete_for_sketchup/ui/bridges/design_inheritance_brid
 require_relative '../src/granete_for_sketchup/ui/bridges/design_hardware_groups_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/project_furniture_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/host_mutation_bridge'
+require_relative '../src/granete_for_sketchup/ui/bridges/grip_run_break_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/furniture_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/option_selector_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/inspector_bridge'
