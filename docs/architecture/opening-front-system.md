@@ -739,7 +739,7 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 
 ### 15.7. Out of scope
 
-- **Between-front profiles across furniture.** Their height depends on each furniture's front stack, so they stay per furniture. Aggregating them needs its own decision (which edges join, and what the height tolerance is).
+- **Between-front profiles across furniture.** Their height depends on each furniture's front stack, so they stay per furniture (confirmed by the owner on 2026-11-29: only the top profile runs). Aggregating them needs its own decision (which edges join, and what the height tolerance is).
 - **Wall-closed ends** (cap saving against a wall).
 - **Cut lists, and offcut reuse between runs.**
 - **Continuous drawing** and corner cuts in SketchUp.

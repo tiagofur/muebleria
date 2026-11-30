@@ -222,7 +222,7 @@ The project grip (Amendment 1) quotes the gola per furniture: each furniture buy
 **R6. Unchanged:**
 
 - a furniture outside any run (no neighbour, or split) quotes exactly as today, including the meter quantity and the two end caps: the existing fixtures do not change;
-- between-front profiles stay per furniture (see §15.7);
+- between-front profiles stay per furniture (see §15.7; confirmed by the owner on 2026-11-29);
 - server authority: the plugin reports positions through the design transform; the server groups and freezes;
 - adjacency is never inferred from names.
 
