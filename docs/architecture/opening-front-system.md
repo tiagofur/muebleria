@@ -668,7 +668,7 @@ Every migration runs on fresh and upgraded databases and writes a per-row report
 
 Decision: [ADR-0009, Amendment 2](../adr/0009-opening-front-system.md#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29).
 The owner's phase-0 answers are in [#1584](https://github.com/tiagofur/muebleria/issues/1584).
-This section was the **target**; slices 1, 2 and 3 are now **implemented** (see §15.9, §15.10 and §15.11).
+This section was the **target**; slices 1, 2 and 3 and the production release are now **implemented** (see §15.9 to §15.12).
 
 ### 15.1. Inputs
 
@@ -760,7 +760,7 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - A run member needs a design transform and a derivable side thickness. Otherwise it stays a single.
 - `bar_length_mm` is declared on the profile part in the gola profile editor («Largo de barra»).
 - The quote card shows the run on the anchor («Gola en corrida de N muebles: …») and marks the other members.
-- **Not yet:** the production release BOM still lists each furniture's own top profile; aggregating it is follow-up work. (`gripRunBreaks` persistence and authoring landed with slice 3, §15.11.)
+- (`gripRunBreaks` persistence and authoring landed with slice 3, §15.11; the production release aggregation with §15.12.)
 
 ### 15.10. Implemented (slice 2 — corner pieces)
 
@@ -779,6 +779,12 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - **Absent keeps:** a working-copy writer that omits `grip_run_breaks` keeps the stored breaks of that furniture instance (a web save never erases a cut authored in SketchUp); `[]` clears them. Reset-from-revision and publish copy them verbatim.
 - **Quote:** the design-first Q1 reads the working item's breaks and the requote reads the revision item's; both feed `DetectGripRuns` / `DetectGripCorners` (a break on the meeting side also blocks a corner).
 - **SketchUp (0.1.132):** the furniture Inspector shows «Corrida de gola» with «Cortar la gola a la izquierda / a la derecha» (`granete-grip-run-break.js`). The `set_grip_run_breaks` bridge writes `intent.gripRunBreaks` and the authoring-dirty flag in one undoable operation («Cortar Gola»), without geometry changes; the debounced design sync carries it (`WorkingCopyMerger`, pinned by the `gola-run-break-authored` scenario of `sketchupWorkingCopyUpdate.contract.json`).
+
+### 15.12. Implemented (production release)
+
+- `resolveReleaseOpenings` derives the runs with the same `designGripRuns` the quote uses, over the released revision items (transform, room, `grip_run_breaks`). Run members drop their own top lines (`placement.TopGrip = false`) and the anchor's opening BOM carries the run's lines (`ResolveGripRunBOM`, corners included), so the frozen purchase requirements buy each run once.
+- **Quoted release:** replays the runs the governing quote froze (`gripRuns` of its commercial snapshot) — production buys what was sold. A quote without runs (or frozen before #1584) releases each furniture's own top profile, exactly as priced. A frozen run whose members no longer all mount a top gola is not replayed.
+- **Quote-less release:** detects the runs from the revision items.
 
 Acceptance of the engine slices (from #1584):
 
