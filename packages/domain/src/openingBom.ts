@@ -43,6 +43,10 @@ export type OpeningBOMErrorCode =
   | 'OPENING_BOM_INVALID';
 
 export type OpeningBOMMemberKey = 'profile' | 'supports' | 'endCaps';
+/** #1584 §15.5: corner pieces — bought by a gola RUN only; the per-furniture
+ * BOM knows the keys (never "unknown") but never emits them. */
+export type OpeningCornerMemberKey = 'cornerInternal' | 'cornerExternal';
+export const OPENING_CORNER_MEMBER_KEYS: readonly OpeningCornerMemberKey[] = ['cornerInternal', 'cornerExternal'];
 
 export type OpeningBOMUnit = 'meter' | 'piece';
 
@@ -85,7 +89,7 @@ export type OpeningBOMEndConditions = {
  * quantity in a defined unit, full provenance. */
 export type OpeningResolvedBOMLine = {
   readonly lineId: string;
-  readonly memberKey: OpeningBOMMemberKey;
+  readonly memberKey: OpeningBOMMemberKey | OpeningCornerMemberKey;
   readonly hardwareId: string;
   readonly profileId: string;
   readonly profileVersion: number;
@@ -239,7 +243,12 @@ export function resolveOpeningBOM(
     // hardware demand and never a corruption signal here. Sorted for
     // deterministic reporting.
     const unknownKeys = Object.keys(profile.bomMembers)
-      .filter((key) => !MEMBER_KEYS.includes(key as OpeningBOMMemberKey) && !profile.bomMembers[key]?.componentId)
+      .filter(
+        (key) =>
+          !MEMBER_KEYS.includes(key as OpeningBOMMemberKey) &&
+          !OPENING_CORNER_MEMBER_KEYS.includes(key as OpeningCornerMemberKey) &&
+          !profile.bomMembers[key]?.componentId,
+      )
       .sort();
     if (unknownKeys.length > 0) {
       return fail(

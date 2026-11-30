@@ -21,12 +21,20 @@ type gripRunsFixture struct {
 		FrontMm     float64 `json:"frontMm"`
 		TopMm       float64 `json:"topMm"`
 		RotationDeg float64 `json:"rotationDeg"`
+		CornerMm    float64 `json:"cornerMm"`
+		CornerAngle float64 `json:"cornerAngleDeg"`
 	} `json:"tolerances"`
 	Detection []struct {
 		Name       string                    `json:"name"`
 		Candidates []engine.GripRunCandidate `json:"candidates"`
 		Runs       []engine.GripRun          `json:"runs"`
 	} `json:"detection"`
+	Corners []struct {
+		Name       string                    `json:"name"`
+		Candidates []engine.GripRunCandidate `json:"candidates"`
+		Runs       []engine.GripRun          `json:"runs"`
+		Corners    []engine.GripCorner       `json:"corners"`
+	} `json:"corners"`
 	Profile struct {
 		ProfileID  string                                     `json:"profileId"`
 		Version    int64                                      `json:"version"`
@@ -36,11 +44,17 @@ type gripRunsFixture struct {
 		Name        string `json:"name"`
 		LengthMm    int    `json:"lengthMm"`
 		BarLengthMm *int   `json:"barLengthMm"`
-		Expect      struct {
+		Ends        struct {
+			FirstCorner string `json:"firstCorner"`
+			LastCorner  string `json:"lastCorner"`
+			Single      bool   `json:"single"`
+		} `json:"ends"`
+		Expect struct {
 			Bars        int      `json:"bars"`
 			BarLengthMm int      `json:"barLengthMm"`
 			Supports    int      `json:"supports"`
 			EndCaps     int      `json:"endCaps"`
+			Corners     int      `json:"cornerPieces"`
 			Issues      []string `json:"issues"`
 			Lines       []struct {
 				LineID      string  `json:"lineId"`
@@ -69,8 +83,10 @@ func loadGripRunsFixture(t *testing.T) gripRunsFixture {
 
 func TestGripRunsParityTolerances(t *testing.T) {
 	f := loadGripRunsFixture(t)
-	got := [5]float64{engine.GripRunGapMinMm, engine.GripRunGapMaxMm, engine.GripRunFrontToleranceMm, engine.GripRunTopToleranceMm, engine.GripRunRotationToleranceDeg}
-	want := [5]float64{f.Tolerances.GapMinMm, f.Tolerances.GapMaxMm, f.Tolerances.FrontMm, f.Tolerances.TopMm, f.Tolerances.RotationDeg}
+	got := [7]float64{engine.GripRunGapMinMm, engine.GripRunGapMaxMm, engine.GripRunFrontToleranceMm, engine.GripRunTopToleranceMm, engine.GripRunRotationToleranceDeg,
+		engine.GripCornerToleranceMm, engine.GripCornerAngleToleranceDeg}
+	want := [7]float64{f.Tolerances.GapMinMm, f.Tolerances.GapMaxMm, f.Tolerances.FrontMm, f.Tolerances.TopMm, f.Tolerances.RotationDeg,
+		f.Tolerances.CornerMm, f.Tolerances.CornerAngle}
 	if got != want {
 		t.Fatalf("tolerancias del servidor %v ≠ contrato %v", got, want)
 	}
@@ -97,6 +113,27 @@ func TestGripRunsParityDetection(t *testing.T) {
 	}
 }
 
+func TestGripRunsParityCorners(t *testing.T) {
+	for _, tc := range loadGripRunsFixture(t).Corners {
+		t.Run(tc.Name, func(t *testing.T) {
+			runs, corners := engine.DetectGripCorners(tc.Candidates, engine.DetectGripRuns(tc.Candidates))
+			for i := range runs {
+				runs[i].ProfileKey = ""
+			}
+			want := tc.Runs
+			for i := range want {
+				want[i].Boundary = engine.GripRunBoundaryTop
+			}
+			if len(runs) != len(want) || (len(runs) > 0 && !reflect.DeepEqual(runs, want)) {
+				t.Fatalf("corridas = %+v, quiero %+v", runs, want)
+			}
+			if len(corners) != len(tc.Corners) || (len(corners) > 0 && !reflect.DeepEqual(corners, tc.Corners)) {
+				t.Fatalf("esquinas = %+v, quiero %+v", corners, tc.Corners)
+			}
+		})
+	}
+}
+
 func TestGripRunsParityBOM(t *testing.T) {
 	f := loadGripRunsFixture(t)
 	for _, tc := range f.BOM {
@@ -110,12 +147,12 @@ func TestGripRunsParityBOM(t *testing.T) {
 			}
 			got, resErr := engine.ResolveGripRunBOM(tc.LengthMm, &engine.ProjectGripBOMProfile{
 				ProfileID: f.Profile.ProfileID, Version: f.Profile.Version, BOMMembers: members,
-			})
+			}, engine.GripRunEnds{FirstCorner: tc.Ends.FirstCorner, LastCorner: tc.Ends.LastCorner, Single: tc.Ends.Single})
 			if resErr != nil {
 				t.Fatalf("resolve: %v", resErr.Message)
 			}
 			e := tc.Expect
-			if got.Bars != e.Bars || got.BarLengthMm != e.BarLengthMm || got.Supports != e.Supports || got.EndCaps != e.EndCaps ||
+			if got.Bars != e.Bars || got.BarLengthMm != e.BarLengthMm || got.Supports != e.Supports || got.EndCaps != e.EndCaps || got.CornerPieces != e.Corners ||
 				!reflect.DeepEqual(append([]string{}, got.Issues...), append([]string{}, e.Issues...)) {
 				t.Fatalf("resumen = %+v, quiero %+v", got, e)
 			}

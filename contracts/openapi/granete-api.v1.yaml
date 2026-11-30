@@ -16239,7 +16239,8 @@
             "items": {
               "type": "string"
             },
-            "minItems": 2
+            "minItems": 1,
+            "description": "Ordered along the run. One member only when the furniture meets a corner (#1584 slice 2); otherwise two or more."
           },
           "anchorQuoteLineId": {
             "type": "string"
@@ -16260,6 +16261,26 @@
           "endCaps": {
             "type": "integer"
           },
+          "cornerPieces": {
+            "type": "integer",
+            "description": "#1584 slice 2 — corner pieces bought at the run's last end (0 or 1)."
+          },
+          "firstEndCorner": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external"
+            ],
+            "description": "#1584 slice 2 — corner met at the run's first end; absent = exposed end."
+          },
+          "lastEndCorner": {
+            "type": "string",
+            "enum": [
+              "internal",
+              "external"
+            ],
+            "description": "#1584 slice 2 — corner met at the run's last end (the run buys its piece); absent = exposed end."
+          },
           "profileId": {
             "type": "string"
           },
@@ -16274,7 +16295,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Non-blocking issues, e.g. GRIP_RUN_BAR_LENGTH_MISSING."
+            "description": "Non-blocking issues, e.g. GRIP_RUN_BAR_LENGTH_MISSING or GRIP_CORNER_PIECE_MISSING."
           }
         }
       },
@@ -16330,7 +16351,9 @@
             "enum": [
               "profile",
               "supports",
-              "endCaps"
+              "endCaps",
+              "cornerInternal",
+              "cornerExternal"
             ]
           },
           "hardwareId": {
@@ -16361,7 +16384,8 @@
             "enum": [
               "interior_width",
               "per_length",
-              "per_exposed_end"
+              "per_exposed_end",
+              "per_corner"
             ]
           },
           "quantity": {
@@ -21619,7 +21643,7 @@
           },
           "rule": {
             "type": "string",
-            "description": "interior_width | per_length | per_exposed_end."
+            "description": "interior_width | per_length | per_exposed_end | per_corner (#1584 corner roles)."
           },
           "unit": {
             "type": [

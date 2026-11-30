@@ -6,7 +6,9 @@
  * gripRuns.contract.json pins both sides, tolerances included).
  */
 import {
+  OPENING_CORNER_MEMBER_KEYS,
   resolveOpeningBOMMemberLine,
+  type OpeningCornerMemberKey,
   type OpeningBOMMemberKey,
   type OpeningContractBOMMember,
   type OpeningResolvedBOMLine,
@@ -19,6 +21,12 @@ export const GRIP_RUN_TOP_TOLERANCE_MM = 2;
 export const GRIP_RUN_ROTATION_TOLERANCE_DEG = 0.5;
 export const GRIP_RUN_BOUNDARY_TOP = 'top';
 export const GRIP_RUN_ISSUE_BAR_LENGTH_MISSING = 'GRIP_RUN_BAR_LENGTH_MISSING';
+// #1584 slice 2 (§15.5) — corner pieces between two chains.
+export const GRIP_CORNER_TOLERANCE_MM = 3;
+export const GRIP_CORNER_ANGLE_TOLERANCE_DEG = 0.5;
+export const GRIP_RUN_ISSUE_CORNER_PIECE_MISSING = 'GRIP_CORNER_PIECE_MISSING';
+
+export type GripCornerKind = 'internal' | 'external';
 
 const EPSILON = 1e-6;
 const MEMBER_KEYS: readonly OpeningBOMMemberKey[] = ['profile', 'supports', 'endCaps'];
@@ -44,6 +52,9 @@ export type GripRun = {
   readonly boundary: string;
   readonly memberIds: readonly string[];
   readonly lengthMm: number;
+  /** Corner kind met at the first / last end (absent = exposed end). */
+  readonly firstEndCorner?: GripCornerKind;
+  readonly lastEndCorner?: GripCornerKind;
 };
 
 export function gripRunId(boundary: string, memberIds: readonly string[]): string {
@@ -163,7 +174,15 @@ export type GripRunBOM = {
   readonly barLengthMm?: number;
   readonly supports: number;
   readonly endCaps: number;
+  readonly cornerPieces?: number;
   readonly issues?: readonly string[];
+};
+
+export type GripRunEnds = {
+  readonly firstCorner?: GripCornerKind;
+  readonly lastCorner?: GripCornerKind;
+  /** A one-member run (a single at a corner) keeps the meter quantity. */
+  readonly single?: boolean;
 };
 
 export type GripRunBOMResult =
@@ -172,9 +191,14 @@ export type GripRunBOMResult =
 
 export const gripRunLineId = (memberKey: string): string => `run|${GRIP_RUN_BOUNDARY_TOP}|${memberKey}`;
 
-/** A run's lines over its length, both ends exposed, whole bars when the
- * profile declares its bar length (§15.3). */
-export function resolveGripRunBOM(lengthMm: number, profile: GripRunBOMProfile | null): GripRunBOMResult {
+/** A run's lines over its length, whole bars when the profile declares its
+ * bar length (§15.3). An end that meets a corner takes no cap; the corner at
+ * the LAST end adds one corner piece of its kind (§15.5). */
+export function resolveGripRunBOM(
+  lengthMm: number,
+  profile: GripRunBOMProfile | null,
+  ends: GripRunEnds = {},
+): GripRunBOMResult {
   if (lengthMm <= 0) {
     return { ok: false, errorCode: 'OPENING_BOM_INVALID', message: 'la corrida de gola debe tener un largo mayor a 0' };
   }
@@ -185,7 +209,12 @@ export function resolveGripRunBOM(lengthMm: number, profile: GripRunBOMProfile |
     return { ok: false, errorCode: 'OPENING_BOM_INVALID', message: `el perfil ${profile.profileId} no tiene revisión referenciable` };
   }
   const unknown = Object.entries(profile.bomMembers)
-    .filter(([key, member]) => !(MEMBER_KEYS as readonly string[]).includes(key) && !member.componentId)
+    .filter(
+      ([key, member]) =>
+        !(MEMBER_KEYS as readonly string[]).includes(key) &&
+        !(OPENING_CORNER_MEMBER_KEYS as readonly string[]).includes(key) &&
+        !member.componentId,
+    )
     .map(([key]) => key)
     .sort();
   if (unknown.length > 0) {
@@ -201,14 +230,17 @@ export function resolveGripRunBOM(lengthMm: number, profile: GripRunBOMProfile |
   let barLengthMm: number | undefined;
   let supports = 0;
   let endCaps = 0;
+  const exposedEnds = (ends.firstCorner ? 0 : 1) + (ends.lastCorner ? 0 : 1);
   for (const key of MEMBER_KEYS) {
     const member = profile.bomMembers[key];
     if (!member) continue;
-    const resolved = resolveOpeningBOMMemberLine(profile, key, member, GRIP_RUN_BOUNDARY_TOP, lengthMm, 2);
+    const resolved = resolveOpeningBOMMemberLine(profile, key, member, GRIP_RUN_BOUNDARY_TOP, lengthMm, exposedEnds);
     if (!resolved.ok) return { ok: false, errorCode: 'OPENING_BOM_INVALID', message: resolved.message };
     let line: OpeningResolvedBOMLine = { ...resolved.line, lineId: gripRunLineId(key) };
     if (key === 'profile') {
-      if (member.barLengthMm !== undefined && member.barLengthMm > 0) {
+      if (ends.single) {
+        // a single is never rounded to bars (§15.6)
+      } else if (member.barLengthMm !== undefined && member.barLengthMm > 0) {
         bars = Math.ceil(lengthMm / member.barLengthMm);
         barLengthMm = member.barLengthMm;
         line = { ...line, quantity: (bars * member.barLengthMm) / 1000 };
@@ -222,6 +254,35 @@ export function resolveGripRunBOM(lengthMm: number, profile: GripRunBOMProfile |
     }
     lines.push(line);
   }
+  let cornerPieces = 0;
+  if (ends.lastCorner) {
+    const key: OpeningCornerMemberKey = ends.lastCorner === 'external' ? 'cornerExternal' : 'cornerInternal';
+    const member = profile.bomMembers[key];
+    if (!member) {
+      issues.push(GRIP_RUN_ISSUE_CORNER_PIECE_MISSING);
+    } else {
+      const invalid = (message: string): GripRunBOMResult => ({ ok: false, errorCode: 'OPENING_BOM_INVALID', message });
+      if (member.hardwareId === '') return invalid(`el miembro ${key} del perfil ${profile.profileId} no declara SKU`);
+      if (member.rule !== 'per_corner') {
+        return invalid(`la esquina del perfil ${profile.profileId} declara la regla desconocida "${member.rule}"`);
+      }
+      if (member.unit !== undefined && member.unit !== '' && member.unit !== 'piece') {
+        return invalid(`la esquina del perfil ${profile.profileId} no puede presentarse en "${member.unit}"`);
+      }
+      cornerPieces = 1;
+      lines.push({
+        lineId: gripRunLineId(key),
+        memberKey: key,
+        hardwareId: member.hardwareId,
+        profileId: profile.profileId,
+        profileVersion: profile.version,
+        boundary: GRIP_RUN_BOUNDARY_TOP,
+        rule: member.rule,
+        quantity: 1,
+        unit: 'piece',
+      });
+    }
+  }
   return {
     ok: true,
     lines,
@@ -229,6 +290,152 @@ export function resolveGripRunBOM(lengthMm: number, profile: GripRunBOMProfile |
     ...(barLengthMm !== undefined ? { barLengthMm } : {}),
     supports,
     endCaps,
+    ...(cornerPieces > 0 ? { cornerPieces } : {}),
     ...(issues.length > 0 ? { issues } : {}),
+  };
+}
+
+export type GripCorner = {
+  readonly cornerId: string;
+  readonly kind: GripCornerKind;
+  readonly lastMemberId: string;
+  readonly firstMemberId: string;
+};
+
+export const gripCornerId = (boundary: string, lastMemberId: string, firstMemberId: string): string =>
+  `gola-corner:${boundary}:${lastMemberId}>${firstMemberId}`;
+
+type Chain = {
+  readonly first: GripRunCandidate;
+  readonly last: GripRunCandidate;
+  readonly runIndex: number;
+  readonly u: readonly [number, number];
+  readonly n: readonly [number, number];
+  readonly firstPt: readonly [number, number];
+  readonly lastPt: readonly [number, number];
+  readonly topMm: number;
+};
+
+const upright = (c: GripRunCandidate): boolean =>
+  Math.abs(normalizeDeg(c.rotationDeg[0])) <= GRIP_RUN_ROTATION_TOLERANCE_DEG + EPSILON &&
+  Math.abs(normalizeDeg(c.rotationDeg[1])) <= GRIP_RUN_ROTATION_TOLERANCE_DEG + EPSILON;
+
+const cornerCandidate = (c: GripRunCandidate): boolean =>
+  c.profileKey !== '' &&
+  c.widthMm > 0 &&
+  c.depthMm > 0 &&
+  c.heightMm > 0 &&
+  c.widthMm - 2 * c.sidePanelThicknessMm > 0 &&
+  upright(c);
+
+const newChain = (first: GripRunCandidate, last: GripRunCandidate, runIndex: number): Chain => {
+  const u = direction(first);
+  const n: [number, number] = [-u[1], u[0]];
+  return {
+    first,
+    last,
+    runIndex,
+    u,
+    n,
+    firstPt: [first.translationMm[0] + n[0] * first.depthMm, first.translationMm[1] + n[1] * first.depthMm],
+    lastPt: [
+      last.translationMm[0] + u[0] * last.widthMm + n[0] * last.depthMm,
+      last.translationMm[1] + u[1] * last.widthMm + n[1] * last.depthMm,
+    ],
+    topMm: first.translationMm[2] + first.heightMm,
+  };
+};
+
+/** Whether A's last end meets B's first end at a corner; the plan distance. */
+function cornerMeets(a: Chain, b: Chain): number | null {
+  if (a.last.profileKey === '' || a.last.profileKey !== b.first.profileKey || roomOf(a.last) !== roomOf(b.first)) return null;
+  if (a.last.breaks?.includes('right') || b.first.breaks?.includes('left')) return null;
+  if (Math.abs(a.topMm - b.topMm) > GRIP_RUN_TOP_TOLERANCE_MM + EPSILON) return null;
+  const turn = Math.abs(normalizeDeg(b.first.rotationDeg[2] - a.last.rotationDeg[2]));
+  if (Math.abs(turn - 90) > GRIP_CORNER_ANGLE_TOLERANCE_DEG + EPSILON) return null;
+  const dist = Math.hypot(a.lastPt[0] - b.firstPt[0], a.lastPt[1] - b.firstPt[1]);
+  return dist > GRIP_CORNER_TOLERANCE_MM + EPSILON ? null : dist;
+}
+
+/** The corners between the candidates' chains (runs and singles), and the
+ * runs with their corner ends; a cornered single becomes a one-member run. */
+export function detectGripCorners(
+  candidates: readonly GripRunCandidate[],
+  runs: readonly GripRun[],
+): { runs: GripRun[]; corners: GripCorner[] } {
+  const byId = new Map(candidates.map((c) => [c.furnitureInstanceId, c] as const));
+  const out: GripRun[] = runs.map((run) => ({ ...run }));
+  const inRun = new Set<string>();
+  const chains: Chain[] = [];
+  out.forEach((run, i) => {
+    run.memberIds.forEach((id) => inRun.add(id));
+    const first = byId.get(run.memberIds[0]!);
+    const last = byId.get(run.memberIds[run.memberIds.length - 1]!);
+    if (first && last) chains.push(newChain(first, last, i));
+  });
+  for (const c of candidates) {
+    if (!inRun.has(c.furnitureInstanceId) && cornerCandidate(c)) chains.push(newChain(c, c, -1));
+  }
+  const n = chains.length;
+  if (n < 2) return { runs: out, corners: [] };
+  const bestFirst = new Array<number>(n).fill(-1);
+  const bestLast = new Array<number>(n).fill(-1);
+  const firstDist = new Array<number>(n).fill(0);
+  const lastDist = new Array<number>(n).fill(0);
+  const better = (current: number, currentDist: number, candidate: number, dist: number): boolean => {
+    if (current < 0) return true;
+    if (Math.abs(dist - currentDist) > EPSILON) return dist < currentDist;
+    return chains[candidate]!.first.furnitureInstanceId < chains[current]!.first.furnitureInstanceId;
+  };
+  for (let a = 0; a < n; a++) {
+    for (let b = 0; b < n; b++) {
+      if (a === b) continue;
+      const dist = cornerMeets(chains[a]!, chains[b]!);
+      if (dist === null) continue;
+      if (better(bestFirst[a]!, firstDist[a]!, b, dist)) {
+        bestFirst[a] = b;
+        firstDist[a] = dist;
+      }
+      if (better(bestLast[b]!, lastDist[b]!, a, dist)) {
+        bestLast[b] = a;
+        lastDist[b] = dist;
+      }
+    }
+  }
+  const promoted = new Map<number, number>();
+  const runIndex = (chain: number): number => {
+    const ch = chains[chain]!;
+    if (ch.runIndex >= 0) return ch.runIndex;
+    const known = promoted.get(chain);
+    if (known !== undefined) return known;
+    const c = ch.first;
+    out.push({
+      runId: gripRunId(GRIP_RUN_BOUNDARY_TOP, [c.furnitureInstanceId]),
+      boundary: GRIP_RUN_BOUNDARY_TOP,
+      memberIds: [c.furnitureInstanceId],
+      lengthMm: Math.round(c.widthMm - 2 * c.sidePanelThicknessMm),
+    });
+    promoted.set(chain, out.length - 1);
+    return out.length - 1;
+  };
+  const corners: GripCorner[] = [];
+  for (let a = 0; a < n; a++) {
+    const b = bestFirst[a]!;
+    if (b < 0 || bestLast[b] !== a) continue;
+    const ca = chains[a]!;
+    const cb = chains[b]!;
+    const kind: GripCornerKind = ca.n[0] * cb.u[0] + ca.n[1] * cb.u[1] > 0 ? 'internal' : 'external';
+    const ra = runIndex(a);
+    const rb = runIndex(b);
+    out[ra] = { ...out[ra]!, lastEndCorner: kind };
+    out[rb] = { ...out[rb]!, firstEndCorner: kind };
+    const lastMemberId = ca.last.furnitureInstanceId;
+    const firstMemberId = cb.first.furnitureInstanceId;
+    corners.push({ cornerId: gripCornerId(GRIP_RUN_BOUNDARY_TOP, lastMemberId, firstMemberId), kind, lastMemberId, firstMemberId });
+  }
+  const byKey = <T>(key: (x: T) => string) => (x: T, y: T) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0);
+  return {
+    runs: out.sort(byKey<GripRun>((r) => r.runId)),
+    corners: corners.sort(byKey<GripCorner>((c) => c.cornerId)),
   };
 }

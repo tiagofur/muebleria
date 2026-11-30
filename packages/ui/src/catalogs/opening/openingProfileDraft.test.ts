@@ -318,3 +318,23 @@ describe('largo de barra del perfil (#1584)', () => {
     expect('bar_length_mm' in (membersMapOfDraft(draft.members).profile ?? {})).toBe(false);
   });
 });
+
+describe('piezas de esquina del perfil (#1584 fase 2)', () => {
+  it('las esquinas interna y externa son roles conocidos y viajan por esquina', async () => {
+    const { membersMapOfDraft, isKnownMemberRole, defaultsForHardwareRole } = await import('./openingProfileDraft');
+    expect(isKnownMemberRole('cornerInternal')).toBe(true);
+    expect(isKnownMemberRole('cornerExternal')).toBe(true);
+    expect(defaultsForHardwareRole('cornerInternal')).toEqual({ rule: 'per_corner', unit: 'piece' });
+    const draft = toOpeningProfileDraft({
+      ...v7Row,
+      bomMembers: {
+        profile: { hardware_id: 'hw-8006', rule: 'interior_width', unit: 'meter' },
+        cornerInternal: { hardware_id: 'hw-ag8006', rule: 'per_corner', unit: 'piece' },
+        cornerExternal: { hardware_id: 'hw-sg8006', rule: 'per_corner', unit: 'piece' },
+      },
+    } as OpeningProfileRowLike);
+    const map = membersMapOfDraft(draft.members);
+    expect(map.cornerInternal).toEqual({ hardware_id: 'hw-ag8006', rule: 'per_corner', unit: 'piece' });
+    expect(map.cornerExternal?.hardware_id).toBe('hw-sg8006');
+  });
+});

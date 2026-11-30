@@ -275,6 +275,18 @@ func toQuoteCommercialSnapshotDTO(snapshot *domain.QuoteCommercialSnapshot) *ope
 				code := run.ProfileCode
 				mapped.ProfileCode = &code
 			}
+			if run.CornerPieces > 0 {
+				pieces := int64(run.CornerPieces)
+				mapped.CornerPieces = &pieces
+			}
+			if run.FirstEndCorner != "" {
+				corner := run.FirstEndCorner
+				mapped.FirstEndCorner = &corner
+			}
+			if run.LastEndCorner != "" {
+				corner := run.LastEndCorner
+				mapped.LastEndCorner = &corner
+			}
 			runs = append(runs, mapped)
 		}
 		dto.GripRuns = runs

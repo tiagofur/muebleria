@@ -313,10 +313,50 @@ describe('quoteRevisionPresentation', () => {
         memberCount: 3,
         summary: '1764 mm · 1 barra de 4100 mm · 6 soportes · 2 tapas',
         barLengthMissing: false,
+        cornerPieceMissing: false,
+        headline: 'Gola en corrida de 3 muebles: 1764 mm · 1 barra de 4100 mm · 6 soportes · 2 tapas',
       });
       const member = result.find((l) => l.quoteLineId === 'line-1')!;
       expect(member.gripRun?.isAnchor).toBe(false);
       expect(member.gripRun?.memberCount).toBe(3);
+      expect(member.gripRun?.headline).toBe('Gola en corrida de 3 muebles (cotizada en el primer mueble de la corrida)');
+    });
+
+    it('#1584 fase 2 muestra la esquina: un mueble en esquina va al metro y compra la pieza', () => {
+      const run = { profileId: 'profile.gola-l.8006', profileCode: 'GOLA-L-8006', profileVersion: 8, boundary: 'top' as const };
+      const snapshot: QuoteCommercialSnapshot = {
+        ...sampleSnapshot,
+        openingBom: [
+          {
+            quoteLineId: 'line-1',
+            unitQuantity: 1,
+            lines: [
+              { ...run, lineId: 'run|top|profile', memberKey: 'profile', hardwareId: 'hw-8006', rule: 'interior_width', quantity: 0.764, unit: 'meter', cutLengthMm: 764 },
+              { ...run, lineId: 'run|top|endCaps', memberKey: 'endCaps', hardwareId: 'hw-cap', rule: 'per_exposed_end', quantity: 1, unit: 'piece' },
+              { ...run, lineId: 'run|top|cornerInternal', memberKey: 'cornerInternal', hardwareId: 'hw-ag', rule: 'per_corner', quantity: 1, unit: 'piece' },
+            ],
+          },
+          {
+            quoteLineId: 'line-2',
+            unitQuantity: 1,
+            lines: [
+              { ...run, lineId: 'run|top|profile', memberKey: 'profile', hardwareId: 'hw-8006', rule: 'interior_width', quantity: 0.764, unit: 'meter', cutLengthMm: 764 },
+              { ...run, lineId: 'run|top|endCaps', memberKey: 'endCaps', hardwareId: 'hw-cap', rule: 'per_exposed_end', quantity: 1, unit: 'piece' },
+            ],
+          },
+        ],
+        gripRuns: [
+          { ...run, runId: 'gola-run:top:fi-1', memberFurnitureInstanceIds: ['fi-1'], anchorQuoteLineId: 'line-1', lengthMm: 764, bars: 0, supports: 3, endCaps: 1, cornerPieces: 1, lastEndCorner: 'internal' },
+          { ...run, runId: 'gola-run:top:fi-3', memberFurnitureInstanceIds: ['fi-3'], anchorQuoteLineId: 'line-2', lengthMm: 764, bars: 0, supports: 3, endCaps: 1, firstEndCorner: 'external', issues: ['GRIP_CORNER_PIECE_MISSING'] },
+        ],
+      };
+      const result = buildRevisionLines(snapshot);
+      const first = result.find((l) => l.quoteLineId === 'line-1')!;
+      expect(first.gripRun?.headline).toBe('Gola en esquina: 764 mm · perfil al metro · 3 soportes · 1 tapa · 1 esquina interna');
+      expect(first.gripRun?.cornerPieceMissing).toBe(false);
+      const second = result.find((l) => l.quoteLineId === 'line-2')!;
+      expect(second.gripRun?.headline).toBe('Gola en esquina: 764 mm · perfil al metro · 3 soportes · 1 tapa');
+      expect(second.gripRun?.cornerPieceMissing).toBe(true);
     });
 
     it('#1330 una línea sin apertura del snapshot no inventa procedencia', () => {

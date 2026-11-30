@@ -7,10 +7,15 @@ import {
   GRIP_RUN_GAP_MIN_MM,
   GRIP_RUN_ROTATION_TOLERANCE_DEG,
   GRIP_RUN_TOP_TOLERANCE_MM,
+  GRIP_CORNER_ANGLE_TOLERANCE_DEG,
+  GRIP_CORNER_TOLERANCE_MM,
+  detectGripCorners,
   detectGripRuns,
   resolveGripRunBOM,
+  type GripCorner,
   type GripRun,
   type GripRunCandidate,
+  type GripRunEnds,
 } from './gripRuns';
 import type { OpeningContractBOMMember } from './openingBom';
 
@@ -19,18 +24,29 @@ import type { OpeningContractBOMMember } from './openingBom';
 // backend-go/internal/domain/engine/opening_grip_runs_parity_test.go.
 
 interface GripRunsFixture {
-  tolerances: { gapMinMm: number; gapMaxMm: number; frontMm: number; topMm: number; rotationDeg: number };
+  tolerances: {
+    gapMinMm: number;
+    gapMaxMm: number;
+    frontMm: number;
+    topMm: number;
+    rotationDeg: number;
+    cornerMm: number;
+    cornerAngleDeg: number;
+  };
   detection: { name: string; candidates: GripRunCandidate[]; runs: Omit<GripRun, 'boundary'>[] }[];
+  corners: { name: string; candidates: GripRunCandidate[]; runs: Omit<GripRun, 'boundary'>[]; corners: GripCorner[] }[];
   profile: { profileId: string; version: number; bomMembers: Record<string, OpeningContractBOMMember> };
   bom: {
     name: string;
     lengthMm: number;
     barLengthMm?: number;
+    ends?: GripRunEnds;
     expect: {
       bars: number;
       barLengthMm?: number;
       supports: number;
       endCaps: number;
+      cornerPieces?: number;
       issues?: string[];
       lines: { lineId: string; memberKey: string; hardwareId: string; quantity: number; unit: string; cutLengthMm?: number }[];
     };
@@ -49,18 +65,30 @@ describe('corridas de gola — paridad (#1584)', () => {
       GRIP_RUN_FRONT_TOLERANCE_MM,
       GRIP_RUN_TOP_TOLERANCE_MM,
       GRIP_RUN_ROTATION_TOLERANCE_DEG,
+      GRIP_CORNER_TOLERANCE_MM,
+      GRIP_CORNER_ANGLE_TOLERANCE_DEG,
     ]).toEqual([
       fixture.tolerances.gapMinMm,
       fixture.tolerances.gapMaxMm,
       fixture.tolerances.frontMm,
       fixture.tolerances.topMm,
       fixture.tolerances.rotationDeg,
+      fixture.tolerances.cornerMm,
+      fixture.tolerances.cornerAngleDeg,
     ]);
   });
 
   for (const tc of fixture.detection) {
     it(`detección: ${tc.name}`, () => {
       expect(detectGripRuns(tc.candidates)).toEqual(tc.runs.map((run) => ({ ...run, boundary: 'top' })));
+    });
+  }
+
+  for (const tc of fixture.corners) {
+    it(`esquinas: ${tc.name}`, () => {
+      const got = detectGripCorners(tc.candidates, detectGripRuns(tc.candidates));
+      expect(got.runs).toEqual(tc.runs.map((run) => ({ ...run, boundary: 'top' })));
+      expect(got.corners).toEqual(tc.corners);
     });
   }
 
@@ -73,7 +101,7 @@ describe('corridas de gola — paridad (#1584)', () => {
           return [key, tc.barLengthMm !== undefined ? { ...rest, barLengthMm: tc.barLengthMm } : rest];
         }),
       );
-      const result = resolveGripRunBOM(tc.lengthMm, { ...fixture.profile, bomMembers: members });
+      const result = resolveGripRunBOM(tc.lengthMm, { ...fixture.profile, bomMembers: members }, tc.ends ?? {});
       if (!result.ok) throw new Error(result.message);
       const { ok: _ok, lines, ...summary } = result;
       const { lines: expectedLines, ...expectedSummary } = tc.expect;

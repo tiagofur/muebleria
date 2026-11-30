@@ -167,7 +167,8 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 			return nil, fmt.Errorf("%w: el BOM de apertura del diseño no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, bomErr.Code)
 		}
 		if run != nil && run.MemberIDs[0] == unit.FurnitureInstanceID {
-			runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile))
+			runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile),
+				engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1})
 			if runErr != nil {
 				return nil, fmt.Errorf("%w: la corrida de gola %s no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, run.RunID, runErr.Code)
 			}
@@ -183,6 +184,9 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 					BarLengthMm:                runBOM.BarLengthMm,
 					Supports:                   runBOM.Supports,
 					EndCaps:                    runBOM.EndCaps,
+					CornerPieces:               runBOM.CornerPieces,
+					FirstEndCorner:             run.FirstEndCorner,
+					LastEndCorner:              run.LastEndCorner,
 					ProfileID:                  recipe.TopProfile.ProfileID,
 					ProfileCode:                recipe.TopProfile.Code,
 					ProfileVersion:             recipe.TopProfile.BOMVersion,
@@ -230,7 +234,8 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 	return commercial, nil
 }
 
-// designGripRuns returns the gola runs of the gola units: the frozen
+// designGripRuns returns the gola runs of the gola units, with the corners
+// their ends meet (#1584 slice 2): the frozen
 // membership when the caller replays a quote (a frozen run whose members are
 // no longer all mountable gola tops is dropped — the replay then differs and
 // the caller reports the configuration change), otherwise the detection.
@@ -244,7 +249,12 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 	if frozenRuns != nil {
 		runs := []engine.GripRun{}
 		for _, frozen := range frozenRuns {
-			complete := len(frozen.MemberFurnitureInstanceIDs) >= 2
+			// A one-member run exists only at a corner (slice 2).
+			minMembers := 2
+			if frozen.FirstEndCorner != "" || frozen.LastEndCorner != "" {
+				minMembers = 1
+			}
+			complete := len(frozen.MemberFurnitureInstanceIDs) >= minMembers
 			for _, member := range frozen.MemberFurnitureInstanceIDs {
 				if _, ok := topUnits[member]; !ok {
 					complete = false
@@ -256,6 +266,7 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 			runs = append(runs, engine.GripRun{
 				RunID: frozen.RunID, Boundary: frozen.Boundary,
 				MemberIDs: append([]string(nil), frozen.MemberFurnitureInstanceIDs...), LengthMm: frozen.LengthMm,
+				FirstEndCorner: frozen.FirstEndCorner, LastEndCorner: frozen.LastEndCorner,
 			})
 		}
 		return runs
@@ -282,7 +293,10 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 			Breaks:               state.unit.GripRunBreaks,
 		})
 	}
-	return engine.DetectGripRuns(candidates)
+	// #1584 slice 2: the corners between the runs and the singles (§15.5);
+	// a single that meets a corner becomes a one-member run.
+	runs, _ := engine.DetectGripCorners(candidates, engine.DetectGripRuns(candidates))
+	return runs
 }
 
 // gripRunProfileKey is the frozen top profile's run identity (§15.2 rule 1):
@@ -375,7 +389,7 @@ func frozenProfileCode(recipe *domain.GripSnapshotRecipe, profileID string) stri
 	return ""
 }
 
-// catalogModuleType maps a definition id onto its furniture type ('' =
+// catalogModuleType maps a definition id onto its furniture type (” =
 // inferior) — the recipe lookup key.
 func catalogModuleType(catalog domain.Catalog, definitionID string) string {
 	for i := range catalog.Modules {

@@ -23,6 +23,10 @@ const (
 	GolaRoleSupports = "supports"
 	GolaRoleEndCaps  = "endCaps"
 	GolaRoleStrip    = "strip"
+	// #1584 §15.5: the corner pieces a gola run buys where two runs meet at
+	// 90° (Cymisa 328.161 internal / 328.162 external).
+	GolaRoleCornerInternal = "cornerInternal"
+	GolaRoleCornerExternal = "cornerExternal"
 
 	// NotchDepthFromStripThickness: the notch depth is the resolved thickness
 	// of the fronts' material (§14.6), never a typed constant.
@@ -34,7 +38,7 @@ var (
 	GolaPositions = []string{GolaPositionTop, GolaPositionBetween}
 	// GolaHardwareRoles accept only hardware; GolaRoleStrip accepts only a
 	// panel component. Any other key is rejected (422).
-	GolaHardwareRoles = []string{GolaRoleProfile, GolaRoleSupports, GolaRoleEndCaps}
+	GolaHardwareRoles = []string{GolaRoleProfile, GolaRoleSupports, GolaRoleEndCaps, GolaRoleCornerInternal, GolaRoleCornerExternal}
 )
 
 // OpeningProfileValidationError is a rejected write (the API answers 422).
@@ -342,17 +346,19 @@ func validateOpeningProfileV2(p OpeningProfile) error {
 }
 
 var golaRoleLabels = map[string]string{
-	GolaRoleProfile:  "Perfil",
-	GolaRoleSupports: "Soportes",
-	GolaRoleEndCaps:  "Tapas",
-	GolaRoleStrip:    "Tira",
+	GolaRoleProfile:        "Perfil",
+	GolaRoleSupports:       "Soportes",
+	GolaRoleEndCaps:        "Tapas",
+	GolaRoleStrip:          "Tira",
+	GolaRoleCornerInternal: "Esquina interna",
+	GolaRoleCornerExternal: "Esquina externa",
 }
 
 func validateGolaParts(p OpeningProfile) error {
 	for key, member := range p.BOMMembers {
 		label, known := golaRoleLabels[key]
 		if !known {
-			return invalidOpeningProfile("el rol %q no existe: usa profile, supports, endCaps o strip", key)
+			return invalidOpeningProfile("el rol %q no existe: usa profile, supports, endCaps, cornerInternal, cornerExternal o strip", key)
 		}
 		hardware := strings.TrimSpace(member.HardwareID)
 		component := strings.TrimSpace(member.ComponentID)
@@ -376,6 +382,10 @@ func validateGolaParts(p OpeningProfile) error {
 		}
 		if member.SpacingMm != nil && *member.SpacingMm <= 0 {
 			return invalidOpeningProfile("el espaciado de «%s» debe ser mayor a 0", label)
+		}
+		if (key == GolaRoleCornerInternal || key == GolaRoleCornerExternal) && member.Rule != "per_corner" {
+			// #1584 §15.5: a corner piece is one piece per corner.
+			return invalidOpeningProfile("el rol «%s» se cuenta por esquina (per_corner)", label)
 		}
 		if member.BarLengthMm != nil {
 			// #1584 §15.3: the bar length is the profile's commercial bar.

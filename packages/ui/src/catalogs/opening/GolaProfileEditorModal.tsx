@@ -846,6 +846,25 @@ export function GolaProfileEditorModal({
             disabled={saving}
             onChange={(id) => upsertMember('endCaps', 'hardware', id, { rule: 'per_exposed_end', unit: 'piece' })}
           />
+          <CatalogPicker
+            label="Esquina interna"
+            data-testid="gola-part-corner-internal"
+            items={hardwareOptions ?? []}
+            value={draft.members.find((m) => m.key === 'cornerInternal')?.hardwareId ?? ''}
+            disabled={saving}
+            onChange={(id) => upsertMember('cornerInternal', 'hardware', id, { rule: 'per_corner', unit: 'piece' })}
+          />
+          <CatalogPicker
+            label="Esquina externa"
+            data-testid="gola-part-corner-external"
+            items={hardwareOptions ?? []}
+            value={draft.members.find((m) => m.key === 'cornerExternal')?.hardwareId ?? ''}
+            disabled={saving}
+            onChange={(id) => upsertMember('cornerExternal', 'hardware', id, { rule: 'per_corner', unit: 'piece' })}
+          />
+          <p className="catalog-form__hint" data-testid="gola-part-corner-hint">
+            Las esquinas se cotizan una vez por esquina en L entre corridas de gola; la punta que llega a la esquina no lleva tapa.
+          </p>
           {isItalian ? (
             <>
               <CatalogPicker
