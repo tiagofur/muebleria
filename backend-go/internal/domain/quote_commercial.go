@@ -218,10 +218,16 @@ type QuoteCommercialGripRun struct {
 	BarLengthMm                int      `json:"barLengthMm,omitempty"`
 	Supports                   int      `json:"supports"`
 	EndCaps                    int      `json:"endCaps"`
-	ProfileID                  string   `json:"profileId"`
-	ProfileCode                string   `json:"profileCode,omitempty"`
-	ProfileVersion             int64    `json:"profileVersion"`
-	Issues                     []string `json:"issues,omitempty"`
+	// CornerPieces / FirstEndCorner / LastEndCorner (#1584 slice 2, §15.5):
+	// the corner met at each end ("" = exposed); the run buys the piece of
+	// the corner at its LAST end.
+	CornerPieces   int      `json:"cornerPieces,omitempty"`
+	FirstEndCorner string   `json:"firstEndCorner,omitempty"`
+	LastEndCorner  string   `json:"lastEndCorner,omitempty"`
+	ProfileID      string   `json:"profileId"`
+	ProfileCode    string   `json:"profileCode,omitempty"`
+	ProfileVersion int64    `json:"profileVersion"`
+	Issues         []string `json:"issues,omitempty"`
 }
 
 // QuoteCommercialOpeningBOMLine mirrors one engine-resolved opening BOM line
@@ -337,7 +343,16 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 	}
 	runMembers := map[string]bool{}
 	for _, run := range snapshot.GripRuns {
-		if strings.TrimSpace(run.RunID) == "" || run.Boundary != "top" || len(run.MemberFurnitureInstanceIDs) < 2 ||
+		// A one-member run exists only at a corner (#1584 slice 2).
+		minMembers := 2
+		if run.FirstEndCorner != "" || run.LastEndCorner != "" {
+			minMembers = 1
+		}
+		if !validGripRunCorner(run.FirstEndCorner) || !validGripRunCorner(run.LastEndCorner) ||
+			(run.CornerPieces > 0 && run.LastEndCorner == "") || run.CornerPieces < 0 || run.CornerPieces > 1 {
+			return fmt.Errorf("%w: gola run %s has an invalid corner", ErrInvalidRevisionSnapshot, run.RunID)
+		}
+		if strings.TrimSpace(run.RunID) == "" || run.Boundary != "top" || len(run.MemberFurnitureInstanceIDs) < minMembers ||
 			run.LengthMm <= 0 || strings.TrimSpace(run.ProfileID) == "" || run.ProfileVersion <= 0 ||
 			!anchorLines[run.AnchorQuoteLineID] {
 			return fmt.Errorf("%w: gola run %s is incomplete", ErrInvalidRevisionSnapshot, run.RunID)
@@ -697,6 +712,10 @@ type ProjectCommercialSummary struct {
 	FurnitureQuantity         int64                        `json:"furnitureQuantity"`
 	CommercialActivityAt      *string                      `json:"commercialActivityAt"`
 	OwnerUserID               string                       `json:"-"`
+}
+
+func validGripRunCorner(kind string) bool {
+	return kind == "" || kind == "internal" || kind == "external"
 }
 
 // WithQuoteCommercialGripRuns returns the snapshot with the frozen gola runs

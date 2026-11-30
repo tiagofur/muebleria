@@ -2125,6 +2125,9 @@ type QuoteCommercialGripRun struct {
 	BarLengthMm                *int64   `json:"barLengthMm,omitempty"`
 	Supports                   int64    `json:"supports"`
 	EndCaps                    int64    `json:"endCaps"`
+	CornerPieces               *int64   `json:"cornerPieces,omitempty"`
+	FirstEndCorner             *string  `json:"firstEndCorner,omitempty"`
+	LastEndCorner              *string  `json:"lastEndCorner,omitempty"`
 	ProfileId                  string   `json:"profileId"`
 	ProfileCode                *string  `json:"profileCode,omitempty"`
 	ProfileVersion             int64    `json:"profileVersion"`

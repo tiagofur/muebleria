@@ -135,6 +135,12 @@ func TestGolaProfileV2FixedRoles(t *testing.T) {
 		{"zero spacing", func(p *OpeningProfile) {
 			p.BOMMembers[GolaRoleSupports] = OpeningBOMMember{HardwareID: "hw", Rule: "per_length", SpacingMm: v2IntPtr(0)}
 		}, "espaciado"},
+		{"corner piece counted per length", func(p *OpeningProfile) {
+			p.BOMMembers[GolaRoleCornerInternal] = OpeningBOMMember{HardwareID: "hw", Rule: "per_exposed_end"}
+		}, "por esquina"},
+		{"corner piece with a component", func(p *OpeningProfile) {
+			p.BOMMembers[GolaRoleCornerExternal] = OpeningBOMMember{ComponentID: "comp", Rule: "per_corner"}
+		}, "sólo acepta un herraje"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,6 +151,14 @@ func TestGolaProfileV2FixedRoles(t *testing.T) {
 				t.Fatalf("want validation error containing %q, got %v", tc.wantMsg, err)
 			}
 		})
+	}
+
+	// #1584 slice 2: the corner roles take a hardware counted per corner.
+	corners := validV2Profile()
+	corners.BOMMembers[GolaRoleCornerInternal] = OpeningBOMMember{HardwareID: "hw-int", Rule: "per_corner", Unit: "piece"}
+	corners.BOMMembers[GolaRoleCornerExternal] = OpeningBOMMember{HardwareID: "hw-ext", Rule: "per_corner"}
+	if err := normalizedValidate(corners); err != nil {
+		t.Fatalf("corner roles must validate: %v", err)
 	}
 
 	italian := validV2Profile()

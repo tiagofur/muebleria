@@ -386,11 +386,12 @@ export const ProjectItemsSection = memo(function ProjectItemsSection(): ReactNod
                     style={{ margin: '0.25rem 0 0', fontSize: '0.8125rem' }}
                     data-testid={`quote-grip-run-${line.quoteLineId}`}
                   >
-                    {line.gripRun.isAnchor
-                      ? `Gola en corrida de ${line.gripRun.memberCount} muebles: ${line.gripRun.summary}`
-                      : `Gola en corrida de ${line.gripRun.memberCount} muebles (cotizada en el primer mueble de la corrida)`}
+                    {line.gripRun.headline}
                     {line.gripRun.isAnchor && line.gripRun.barLengthMissing
                       ? ' · Falta el largo de barra del perfil: se cotiza al metro.'
+                      : null}
+                    {line.gripRun.isAnchor && line.gripRun.cornerPieceMissing
+                      ? ' · El perfil no declara la pieza de esquina: no se cotiza.'
                       : null}
                   </p>
                 ) : null}

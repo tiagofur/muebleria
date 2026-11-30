@@ -54,21 +54,45 @@ export interface ProjectRevisionGripRunView {
   readonly summary: string;
   /** True when the profile has no bar length (exact meters are quoted). */
   readonly barLengthMissing: boolean;
+  /** #1584 slice 2 — the run ends at a corner whose piece the profile does
+   * not declare (no piece is quoted). */
+  readonly cornerPieceMissing: boolean;
+  /** The sentence the line shows, e.g. «Gola en corrida de 3 muebles: …». */
+  readonly headline: string;
 }
 
+const CORNER_LABELS: Readonly<Record<string, string>> = { internal: 'interna', external: 'externa' };
+
 function gripRunViewOf(run: QuoteCommercialGripRun, quoteLineId: string): ProjectRevisionGripRunView {
+  const memberCount = run.memberFurnitureInstanceIds.length;
   const parts = [`${run.lengthMm} mm`];
   if (run.bars > 0 && run.barLengthMm) {
     parts.push(`${run.bars} ${run.bars === 1 ? 'barra' : 'barras'} de ${run.barLengthMm} mm`);
+  } else if (memberCount === 1) {
+    // #1584 slice 2: a single at a corner keeps the meter quantity.
+    parts.push('perfil al metro');
   } else {
     parts.push('perfil al metro (sin largo de barra)');
   }
-  parts.push(`${run.supports} soportes`, `${run.endCaps} tapas`);
+  parts.push(`${run.supports} soportes`, `${run.endCaps} ${run.endCaps === 1 ? 'tapa' : 'tapas'}`);
+  if ((run.cornerPieces ?? 0) > 0 && run.lastEndCorner) {
+    parts.push(`1 esquina ${CORNER_LABELS[run.lastEndCorner] ?? run.lastEndCorner}`);
+  }
+  const isAnchor = run.anchorQuoteLineId === quoteLineId;
+  const summary = parts.join(' · ');
+  const headline =
+    memberCount === 1
+      ? `Gola en esquina: ${summary}`
+      : isAnchor
+        ? `Gola en corrida de ${memberCount} muebles: ${summary}`
+        : `Gola en corrida de ${memberCount} muebles (cotizada en el primer mueble de la corrida)`;
   return {
-    isAnchor: run.anchorQuoteLineId === quoteLineId,
-    memberCount: run.memberFurnitureInstanceIds.length,
-    summary: parts.join(' · '),
+    isAnchor,
+    memberCount,
+    summary,
     barLengthMissing: (run.issues ?? []).includes('GRIP_RUN_BAR_LENGTH_MISSING'),
+    cornerPieceMissing: (run.issues ?? []).includes('GRIP_CORNER_PIECE_MISSING'),
+    headline,
   };
 }
 
@@ -84,6 +108,8 @@ const OPENING_MEMBER_LABELS: Readonly<Record<string, string>> = {
   profile: 'perfil',
   supports: 'soportes',
   endCaps: 'tapas',
+  cornerInternal: 'esquina interna',
+  cornerExternal: 'esquina externa',
 };
 
 function openingProvenanceOf(entry: QuoteCommercialOpeningBom): ProjectRevisionOpeningProvenance | null {

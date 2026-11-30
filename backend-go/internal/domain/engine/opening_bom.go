@@ -51,10 +51,15 @@ const (
 	OpeningBOMMemberProfile  = "profile"
 	OpeningBOMMemberSupports = "supports"
 	OpeningBOMMemberEndCaps  = "endCaps"
+	// #1584 §15.5: the corner pieces are bought by a gola RUN only; the
+	// per-furniture BOM knows the keys (never "unknown") but never emits them.
+	OpeningBOMMemberCornerInternal = "cornerInternal"
+	OpeningBOMMemberCornerExternal = "cornerExternal"
 
 	OpeningBOMRuleInteriorWidth = "interior_width"
 	OpeningBOMRulePerLength     = "per_length"
 	OpeningBOMRulePerExposedEnd = "per_exposed_end"
+	OpeningBOMRulePerCorner     = "per_corner"
 
 	OpeningBOMUnitMeter = "meter"
 	OpeningBOMUnitPiece = "piece"
@@ -293,6 +298,9 @@ func resolveOpeningBOMLine(
 }
 
 func openingBOMMemberKeyKnown(key string) bool {
+	if key == OpeningBOMMemberCornerInternal || key == OpeningBOMMemberCornerExternal {
+		return true
+	}
 	for _, known := range openingBOMMemberKeys {
 		if key == known {
 			return true

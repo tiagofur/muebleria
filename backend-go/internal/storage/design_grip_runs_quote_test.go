@@ -19,6 +19,11 @@ import (
 
 func placeDesignItems(t *testing.T, fx *designQuoteFixture, secondX float64) {
 	t.Helper()
+	placeDesignItemsAt(t, fx, domain.Transform3D{TranslationMm: [3]float64{secondX, 0, 0}})
+}
+
+func placeDesignItemsAt(t *testing.T, fx *designQuoteFixture, second domain.Transform3D) {
+	t.Helper()
 	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
 		if _, err := UpdateWorkingCopyCurrent(ctx, fx.store, storage.UpdateDesignWorkingCopyCommand{
 			DesignID: fx.designID, SourceType: domain.DesignRevisionSourceSketchup, ActorUserID: rlsUserA,
@@ -26,7 +31,7 @@ func placeDesignItems(t *testing.T, fx *designQuoteFixture, secondX float64) {
 				{FurnitureInstanceID: fx.instances[0], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial},
 					Transform: domain.Transform3D{TranslationMm: [3]float64{0, 0, 0}}, RoomID: "cocina"},
 				{FurnitureInstanceID: fx.instances[1], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial2},
-					Transform: domain.Transform3D{TranslationMm: [3]float64{secondX, 0, 0}}, RoomID: "cocina"},
+					Transform: second, RoomID: "cocina"},
 			},
 		}); err != nil {
 			return err
@@ -57,12 +62,38 @@ func declareBarLength(t *testing.T, store *storage.PostgresStore, profileID stri
 
 func quoteWithGolaPlacement(t *testing.T, secondX float64) *domain.QuoteCommercialSnapshot {
 	t.Helper()
+	return quoteWithGolaTransform(t, domain.Transform3D{TranslationMm: [3]float64{secondX, 0, 0}}, false)
+}
+
+// declareCornerInternal adds the internal corner role to the profile. The
+// test reuses the profile hardware (100 per piece) so the corner piece is
+// visible in the hardware total.
+func declareCornerInternal(t *testing.T, store *storage.PostgresStore, profileID string) {
+	t.Helper()
+	err := fiTx(t, store, fiActorA(), func(ctx context.Context) error {
+		live, err := store.GetOpeningProfileByID(ctx, profileID)
+		if err != nil {
+			return err
+		}
+		live.BOMMembers[domain.GolaRoleCornerInternal] = domain.OpeningBOMMember{HardwareID: openingHWProfile, Rule: "per_corner", Unit: "piece"}
+		return store.UpdateOpeningProfile(ctx, profileID, live.Version, live)
+	})
+	if err != nil {
+		t.Fatalf("declare corner piece: %v", err)
+	}
+}
+
+func quoteWithGolaTransform(t *testing.T, second domain.Transform3D, cornerPiece bool) *domain.QuoteCommercialSnapshot {
+	t.Helper()
 	fx := setupDesignQuoteFixture(t)
 	seedOpeningQuoteContext(t, fx)
 	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
 	declareBarLength(t, fx.store, openingProfileID, 4100)
+	if cornerPiece {
+		declareCornerInternal(t, fx.store, openingProfileID)
+	}
 	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L corrida", openingProfileID))
-	placeDesignItems(t, fx, secondX)
+	placeDesignItemsAt(t, fx, second)
 	var result *storage.CreateInitialQuoteRevisionResult
 	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
 		var err error
@@ -128,5 +159,51 @@ func TestDesignQuoteKeepsSeparatedFurnitureAsSingles(t *testing.T) {
 	}
 	if math.Abs(snapshot.Breakdown.HardwareTotal-2*(0.764*100+3*10+2*5)) > 1e-6 {
 		t.Fatalf("hardware total = %v, want 232.8", snapshot.Breakdown.HardwareTotal)
+	}
+}
+
+// #1584 slice 2 — an L-shaped corner. The second cabinet turns 90° and its
+// front starts where the first one's front ends (both top-front corner
+// points at (800, 560)). Both cabinets are singles at a corner: each keeps
+// its meter quantity (a single is never rounded to bars), the two ends that
+// meet lose their caps, and the first one buys the internal corner piece.
+func TestDesignQuoteAddsCornerPieceAtLShapedCorner(t *testing.T) {
+	second := domain.Transform3D{TranslationMm: [3]float64{800 + 560, 560, 0}, RotationDeg: [3]float64{0, 0, 90}}
+	snapshot := quoteWithGolaTransform(t, second, true)
+	if len(snapshot.GripRuns) != 2 {
+		t.Fatalf("grip runs = %+v, want two one-member runs at the corner", snapshot.GripRuns)
+	}
+	pieces, caps := 0, 0
+	kinds := map[string]bool{}
+	for _, run := range snapshot.GripRuns {
+		if len(run.MemberFurnitureInstanceIDs) != 1 || run.LengthMm != 764 || run.Bars != 0 || run.Supports != 3 || run.EndCaps != 1 {
+			t.Fatalf("corner run drifted: %+v", run)
+		}
+		pieces += run.CornerPieces
+		caps += run.EndCaps
+		kinds[run.FirstEndCorner+"/"+run.LastEndCorner] = true
+	}
+	if pieces != 1 || caps != 2 || !kinds["/internal"] || !kinds["internal/"] {
+		t.Fatalf("corner purchase drifted: %+v", snapshot.GripRuns)
+	}
+	lines := 0
+	for _, entry := range snapshot.OpeningBOM {
+		for _, line := range entry.Lines {
+			lines++
+			if line.LineID == "top|profile" || line.LineID == "top|endCaps" {
+				t.Fatalf("a corner member still quotes its own top line: %+v", line)
+			}
+			if line.LineID == "run|top|profile" && (math.Abs(line.Quantity-0.764) > 1e-9 || line.CutLengthMm != 764) {
+				t.Fatalf("single at a corner must keep meters: %+v", line)
+			}
+		}
+	}
+	if lines != 7 {
+		t.Fatalf("opening lines = %d, want 3 + 3 + the corner piece", lines)
+	}
+	// Two singles would be 232.8; the corner removes two caps (−10) and adds
+	// one corner piece (+100).
+	if math.Abs(snapshot.Breakdown.HardwareTotal-(232.8-10+100)) > 1e-6 {
+		t.Fatalf("hardware total = %v, want 322.8", snapshot.Breakdown.HardwareTotal)
 	}
 }

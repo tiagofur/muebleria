@@ -143,9 +143,10 @@ export function emptyMemberDraft(): OpeningProfileMemberDraft {
  * #1526 — the hardware member roles the engine reads by exact key
  * (OpeningMembersFromFrozenPin: profile, supports, endCaps). Any other key on
  * a hardware member is silently ignored by the engine, so the editor only
- * offers these.
+ * offers these. #1584 slice 2 adds the corner pieces a gola run buys where
+ * two runs meet at 90° (cornerInternal / cornerExternal).
  */
-export const HARDWARE_MEMBER_ROLES = ['profile', 'supports', 'endCaps'] as const;
+export const HARDWARE_MEMBER_ROLES = ['profile', 'supports', 'endCaps', 'cornerInternal', 'cornerExternal'] as const;
 export type HardwareMemberRole = (typeof HARDWARE_MEMBER_ROLES)[number];
 
 /** #1534 — the component role the italiana mounts (the full-depth strip). */
@@ -171,6 +172,9 @@ export function defaultsForHardwareRole(role: string): Pick<OpeningProfileMember
       return { rule: 'per_length', unit: 'piece' };
     case 'endCaps':
       return { rule: 'per_exposed_end', unit: 'piece' };
+    case 'cornerInternal':
+    case 'cornerExternal':
+      return { rule: 'per_corner', unit: 'piece' };
     default:
       return { rule: 'interior_width', unit: 'piece' };
   }

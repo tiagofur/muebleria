@@ -668,7 +668,7 @@ Every migration runs on fresh and upgraded databases and writes a per-row report
 
 Decision: [ADR-0009, Amendment 2](../adr/0009-opening-front-system.md#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29).
 The owner's phase-0 answers are in [#1584](https://github.com/tiagofur/muebleria/issues/1584).
-This section was the **target**; slice 1 is now **implemented** (see §15.9). Corner pieces (§15.5) and the SketchUp break authoring (§15.4) are still target.
+This section was the **target**; slices 1 and 2 are now **implemented** (see §15.9 and §15.10). The SketchUp break authoring (§15.4) is still target.
 
 ### 15.1. Inputs
 
@@ -761,6 +761,17 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - `bar_length_mm` is declared on the profile part in the gola profile editor («Largo de barra»).
 - The quote card shows the run on the anchor («Gola en corrida de N muebles: …») and marks the other members.
 - **Not yet:** `gripRunBreaks` is an engine input only. Its persistence and authoring land with slice 3. The production release BOM still lists each furniture's own top profile; aggregating it is follow-up work.
+
+### 15.10. Implemented (slice 2 — corner pieces)
+
+- Engine: `DetectGripCorners` in `opening_grip_runs.go` and `detectGripCorners` in `gripRuns.ts`, pinned by the `corners` cases and the `cornerMm` / `cornerAngleDeg` tolerances of `gripRuns.contract.json`. It runs after `DetectGripRuns`, so the slice-1 detection is unchanged.
+- A **chain** is a run or a single with a top gola. A corner joins one chain's last end to another chain's first end under the §15.5 conditions. Each end meets at most one corner: the closest within 3 mm, mutual best, ties broken by member id. A break on the meeting side (§15.4) also blocks the corner. The corner id is `gola-corner:top:<last member>><first member>`.
+- **Kind:** internal when the second chain runs in the direction the first one's front faces (`n_A · u_B > 0`), otherwise external.
+- **Who buys the piece:** the run whose **last** end meets the corner. It carries one line `run|top|cornerInternal` or `run|top|cornerExternal` (rule `per_corner`, one piece). Both meeting ends lose their end cap.
+- **A single at a corner** becomes a one-member run (`gola-run:top:<id>`), because it now has a neighbour. It keeps the per-furniture **meter** quantity and is not rounded to bars (§15.6). Only its cap at the corner end and the corner piece change.
+- The profile roles `cornerInternal` / `cornerExternal` take a catalog hardware with rule `per_corner` (validated on write). The per-furniture BOM knows the keys but never emits them. The gola profile editor offers «Esquina interna» / «Esquina externa».
+- **Snapshot:** each `gripRuns` entry freezes `firstEndCorner`, `lastEndCorner` and `cornerPieces`. A price refresh replays them. The quote card shows «Gola en esquina: … · 1 esquina interna» and warns when the profile lacks the piece (`GRIP_CORNER_PIECE_MISSING`).
+- **Known limit:** the rule matches corners where the two top-front corner points meet. In a blind-corner layout, one cabinet runs into the corner and the other butts against its front. There, the meeting point is in the middle of the first run, not at its end, so no corner is detected and both runs quote their caps. Supporting it needs an owner decision on where the first run's gola is cut.
 
 Acceptance of the engine slices (from #1584):
 
