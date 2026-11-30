@@ -267,6 +267,10 @@ func toOpeningProfileBOMMemberDTO(member domain.OpeningBOMMember) openapi.Openin
 		spacing := int64(*member.SpacingMm)
 		dto.SpacingMm = &spacing
 	}
+	if member.BarLengthMm != nil {
+		bar := int64(*member.BarLengthMm)
+		dto.BarLengthMm = &bar
+	}
 	if member.DimensionsMm != nil {
 		dto.DimensionsMm = append([]float64(nil), member.DimensionsMm[:]...)
 	}

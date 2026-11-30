@@ -2112,6 +2112,23 @@ type QuoteCommercialSnapshot struct {
 	Units        []QuoteCommercialUnit        `json:"units"`
 	DesignSource *QuoteCommercialDesignSource `json:"designSource,omitempty"`
 	OpeningBom   []QuoteCommercialOpeningBom  `json:"openingBom,omitempty"`
+	GripRuns     []QuoteCommercialGripRun     `json:"gripRuns,omitempty"`
+}
+
+type QuoteCommercialGripRun struct {
+	RunId                      string   `json:"runId"`
+	Boundary                   string   `json:"boundary"`
+	MemberFurnitureInstanceIds []string `json:"memberFurnitureInstanceIds"`
+	AnchorQuoteLineId          string   `json:"anchorQuoteLineId"`
+	LengthMm                   int64    `json:"lengthMm"`
+	Bars                       int64    `json:"bars"`
+	BarLengthMm                *int64   `json:"barLengthMm,omitempty"`
+	Supports                   int64    `json:"supports"`
+	EndCaps                    int64    `json:"endCaps"`
+	ProfileId                  string   `json:"profileId"`
+	ProfileCode                *string  `json:"profileCode,omitempty"`
+	ProfileVersion             int64    `json:"profileVersion"`
+	Issues                     []string `json:"issues,omitempty"`
 }
 
 type QuoteCommercialOpeningBom struct {
@@ -3478,6 +3495,7 @@ type OpeningProfileBOMMember struct {
 	Rule         string    `json:"rule"`
 	Unit         *string   `json:"unit,omitempty"`
 	SpacingMm    *int64    `json:"spacing_mm,omitempty"`
+	BarLengthMm  *int64    `json:"bar_length_mm,omitempty"`
 	DimensionsMm []float64 `json:"dimensions_mm,omitempty"`
 }
 

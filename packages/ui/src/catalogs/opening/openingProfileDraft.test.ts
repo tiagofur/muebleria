@@ -288,3 +288,33 @@ describe('#1329 — fabricante informativo del perfil', () => {
     expect(body.manufacturer).toBe('SCILM');
   });
 });
+
+describe('largo de barra del perfil (#1584)', () => {
+  it('viaja ida y vuelta sólo en la pieza perfil', async () => {
+    const { membersMapOfDraft } = await import('./openingProfileDraft');
+    const draft = toOpeningProfileDraft({
+      ...v7Row,
+      bomMembers: {
+        profile: { hardware_id: 'hw-8006', rule: 'interior_width', unit: 'meter', bar_length_mm: 4100 },
+        supports: { hardware_id: 'hw-su', rule: 'per_length', unit: 'piece', spacing_mm: 400 },
+      },
+    } as OpeningProfileRowLike);
+    const profile = draft.members.find((m) => m.key === 'profile');
+    expect(profile?.barLengthMm).toBe('4100');
+    const map = membersMapOfDraft(
+      draft.members.map((m) => (m.key === 'supports' ? { ...m, barLengthMm: '999' } : m)),
+    );
+    expect(map.profile?.bar_length_mm).toBe(4100);
+    expect(map.supports?.bar_length_mm).toBeUndefined();
+  });
+
+  it('vacío no se envía', async () => {
+    const { membersMapOfDraft } = await import('./openingProfileDraft');
+    const draft = toOpeningProfileDraft({
+      ...v7Row,
+      bomMembers: { profile: { hardware_id: 'hw-8006', rule: 'interior_width', unit: 'meter' } },
+    } as OpeningProfileRowLike);
+    expect(draft.members[0]?.barLengthMm).toBe('');
+    expect('bar_length_mm' in (membersMapOfDraft(draft.members).profile ?? {})).toBe(false);
+  });
+});

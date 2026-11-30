@@ -230,17 +230,25 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 	// resolution the design opening endpoint serves — and its lines join the
 	// snapshot (frozen section + pricing demand through the profile-demand
 	// channel). A gola that cannot produce its BOM fails the quote.
+	// #1584: the working items' placement feeds the gola run detection.
+	workingByInstance := make(map[string]domain.DesignWorkingItem, len(wc.Items))
+	for _, working := range wc.Items {
+		workingByInstance[working.FurnitureInstanceID] = working
+	}
 	openingUnits := make([]designOpeningUnit, 0, len(items))
 	for _, item := range items {
+		working := workingByInstance[item.FurnitureInstanceID]
 		openingUnits = append(openingUnits, designOpeningUnit{
 			FurnitureInstanceID:   item.FurnitureInstanceID,
 			FurnitureDefinitionID: item.FurnitureDefinitionID,
 			QuoteLineID:           item.QuoteLineID,
 			Parameters:            item.Parameters,
 			MaterialChoices:       item.MaterialChoices,
+			Transform:             working.Transform,
+			RoomID:                working.RoomID,
 		})
 	}
-	opening, err := s.deriveDesignOpeningCommercial(ctx, cmd.ProjectID, openingUnits)
+	opening, err := s.deriveDesignOpeningCommercial(ctx, cmd.ProjectID, openingUnits, nil)
 	if err != nil {
 		return nil, err
 	}

@@ -254,6 +254,31 @@ func toQuoteCommercialSnapshotDTO(snapshot *domain.QuoteCommercialSnapshot) *ope
 		}
 		dto.OpeningBom = opening
 	}
+	// #1584: the frozen gola runs — additive, absent when nothing ran.
+	if len(snapshot.GripRuns) > 0 {
+		runs := make([]openapi.QuoteCommercialGripRun, 0, len(snapshot.GripRuns))
+		for _, run := range snapshot.GripRuns {
+			mapped := openapi.QuoteCommercialGripRun{
+				RunId: run.RunID, Boundary: run.Boundary,
+				MemberFurnitureInstanceIds: append([]string(nil), run.MemberFurnitureInstanceIDs...),
+				AnchorQuoteLineId:          run.AnchorQuoteLineID,
+				LengthMm:                   int64(run.LengthMm), Bars: int64(run.Bars),
+				Supports: int64(run.Supports), EndCaps: int64(run.EndCaps),
+				ProfileId: run.ProfileID, ProfileVersion: run.ProfileVersion,
+				Issues: append([]string(nil), run.Issues...),
+			}
+			if run.BarLengthMm > 0 {
+				bar := int64(run.BarLengthMm)
+				mapped.BarLengthMm = &bar
+			}
+			if run.ProfileCode != "" {
+				code := run.ProfileCode
+				mapped.ProfileCode = &code
+			}
+			runs = append(runs, mapped)
+		}
+		dto.GripRuns = runs
+	}
 	return dto
 }
 

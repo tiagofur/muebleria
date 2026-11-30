@@ -118,6 +118,11 @@ type OpeningBOMMember struct {
 	Rule        string `json:"rule"`
 	Unit        string `json:"unit,omitempty"`
 	SpacingMm   *int   `json:"spacing_mm,omitempty"`
+	// BarLengthMm is the commercial bar length of the `profile` role
+	// (#1584 §15.3; SCILM 8006 L: 4100). A gola run buys whole bars of it;
+	// nil = undeclared — the run quotes the exact length in meters and
+	// reports GRIP_RUN_BAR_LENGTH_MISSING (never an invented bar).
+	BarLengthMm *int `json:"bar_length_mm,omitempty"`
 	// DimensionsMm is the accessory's declared physical envelope
 	// [length-along-run, depth, height] from the same verified datasheet as
 	// the profile (#1283 / §13.1: herrajes conservan dimensiones aunque sean

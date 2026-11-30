@@ -107,7 +107,10 @@ func (s *PostgresStore) PriceRefreshQuoteRevision(ctx context.Context, cmd Price
 				MaterialChoices:       item.MaterialChoices,
 			})
 		}
-		opening, err = s.deriveDesignOpeningCommercial(ctx, cmd.ProjectID, units)
+		// #1584: a price refresh keeps the quoted gola runs — membership and
+		// lengths replay from the frozen snapshot, never a new detection.
+		frozenRuns := append([]domain.QuoteCommercialGripRun{}, snapshot.GripRuns...)
+		opening, err = s.deriveDesignOpeningCommercial(ctx, cmd.ProjectID, units, frozenRuns)
 		if err != nil {
 			return nil, err
 		}

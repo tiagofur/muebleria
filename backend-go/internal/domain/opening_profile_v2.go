@@ -377,6 +377,15 @@ func validateGolaParts(p OpeningProfile) error {
 		if member.SpacingMm != nil && *member.SpacingMm <= 0 {
 			return invalidOpeningProfile("el espaciado de «%s» debe ser mayor a 0", label)
 		}
+		if member.BarLengthMm != nil {
+			// #1584 §15.3: the bar length is the profile's commercial bar.
+			if key != GolaRoleProfile {
+				return invalidOpeningProfile("el largo de barra sólo se declara en el perfil")
+			}
+			if *member.BarLengthMm <= 0 {
+				return invalidOpeningProfile("el largo de barra del perfil debe ser mayor a 0")
+			}
+		}
 		if member.DimensionsMm != nil {
 			for _, dimension := range member.DimensionsMm {
 				if dimension <= 0 {

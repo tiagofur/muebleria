@@ -1,6 +1,6 @@
 # ADR-0009 — Opening / Front System separated from Body Construction
 
-- Status: **Accepted** (pilot implemented under #1129–#1393) — [Amendment 1 (Grip styles, 2026-11-06)](#amendment-1--grip-styles-2026-11-06) **Accepted** via PR #1538 (decided in [#1524](https://github.com/tiagofur/muebleria/issues/1524); implementation in progress under #1522)
+- Status: **Accepted** (pilot implemented under #1129–#1393) — [Amendment 1 (Grip styles, 2026-11-06)](#amendment-1--grip-styles-2026-11-06) **Accepted** via PR #1538 (decided in [#1524](https://github.com/tiagofur/muebleria/issues/1524); implementation in progress under #1522); [Amendment 2 (Gola runs, 2026-11-29)](#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29) **Accepted** via PR #1743 (implementation in progress under #1584)
 - Date: 2026-10-05 (amended 2026-11-06)
 - Decision owners: Granete architecture
 - Canonical detail: [`docs/architecture/opening-front-system.md`](../architecture/opening-front-system.md)
@@ -195,7 +195,7 @@ The resolution precision must represent half millimetres. The rounding and remai
 - **Keep `opening.bottom-overhang` as a separate overlay blob.** It hid the only required value from every screen.
 ## Amendment 2 — Gola runs across furniture and corner pieces (2026-11-29)
 
-- Status: **Proposed.** The owner's phase-0 answers are recorded in [#1584](https://github.com/tiagofur/muebleria/issues/1584) (2026-11-11), and the owner approves this amendment through the PR that adds it.
+- Status: **Accepted** via PR #1743 (2026-11-30). The owner's phase-0 answers are recorded in [#1584](https://github.com/tiagofur/muebleria/issues/1584) (2026-11-11). Implementation in progress under #1584 (engine slice 1).
 - Scope: this amendment adds design-level aggregation of the **top** gola profile. It restates the boundary in [`opening-front-system.md` §4](../architecture/opening-front-system.md#4-opening-profile-gola-is-a-manufacturing-entity) («runs across several cabinets are a design-level concern»). Amendment 1 and every other decision still apply.
 - Canonical detail: [`opening-front-system.md` §15](../architecture/opening-front-system.md#15-amendment-2--gola-runs-and-corner-pieces-target).
 

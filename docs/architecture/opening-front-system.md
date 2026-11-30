@@ -668,7 +668,7 @@ Every migration runs on fresh and upgraded databases and writes a per-row report
 
 Decision: [ADR-0009, Amendment 2](../adr/0009-opening-front-system.md#amendment-2--gola-runs-across-furniture-and-corner-pieces-2026-11-29).
 The owner's phase-0 answers are in [#1584](https://github.com/tiagofur/muebleria/issues/1584).
-This section is the **target**. Until the engine slices land, every furniture quotes its own top profile (§14).
+This section was the **target**; slice 1 is now **implemented** (see §15.9). Corner pieces (§15.5) and the SketchUp break authoring (§15.4) are still target.
 
 ### 15.1. Inputs
 
@@ -752,6 +752,15 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 | 1 | Engine and quote: run detection (§15.2), bars, supports and caps per run (§15.3), quote freezing (§15.6), `barLengthMm` on the profile part, and a Go+TS parity fixture with the tolerance constants. |
 | 2 | Corner pieces: the `cornerInternal` / `cornerExternal` roles in the profile editor and the BOM (§15.5). |
 | 3 | SketchUp: «Cortar la gola» in the Inspector (§15.4) and the run shown in the quote. |
+
+### 15.9. Implemented (slice 1)
+
+- Engine: `backend-go/internal/domain/engine/opening_grip_runs.go` (`DetectGripRuns`, `ResolveGripRunBOM`) and its TS mirror `packages/domain/src/gripRuns.ts`, pinned by `contracts/fixtures/gripRuns.contract.json` (tolerances included).
+- Quote: `deriveDesignOpeningCommercial` detects runs in the design-first Q1 (working items) and in a requote (design revision items). A price refresh replays the frozen membership and lengths. The run lines (`run|top|<member>`) are priced through the **anchor** (the first member along the run): they ride in its `openingBom` entry and its demand, the one hardware channel. The snapshot's `gripRuns` section freezes members, anchor line, length, bars, supports, caps, profile and issues.
+- A run member needs a design transform and a derivable side thickness. Otherwise it stays a single.
+- `bar_length_mm` is declared on the profile part in the gola profile editor («Largo de barra»).
+- The quote card shows the run on the anchor («Gola en corrida de N muebles: …») and marks the other members.
+- **Not yet:** `gripRunBreaks` is an engine input only. Its persistence and authoring land with slice 3. The production release BOM still lists each furniture's own top profile; aggregating it is follow-up work.
 
 Acceptance of the engine slices (from #1584):
 
