@@ -41,7 +41,8 @@ module Granete
                         source_revision_ref host_locator semantic_path representation
                         placement_kind owner_recovery display definition parameters
                         component_placement assembly_translation_mm authoring_capability
-                        material_choices capabilities option_role hardware_groups bay_insert].freeze
+                        material_choices capabilities option_role hardware_groups bay_insert
+                        grip_run_breaks].freeze
 
         # JSON name → context attribute; the payload never invents fields and
         # never copies one namespace's value into another.
@@ -80,7 +81,9 @@ module Granete
           'hardwareGroups' => :hardware_groups,
           # #1583: the selected piece's drawer bay and its insert exception
           # inputs (owner furniture intent + the bay's insert groups).
-          'bayInsert' => :bay_insert
+          'bayInsert' => :bay_insert,
+          # #1584 §15.4: the furniture's gola run breaks (its own intent).
+          'gripRunBreaks' => :grip_run_breaks
         }.freeze
 
         attr_reader :kind, *ATTRIBUTES

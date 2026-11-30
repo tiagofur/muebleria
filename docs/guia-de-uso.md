@@ -762,6 +762,20 @@ procedencia; el despiece y la cotización traen el agarre elegido; en el
 modelo 3D cada gola abre el par de frentes que le corresponde y ninguna
 queda flotando en una junta que ya abre otra.
 
+**Gola en corrida y esquinas (#1584):** los muebles contiguos con la misma
+gola arriba, alineados y a la misma altura, forman una **corrida**: la
+cotización compra el perfil una sola vez en barras enteras (cargá el
+**Largo de barra** del perfil, 4100 mm para la 8006), con sus soportes y
+tapas sólo en las puntas. Donde dos tramos se encuentran en L se cotiza una
+**Esquina interna** o **Esquina externa** (cargalas en el editor del perfil)
+y esas puntas no llevan tapa.
+
+**Cortar la gola en SketchUp:** si la corrida no debe seguir (una heladera
+en medio, un hueco), seleccioná el mueble y en la tarjeta **Corrida de gola**
+del Inspector marcá **Cortar la gola a la izquierda** o **a la derecha**. No
+cambia el mueble; el diseño se sincroniza solo y la próxima cotización
+separa la corrida en ese lado. Desmarcá la casilla para volver a unirla.
+
 ## 8d. SketchUp: llevar el diseño al modelo y publicar la biblioteca
 
 **Para qué sirve:** ver el mueble real en SketchUp, con herrajes, y

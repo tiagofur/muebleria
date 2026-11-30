@@ -1824,6 +1824,7 @@
     renderInspectorHardwareGroups();
     // #1535: card Agarre (hereda del estilo del proyecto o excepción).
     if (window.GraneteUI.grip) window.GraneteUI.grip.renderFurnitureCard(context);
+    if (window.GraneteUI.gripRunBreak) window.GraneteUI.gripRunBreak.render(context);
     // #529: card Apertura y Accesorios (nivel mueble, después de params/materiales).
     renderOpeningAccessoriesCard(context, inspectorParams);
 
@@ -2222,6 +2223,7 @@
       }
       if (context.kind === "furniture") {
         if (window.GraneteUI.grip) window.GraneteUI.grip.renderFurnitureCard(context);
+        if (window.GraneteUI.gripRunBreak) window.GraneteUI.gripRunBreak.render(context);
       }
     },
     setHardwareCatalog: setHardwareCatalog,

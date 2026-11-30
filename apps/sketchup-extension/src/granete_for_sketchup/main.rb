@@ -132,6 +132,7 @@ module Granete
         ui/bridges/host_mutation_bridge
         ui/bridges/layout_resolve_bridge
         ui/bridges/furniture_bridge
+        ui/bridges/grip_run_break_bridge
         ui/bridges/option_selector_bridge
         ui/bridges/inspector_bridge
         ui/bridges/app_model_observer

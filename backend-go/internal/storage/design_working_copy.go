@@ -21,7 +21,7 @@ func scanDesignWorkingItem(row pgx.Row) (*domain.DesignWorkingItem, error) {
 		&item.ID, &item.OrganizationID, &item.ProjectID, &item.DesignID,
 		&item.FurnitureInstanceID, &item.FurnitureDefinitionID,
 		&item.DefinitionVersion, &rawParams, &rawMaterials, &rawFinishes, &rawSources, &rawModes,
-		&rawTransform, &item.RoomID, &rawLocator,
+		&rawTransform, &item.RoomID, &rawLocator, &item.GripRunBreaks,
 		&item.CreatedAt, &item.UpdatedAt,
 	); err != nil {
 		return nil, err
@@ -267,8 +267,11 @@ func (s *PostgresStore) UpdateDesignWorkingCopy(ctx context.Context, cmd UpdateD
 	// snapshot written when this update drops the item — the delete intent
 	// must not be the last writer of the unit's authored state.
 	previousParameters := map[string]map[string]any{}
+	// #1584 §15.4: a writer that omits grip_run_breaks keeps the stored
+	// breaks (nil-keeps) — a web save never erases a cut authored in SketchUp.
+	previousBreaks := map[string][]string{}
 	rows, err := s.db(ctx).Query(ctx, `
-		SELECT furniture_instance_id::text, material_choices, material_choice_sources, material_choice_modes, parameters
+		SELECT furniture_instance_id::text, material_choices, material_choice_sources, material_choice_modes, parameters, grip_run_breaks
 		FROM design_working_items WHERE design_id = $1
 	`, cmd.DesignID)
 	if err != nil {
@@ -277,7 +280,8 @@ func (s *PostgresStore) UpdateDesignWorkingCopy(ctx context.Context, cmd UpdateD
 	for rows.Next() {
 		var id string
 		var choicesRaw, sourcesRaw, modesRaw, parametersRaw []byte
-		if err := rows.Scan(&id, &choicesRaw, &sourcesRaw, &modesRaw, &parametersRaw); err != nil {
+		var breaks []string
+		if err := rows.Scan(&id, &choicesRaw, &sourcesRaw, &modesRaw, &parametersRaw, &breaks); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -297,6 +301,7 @@ func (s *PostgresStore) UpdateDesignWorkingCopy(ctx context.Context, cmd UpdateD
 		}
 		previousChoices[id], previousSources[id], previousModes[id] = choices, sources, modes
 		previousParameters[id] = parameters
+		previousBreaks[id] = breaks
 	}
 	rows.Close()
 
@@ -312,6 +317,16 @@ func (s *PostgresStore) UpdateDesignWorkingCopy(ctx context.Context, cmd UpdateD
 			return nil, domain.ErrDuplicateFurnitureInstanceInRevision
 		}
 		seenFI[item.FurnitureInstanceID] = true
+		if item.GripRunBreaks == nil {
+			kept := append([]string{}, previousBreaks[item.FurnitureInstanceID]...)
+			cmd.Items[i].GripRunBreaks = &kept
+		} else {
+			normalized, err := domain.NormalizeGripRunBreaks(*item.GripRunBreaks)
+			if err != nil {
+				return nil, err
+			}
+			cmd.Items[i].GripRunBreaks = &normalized
+		}
 
 		var fiProjID, fiStatus string
 		err := s.db(ctx).QueryRow(ctx, `
@@ -501,12 +516,13 @@ func (s *PostgresStore) UpdateDesignWorkingCopy(ctx context.Context, cmd UpdateD
 				organization_id, project_id, design_id,
 				furniture_instance_id, furniture_definition_id, definition_version,
 				parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes, transform, room_id, technical_client_locator,
-				created_at, updated_at
+				grip_run_breaks, created_at, updated_at
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NOW(), NOW())
 		`, designOrgID, projectID, cmd.DesignID,
 			item.FurnitureInstanceID, defID, item.DefinitionVersion,
 			paramsJSON, materialsJSON, finishesJSON, sourcesJSON, modesJSON, transformJSON, item.RoomID, locatorJSON,
+			gripRunBreaksOrEmpty(derefGripRunBreaks(item.GripRunBreaks)),
 		)
 		if err != nil {
 			return nil, fmt.Errorf("insert working item: %w", err)
@@ -676,7 +692,7 @@ func (s *PostgresStore) ResetDesignWorkingCopy(ctx context.Context, cmd ResetDes
 			organization_id, project_id, design_id,
 			furniture_instance_id, furniture_definition_id, definition_version,
 			parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes, transform, room_id, technical_client_locator,
-			created_at, updated_at
+			grip_run_breaks, created_at, updated_at
 		)
 		SELECT organization_id, project_id, $1,
 		       furniture_instance_id, furniture_definition_id, definition_version,
@@ -687,7 +703,7 @@ func (s *PostgresStore) ResetDesignWorkingCopy(ctx context.Context, cmd ResetDes
 		            FROM jsonb_object_keys(material_choices) AS role)
 		       ),
 		       transform, room_id, technical_client_locator,
-		       NOW(), NOW()
+		       grip_run_breaks, NOW(), NOW()
 		FROM design_revision_items
 		WHERE design_revision_id = $2
 	`, cmd.DesignID, cmd.RevisionID)
@@ -743,3 +759,19 @@ type ModelBindingContext struct {
 // ErrDesignRevisionNotFound. Mismatches between the client base and the
 // authoritative working-copy base are NOT resolved here: the response carries
 // the authoritative base and the client derives the stale state (#388).
+
+// gripRunBreaksOrEmpty maps nil onto the column's canonical empty array
+// (grip_run_breaks is NOT NULL).
+func gripRunBreaksOrEmpty(breaks []string) []string {
+	if breaks == nil {
+		return []string{}
+	}
+	return breaks
+}
+
+func derefGripRunBreaks(breaks *[]string) []string {
+	if breaks == nil {
+		return nil
+	}
+	return *breaks
+}

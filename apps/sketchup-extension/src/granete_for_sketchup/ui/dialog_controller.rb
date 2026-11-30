@@ -24,6 +24,7 @@ module Granete
         include LayoutResolveBridge
         include FurnitureBridge
         include HostMutationBridge
+        include GripRunBreakBridge
         include ComponentAuthoringBridge
         include OptionSelectorBridge
         include InspectorBridge
@@ -281,6 +282,7 @@ module Granete
         def register_furniture_callbacks(dialog)
           dialog.add_action_callback('update_furniture') { |_c, p| handle_update(dialog, p) }
           dialog.add_action_callback('update_furniture_batch') { |_c, p| handle_update_batch(dialog, p) }
+          register_grip_run_break_callbacks(dialog)
         end
 
         # Native reachability for the designer's right click (UX review

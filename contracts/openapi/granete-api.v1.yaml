@@ -13198,6 +13198,17 @@
               "null"
             ]
           },
+          "grip_run_breaks": {
+            "type": "array",
+            "description": "#1584 §15.4 — sides where the designer cut the gola run. Absent on a write keeps the stored breaks; [] clears them.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            }
+          },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"
           },
@@ -14162,6 +14173,17 @@
               "null"
             ]
           },
+          "grip_run_breaks": {
+            "type": "array",
+            "description": "#1584 §15.4 — sides where the designer cut the gola run. Absent on a write keeps the stored breaks; [] clears them.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            }
+          },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"
           }
@@ -14247,6 +14269,17 @@
               "string",
               "null"
             ]
+          },
+          "grip_run_breaks": {
+            "type": "array",
+            "description": "#1584 §15.4 — sides where the designer cut the gola run. Absent on a write keeps the stored breaks; [] clears them.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            }
           },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"

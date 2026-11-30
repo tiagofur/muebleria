@@ -246,6 +246,7 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 			MaterialChoices:       item.MaterialChoices,
 			Transform:             working.Transform,
 			RoomID:                working.RoomID,
+			GripRunBreaks:         working.GripRunBreaks,
 		})
 	}
 	opening, err := s.deriveDesignOpeningCommercial(ctx, cmd.ProjectID, openingUnits, nil)

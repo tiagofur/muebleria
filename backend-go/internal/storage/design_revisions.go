@@ -44,7 +44,7 @@ const designRevisionItemColumns = `
 	id, organization_id, project_id, design_revision_id,
 	furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 	definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-	transform, COALESCE(room_id, ''), technical_client_locator,
+	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks,
 	created_at, presentation_snapshot`
 
 func scanDesignRevisionItem(row pgx.Row) (*domain.DesignRevisionItem, error) {
@@ -55,7 +55,7 @@ func scanDesignRevisionItem(row pgx.Row) (*domain.DesignRevisionItem, error) {
 		&item.ID, &item.OrganizationID, &item.ProjectID, &item.DesignRevisionID,
 		&item.FurnitureInstanceID, &item.FurnitureDefinitionID,
 		&item.DefinitionVersion, &rawParams, &rawMaterials, &rawFinishes, &rawSources, &rawModes,
-		&rawTransform, &item.RoomID, &rawLocator,
+		&rawTransform, &item.RoomID, &rawLocator, &item.GripRunBreaks,
 		&item.CreatedAt, &rawPresentation,
 	); err != nil {
 		return nil, err
@@ -119,7 +119,7 @@ const designWorkingItemColumns = `
 	id, organization_id, project_id, design_id,
 	furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 	definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-	transform, COALESCE(room_id, ''), technical_client_locator,
+	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks,
 	created_at, updated_at`
 
 func (s *PostgresStore) PublishDesignRevision(ctx context.Context, cmd PublishDesignRevisionCommand) (*domain.DesignRevision, error) {
@@ -330,7 +330,7 @@ func (s *PostgresStore) loadWorkingItemsForPublish(ctx context.Context, designID
 	wRows, err := s.db(ctx).Query(ctx, `
 		SELECT furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 		       definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-		       transform, COALESCE(room_id, ''), technical_client_locator
+		       transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks
 		FROM design_working_items
 		WHERE design_id = $1
 		ORDER BY created_at ASC
@@ -348,7 +348,7 @@ func (s *PostgresStore) loadWorkingItemsForPublish(ctx context.Context, designID
 		if err := wRows.Scan(
 			&itm.FurnitureInstanceID, &defIDStr,
 			&itm.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT,
-			&itm.RoomID, &rawL,
+			&itm.RoomID, &rawL, &itm.GripRunBreaks,
 		); err != nil {
 			return nil, fmt.Errorf("scan working item for publish: %w", err)
 		}
@@ -610,17 +610,17 @@ func (s *PostgresStore) insertDesignRevisionAndItems(ctx context.Context, design
 				organization_id, project_id, design_revision_id,
 				furniture_instance_id, furniture_definition_id, definition_version,
 				parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes, transform, room_id, technical_client_locator,
-				presentation_snapshot
+				presentation_snapshot, grip_run_breaks
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 			RETURNING `+designRevisionItemColumns,
 			designOrgID, projectID, rev.ID,
 			itemCmd.FurnitureInstanceID, defID, itemCmd.DefinitionVersion,
-			paramsJSON, materialsJSON, finishesJSON, sourcesJSON, modesJSON, transformJSON, itemCmd.RoomID, locatorJSON, presentationJSON,
+			paramsJSON, materialsJSON, finishesJSON, sourcesJSON, modesJSON, transformJSON, itemCmd.RoomID, locatorJSON, presentationJSON, gripRunBreaksOrEmpty(itemCmd.GripRunBreaks),
 		).Scan(
 			&insertedItem.ID, &insertedItem.OrganizationID, &insertedItem.ProjectID, &insertedItem.DesignRevisionID,
 			&insertedItem.FurnitureInstanceID, &insertedItem.FurnitureDefinitionID,
-			&insertedItem.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT, &insertedItem.RoomID, &rawL,
+			&insertedItem.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT, &insertedItem.RoomID, &rawL, &insertedItem.GripRunBreaks,
 			&insertedItem.CreatedAt, &rawPresentation,
 		)
 		if err != nil {

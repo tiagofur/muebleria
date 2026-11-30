@@ -71,6 +71,9 @@ func toDesignRevisionItemDTO(item domain.DesignRevisionItem) openapi.DesignRevis
 	if item.RoomID != "" {
 		dto.RoomID = &item.RoomID
 	}
+	if len(item.GripRunBreaks) > 0 {
+		dto.GripRunBreaks = append([]string(nil), item.GripRunBreaks...)
+	}
 	if item.TechnicalClientLocator != nil {
 		dto.TechnicalClientLocator = &openapi.TechnicalClientLocator{
 			Kind:  item.TechnicalClientLocator.Kind,
@@ -333,6 +336,9 @@ func toDesignWorkingCopyItemDTO(item domain.DesignWorkingItem) openapi.DesignWor
 	}
 	if item.RoomID != "" {
 		dto.RoomID = &item.RoomID
+	}
+	if len(item.GripRunBreaks) > 0 {
+		dto.GripRunBreaks = append([]string(nil), item.GripRunBreaks...)
 	}
 	if item.TechnicalClientLocator != nil {
 		dto.TechnicalClientLocator = &openapi.TechnicalClientLocator{
@@ -798,6 +804,11 @@ func (s *Server) HandleDesignWorkingCopy(w http.ResponseWriter, r *http.Request)
 			}
 			if item.RoomID != nil {
 				cmdItem.RoomID = strings.TrimSpace(*item.RoomID)
+			}
+			if item.GripRunBreaks != nil {
+				// #1584 §15.4: absent keeps the stored breaks; [] clears them.
+				breaks := append([]string{}, item.GripRunBreaks...)
+				cmdItem.GripRunBreaks = &breaks
 			}
 			if item.TechnicalClientLocator != nil {
 				cmdItem.TechnicalClientLocator = &domain.TechnicalClientLocator{
