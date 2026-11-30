@@ -1800,7 +1800,12 @@ func expandLayoutInstances(
 				catalogComponentID: comp.ID,
 			}
 			if inst.Overrides != nil {
-				resolvedHw, err := resolvePlacementHardwareIDs(inst.Overrides.HardwarePlacements, optionChoices, catalog, board.id)
+				// #1452: a placement aimed at one copy rides only that copy.
+				copyPlacements, err := placementsForCopy(inst.Overrides.HardwarePlacements, i, copies, comp.Code)
+				if err != nil {
+					return nil, err
+				}
+				resolvedHw, err := resolvePlacementHardwareIDs(copyPlacements, optionChoices, catalog, board.id)
 				if err != nil {
 					return nil, err
 				}

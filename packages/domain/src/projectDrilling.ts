@@ -13,7 +13,7 @@ import { componentIdFromComposedPartId, resolveBom } from './engine/bom';
 import { hingePolicyForDoor } from './engine/hingeBandDemand';
 import { hingeDemandRole, resolveHingeCount } from './hingeDemand';
 import { expandHingeCountRulePositions } from './agregados';
-import { resolvePlacementHardwareId } from './hardwarePlacement';
+import { placementsForCopy, resolvePlacementHardwareId, rowCopyOfPart } from './hardwarePlacement';
 import { resolveModuleMeasurePreset } from './measurePresets';
 import {
   deriveJointHardwarePlacements,
@@ -86,21 +86,44 @@ export interface ProjectDrillingResolutionIssue {
  * Structure + module level instances; agregado-scoped placements resolve
  * through `agregadoManualPlacementsForPart` (F131).
  */
-function manualPlacementsForPart(
+/** @internal exported for the #1452 per-copy tests. */
+export function manualPlacementsForPart(
   instances: readonly ModuleComponentInstance[],
   partId: string,
+  scopes?: {
+    readonly structure: readonly ModuleComponentInstance[];
+    readonly module: readonly ModuleComponentInstance[];
+  },
 ): HardwarePlacement[] {
   const out: HardwarePlacement[] = [];
+  // Composed ids carry the #736 scope prefixes (st-/mod- for structure and
+  // module copies, #995 K3-parity); strip before matching the source
+  // component. Legacy flat ids equal the componentId verbatim.
+  const stem =
+    componentIdFromComposedPartId(partId) ?? partId.replace(/^(?:st|mod)-/, '');
+  // #1452: the row and copy THIS part is — within its own scope list, whose
+  // copy numbers run per component across that list (#434).
+  const scopeRows = partId.startsWith('st-')
+    ? scopes?.structure
+    : partId.startsWith('mod-')
+      ? scopes?.module
+      : undefined;
+  const owner = rowCopyOfPart(scopeRows ?? instances, stem, partId);
   for (const instance of instances) {
     const placements = instance.overrides?.hardwarePlacements;
     if (!placements || placements.length === 0) continue;
-    // Composed ids carry the #736 scope prefixes (st-/mod- for structure and
-    // module copies, #995 K3-parity); strip before matching the source
-    // component. Legacy flat ids equal the componentId verbatim.
-    const stem =
-      componentIdFromComposedPartId(partId) ?? partId.replace(/^(?:st|mod)-/, '');
-    if (stem === instance.componentId) {
-      out.push(...placements);
+    if (stem !== instance.componentId) continue;
+    for (const placement of placements) {
+      if (placement.copyIndex === undefined || placement.copyIndex === null) {
+        out.push(placement);
+        continue;
+      }
+      // An aimed placement lands only on its own row's copy; out of range
+      // fails closed exactly like the engine.
+      placementsForCopy([placement], 0, Math.max(0, instance.quantity), instance.componentId);
+      if (owner && owner.row === instance && owner.copyIndex === placement.copyIndex) {
+        out.push(placement);
+      }
     }
   }
   return out;
@@ -187,13 +210,23 @@ export function agregadoManualPlacementsForPart(
         if (!partId.startsWith(prefix)) continue;
         const componentId = partId.slice(prefix.length).match(/^(.+)-copy-\d+$/)?.[1];
         const agregado = catalogAgregados.find((a) => a.id === effectiveAgregadoId);
-        const component = agregado?.components?.find(
-          (c) => c.componentId === componentId,
-        );
+        // #1452: the recipe row (and its copy) this part is — copy numbers
+        // run per component across the agregado's component list (#434).
+        const owner = componentId
+          ? rowCopyOfPart(agregado?.components ?? [], componentId, partId)
+          : null;
+        const component =
+          owner?.row ??
+          agregado?.components?.find((c) => c.componentId === componentId);
         if (!componentId || !component) {
           return { placements: [], unresolved: partId };
         }
-        const placements = component.overrides?.hardwarePlacements ?? [];
+        const rowPlacements = component.overrides?.hardwarePlacements ?? [];
+        // Without a resolvable copy, only the row-wide placements apply: an
+        // aimed one is never guessed onto an unknown copy.
+        const placements = owner
+          ? placementsForCopy(rowPlacements, owner.copyIndex, Math.max(0, component.quantity), component.componentId)
+          : rowPlacements.filter((p) => p.copyIndex === undefined || p.copyIndex === null);
         const pattern = placements.find((p) => p.countRule);
         if (!pattern?.countRule) {
           return { placements };
@@ -554,7 +587,10 @@ export function resolveProjectDrilling(
     }
     const manualForPart = expandAgregadoCountRulePlacements(
       [
-        ...manualPlacementsForPart(instances, link.partId),
+        ...manualPlacementsForPart(instances, link.partId, {
+          structure: structure?.components ?? [],
+          module: module?.components ?? [],
+        }),
         ...(agregadoForPart?.placements ?? []),
       ],
       {

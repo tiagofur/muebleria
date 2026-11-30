@@ -1236,6 +1236,11 @@ function hardwarePlacementFromApi(
     ...(derivedMachining ? { derivedMachining } : {}),
     ...(doorAffinity ? { doorAffinity } : {}),
     ...(countRule ? { countRule } : {}),
+    // #1452: la copia de la fila a la que apunta el herraje — sólo un
+    // entero no negativo entra; ausente = todas las copias.
+    ...(typeof raw.copyIndex === 'number' && Number.isInteger(raw.copyIndex) && raw.copyIndex >= 0
+      ? { copyIndex: raw.copyIndex }
+      : {}),
   };
 }
 

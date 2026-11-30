@@ -32,6 +32,7 @@ import {
   resolveBom,
   resolveHardwarePlacement,
   resolvePlacementHardwareId,
+  placementsForCopy,
   resolveItemDims,
   resolveModuleAgregadoAssemblies,
   resolveModuleAgregadoAssembliesDetailed,
@@ -715,7 +716,8 @@ export function resolveModuleHardwarePlacements(
         copyCounters.set(inst.componentId, copyIndex + 1);
         if (!placements || placements.length === 0) continue;
 
-        for (const placement of placements) {
+        // #1452: a placement aimed at one copy draws only on that copy.
+        for (const placement of placementsForCopy(placements, i, qty, inst.componentId)) {
           // #1046: role-based placements render their chosen member once the
           // choice exists; unresolved (no choice yet) renders nothing — the
           // same explicit absence as swapped-to-cost-only hardware (VH-09).

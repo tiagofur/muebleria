@@ -160,7 +160,9 @@ const hardwarePlacementRule = objectRule({
   // #1579 PR2: patrón de bisagras por altura — el motor expande con las
   // medidas reales de la bahía. Cerrado a hingeDemand (único kind hoy).
   countRule: optionalRule(objectRule({ kind: enumRule('hingeDemand'),
-    endOffsetBottomMm: numberRule, endOffsetTopMm: numberRule })) });
+    endOffsetBottomMm: numberRule, endOffsetTopMm: numberRule })),
+  // #1452: copia de la fila a la que apunta el herraje (ausente = todas).
+  copyIndex: optionalRule(numberRule) });
 export const componentInstanceDraftRule: DraftRule = objectRule({
   ...stringFields('componentId'), quantity: numberRule, placementOverride: optionalRule(placementRule),
   overrides: optionalRule(objectRule({ ...Object.fromEntries(

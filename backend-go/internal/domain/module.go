@@ -354,6 +354,14 @@ type HardwarePlacement struct {
 	// any other placement is an authoring error at resolve time. Nil = a
 	// fixed placement (authored intent, byte-identical behavior).
 	CountRule *HingeCountRule `json:"countRule,omitempty"`
+	// CopyIndex (#1452) aims the placement at ONE copy of a repeated recipe
+	// row (quantity > 1): the 0-based index of the copy within its row —
+	// the same `i` the row's spatial formulas see. Nil = every copy of the
+	// row (the historical behavior, byte-identical). Explicit only: the
+	// engine never mirrors a placement onto another copy — a mirrored
+	// sibling is its own authored record («Duplicar espejada»). An index
+	// outside the row's copies is an authoring error (fail closed).
+	CopyIndex *int `json:"copyIndex,omitempty"`
 }
 
 // HingeCountRule is the one count derivation a placement may declare today:
