@@ -1,0 +1,175 @@
+# Plan Sheets & Room Geometry — planos de planta/montaje en los 4 momentos
+
+> **Estado:** BORRADOR (target, no implementado) — pendiente de aprobación humana  
+> **Fecha:** 2026-11-21  
+> **ADR a crear:** ADR-0011 (issue PS-0)  
+> **Ámbito:** SketchUp (autoría de muros) → backend (revisión fijada) → `PlanScene` DTO → `<PlanSheet>` React en Venta, Ingeniería, Producción e Instalación  
+> **Invariante central:** **una sola geometría de recinto, una sola proyección de plano, un solo componente; las vistas sólo cambian capas y la revisión que fijan.**
+
+---
+
+## 1. Por qué no es greenfield (inventario real, 2026-11-21)
+
+La propuesta original por fases supone empezar de cero. El repo ya tiene:
+
+| Pieza ya existente | Dónde | Cubre parte de |
+| --- | --- | --- |
+| `KitchenWall` (muro recto, `angleDeg`, encadenado) + `KitchenSpace` multi-ambiente | `packages/domain/src/types.ts`, `kitchenLayout.ts` (1253 líneas) | Fase 1 (muros) — en Web/Proyectar, no en SketchUp |
+| `WallOpening` (ventana / puerta / pasaje, offset, sill, alto) | `types.ts` | Fase 3 (vanos) — ya modelado, "presentation-only" |
+| `ProjectItemPlacement` (muro+offset o libre/isla, zoclo por unidad) | `types.ts` | Fase 1 (posiciones) |
+| `SiteSurvey` con elementos `opening / obstacle / utility` y `measureIntent` preliminary→field→approved→fabrication | `packages/domain/src/siteSurvey.ts`, `backend-go/internal/domain/siteSurvey.go` | Fase 3 (puntos hidro/eléctricos) y estado de confianza de la medida |
+| Elevaciones por muro con códigos + PDF (pdf-lib) | `productionElevations.ts`, `packages/excel/src/wallElevationsPdfExport.ts` | Fase 2 (vistas, PDF) |
+| Planta/isla read-only en Producción | `ProductionOrderViewsPanel.tsx`, `ProductionIslandPreview.tsx`, `ProductionElevationPreview.tsx` | Fase 1/2 (visor) |
+| Planta editable en Proyectar | `KitchenPlanPanel.tsx`, `PresentationKitchenPlanSlide.tsx` | Venta |
+| Snap a caras de muro en SketchUp | `tools/placement_snap_engine.rb` | Fase 1 (SketchUp) |
+
+**Riesgo principal:** crear un tercer modelo de muros (Web, Survey, SketchUp) y un cuarto visor. Este plan converge en uno.
+
+## 2. Restricciones de arquitectura que la propuesta original no considera
+
+1. **El manifest de publicación de SketchUp excluye muros por contrato** (`contracts/sketchupPublishManifest.schema.json`, DT-8 negative proof B): arquitectura no gestionada nunca puede volverse BOM/maquinado. Los muros entran por un **canal separado y explícitamente no-manufactura** (`roomGeometry`), nunca como items del manifest.
+2. **Producción nunca consume `latest`** (digital thread I6). El plano de Producción/Instalación se fija a la `DesignRevision` exacta liberada; Venta puede mostrar el borrador vigente marcado como tal.
+3. **Server authority.** Las huellas (footprints) de los muebles salen de dimensiones resueltas por el backend + `transform` de la revisión, **no** de bounding boxes crudos de SketchUp (incluyen tiradores, herrajes, geometría auxiliar y dependen del host). SketchUp aporta transform y geometría de recinto; Granete resuelve qué mide cada mueble.
+4. **Dos fuentes legítimas de recinto** según el momento: Proyectar/Survey en Venta (a menudo aún no hay SketchUp) y SketchUp en Diseño/Ingeniería. El DTO declara `source` y nunca mezcla en silencio.
+
+## 3. Modelo objetivo
+
+```text
+Fuentes                         Backend (autoridad)                    UI (pura)
+─────────                       ───────────────────                    ─────────
+Proyectar KitchenSpace ─┐
+SiteSurvey (medidas) ───┼──► RoomGeometry (por revisión/ambiente) ──┐
+SketchUp roomGeometry ──┘                                           ├─► PlanScene DTO ──► planScene (TS puro: cotas, capas)
+DesignRevisionItem.transform + dims resueltas ─► FurnitureFootprint ┘                    └─► <PlanSheet variant=…/>  ─► PDF
+```
+
+### 3.1 `RoomGeometry` (contrato, mm, plano XY, Z arriba)
+
+- `spaces[]`: `{ spaceId, name, walls[], openings[], utilities[], obstacles[] }`
+- `wall`: `{ wallId, start:[x,y], end:[x,y], thicknessMm, heightMm, faceSide: 'left'|'right' }` — recto en v1; IDs estables generados en la fuente, nunca derivados de geometría.
+- `opening`: `{ openingId, wallId, kind, offsetMm, widthMm, heightMm, sillMm }` (reutiliza `WallOpeningKind`).
+- `utility`: `{ utilityId, wallId|null, kind: 'water_cold'|'water_hot'|'drain'|'power'|'gas'|'data', offsetMm, heightMm, label }`.
+- `provenance`: `{ source: 'proyectar'|'site_survey'|'sketchup', measureIntent, capturedAt, revisionRef }`.
+- Garantía: ningún campo de `RoomGeometry` es input de BOM/pricing/maquinado (test negativo explícito, como DT-8).
+
+### 3.2 `PlanScene` DTO (generado en OpenAPI)
+
+`{ projectId, designRevisionId|null, isDraft, roomGeometry, furniture: FurnitureFootprint[], warnings[] }`
+
+- `FurnitureFootprint`: `{ furnitureInstanceId, commercialCode, label, spaceId, wallId|null, placement: 'wall'|'free', footprintMm: {w,d,h}, transform: {translationMm, yawDeg}, elevation: 'floor'|'wall'|'tall', fronts?: FrontSymbol[], plinthMm? }`
+- `fronts` (Fase 2): derivado del opening-front system en servidor (`door_left|door_right|drawer|flap|fixed`), nunca recalculado en React.
+- `warnings`: p. ej. medida SketchUp vs Survey fuera de tolerancia, mueble sin colocar, revisión stale.
+
+### 3.3 Capa de dominio TS (`packages/domain/src/planScene/`)
+
+Pura, sin React: `projectToPlan(scene, variant)`, `dimensionChains(wall)` (total del muro, por módulo, huecos/rellenos), `layerSet(variant)`, `elevationOf(wall)`. Es **presentación derivada del DTO** (no resolve ni pricing). `productionElevations.ts` y `resolveWallFrames` se migran detrás de esta API, no se duplican.
+
+### 3.4 Componente UI (`packages/ui/src/planSheet/`)
+
+```tsx
+<PlanSheet scene={planScene} variant="sales" | "engineering" | "production" | "installation"
+           view="plan" | "elevation" | "corner" | "island"
+           spaceId? highlight?={furnitureInstanceId[]} onSelect? />
+```
+
+Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `FrontSymbol`, `UtilityMarker`, `TitleBlock`). Mismo árbol SVG alimenta pantalla y PDF.
+
+| Capa \ variant | sales | engineering | production | installation |
+| --- | --- | --- | --- | --- |
+| Muros + vanos | ✓ | ✓ | ✓ | ✓ |
+| Código comercial / ID de mueble | nombre | código + ID | código + ID + bulto | código + ID + orden de montaje |
+| Cotas | totales | completas | completas | completas + a ejes de instalación |
+| Simbología frentes/zoclo | simple | ✓ | ✓ | ✓ |
+| Puntos hidro/eléctricos | — | ✓ | — | ✓ destacado |
+| Precio | opcional | — | — | — |
+| Revisión fijada | borrador permitido (marcado) | revisión exacta | release exacto | release exacto |
+| Estados | loading / error / stale / offline / blocked distintos en todas |
+
+## 4. Montaje en los 4 momentos
+
+| Momento | Superficie existente donde se monta | Fuente / revisión |
+| --- | --- | --- |
+| Venta | Detalle de proyecto + modo presentación (`PresentationKitchenPlanSlide`) | Proyectar/Survey, borrador marcado |
+| Ingeniería | `EngineeringResumenTab` (pestaña "Plano") | `DesignRevision` exacta |
+| Producción | `ProductionOrderViewsPanel` (reemplaza Island/Elevation preview) | `ProductionRelease` exacto |
+| Instalación | `InstalacionesProjectDetail` + `InstallationChecklistPanel` (y móvil después) | `ProductionRelease` exacto |
+
+## 5. Fases revisadas e issues
+
+Fases de la propuesta original, reordenadas para entregar valor sin duplicar. Cada issue es una unidad con un escritor; dependencias explícitas.
+
+### Fase 0 — Decisión y contrato
+
+**PS-0 · [ARCH] ADR-0011 Room geometry & plan sheets** — `type:docs`, `architecture`, size:s  
+Decide: modelo único `RoomGeometry`, canal no-manufactura separado del manifest, fijación por revisión, fuentes y precedencia, migración de `KitchenWall`/`WallOpening`/`SurveyElement`. Aceptación: ADR aceptado, este documento pasa a CANÓNICO, `AGENTS.md` enruta al dominio.  
+Exclusiones: código.
+
+**PS-1 · [Contract] `RoomGeometry` + `PlanScene` en OpenAPI y fixtures** — `type:feature`, `architecture`, size:m — dep PS-0  
+Schemas JSON + OpenAPI + cliente generado; 4 fixtures golden (lineal, L, U, L+isla con vanos y utilities). Test negativo: `RoomGeometry` no altera BOM/precio/fingerprint de manufactura.  
+Aceptación: fixtures validan en Go y TS; cliente generado sin tipos a mano.
+
+### Fase 1 — MVP (valida precisión, ya es útil en taller)
+
+**PS-2 · [Backend] Proyección `PlanScene` desde Proyectar/Survey** — backend, size:m — dep PS-1  
+`GET /projects/{id}/plan-scene?designRevisionId=` ; sin revisión → borrador desde `KitchenSpace` (+ medidas Survey), `isDraft=true`. Footprints desde dims resueltas. Auth + capability + RLS; preferir artefacto de revisión antes que tabla nueva (si hay tabla: checklist completo de AGENTS).  
+Aceptación: golden fixtures reproducidas; tenant cruzado → 404; revisión inexistente → error explícito, nunca fallback a latest.
+
+**PS-3 · [Domain] `planScene` TS puro + migración de elevaciones** — domain, size:m — dep PS-1  
+`projectToPlan`, `dimensionChains`, `layerSet`; `productionElevations` reimplementado encima sin cambio de salida (snapshot tests).  
+Aceptación: tests de cotas en fixtures (suma de cadena = largo de muro ± 0 mm); sin importar React.
+
+**PS-4 · [UI] `<PlanSheet>` planta v1** — frontend, `ux:shape`, size:m — dep PS-3  
+Muros, vanos (ya existen en web), footprints con código/ID, cotas totales y por módulo, zoom/pan/fit, selección, tokens, a11y (rol img + tabla alternativa de cotas), 5 estados.  
+Aceptación: browser real; mismas fixtures; brief UX publicado antes de código.
+
+**PS-5 · [Web] Montaje en Producción e Ingeniería** — frontend, size:s — dep PS-2, PS-4  
+Reemplaza `ProductionIslandPreview`/vista planta en `ProductionOrderViewsPanel`; pestaña Plano en Ingeniería; fija release/revisión exacta, banner stale.  
+Aceptación: misma orden muestra mismo plano tras republicar diseño (no latest).
+
+**PS-6 · [SketchUp] Herramienta de muros rectos + `roomGeometry` en publicación** — sketchup, size:l — dep PS-1  
+Tool clic-clic con VCB (largo, espesor, alto), encadenado y cierre, grupos nativos con diccionario `granete_room` (nunca FurnitureInstance), undo atómico, IDs estables. Publicación envía `roomGeometry` en canal separado; manifest intacto. Backend lo persiste con la `DesignRevision` y PS-2 lo prioriza sobre Proyectar cuando hay revisión.  
+Aceptación: TestUp; fixture L generada desde SketchUp = golden ± 0.5 mm; publicar sin muros sigue funcionando; muros nunca aparecen en manifest (test negativo).
+
+**PS-7 · [Web] Montaje en Venta e Instalación** — frontend, size:s — dep PS-5  
+Detalle de proyecto/presentación (variant sales, borrador marcado) e Instalaciones (variant installation). Retira la vista planta duplicada de Proyectar sólo lectura.  
+Aceptación: un único componente renderiza los 4 momentos (grep: sin otro visor de planta).
+
+### Fase 2 — Plano técnico de montaje
+
+**PS-8 · [Backend+UI] Simbología de frentes y zoclos** — size:m — dep PS-5  
+`fronts[]` y `plinthMm` en footprint desde opening-front system (servidor); símbolos de abatimiento/cajón/zoclo en `<PlanSheet>` y elevación.  
+**PS-9 · [UI] Vistas de esquina y ejes de isla** — size:m — dep PS-8  
+`view="corner"` (vista lateral en encuentros de muros) y `view="island"` (ejes A/B/C/D auto-asignados, estables por revisión).  
+**PS-10 · [Export] PDF de plano con pie de plano** — size:m — dep PS-8  
+Mismo SVG → pdf-lib; pie: proyecto, cliente (sin PII extra), revisión/release exactos, fecha real del release, escala, estado de medida, hoja n/N. Consolida `wallElevationsPdfExport`.  
+Aceptación: PDF de fixture con readback de textos del pie; escala verificada.
+
+*Criterio para "reemplaza LayOut":* se valida con 2 talleres piloto (#306) sobre un proyecto real; no se promete antes.
+
+### Fase 3 — Obra / ejecutivo
+
+**PS-11 · [SketchUp] Vanos en la herramienta de muros** — size:m — dep PS-6  
+Ventana/puerta/pasaje sobre muro (el modelo web ya existe; aquí sólo autoría SketchUp → `openings[]`).  
+**PS-12 · [Survey+UI] Puntos hidrosanitarios/eléctricos posicionados** — size:m — dep PS-2  
+Promueve `SurveyElement.utility` a `utilities[]` con muro, offset y altura; capa en engineering/installation; aviso de choque utility↔mueble (servidor).  
+**PS-13 · [Backend] Conciliación medida campo vs diseño** — size:s — dep PS-6  
+Warning cuando muro SketchUp difiere de medida Survey `approved/fabrication` por encima de tolerancia; bloquea liberación sólo si la issue de lifecycle lo decide.
+
+### Grafo
+
+```text
+PS-0 → PS-1 ─┬─ PS-2 ─┐
+             ├─ PS-3 → PS-4 ─┴─ PS-5 ─┬─ PS-7
+             │                        └─ PS-8 ─┬─ PS-9
+             └─ PS-6 ─┬─ PS-11                 └─ PS-10
+                      └─ PS-13       PS-2 → PS-12
+```
+
+Paralelizable tras PS-1: {PS-2}, {PS-3→PS-4}, {PS-6} — sin archivos compartidos.
+
+## 6. Preguntas abiertas (para el humano)
+
+1. ¿En Venta el plano debe poder editarse (Proyectar) o sólo verse? Propuesta: Proyectar sigue editando; `<PlanSheet>` es sólo lectura en todas partes.
+2. Precedencia cuando hay SketchUp y Proyectar con muros distintos: propuesta, la revisión publicada manda y Proyectar queda como borrador histórico.
+3. ¿Muros curvos/inclinados en algún prospecto? v1 sólo rectos.
+4. Instalación en móvil (`apps/mobile`): ¿dentro de este épico o después de PS-7?
