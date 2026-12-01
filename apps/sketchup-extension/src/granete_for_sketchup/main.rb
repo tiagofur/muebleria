@@ -36,6 +36,7 @@ module Granete
         connection/initial_quote
         connection/commercial_entry
         connection/duplicate_resolver
+        model/room_walls
         connection/design_publish
         connection/position_sync_coordinator
         assets/mount_frame
@@ -109,6 +110,8 @@ module Granete
         tools/placement_preview_extents
         tools/placement_snap_engine
         tools/furniture_placement_tool
+        tools/room_wall_chain
+        tools/room_wall_tool
         ui/option_selector_controller
         ui/migration_review_controller
         ui/mount_frame_host_preview

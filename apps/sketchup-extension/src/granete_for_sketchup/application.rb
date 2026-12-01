@@ -178,6 +178,7 @@ module Granete
           close_dialog: method(:close_dialog),
           migrate_models: method(:open_migration_review),
           toggle_library_dev_mode: method(:toggle_library_dev_mode),
+          draw_room_walls: method(:draw_room_walls),
           logger: logger
         )
       end
@@ -220,6 +221,15 @@ module Granete
         state = @library_store.dev_mode? ? 'ON' : 'OFF'
         @logger&.info('library_dev_mode_toggled', state: state)
         state
+      end
+
+      # #1669 PS-6: «Granete: dibujar muros» — the room walls published beside
+      # the manifest. Site geometry only; never furniture.
+      def draw_room_walls
+        model = active_model
+        return nil unless model
+
+        model.select_tool(Tools::RoomWallTool.new(model: model, logger: @logger))
       end
 
       def shutdown

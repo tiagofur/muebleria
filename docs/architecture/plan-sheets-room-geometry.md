@@ -255,7 +255,21 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Los muebles de la revisión conservan sus transforms, que comparten el marco de SketchUp, y se asignan por `room_id` a los ambientes de la geometría.
   - El borrador nunca usa muros de una revisión.
 - **Frontera negativa:** `TestRoomGeometryNeverReachesManufacturingCode` falla si `room_geometry`/`RoomGeometry` aparece fuera de la lista de archivos de publicación, inserción de la revisión y plano. Los tests de storage prueban que los muros no entran al manifest ni crean ítems de revisión ni `FurnitureInstance`.
-- **Slice 2 (pendiente):** la herramienta de muros en SketchUp (clic-clic con VCB, grupos nativos con `granete_room`, undo atómico, IDs estables) y su serialización a este canal.
+- **Slice 2 (SketchUp, extensión 0.1.133):** «Granete: dibujar muros» (menú Extensiones).
+  - `Tools::RoomWallTool` adapta mouse, teclado y vista a la lógica pura de `Tools::RoomWallChain`.
+  - Los muros se dibujan a clics sobre el piso y se encadenan. Clic en el primer punto cierra el ambiente; Enter o Esc termina el tramo; un segundo Esc sale de la herramienta.
+  - En el VCB se escribe «largo», «largo;espesor» o «largo;espesor;alto» en mm; «;espesor;alto» sólo cambia las medidas de los muros siguientes.
+- **Muro (`RoomWalls`, `model/room_walls.rb`):**
+  - Es un Group nativo en la **raíz** del modelo, nunca un `FurnitureInstance` ni parte del manifest.
+  - Lleva el diccionario `granete_room` con el `wall_id` (UUID v4 generado al crearlo, nunca derivado de nombre ni geometría; sin `SecureRandom`, que pasa por OpenSSL y puede congelar SketchUp en Windows), el ambiente, los extremos locales, el espesor y el alto.
+  - El espesor crece a la derecha del trazo, así que la habitación queda a la izquierda (`faceSide: left`): se dibuja en sentido antihorario.
+  - El modelo guarda un único ambiente SketchUp en v1, con id estable.
+- **Undo y fallos:** cada muro es una operación, así que un undo quita un muro. Si falla la construcción, se aborta la operación y el punto se olvida: nunca queda medio muro.
+- **Serialización:** se leen los extremos locales a través de la transformación **actual** del grupo; moverlo o rotarlo conserva la identidad.
+  - Sin muros, `room_geometry` es nil y la publicación sigue igual.
+  - Dos grupos con el mismo `wall_id` (una copia) bloquean la publicación con `room_walls_duplicated` antes de cualquier HTTP.
+  - La huella de los muros (sin `capturedAt`) entra en la clave de idempotencia del prepare.
+- **Publicación:** `Publisher` lee los muros sin modificarlos y los envía en `room_geometry`, junto al manifest. Un fallo de publicación nunca toca la geometría.
 
 ## 4. Montaje en los 4 momentos
 

@@ -18,6 +18,7 @@ require_relative '../../src/granete_for_sketchup/connection/host_reconciliation'
 require_relative '../../src/granete_for_sketchup/connection/project_furniture'
 require_relative '../../src/granete_for_sketchup/connection/design_sync'
 require_relative '../../src/granete_for_sketchup/connection/duplicate_resolver'
+require_relative '../../src/granete_for_sketchup/model/room_walls'
 require_relative '../../src/granete_for_sketchup/connection/design_publish'
 
 # #392 / DT-8 — Publish immutable DesignRevision with manifest + 3D
@@ -394,6 +395,77 @@ class DesignPublishTest < Minitest::Test
 
     finalize = @transport.requests.find { |r| r['path'].end_with?(':finalize') }
     assert_equal "pubfin:#{SESSION_ID}", finalize['headers']['Idempotency-Key']
+  end
+
+  # --- #1669 PS-6: walls beside the manifest -------------------------------
+
+  RW = Granete::SketchUpExtension::RoomWalls
+
+  def draw_wall(wall_id, from, to)
+    RW.create_wall(@model.entities, start_mm: from, end_mm: to, thickness_mm: 150, height_mm: 2600,
+                                    space_id: 'sp-sketchup', space_name: 'Ambiente', id_generator: -> { wall_id })
+  end
+
+  def test_publish_without_walls_sends_no_room_geometry_and_keeps_the_key
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    stub_publish_routes
+
+    assert @publisher.publish['ok']
+    prepare = @transport.requests.find { |r| r['path'].end_with?('publish:prepare') }
+    refute prepare['body'].key?('room_geometry')
+    assert_match(/\Apub:#{DESIGN_ID}:#{REVISION_R1}:[0-9a-f]{32}\z/, prepare['headers']['Idempotency-Key'])
+  end
+
+  def test_publish_sends_the_walls_beside_the_manifest_never_inside_it
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    draw_wall('wall-1', [0, 0], [3000, 0])
+    draw_wall('wall-2', [3000, 0], [3000, 2400])
+    stub_publish_routes
+
+    result = @publisher.publish
+    assert result['ok'], result.inspect
+    prepare = @transport.requests.find { |r| r['path'].end_with?('publish:prepare') }
+    geometry = prepare['body']['room_geometry']
+    assert_equal(%w[wall-1 wall-2], geometry['spaces'].first['walls'].map { |w| w['wallId'] })
+    assert_equal 'sketchup', geometry['provenance']['source']
+    manifest_json = JSON.generate(prepare['body']['manifest'])
+    %w[wall-1 wall-2 sp-sketchup granete_room].each { |leak| refute_includes manifest_json, leak }
+    assert_equal([FI_1], prepare['body']['manifest']['items'].map { |i| i['furnitureInstanceId'] })
+    assert_match(/:w[0-9a-f]{16}\z/, prepare['headers']['Idempotency-Key'])
+    assert_equal 2, @model.entities.groups.count { |g| RW.wall?(g) }, 'publishing never touches the walls'
+  end
+
+  def test_a_copied_wall_blocks_publish_before_any_http_and_keeps_the_geometry
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    draw_wall('same', [0, 0], [3000, 0])
+    draw_wall('same', [0, 500], [3000, 500])
+    stub_publish_routes
+
+    result = @publisher.publish
+    refute result['ok']
+    assert_equal 'room_walls_duplicated', result['code']
+    assert_match(/muros repetidos/, result['reason'])
+    assert_empty(@transport.requests.select { |r| r['path'].end_with?('publish:prepare') })
+    assert_equal(2, @model.entities.groups.count { |g| RW.wall?(g) })
+    assert_equal 0, @base_advancer.calls
+  end
+
+  def test_a_failed_publication_never_destroys_the_walls
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    draw_wall('wall-1', [0, 0], [3000, 0])
+    stub_publish_routes
+    @transport.respond(:post, "/designs/#{DESIGN_ID}/publish:prepare", 400,
+                       { 'error' => { 'code' => 'BAD_REQUEST',
+                                      'message' => 'los muros enviados con la publicación no son válidos' } })
+
+    refute @publisher.publish['ok']
+    wall = RW.read_walls(@model.entities).first
+    assert_equal 'wall-1', wall.wall_id
+    assert_equal [3000.0, 0.0], wall.end_mm
   end
 
   def test_publish_aborts_before_any_http_when_precheck_fails
