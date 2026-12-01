@@ -23,6 +23,10 @@
   color: var(--text-primary);
 }
 
+.plan-sheet__title-action {
+  margin-left: auto;
+}
+
 .plan-sheet__scale {
   font-size: var(--text-xs);
   color: var(--text-secondary);
@@ -310,6 +314,18 @@
   stroke: var(--text-secondary);
   stroke-width: 1;
   vector-effect: non-scaling-stroke;
+}
+
+.plan-side__opening rect {
+  fill: var(--surface-card);
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-side__opening text {
+  fill: var(--text-secondary);
 }
 
 .plan-side__floor,

@@ -52,9 +52,18 @@ export interface PlanSideViewUnit {
   readonly depthMm: number;
 }
 
+export interface PlanSideViewOpening {
+  readonly openingId: string;
+  readonly kind: 'window' | 'door' | 'pass';
+  readonly xFromMm: number;
+  readonly xToMm: number;
+  readonly sillMm: number;
+  readonly heightMm: number;
+}
+
 export interface PlanSideView {
   readonly viewId: string;
-  readonly kind: 'corner' | 'island';
+  readonly kind: 'corner' | 'island' | 'wall';
   readonly spaceId: string;
   /** Corner: the wall looked along and the wall seen at the back. */
   readonly wallInId?: string;
@@ -62,8 +71,12 @@ export interface PlanSideView {
   /** Island: the anchor unit and the axis letter. */
   readonly islandId?: string;
   readonly axis?: PlanIslandAxis;
+  /** Wall view: the wall seen from the room. */
+  readonly wallId?: string;
   /** Corner: screen x of the near wall's face (the junction), else null. */
   readonly wallLineXMm: number | null;
+  /** Wall view: the wall's openings (windows, doors, passes). */
+  readonly openings?: readonly PlanSideViewOpening[];
   readonly widthMm: number;
   readonly heightMm: number;
   /** Units far → near. */
@@ -85,6 +98,8 @@ export interface PlanIsland {
 }
 
 export interface PlanSpaceViews {
+  /** #1673 PS-10: each wall seen from the room (its true elevation). */
+  readonly walls: readonly PlanSideView[];
   readonly corners: readonly PlanSideView[];
   readonly islands: readonly PlanIsland[];
   readonly islandViews: readonly PlanSideView[];
@@ -147,10 +162,10 @@ function viewUnit(frame: UnitFrame, look: Vec, right: Vec, xOrigin: Vec): PlanSi
   };
 }
 
-function finishView(base: Omit<PlanSideView, 'widthMm' | 'heightMm' | 'units'>, units: PlanSideViewUnit[]): PlanSideView {
+function finishView(base: Omit<PlanSideView, 'widthMm' | 'heightMm' | 'units'>, units: PlanSideViewUnit[], minWidthMm = 0, minHeightMm = 0): PlanSideView {
   const ordered = units.sort((a, b) => b.depthMm - a.depthMm || a.furnitureInstanceId.localeCompare(b.furnitureInstanceId));
-  const xMax = Math.max(base.wallLineXMm ?? 0, ...ordered.map((u) => u.xToMm));
-  const zMax = Math.max(0, ...ordered.map((u) => u.bottomZMm + u.heightMm));
+  const xMax = Math.max(minWidthMm, base.wallLineXMm ?? 0, ...ordered.map((u) => u.xToMm));
+  const zMax = Math.max(minHeightMm, ...ordered.map((u) => u.bottomZMm + u.heightMm));
   return { ...base, widthMm: round(xMax), heightMm: round(zMax), units: ordered };
 }
 
@@ -190,6 +205,38 @@ function cornerView(spaceId: string, wallIn: PlanSceneWallInput, wallOut: PlanSc
     shifted,
   );
 }
+
+/**
+ * #1673 PS-10 — one wall seen from the room: the viewer faces the wall, so
+ * the wall's own direction runs to the viewer's LEFT (the room lies on the
+ * faceSide). x = 0 is the wall's left end as seen; units and openings keep
+ * their true side (never a mirrored drawing).
+ */
+function wallView(spaceId: string, wall: PlanSceneWallInput, openings: readonly PlanSceneOpeningLike[], units: readonly UnitFrame[]): PlanSideView {
+  const dir = planWallDirection(wall);
+  const roomNormal: Vec = wall.faceSide === 'left' ? [-dir[1], dir[0]] : [dir[1], -dir[0]];
+  const look: Vec = [-roomNormal[0], -roomNormal[1]];
+  const right = cw(look);
+  const start: Vec = [wall.start[0] ?? 0, wall.start[1] ?? 0];
+  const end: Vec = [wall.end[0] ?? 0, wall.end[1] ?? 0];
+  const left = Math.min(dot(start, right), dot(end, right));
+  const origin: Vec = [right[0] * left, right[1] * left];
+  const x = (p: Vec): number => dot(sub(p, origin), right);
+  const length = Math.abs(dot(sub(end, start), right));
+  const viewOpenings: PlanSideViewOpening[] = openings.map((o) => {
+    const a = x([start[0] + dir[0] * o.offsetMm, start[1] + dir[1] * o.offsetMm]);
+    const b = x([start[0] + dir[0] * (o.offsetMm + o.widthMm), start[1] + dir[1] * (o.offsetMm + o.widthMm)]);
+    return { openingId: o.openingId, kind: o.kind, xFromMm: round(Math.min(a, b)), xToMm: round(Math.max(a, b)), sillMm: o.sillMm, heightMm: o.heightMm };
+  });
+  return finishView(
+    { viewId: `wall:${wall.wallId}`, kind: 'wall', spaceId, wallId: wall.wallId, wallLineXMm: null, openings: viewOpenings.sort((a, b) => a.xFromMm - b.xFromMm) },
+    units.filter((u) => u.f.placement === 'wall' && u.f.wallId === wall.wallId).map((u) => viewUnit(u, look, right, origin)),
+    round(length),
+    wall.heightMm,
+  );
+}
+
+type PlanSceneOpeningLike = PlanSceneInput['roomGeometry']['spaces'][number]['openings'][number];
 
 /** Free units grouped by contact; each group is an island. */
 function islandGroups(units: readonly UnitFrame[]): UnitFrame[][] {
@@ -255,8 +302,9 @@ function islandOf(spaceId: string, group: UnitFrame[]): { island: PlanIsland; vi
 /** Corner and island views of one ambient. Unknown space → no views. */
 export function planSpaceViews(scene: PlanSceneInput, spaceId: string): PlanSpaceViews {
   const space = scene.roomGeometry.spaces.find((s) => s.spaceId === spaceId);
-  if (!space) return { corners: [], islands: [], islandViews: [] };
+  if (!space) return { walls: [], corners: [], islands: [], islandViews: [] };
   const units = scene.furniture.filter((f) => f.spaceId === spaceId).map(unitFrame);
+  const walls = space.walls.map((wall) => wallView(spaceId, wall, space.openings.filter((o) => o.wallId === wall.wallId), units));
   const corners: PlanSideView[] = [];
   for (const wallIn of space.walls) {
     for (const wallOut of space.walls) {
@@ -274,5 +322,5 @@ export function planSpaceViews(scene: PlanSceneInput, spaceId: string): PlanSpac
     islands.push(island);
     islandViews.push(...views);
   }
-  return { corners, islands, islandViews };
+  return { walls, corners, islands, islandViews };
 }

@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Module, Project } from '@granete/domain';
+import type { Module, PlanSceneInput, Project } from '@granete/domain';
 import {
   buildProductionElevations,
   groupProductionElevationsBySpace,
@@ -46,7 +46,12 @@ export type ProductionOrderViewsPanelProps = {
    * resolved by the shell. Absent = no release pinned: the plan is not drawn
    * from the live project (production never reads «latest»).
    */
-  readonly plan?: { readonly state: PlanSheetState; readonly pinnedLabel: string };
+  readonly plan?: {
+    readonly state: PlanSheetState;
+    readonly pinnedLabel: string;
+    /** #1673 PS-10 — the shell's PDF export of this scene. */
+    readonly onExportPdf?: (scene: PlanSceneInput) => void | Promise<void>;
+  };
 };
 
 export function ProductionOrderViewsPanel({
@@ -242,6 +247,7 @@ export function ProductionOrderViewsPanel({
             state={plan.state}
             variant="production"
             pinnedLabel={plan.pinnedLabel}
+            onExportPdf={plan.onExportPdf}
             data-testid="prod-vistas-plan-sheet"
           />
         ) : (

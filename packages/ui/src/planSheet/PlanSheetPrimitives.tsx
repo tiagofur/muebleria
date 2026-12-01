@@ -322,11 +322,14 @@ export function TitleBlock({
   badge,
   badgeTone,
   scale,
+  action,
 }: {
   readonly title: string;
   readonly badge: string;
   readonly badgeTone: 'draft' | 'pinned';
   readonly scale: number | null;
+  /** A secondary host action (e.g. «Descargar PDF»), at the end of the row. */
+  readonly action?: ReactNode;
 }): ReactNode {
   return (
     <header className="plan-sheet__title-block" data-testid="plan-title-block">
@@ -338,6 +341,7 @@ export function TitleBlock({
         {badge}
       </span>
       {scale ? <span className="plan-sheet__scale">Escala aprox. 1:{scale}</span> : null}
+      {action ? <span className="plan-sheet__title-action">{action}</span> : null}
     </header>
   );
 }

@@ -479,3 +479,18 @@ export {
   mprArtifactFileName,
   machineOutputBlockerMessageEs,
 } from './machines/outputSelectionResolver';
+export {
+  formatPlanDate,
+  parseSvg,
+  pdfSafeText,
+  planSheetFooterCells,
+  planSheetPdfExport,
+  sheetTransform,
+  PLAN_PDF_PAGE,
+  type PlanSheetMeasureIntent,
+  type PlanSheetPdfFooter,
+  type PlanSheetPdfInput,
+  type PlanSheetPdfSheet,
+  type SheetTransform,
+  type SvgNode,
+} from './planSheetPdfExport';

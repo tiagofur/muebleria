@@ -8,7 +8,8 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type P
 import { planSpaceViews, projectToPlan, type PlanSceneInput, type PlanVariant } from '@granete/domain';
 import { InlineLoading } from '../common/InlineLoading';
 import { WorkspaceTabs } from '../common/Tabs';
-import { DimensionChain, Footprint, IslandAxisMarker, Opening, TitleBlock, UtilityMarker, Wall } from './PlanSheetPrimitives';
+import { PlanDrawingContent } from './PlanDrawingContent';
+import { TitleBlock } from './PlanSheetPrimitives';
 import { PlanSideViews } from './PlanSideViews';
 import { elevationCopy, formatPlanMm, frontsSummary, planIssueCopy, utilityCopy } from './planSheetFormat';
 import { approximateScale, fitViewport, panViewport, viewBoxOf, zoomViewport, type PlanViewport } from './planSheetViewport';
@@ -50,6 +51,11 @@ export interface PlanSheetProps {
    * first ambient.
    */
   readonly spaceId?: string;
+  /**
+   * #1673 PS-10 — the host's PDF export of this exact scene (all ambients and
+   * views). Absent = no «Descargar PDF» action.
+   */
+  readonly onExportPdf?: (scene: PlanSceneInput) => void | Promise<void>;
   readonly 'data-testid'?: string;
 }
 
@@ -108,6 +114,7 @@ function ReadyPlanSheet({
   onSelect,
   highlight,
   spaceId: controlledSpaceId,
+  onExportPdf,
   testId,
 }: PlanSheetProps & { readonly state: Extract<PlanSheetState, { status: 'ready' }>; readonly testId: string }): ReactNode {
   const drawing = useMemo(() => projectToPlan(state.scene, variant), [state.scene, variant]);
@@ -117,6 +124,16 @@ function ReadyPlanSheet({
   const space = spaces.find((s) => s.spaceId === (controlledSpaceId ?? spaceId)) ?? spaces[0];
   // #1672 PS-9: corner and island views of the ambient (pure domain).
   const sideViews = useMemo(() => (space ? planSpaceViews(state.scene, space.spaceId) : null), [state.scene, space]);
+  const [exporting, setExporting] = useState(false);
+  const exportPdf = async (): Promise<void> => {
+    if (!onExportPdf || exporting) return;
+    setExporting(true);
+    try {
+      await onExportPdf(state.scene);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [pixelWidth, setPixelWidth] = useState(0);
@@ -239,6 +256,20 @@ function ReadyPlanSheet({
         badge={badge}
         badgeTone={drawing.isDraft ? 'draft' : 'pinned'}
         scale={view ? approximateScale(view, pixelWidth) : null}
+        action={
+          onExportPdf && !isEmpty ? (
+            <button
+              type="button"
+              className="btn btn--ghost btn--small plan-sheet__export"
+              onClick={() => void exportPdf()}
+              disabled={exporting}
+              aria-busy={exporting || undefined}
+              data-testid={`${testId}-export-pdf`}
+            >
+              {exporting ? 'Generando PDF…' : 'Descargar PDF'}
+            </button>
+          ) : null
+        }
       />
       {spaces.length > 1 && controlledSpaceId === undefined ? (
         <WorkspaceTabs
@@ -303,34 +334,15 @@ function ReadyPlanSheet({
                   data-testid={`${testId}-svg`}
                   data-viewbox-width={Math.round(box.w)}
                 >
-                  {space.walls.map((wall) => (
-                    <Wall key={wall.wallId} wall={wall} />
-                  ))}
-                  {space.walls.flatMap((wall) =>
-                    wall.openings.map((opening) => <Opening key={opening.openingId} opening={opening} wall={wall} fontMm={fontMm} />),
-                  )}
-                  {space.footprints.map((footprint) => (
-                    <Footprint
-                      key={footprint.furnitureInstanceId}
-                      footprint={footprint}
-                      fontMm={fontMm}
-                      frontsLayer={drawing.layers.fronts}
-                      selected={selectedId === footprint.furnitureInstanceId}
-                      highlighted={highlighted.has(footprint.furnitureInstanceId)}
-                      onSelect={onSelect ? (id) => onSelect(id) : undefined}
-                    />
-                  ))}
-                  {space.walls.flatMap((wall) =>
-                    [...wall.chains].reverse().map((chain, index) => (
-                      <DimensionChain key={`${wall.wallId}-${chain.kind}`} chain={chain} wall={wall} ring={index} fontMm={fontMm} />
-                    )),
-                  )}
-                  {space.utilities.map((utility) => (
-                    <UtilityMarker key={utility.utilityId} utility={utility} fontMm={fontMm} />
-                  ))}
-                  {sideViews?.islands.flatMap((island) =>
-                    island.axes.map((marker) => <IslandAxisMarker key={`${island.islandId}-${marker.axis}`} marker={marker} islandId={island.islandId} fontMm={fontMm} />),
-                  )}
+                  <PlanDrawingContent
+                    space={space}
+                    fontMm={fontMm}
+                    frontsLayer={drawing.layers.fronts}
+                    islands={sideViews?.islands ?? []}
+                    selectedId={selectedId ?? null}
+                    highlighted={highlighted}
+                    onSelect={onSelect ? (id) => onSelect(id) : undefined}
+                  />
                 </svg>
               ) : null}
             </div>

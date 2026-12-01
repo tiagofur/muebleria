@@ -72,7 +72,11 @@ export interface PlanSceneFootprintInput {
 export interface PlanSceneInput {
   readonly isDraft: boolean;
   readonly designRevisionId?: string | null;
-  readonly roomGeometry: { readonly spaces: readonly PlanSceneSpaceInput[] };
+  readonly roomGeometry: {
+    readonly spaces: readonly PlanSceneSpaceInput[];
+    /** Measure confidence and capture moment (#1664), printed on the title block (#1673). */
+    readonly provenance?: { readonly measureIntent: string; readonly capturedAt?: string };
+  };
   readonly furniture: readonly PlanSceneFootprintInput[];
 }
 

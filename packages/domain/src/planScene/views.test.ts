@@ -43,7 +43,7 @@ describe('vista de esquina (#1672)', () => {
 
   it('un muro sin esquina (lineal de un tramo) no tiene vista de esquina', () => {
     expect(planSpaceViews(scene('L con isla'), 'space-lavado').corners).toEqual([]);
-    expect(planSpaceViews(scene('L'), 'no-existe')).toEqual({ corners: [], islands: [], islandViews: [] });
+    expect(planSpaceViews(scene('L'), 'no-existe')).toEqual({ walls: [], corners: [], islands: [], islandViews: [] });
   });
 });
 
@@ -108,5 +108,36 @@ describe('isla y ejes A/B/C/D (#1672)', () => {
     };
     const { islands } = planSpaceViews(withFurniture(li, [...li.furniture, apart]), 'space-cocina');
     expect(islands.map((i) => i.islandId).sort()).toEqual([fi(3), apart.furnitureInstanceId].sort());
+  });
+});
+
+describe('elevación de muro (#1673)', () => {
+  it('cada muro visto desde el ambiente: su dirección corre hacia la izquierda del observador', () => {
+    const { walls } = planSpaceViews(scene('lineal'), 'space-cocina');
+    expect(walls.map((w) => w.viewId)).toEqual(['wall:wall-a']);
+    const wall = walls[0]!;
+    expect(wall.widthMm).toBe(3600);
+    expect(wall.heightMm).toBe(2600);
+    // Wall A runs +X from (0,0); seen from the room (+Y) the start is on the right.
+    const byId = new Map(wall.units.map((u) => [u.furnitureInstanceId, u]));
+    expect(byId.get(fi(1))).toMatchObject({ facing: 'front', xFromMm: 3000, xToMm: 3600 });
+    expect(byId.get(fi(2))).toMatchObject({ xFromMm: 1500, xToMm: 2400 });
+    // door_left (local toMm edge) lies on the viewer's left = the smaller x.
+    expect(byId.get(fi(1))!.fronts[0]).toMatchObject({ kind: 'door_left', xFromMm: 3002, xToMm: 3598 });
+    expect(wall.openings!.map((o) => [o.openingId, o.xFromMm, o.xToMm])).toEqual([['open-a1', 1400, 2400]]);
+  });
+
+  it('las vistas de muro son estables entre renders', () => {
+    expect(planSpaceViews(scene('U'), 'space-cocina').walls).toEqual(planSpaceViews(scene('U'), 'space-cocina').walls);
+  });
+});
+
+describe('escala de impresión (#1673)', () => {
+  it('elige la escala estándar más fina que entra en el área del plano', async () => {
+    const { planPrintScale, PLAN_PRINT_AREA_MM } = await import('./print');
+    expect(planPrintScale(3600, 2600)).toBe(20); // 180 × 130 mm at 1:20
+    expect(planPrintScale(PLAN_PRINT_AREA_MM.widthMm * 25, 100)).toBe(25);
+    expect(planPrintScale(PLAN_PRINT_AREA_MM.widthMm * 25 + 1, 100)).toBe(50);
+    expect(planPrintScale(10_000_000, 10)).toBe(1000);
   });
 });

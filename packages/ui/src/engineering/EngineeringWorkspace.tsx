@@ -15,6 +15,7 @@
  * plan exports (PDF/PTX/ZIP) connect to the same generated plan.
  */
 
+import type { PlanSceneInput } from '@granete/domain';
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Factory, FileCheck, Printer, Send } from 'lucide-react';
 
@@ -371,6 +372,8 @@ export function EngineeringWorkspace({
     readonly releaseLabel: string;
     /** «Revisión N» (Plano, engineering layers). */
     readonly revisionLabel: string;
+    /** #1673 PS-10 — the shell's PDF export of the scene for a moment. */
+    readonly onExportPdf?: (scene: PlanSceneInput, variant: 'engineering' | 'production') => void | Promise<void>;
   };
 }): ReactNode {
   const [activeTab, setActiveTabState] = useState<EngineeringTab>(
@@ -755,7 +758,15 @@ export function EngineeringWorkspace({
             resolveMediaUrl={resolveMediaUrl}
             onExportElevations={documentExportsDisabled ? undefined : onExportElevations}
             exportBusy={exportBusy}
-            plan={plan ? { state: plan.state, pinnedLabel: plan.releaseLabel } : undefined}
+            plan={
+              plan
+                ? {
+                    state: plan.state,
+                    pinnedLabel: plan.releaseLabel,
+                    onExportPdf: plan.onExportPdf ? (scene: PlanSceneInput) => plan.onExportPdf?.(scene, 'production') : undefined,
+                  }
+                : undefined
+            }
           />
         )}
         {/* #1668 PS-5 — the engineering plan of the pinned revision (codes,
@@ -763,7 +774,13 @@ export function EngineeringWorkspace({
             «vista provisional» notice. */}
         {activeTab === 'plano' &&
           (plan ? (
-            <PlanSheet state={plan.state} variant="engineering" pinnedLabel={plan.revisionLabel} data-testid="eng-plan-sheet" />
+            <PlanSheet
+              state={plan.state}
+              variant="engineering"
+              pinnedLabel={plan.revisionLabel}
+              onExportPdf={plan.onExportPdf ? (scene) => plan.onExportPdf?.(scene, 'engineering') : undefined}
+              data-testid="eng-plan-sheet"
+            />
           ) : (
             <p className="prod-vistas__hint" data-testid="eng-plan-unpinned">
               El plano de ingeniería se fija a la revisión exacta de una liberación. Abrí la obra desde su liberación para verlo.

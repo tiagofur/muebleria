@@ -670,9 +670,9 @@ describe('ProjectPresentationMode', () => {
     fireEvent.click(screen.getByTestId('presentation-slide-tab-1'));
     // #1670: the presentation's ambient tabs drive the sales PlanSheet (its
     // own tabs hide), the plan scene keyed by the same Proyectar space ids.
-    const svg = () => within(screen.getByTestId('presentation-plan-sheet')).getByRole('img');
+    const svg = () => screen.getByTestId('presentation-plan-sheet-svg');
     expect(svg().getAttribute('aria-label')).toContain('Plano de Cocina');
-    expect(within(screen.getByTestId('presentation-plan-sheet')).queryByRole('tablist')).toBeNull();
+    expect(within(screen.getByTestId('presentation-plan-sheet')).queryByRole('tablist', { name: 'Ambientes del plano' })).toBeNull();
 
     fireEvent.click(screen.getByTestId('presentation-space-tab-sp-lav'));
     expect(svg().getAttribute('aria-label')).toContain('Plano de Lavandería');

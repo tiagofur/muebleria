@@ -161,8 +161,9 @@ import {
   createApiHardwareAssetService,
   type WorkshopKitTemplateRow,
 } from '@granete/storage';
-import { GlbAssetSourceProvider, PlanSceneSourceProvider } from '@granete/ui';
+import { GlbAssetSourceProvider, PlanSceneSourceProvider, type ExportPlanPdf } from '@granete/ui';
 import { makeUsePlanScene } from './engineeringPlanScene';
+import { downloadPlanSheetPdf, type PlanPdfFacts } from './exportPlanSheet';
 import { useApiGlbAssetSource } from './glbAssetSource';
 import {
   deriveEngineeringWorkshopOccurrenceView,
@@ -935,6 +936,33 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [session, authToken, JSON.stringify(planSceneScopeKey)],
   );
+  // #1673 PS-10 — «Descargar PDF» of every plan sheet: the scene on screen,
+  // the project's name, the customer's name and the EXACT pinned release's
+  // own releasedAt (no other date stands in for it).
+  const runPlanPdf = useCallback(async (run: () => ReturnType<typeof downloadPlanSheetPdf>) => {
+    const result = await run();
+    const toast = getUiStoreState().toast;
+    if (!result.ok) {
+      toast({ type: 'error', message: result.message });
+      return;
+    }
+    toast({ type: 'success', message: `✓ ${result.fileName} ${result.delivery === 'saved' ? 'guardado' : 'descargado'} (${result.pages} ${result.pages === 1 ? 'hoja' : 'hojas'})` });
+  }, []);
+  const exportPlanPdf = useCallback<ExportPlanPdf>(
+    async ({ projectId, designRevisionId, scene, variant, pinnedLabel }) => {
+      const project = projects.find((p) => p.id === projectId);
+      const release = project?.resolvedProductionRelease;
+      const facts: PlanPdfFacts = {
+        projectName: project?.name ?? 'Proyecto',
+        customerName: project ? resolveCustomerName(project.customerId, customers) : null,
+        pinnedLabel,
+        // Only the release this sheet is pinned to dates it.
+        releasedAt: designRevisionId && release?.designRevisionId === designRevisionId ? release.releasedAt ?? null : null,
+      };
+      await runPlanPdf(() => downloadPlanSheetPdf(scene, variant, facts));
+    },
+    [projects, customers, runPlanPdf],
+  );
   const paymentRenderers = usePaymentRenderers({
     session,
     authToken,
@@ -1119,7 +1147,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
   return (
 
     <GlbAssetSourceProvider source={glbAssetSource}>
-    <PlanSceneSourceProvider usePlanScene={usePlanScene}>
+    <PlanSceneSourceProvider usePlanScene={usePlanScene} exportPlanPdf={exportPlanPdf}>
     <AppShell
       activeId={navId}
       onNavigate={onNavigate}
@@ -1641,6 +1669,16 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                     state: engineeringPlanState,
                     releaseLabel: `Liberación ${engineeringReleaseContext.release.release_number}`,
                     revisionLabel: `Revisión ${engineeringReleaseContext.release.design_revision_number}`,
+                    onExportPdf: (scene, variant) =>
+                      runPlanPdf(() =>
+                        downloadPlanSheetPdf(scene, variant, {
+                          projectName: engProject.name,
+                          customerName: resolveCustomerName(engProject.customerId, customers),
+                          // The sheet is pinned through the release: name both.
+                          pinnedLabel: `Liberación ${engineeringReleaseContext.release.release_number} · Revisión ${engineeringReleaseContext.release.design_revision_number}`,
+                          releasedAt: engineeringReleaseContext.release.released_at,
+                        }),
+                      ),
                   }
                 : undefined
             }
