@@ -100,6 +100,29 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
 - **Fixture `contracts/fixtures/planScene.contract.json`:** 4 escenas golden (lineal; L; U; L con isla, vanos, servicios, obstáculo y dos ambientes) y casos inválidos con su código exacto. Go y TS los corren igual.
 - **Prueba negativa del contrato:** ningún esquema de cotización, BOM, ítems de diseño, orden de producción o snapshot de manufactura alcanza `Room*`/`Plan*`, y el manifest de publicación de SketchUp sigue cerrado (DT-8). La prueba en runtime (cambiar un muro no cambia BOM, precio ni fingerprint) llega con la persistencia de PS-2/PS-6.
 
+### 3.6 Proyección implementada (PS-2, #1665)
+
+- **Endpoint:** `GET /api/projects/{projectId}/plan-scene[?designRevisionId=]` (`getProjectPlanScene`).
+  - Requiere auth y `RoleCanAccessProjects`, y se lee bajo RLS.
+  - Un proyecto invisible para la organización responde 404, igual que uno inexistente. La organización fabricante sí lo ve.
+  - Una revisión desconocida o de otro proyecto responde 404 explícito, nunca `latest` ni el borrador.
+  - Antes de servir corre el guard de integridad de PS-1. Un plano guardado inconsistente responde 409 con sus códigos.
+- **Borrador** (sin `designRevisionId`, `isDraft = true`):
+  - Muros y vanos salen de `projects.kitchen_layout` (Proyectar). Los planos sin `spaces` se convierten en `space-main` «Cocina».
+  - Las reglas espejan las de `kitchenLayout.ts`: encadenado de muros, yaw cardinal, origen sobre el muro, zócalo y altura de alacena.
+  - Proyectar no modela espesor ni alto de muro, así que se dibujan con 100 / 2400 mm (presentación, `measureIntent = preliminary`).
+  - **Muebles:** cada colocación `itemId#instanceIndex` corresponde a la unidad física de esa línea en orden de vínculo, la misma convención que el pricing del diseño. La caja sale de `engine.PlanFootprintDims` (medida a medida → preset → módulo → estructura).
+  - Una colocación sin unidad física no se dibuja. Una unidad sin colocar genera el aviso `FURNITURE_UNPLACED`.
+  - `capturedAt` es la última actualización del proyecto: no existe un timestamp propio del plano.
+- **Revisión fijada** (`isDraft = false`):
+  - Los ítems exactos de la revisión, con su `transform` y las medidas de sus parámetros.
+  - Quedan libres en planta (`wallId` null): nunca un muro adivinado por geometría.
+  - Hasta PS-6 el recinto declara la fuente `proyectar`. Los muros de SketchUp mandarán cuando la publicación los traiga.
+- **Pendiente:**
+  - las medidas y servicios del Survey sobre muros (PS-12) y la conciliación con la obra (PS-13);
+  - el `roomGeometry` de SketchUp (PS-6);
+  - la simbología de frentes (PS-8).
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

@@ -137,6 +137,7 @@ import type {
   PasswordResetIssuanceResponse,
   PasswordResetRequest,
   PasswordResetRequestResponse,
+  PlanScene,
   PlatformOrganization,
   PlatformUser,
   PrepareDesignPublishRequest,
@@ -305,6 +306,7 @@ export abstract class GeneratedGraneteApiClient {
   listCustomerSummaries(token: string, signal?: AbortSignal): Promise<ReadonlyArray<CustomerSummary>> { return this.request("GET", "/customers/summaries", { arrayOf: "CustomerSummary", token, signal }); }
   bootstrapProjectDesign(token: string, body: ProjectDesignBootstrapRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ProjectDesignBootstrapResponse> { return this.request("POST", "/projects:bootstrap-design", { schema: "ProjectDesignBootstrapResponse", token, bodySchema: "ProjectDesignBootstrapRequest", body, idempotencyKey: key, signal }); }
   listProjectCommercialSummaries(token: string, signal?: AbortSignal): Promise<ReadonlyArray<ProjectCommercialSummary>> { return this.request("GET", "/projects/commercial-summaries", { arrayOf: "ProjectCommercialSummary", token, signal }); }
+  getProjectPlanScene(token: string, projectId: string, signal?: AbortSignal): Promise<PlanScene> { return this.request("GET", `/projects/${encodeURIComponent(projectId)}/plan-scene`, { schema: "PlanScene", token, signal }); }
   getProjectGrip(token: string, projectId: string, signal?: AbortSignal): Promise<ProjectGrip> { return this.request("GET", `/projects/${encodeURIComponent(projectId)}/grip`, { schema: "ProjectGrip", token, signal }); }
   setProjectGrip(token: string, projectId: string, version: number, body: ProjectGripWrite, signal?: AbortSignal): Promise<ProjectGrip> { return this.request("PUT", `/projects/${encodeURIComponent(projectId)}/grip`, { schema: "ProjectGrip", token, ifMatch: version, bodySchema: "ProjectGripWrite", body, signal }); }
   setFurnitureGripOverrides(token: string, projectId: string, version: number, body: FurnitureGripOverridesWrite, signal?: AbortSignal): Promise<ProjectGrip> { return this.request("PUT", `/projects/${encodeURIComponent(projectId)}/grip/furniture`, { schema: "ProjectGrip", token, ifMatch: version, bodySchema: "FurnitureGripOverridesWrite", body, signal }); }
