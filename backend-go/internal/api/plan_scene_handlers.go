@@ -59,8 +59,11 @@ func (s *Server) HandleProjectPlanScene(w http.ResponseWriter, r *http.Request) 
 	// broken reference is reported, never rendered silently.
 	if issues := PlanSceneIssues(scene); len(issues) > 0 {
 		slog.Warn("plan scene integrity", "project", projectID, "revision", revisionID, "issues", issues)
+		// The codes ride details.planSceneIssues so clients name them without
+		// parsing the message (PS-5).
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict,
-			"el plano guardado tiene datos inconsistentes ("+strings.Join(issues, ", ")+")", nil)
+			"el plano guardado tiene datos inconsistentes ("+strings.Join(issues, ", ")+")",
+			map[string]any{"planSceneIssues": issues})
 		return
 	}
 	respondWithJSON(w, http.StatusOK, scene)

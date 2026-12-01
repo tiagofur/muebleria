@@ -22,11 +22,10 @@ import {
 } from '../preview3d/boardPartVisual';
 import { resolveProject3DPreview } from '../preview3d/project3dPreview';
 import type { Module3DCatalogInput } from '../modules/module3dPreview';
-import { PresentationKitchenPlanSlide } from '../projects/components/PresentationKitchenPlanSlide';
 import { PaintModeField } from '../preview3d/PaintModeField';
 import { MaterialSurfaceModeField } from '../preview3d/MaterialSurfaceModeField';
 import { ProductionElevationPreview } from './ProductionElevationPreview';
-import { ProductionIslandPreview } from './ProductionIslandPreview';
+import { PlanSheet, type PlanSheetState } from '../planSheet';
 import {
   FurnitureScene3D,
 } from '../preview3d/FurnitureScene3D';
@@ -42,6 +41,12 @@ export type ProductionOrderViewsPanelProps = {
   readonly resolveMediaUrl?: (url: string | undefined) => string | undefined;
   readonly onExportElevations?: () => void | Promise<void>;
   readonly exportBusy?: boolean;
+  /**
+   * #1668 PS-5 — the plan of the EXACT pinned release (its design revision),
+   * resolved by the shell. Absent = no release pinned: the plan is not drawn
+   * from the live project (production never reads «latest»).
+   */
+  readonly plan?: { readonly state: PlanSheetState; readonly pinnedLabel: string };
 };
 
 export function ProductionOrderViewsPanel({
@@ -51,6 +56,7 @@ export function ProductionOrderViewsPanel({
   resolveMediaUrl,
   onExportElevations,
   exportBusy = false,
+  plan,
 }: ProductionOrderViewsPanelProps): ReactNode {
   const [useR3f, setUseR3f] = useState(false);
   const [colorMode, setColorMode] = useState<BoardColorMode>('material');
@@ -122,13 +128,6 @@ export function ProductionOrderViewsPanel({
     () =>
       groupedElevations
         ? elevationGroups.filter((g) => g.walls.length > 0)
-        : [],
-    [groupedElevations, elevationGroups],
-  );
-  const islandGroups = useMemo(
-    () =>
-      groupedElevations
-        ? elevationGroups.filter((g) => g.islands.length > 0)
         : [],
     [groupedElevations, elevationGroups],
   );
@@ -234,26 +233,22 @@ export function ProductionOrderViewsPanel({
       >
       <section
         className="prod-vistas__section"
-        aria-label="Planta de cocina"
+        aria-label="Plano de la liberación"
         data-testid="prod-vistas-planta"
       >
-        <h4 className="prod-hub__section-title">Planta</h4>
-        <p className="prod-vistas__hint">
-          Solo lectura — códigos y posiciones de la obra aceptada. Sin edición
-          de muros ni placements.
-        </p>
-        <PresentationKitchenPlanSlide
-          project={project}
-          modules={modules}
-          selectedSpaceId={activeSpaceId}
-          onSelectedSpaceIdChange={
-            activeSpaceId ? setViewsSpaceId : undefined
-          }
-          panelThickness={{
-            materials: catalog.materials,
-            projectLevelChoices: project.projectLevelChoices,
-          }}
-        />
+        <h4 className="prod-hub__section-title">Plano</h4>
+        {plan ? (
+          <PlanSheet
+            state={plan.state}
+            variant="production"
+            pinnedLabel={plan.pinnedLabel}
+            data-testid="prod-vistas-plan-sheet"
+          />
+        ) : (
+          <p className="prod-vistas__hint" data-testid="prod-vistas-plan-unpinned">
+            El plano de producción se fija a una liberación exacta. Abrí la obra desde su liberación para verlo.
+          </p>
+        )}
       </section>
 
       <section
@@ -303,51 +298,6 @@ export function ProductionOrderViewsPanel({
           </p>
         ) : null}
       </section>
-
-      {elevations.islands.length > 0 ? (
-        <section
-          className="prod-vistas__section"
-          aria-label="Fichas de islas"
-          data-testid="prod-vistas-islands"
-        >
-          <h4 className="prod-hub__section-title">Islas (libres)</h4>
-          <p className="prod-vistas__hint">
-            Ubicación libre en planta — no se proyectan en alzados de muro. Cada
-            isla tiene su ficha con medidas y posición.
-          </p>
-          {groupedElevations ? (
-            <div className="prod-vistas__elev-groups" data-testid="prod-island-groups">
-              {islandGroups.map((group) => (
-                <div
-                  key={group.spaceId}
-                  className="prod-vistas__elev-group"
-                  data-testid={`prod-island-group-${group.spaceId}`}
-                >
-                  <h5 className="prod-vistas__group-title">{group.spaceName}</h5>
-                  <div className="prod-vistas__island-list">
-                    {group.islands.map((island) => (
-                      <ProductionIslandPreview
-                        key={`${island.spaceId}-${island.itemId}-${island.instanceIndex}`}
-                        island={island}
-                        showSpace={false}
-                      />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="prod-vistas__island-list">
-              {elevations.islands.map((island) => (
-                <ProductionIslandPreview
-                  key={`${island.spaceId}-${island.itemId}-${island.instanceIndex}`}
-                  island={island}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      ) : null}
 
       <section
         className="prod-vistas__section prod-vistas__section--3d"

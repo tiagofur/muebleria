@@ -229,5 +229,13 @@ func TestHandleProjectPlanScene(t *testing.T) {
 		if rr.Code != http.StatusConflict || !strings.Contains(rr.Body.String(), "DUPLICATE_ID") {
 			t.Fatalf("status = %d (%s)", rr.Code, rr.Body.String())
 		}
+		var envelope openapi.ApiError
+		if err := json.Unmarshal(rr.Body.Bytes(), &envelope); err != nil {
+			t.Fatal(err)
+		}
+		issues, _ := envelope.Details["planSceneIssues"].([]any)
+		if len(issues) != 1 || issues[0] != "DUPLICATE_ID" {
+			t.Fatalf("the 409 must carry the issue codes in details.planSceneIssues: %+v", envelope.Details)
+		}
 	})
 }

@@ -7,6 +7,7 @@
  * shell plumbing; location/navigation are read by the hook.
  */
 
+import { engineeringPlanSceneQueryKey, useEngineeringPlanScene } from '../engineeringPlanScene';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -178,6 +179,28 @@ export function useEngineeringShellState({
       sessionScope ? sessionScopeKey(sessionScope) : ['no-session'],
       routeEngineeringProjectId ?? 'no-project',
       routeEngineeringReleaseId ?? 'no-release',
+    ),
+  });
+  // #1668 PS-5 — the plan of the SAME pinned release: its exact design
+  // revision (never latest), stale when the design moved on.
+  const engineeringPlanState = useEngineeringPlanScene({
+    baseUrl: DEFAULT_API_BASE,
+    token: session === 'auth' ? authToken : null,
+    projectId:
+      engineeringReleaseContext.kind === 'ready' && routeEngineeringProjectId
+        ? routeEngineeringProjectId
+        : null,
+    pin:
+      engineeringReleaseContext.kind === 'ready'
+        ? {
+            designRevisionId: engineeringReleaseContext.release.design_revision_id,
+            currentDesignRevisionId: engineeringReleaseContext.release.staleness.current_design_revision_id,
+          }
+        : null,
+    queryKey: engineeringPlanSceneQueryKey(
+      sessionScope ? sessionScopeKey(sessionScope) : ['no-session'],
+      routeEngineeringProjectId ?? 'no-project',
+      engineeringReleaseContext.kind === 'ready' ? engineeringReleaseContext.release.design_revision_id : 'no-revision',
     ),
   });
   // #793 — neutral frozen label projection of the SAME verified demand
@@ -428,6 +451,7 @@ export function useEngineeringShellState({
     engineeringCommandBusy,
     engineeringCommandError,
     engineeringDemandContext,
+    engineeringPlanState,
     engineeringReleaseContext,
     engineeringStateContext,
     factoryConstructionPolicy,

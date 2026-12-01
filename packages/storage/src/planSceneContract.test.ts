@@ -53,3 +53,50 @@ describe('contrato PlanScene (#1664)', () => {
     expect(() => parsePlanScene(scene)).toThrow(/no additional property/);
   });
 });
+
+describe('getPinnedPlanScene (#1668)', () => {
+  const jsonResponse = (status: number, body: unknown): Response =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+  it('fija la revisión exacta por query y valida la escena', async () => {
+    const { GraneteApiClient } = await import('./apiClient');
+    const golden = fixture.valid[2]!.scene as { designRevisionId: string };
+    const calls: string[] = [];
+    const client = new GraneteApiClient('https://api.test', (async (url: string) => {
+      calls.push(url);
+      return jsonResponse(200, golden);
+    }) as unknown as typeof fetch);
+    const scene = await client.getPinnedPlanScene('t', 'p-1', golden.designRevisionId);
+    expect(calls).toEqual([`https://api.test/projects/p-1/plan-scene?designRevisionId=${golden.designRevisionId}`]);
+    expect(scene.isDraft).toBe(false);
+  });
+
+  it('sin revisión pide el borrador; una escena inconsistente no se acepta', async () => {
+    const { GraneteApiClient } = await import('./apiClient');
+    const broken = fixture.invalid[0]!.scene;
+    const calls: string[] = [];
+    const client = new GraneteApiClient('https://api.test', (async (url: string) => {
+      calls.push(url);
+      return jsonResponse(200, broken);
+    }) as unknown as typeof fetch);
+    await expect(client.getPinnedPlanScene('t', 'p-1', null)).rejects.toBeInstanceOf(PlanSceneContractError);
+    expect(calls).toEqual(['https://api.test/projects/p-1/plan-scene']);
+  });
+
+  it('el 409 del servidor trae los códigos en details.planSceneIssues', async () => {
+    const { GraneteApiClient } = await import('./apiClient');
+    const { GraneteApiError } = await import('./apiErrors');
+    const client = new GraneteApiClient('https://api.test', (async () =>
+      jsonResponse(409, {
+        code: 'CONFLICT',
+        message: 'el plano guardado tiene datos inconsistentes (DUPLICATE_ID)',
+        fieldErrors: {},
+        requestId: 'r',
+        retryable: false,
+        details: { planSceneIssues: ['DUPLICATE_ID'] },
+      })) as unknown as typeof fetch);
+    const error = await client.getPinnedPlanScene('t', 'p-1', null).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(GraneteApiError);
+    expect((error as InstanceType<typeof GraneteApiError>).payload.details.planSceneIssues).toEqual(['DUPLICATE_ID']);
+  });
+});

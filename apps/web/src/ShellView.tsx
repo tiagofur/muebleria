@@ -971,6 +971,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     engineeringCommandBusy,
     engineeringCommandError,
     engineeringDemandContext,
+    engineeringPlanState,
     engineeringReleaseContext,
     engineeringStateContext,
     factoryConstructionPolicy,
@@ -1624,6 +1625,15 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
             key={`${engProject.id}:${routeEngineeringReleaseId ?? 'legacy'}`}
             project={engProject}
             releaseContext={engReleaseContext}
+            plan={
+              engineeringPlanState && engineeringReleaseContext.kind === 'ready'
+                ? {
+                    state: engineeringPlanState,
+                    releaseLabel: `Liberación ${engineeringReleaseContext.release.release_number}`,
+                    revisionLabel: `Revisión ${engineeringReleaseContext.release.design_revision_number}`,
+                  }
+                : undefined
+            }
             modules={engModules}
             catalog={catalog}
             catalog3d={
