@@ -85,6 +85,21 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
 | Revisión fijada | borrador permitido (marcado) | revisión exacta | release exacto | release exacto |
 | Estados | loading / error / stale / offline / blocked distintos en todas |
 
+### 3.5 Contrato implementado (PS-1, #1664)
+
+- **Esquemas OpenAPI** en `contracts/openapi/granete-api.v1.yaml`, todavía sin endpoints (llegan con PS-2):
+  - `RoomGeometry`: `spaces[]` y `provenance` (`RoomGeometrySource`, `RoomMeasureIntent`, `capturedAt`, `revisionRef`).
+  - `RoomSpace`, `RoomWall` (`start`/`end` `[x, y]` en la cara interior del muro; el recinto queda del lado `faceSide`), `RoomWallOpening`, `RoomUtility` y `RoomObstacle`.
+  - `PlanScene`, `PlanFurnitureFootprint` (`footprintMm`, `transform {translationMm, yawDeg}`, `elevation`, `plinthMm`) y `PlanSceneWarning` (`MEASURE_MISMATCH`, `SOURCE_CONFLICT`, `FURNITURE_UNPLACED`, `REVISION_STALE`).
+  - Los tipos Go y TS son generados; ninguno se escribe a mano.
+- **Puntos de servicio y obstáculos:** van sobre un muro (`wallId` + `offsetMm`) o libres en planta (`positionMm [x, y]`, por ejemplo el desagüe de una isla). Siempre exactamente uno de los dos.
+- **Reglas de integridad**, además del esquema: IDs únicos, referencias a muros y ambientes existentes, vanos dentro de su muro, ancla única, footprints positivos con `placement` coherente con `wallId`, y fijación de revisión (borrador ⇔ sin revisión; fuente `sketchup` ⇔ `revisionRef` = revisión fijada).
+  - Go: `api.PlanSceneIssues`, el guard que usará PS-2.
+  - TS: `planSceneIssues` / `parsePlanScene` en `@granete/storage`.
+  - Un error reporta sólo su causa raíz, nunca una cascada.
+- **Fixture `contracts/fixtures/planScene.contract.json`:** 4 escenas golden (lineal; L; U; L con isla, vanos, servicios, obstáculo y dos ambientes) y casos inválidos con su código exacto. Go y TS los corren igual.
+- **Prueba negativa del contrato:** ningún esquema de cotización, BOM, ítems de diseño, orden de producción o snapshot de manufactura alcanza `Room*`/`Plan*`, y el manifest de publicación de SketchUp sigue cerrado (DT-8). La prueba en runtime (cambiar un muro no cambia BOM, precio ni fingerprint) llega con la persistencia de PS-2/PS-6.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

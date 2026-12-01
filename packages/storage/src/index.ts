@@ -21,6 +21,13 @@ export { GraneteApiError, GraneteNetworkError, ModuleVersionUnknownError, parseA
 export type * from './openapi/generated/types';
 export { parseGenerated, parseGeneratedArray } from './openapi/generated/types';
 export {
+  PLAN_SCENE_ISSUE_CODES,
+  PlanSceneContractError,
+  parsePlanScene,
+  planSceneIssues,
+  type PlanSceneIssueCode,
+} from './planSceneContract';
+export {
   breakdownFromApi,
   catalogFromApi,
   projectToApi,
