@@ -339,7 +339,14 @@ func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Contex
 	// the command AND the preflight verdict — a partial opening never freezes.
 	var openings map[string]engine.ReleaseUnitOpening
 	if openingGoverned {
-		openings, err = s.resolveReleaseOpenings(ctx, gripCtx, resolvedItems, catalog)
+		var frozenRuns []domain.QuoteCommercialGripRun
+		if quoteRevisionID != "" {
+			frozenRuns, err = s.loadQuotedReleaseGripRuns(ctx, quoteRevisionID)
+			if err != nil {
+				return nil, err
+			}
+		}
+		openings, err = s.resolveReleaseOpenings(ctx, gripCtx, resolvedItems, catalog, frozenRuns)
 		if err != nil {
 			preflight = preflightBlockedByOpeningRelease(preflight, err)
 			return &releaseGateOutcome{items: items, preflight: preflight},
@@ -458,8 +465,60 @@ func preflightBlockedByOpeningRelease(ready *domain.ManufacturingPreflightResult
 // between-profile run per between edge of the unit's stack. The first
 // incomplete resolution fails the whole gate with an actionable reason:
 // fronts at definition dimensions or missing member demand can never freeze.
-func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *releaseGripContext, items []domain.DesignRevisionItem, catalog domain.Catalog) (map[string]engine.ReleaseUnitOpening, error) {
+//
+// #1584: the top gola runs across furniture reach production too. A quoted
+// release replays the runs the quote froze (frozenRuns non-nil, possibly
+// empty: production buys what was sold); a quote-less release detects them
+// from the revision items (transform, room and breaks). Run members drop
+// their own top lines and the anchor carries the run's lines — the same
+// derivation the quote runs (designGripRuns + ResolveGripRunBOM).
+func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *releaseGripContext, items []domain.DesignRevisionItem, catalog domain.Catalog, frozenRuns []domain.QuoteCommercialGripRun) (map[string]engine.ReleaseUnitOpening, error) {
 	openings := make(map[string]engine.ReleaseUnitOpening, len(items))
+	type golaUnit struct {
+		interiorWidth int
+		placement     engine.OpeningGripPlacement
+		recipe        *domain.GripSnapshotRecipe
+	}
+	golaUnits := map[string]golaUnit{}
+	runStates := []designOpeningUnitState{}
+	for _, item := range items {
+		snapshot := gripCtx.effectiveReleaseSnapshot(item.FurnitureInstanceID)
+		if snapshot == nil || domain.ValidateGripSnapshotShape(snapshot) != nil {
+			continue
+		}
+		recipe, recipeErr := snapshot.GripRecipeFor(catalogModuleType(catalog, item.FurnitureDefinitionID))
+		if recipeErr != nil || recipe == nil || recipe.Mode != domain.GripModeGola {
+			continue
+		}
+		widthMm, heightMm, ok := releaseOpeningDims(item)
+		dims := domain.CommercialDimsFromParameters(item.Parameters)
+		if !ok || dims == nil {
+			continue
+		}
+		placement, err := releaseGripPlacement(catalog, item, recipe, widthMm, heightMm, dims.DepthMm)
+		if err != nil {
+			continue
+		}
+		unit := designOpeningUnit{
+			FurnitureInstanceID: item.FurnitureInstanceID, FurnitureDefinitionID: item.FurnitureDefinitionID,
+			Parameters: item.Parameters, MaterialChoices: item.MaterialChoices,
+			Transform: item.Transform, RoomID: item.RoomID, GripRunBreaks: item.GripRunBreaks,
+		}
+		golaUnits[item.FurnitureInstanceID] = golaUnit{
+			interiorWidth: releaseOpeningInteriorWidth(item.FurnitureDefinitionID, widthMm, catalog),
+			placement:     placement, recipe: recipe,
+		}
+		runStates = append(runStates, designOpeningUnitState{
+			unit: unit, recipe: recipe, dims: dims, placement: placement,
+			sideThickness: openingQuoteSideThickness(unit, catalog),
+		})
+	}
+	runOf := map[string]engine.GripRun{}
+	for _, run := range designGripRuns(runStates, frozenRuns) {
+		for _, member := range run.MemberIDs {
+			runOf[member] = run
+		}
+	}
 	for _, item := range items {
 		snapshot := gripCtx.effectiveReleaseSnapshot(item.FurnitureInstanceID)
 		if snapshot == nil {
@@ -505,6 +564,11 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 			if err != nil {
 				return nil, err
 			}
+			run, inRun := runOf[item.FurnitureInstanceID]
+			if inRun {
+				// The run buys this member's top profile (§15.6).
+				placement.TopGrip = false
+			}
 			resolvedLines, bomErr := engine.ResolveProjectGripBOM(engine.ProjectGripBOMInput{
 				CabinetInteriorWidthMm: interiorWidth,
 				Ends:                   engine.OpeningBOMDefaultEnds,
@@ -516,6 +580,14 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 				return nil, fmt.Errorf("el BOM de la apertura no puede resolverse (%s) para %s", bomErr.Code, item.FurnitureInstanceID)
 			}
 			lines = resolvedLines
+			if inRun && run.MemberIDs[0] == item.FurnitureInstanceID {
+				runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile),
+					engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1})
+				if runErr != nil {
+					return nil, fmt.Errorf("la corrida de gola %s no puede resolverse (%s)", run.RunID, runErr.Code)
+				}
+				lines = append(lines, runBOM.Lines...)
+			}
 		}
 		// #1536 r2: the between projections ride the SAME members (ONE
 		// projection feeds authoring, despiece and release) — and are built
@@ -1146,4 +1218,22 @@ func (s *PostgresStore) GetContextualProductionRelease(ctx context.Context, proj
 		return nil, err
 	}
 	return release, nil
+}
+
+// loadQuotedReleaseGripRuns reads the gola runs the governing quote froze
+// (#1584 §15.6). Never nil: a quote without runs (or frozen before #1584)
+// releases each furniture's own top profile, exactly as it was priced.
+func (s *PostgresStore) loadQuotedReleaseGripRuns(ctx context.Context, quoteRevisionID string) ([]domain.QuoteCommercialGripRun, error) {
+	var payload []byte
+	if err := s.db(ctx).QueryRow(ctx, `SELECT commercial_snapshot FROM quote_revisions WHERE id = $1`, quoteRevisionID).Scan(&payload); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrQuoteRevisionNotFound
+		}
+		return nil, err
+	}
+	snapshot, err := parseQuoteCommercialSnapshot(payload)
+	if err != nil || snapshot == nil || len(snapshot.GripRuns) == 0 {
+		return []domain.QuoteCommercialGripRun{}, nil
+	}
+	return append([]domain.QuoteCommercialGripRun{}, snapshot.GripRuns...), nil
 }
