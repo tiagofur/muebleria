@@ -1,7 +1,6 @@
 /**
- * Shared kitchen plan helper functions — used by both KitchenPlanPanel
- * (editor) and PresentationKitchenPlanSlide (read-only presentation).
- * Extracted to avoid DRY violations between the two components.
+ * Shared kitchen plan helper functions — used by KitchenPlanPanel (editor)
+ * and the read-only <PlanSheet> (#1670: category colours of the footprints).
  */
 
 import type {

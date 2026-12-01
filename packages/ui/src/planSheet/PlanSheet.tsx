@@ -43,6 +43,12 @@ export interface PlanSheetProps {
   readonly onSelect?: (furnitureInstanceId: string | null) => void;
   /** Furniture the host wants to point out (e.g. the installation task's unit). */
   readonly highlight?: readonly string[];
+  /**
+   * Controlled ambient (#1670): the host's own ambient tabs drive the plan
+   * and the sheet hides its internal tabs. Unknown ids fall back to the
+   * first ambient.
+   */
+  readonly spaceId?: string;
   readonly 'data-testid'?: string;
 }
 
@@ -100,13 +106,14 @@ function ReadyPlanSheet({
   selectedId,
   onSelect,
   highlight,
+  spaceId: controlledSpaceId,
   testId,
 }: PlanSheetProps & { readonly state: Extract<PlanSheetState, { status: 'ready' }>; readonly testId: string }): ReactNode {
   const drawing = useMemo(() => projectToPlan(state.scene, variant), [state.scene, variant]);
   const idPrefix = useId().replace(/:/g, '');
   const spaces = drawing.status === 'ready' ? drawing.spaces : [];
   const [spaceId, setSpaceId] = useState<string>(spaces[0]?.spaceId ?? '');
-  const space = spaces.find((s) => s.spaceId === spaceId) ?? spaces[0];
+  const space = spaces.find((s) => s.spaceId === (controlledSpaceId ?? spaceId)) ?? spaces[0];
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [pixelWidth, setPixelWidth] = useState(0);
@@ -229,7 +236,7 @@ function ReadyPlanSheet({
         badgeTone={drawing.isDraft ? 'draft' : 'pinned'}
         scale={view ? approximateScale(view, pixelWidth) : null}
       />
-      {spaces.length > 1 ? (
+      {spaces.length > 1 && controlledSpaceId === undefined ? (
         <WorkspaceTabs
           tabs={spaces.map((s) => ({ id: s.spaceId, label: s.name, count: s.footprints.length }))}
           activeTab={space?.spaceId ?? ''}

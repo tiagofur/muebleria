@@ -161,7 +161,8 @@ import {
   createApiHardwareAssetService,
   type WorkshopKitTemplateRow,
 } from '@granete/storage';
-import { GlbAssetSourceProvider } from '@granete/ui';
+import { GlbAssetSourceProvider, PlanSceneSourceProvider } from '@granete/ui';
+import { makeUsePlanScene } from './engineeringPlanScene';
 import { useApiGlbAssetSource } from './glbAssetSource';
 import {
   deriveEngineeringWorkshopOccurrenceView,
@@ -926,6 +927,14 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
       await useWorkspaceStore.getState().loadWorkspace();
     },
   });
+  // #1670 PS-7 — the plan scene source of every <ConnectedPlanSheet> (Venta
+  // draft, Instalación pinned), keyed by this session.
+  const planSceneScopeKey = sessionScope ? sessionScopeKey(sessionScope) : null;
+  const usePlanScene = useMemo(
+    () => makeUsePlanScene(DEFAULT_API_BASE, session === 'auth' ? authToken : null, planSceneScopeKey ?? ['no-session']),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [session, authToken, JSON.stringify(planSceneScopeKey)],
+  );
   const paymentRenderers = usePaymentRenderers({
     session,
     authToken,
@@ -1110,6 +1119,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
   return (
 
     <GlbAssetSourceProvider source={glbAssetSource}>
+    <PlanSceneSourceProvider usePlanScene={usePlanScene}>
     <AppShell
       activeId={navId}
       onNavigate={onNavigate}
@@ -3067,6 +3077,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           (sólo se monta con el flag localStorage del benchmark). */}
       <UsabilityBenchmarkPanel />
     </AppShell>
+    </PlanSceneSourceProvider>
     </GlbAssetSourceProvider>
   );
 }
