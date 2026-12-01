@@ -152,6 +152,26 @@ type PlanFurnitureFootprint struct {
 	Transform           PlanFootprintTransform `json:"transform"`
 	Elevation           PlanFootprintElevation `json:"elevation"`
 	PlinthMm            *float64               `json:"plinthMm,omitempty"`
+	Fronts              []PlanFootprintFront   `json:"fronts,omitempty"`
+}
+
+type PlanFrontKind string
+
+const (
+	PlanFrontKindDoorLeft  PlanFrontKind = "door_left"
+	PlanFrontKindDoorRight PlanFrontKind = "door_right"
+	PlanFrontKindDoor      PlanFrontKind = "door"
+	PlanFrontKindDrawer    PlanFrontKind = "drawer"
+	PlanFrontKindFlap      PlanFrontKind = "flap"
+)
+
+type PlanFootprintFront struct {
+	FrontId  string        `json:"frontId"`
+	Kind     PlanFrontKind `json:"kind"`
+	FromMm   float64       `json:"fromMm"`
+	ToMm     float64       `json:"toMm"`
+	BottomMm float64       `json:"bottomMm"`
+	TopMm    float64       `json:"topMm"`
 }
 
 type PlanSceneWarningCode string
@@ -161,6 +181,7 @@ const (
 	PlanSceneWarningCodeSourceConflict    PlanSceneWarningCode = "SOURCE_CONFLICT"
 	PlanSceneWarningCodeFurnitureUnplaced PlanSceneWarningCode = "FURNITURE_UNPLACED"
 	PlanSceneWarningCodeRevisionStale     PlanSceneWarningCode = "REVISION_STALE"
+	PlanSceneWarningCodeFrontsUnresolved  PlanSceneWarningCode = "FRONTS_UNRESOLVED"
 )
 
 type PlanSceneWarning struct {

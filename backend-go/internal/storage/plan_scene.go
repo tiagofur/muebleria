@@ -38,6 +38,29 @@ type PlanSceneUnit struct {
 	// Transform / RoomID: the pinned revision item's placement facts.
 	Transform *domain.Transform3D
 	RoomID    string
+	// Fronts (#1671 PS-8): the unit's front leaves from the governed
+	// definition-default resolve; FrontsUnresolved names why they could not
+	// be resolved (then Fronts is nil and the plan warns — never a guess).
+	Fronts           []engine.PlanFront
+	FrontsUnresolved string
+}
+
+// planSceneUnitFronts resolves a unit's fronts with its exact dims, material
+// choices and stored parameters.
+func planSceneUnitFronts(unit *PlanSceneUnit, module *domain.Module, catalog *domain.Catalog, choices map[string]string, parameters map[string]any) {
+	if module == nil {
+		unit.FrontsUnresolved = "su definición no está en el catálogo"
+		return
+	}
+	if unit.WidthMm <= 0 || unit.HeightMm <= 0 || unit.DepthMm <= 0 {
+		return // unplaceable: the projection already warns
+	}
+	fronts, err := engine.ResolvePlanFronts(*module, *catalog, engine.LayoutDims{WidthMm: unit.WidthMm, HeightMm: unit.HeightMm, DepthMm: unit.DepthMm}, choices, parameters)
+	if err != nil {
+		unit.FrontsUnresolved = err.Error()
+		return
+	}
+	unit.Fronts = fronts
 }
 
 // PlanSceneSource is everything the projection reads.
@@ -123,6 +146,7 @@ func (s *PostgresStore) GetPlanSceneSource(ctx context.Context, projectID, desig
 		} else if w, h, d, ok := engine.PlanFootprintDims(module, &catalog, "", nil); ok {
 			unit.WidthMm, unit.HeightMm, unit.DepthMm = w, h, d
 		}
+		planSceneUnitFronts(&unit, module, &catalog, item.MaterialChoices, item.Parameters)
 		source.Units = append(source.Units, unit)
 	}
 	return source, nil
@@ -156,7 +180,15 @@ func (s *PostgresStore) planSceneDraftUnits(ctx context.Context, project *domain
 	for _, item := range project.Items {
 		module := modules[item.ModuleID]
 		w, h, d, _ := engine.PlanFootprintDims(module, catalog, item.MeasurePresetID, item.CustomDims)
-		for index, instanceID := range unitsByLine[item.ID] {
+		instances := unitsByLine[item.ID]
+		if len(instances) == 0 {
+			continue
+		}
+		// One resolve per line: its units share definition, dims and choices.
+		// A quote line stores no parameters: the definition defaults.
+		lineFronts := PlanSceneUnit{WidthMm: w, HeightMm: h, DepthMm: d}
+		planSceneUnitFronts(&lineFronts, module, catalog, item.OptionChoices, nil)
+		for index, instanceID := range instances {
 			unit := PlanSceneUnit{
 				FurnitureInstanceID: instanceID, QuoteLineID: item.ID, InstanceIndex: index,
 				WidthMm: w, HeightMm: h, DepthMm: d,
@@ -164,6 +196,7 @@ func (s *PostgresStore) planSceneDraftUnits(ctx context.Context, project *domain
 			if module != nil {
 				unit.CommercialCode, unit.Label, unit.FurnitureType = module.Code, module.Name, module.FurnitureType
 			}
+			unit.Fronts, unit.FrontsUnresolved = lineFronts.Fronts, lineFronts.FrontsUnresolved
 			units = append(units, unit)
 		}
 	}

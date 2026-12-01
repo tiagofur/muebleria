@@ -3,7 +3,7 @@
  * on a wall (shared with productionElevations), and `elevationOf`, the
  * frontal view of one wall of a plan scene.
  */
-import type { PlanSceneInput } from './types';
+import type { PlanSceneFrontInput, PlanSceneInput } from './types';
 import { offsetAlongWall, planWallLength } from './walls';
 
 /** Bottom Z of a unit: wall cabinets hang at the plan's height, floor/tall units stand on their plinth. */
@@ -25,6 +25,9 @@ export interface PlanElevationUnit {
   readonly heightMm: number;
   readonly bottomZMm: number;
   readonly elevation: 'floor' | 'wall' | 'tall';
+  /** Server-resolved front leaves, in the unit frame (#1671 PS-8). */
+  readonly fronts: readonly PlanSceneFrontInput[];
+  readonly plinthMm: number | null;
 }
 
 export interface PlanElevationOpening {
@@ -61,6 +64,8 @@ export function elevationOf(scene: PlanSceneInput, spaceId: string, wallId: stri
       heightMm: f.footprintMm.heightMm,
       bottomZMm: f.transform.translationMm[2] ?? 0,
       elevation: f.elevation,
+      fronts: f.fronts ?? [],
+      plinthMm: f.plinthMm ?? null,
       instanceIndex,
     }));
   return {

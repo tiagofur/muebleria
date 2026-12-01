@@ -1,5 +1,5 @@
 {
-  "$comment": "#1664 PS-1 (ADR-0011) — escenas de plano golden y casos inválidos. Autoridad única para Go (backend-go/internal/api/plan_scene_contract_test.go) y TS (packages/storage/src/planSceneContract.test.ts). Unidades: mm, plano XY, Z arriba; un muro va de start a end por su cara interior y el recinto queda del lado faceSide.",
+  "$comment": "#1664 PS-1 (ADR-0011) — escenas de plano golden y casos inválidos. Autoridad única para Go (backend-go/internal/api/plan_scene_contract_test.go) y TS (packages/storage/src/planSceneContract.test.ts). Unidades: mm, plano XY, Z arriba; un muro va de start a end por su cara interior y el recinto queda del lado faceSide. #1671 PS-8: fronts[] (door_left/door_right/door/drawer/flap) sobre la cara frontal (y = fondo), fromMm/toMm a lo ancho y bottomMm/topMm desde la base del mueble.",
   "valid": [
     {
       "name": "lineal",
@@ -97,7 +97,17 @@
               "yawDeg": 0
             },
             "elevation": "floor",
-            "plinthMm": 100
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000011",
+                "kind": "door_left",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
           },
           {
             "furnitureInstanceId": "5c000000-0000-4000-8000-000000000002",
@@ -120,7 +130,33 @@
               "yawDeg": 0
             },
             "elevation": "floor",
-            "plinthMm": 100
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000021",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 482,
+                "topMm": 718
+              },
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000022",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 242,
+                "topMm": 478
+              },
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000023",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 2,
+                "topMm": 238
+              }
+            ]
           },
           {
             "furnitureInstanceId": "5c000000-0000-4000-8000-000000000003",
@@ -143,7 +179,17 @@
               "yawDeg": 0
             },
             "elevation": "floor",
-            "plinthMm": 100
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000031",
+                "kind": "door_right",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
           },
           {
             "furnitureInstanceId": "5c000000-0000-4000-8000-000000000004",
@@ -165,7 +211,17 @@
               ],
               "yawDeg": 0
             },
-            "elevation": "wall"
+            "elevation": "wall",
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000041",
+                "kind": "flap",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
           }
         ],
         "warnings": []
@@ -288,7 +344,17 @@
               "yawDeg": 0
             },
             "elevation": "floor",
-            "plinthMm": 100
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000051",
+                "kind": "door_right",
+                "fromMm": 2,
+                "toMm": 398,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
           },
           {
             "furnitureInstanceId": "5c000000-0000-4000-8000-000000000003",
@@ -2458,6 +2524,456 @@
               "yawDeg": 0
             },
             "elevation": "wall"
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "frente fuera de la caja del mueble",
+      "expect": [
+        "FRONT_INVALID"
+      ],
+      "scene": {
+        "projectId": "5a000000-0000-4000-8000-000000000001",
+        "designRevisionId": null,
+        "isDraft": true,
+        "roomGeometry": {
+          "spaces": [
+            {
+              "spaceId": "space-cocina",
+              "name": "Cocina",
+              "walls": [
+                {
+                  "wallId": "wall-a",
+                  "start": [
+                    0,
+                    0
+                  ],
+                  "end": [
+                    3600,
+                    0
+                  ],
+                  "thicknessMm": 150,
+                  "heightMm": 2600,
+                  "faceSide": "left"
+                }
+              ],
+              "openings": [
+                {
+                  "openingId": "open-a1",
+                  "wallId": "wall-a",
+                  "kind": "window",
+                  "offsetMm": 1200,
+                  "widthMm": 1000,
+                  "heightMm": 1200,
+                  "sillMm": 900
+                }
+              ],
+              "utilities": [
+                {
+                  "utilityId": "util-a1",
+                  "kind": "water_cold",
+                  "wallId": "wall-a",
+                  "offsetMm": 1600,
+                  "heightMm": 500,
+                  "label": "Agua fría tarja"
+                },
+                {
+                  "utilityId": "util-a2",
+                  "kind": "drain",
+                  "wallId": "wall-a",
+                  "offsetMm": 1700,
+                  "heightMm": 400,
+                  "label": "Desagüe tarja"
+                },
+                {
+                  "utilityId": "util-a3",
+                  "kind": "power",
+                  "wallId": "wall-a",
+                  "offsetMm": 300,
+                  "heightMm": 1100,
+                  "label": "Contacto"
+                }
+              ],
+              "obstacles": []
+            }
+          ],
+          "provenance": {
+            "source": "proyectar",
+            "measureIntent": "preliminary",
+            "capturedAt": "2026-11-20T15:00:00Z",
+            "revisionRef": null
+          }
+        },
+        "furniture": [
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000001",
+            "commercialCode": "BAJ-600",
+            "label": "Bajo 1P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                0,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000011",
+                "kind": "door_left",
+                "fromMm": 2,
+                "toMm": 650,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000002",
+            "commercialCode": "TARJA-900",
+            "label": "Bajo tarja",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 900,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                1200,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000021",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 482,
+                "topMm": 718
+              },
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000022",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 242,
+                "topMm": 478
+              },
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000023",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 2,
+                "topMm": 238
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000003",
+            "commercialCode": "BAJ-600",
+            "label": "Bajo 2P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                2100,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000031",
+                "kind": "door_right",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000004",
+            "commercialCode": "ALA-600",
+            "label": "Alacena 1P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 350,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                0,
+                0,
+                1450
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "wall",
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000041",
+                "kind": "flap",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
+          }
+        ],
+        "warnings": []
+      }
+    },
+    {
+      "name": "frente con id repetido",
+      "expect": [
+        "DUPLICATE_ID"
+      ],
+      "scene": {
+        "projectId": "5a000000-0000-4000-8000-000000000001",
+        "designRevisionId": null,
+        "isDraft": true,
+        "roomGeometry": {
+          "spaces": [
+            {
+              "spaceId": "space-cocina",
+              "name": "Cocina",
+              "walls": [
+                {
+                  "wallId": "wall-a",
+                  "start": [
+                    0,
+                    0
+                  ],
+                  "end": [
+                    3600,
+                    0
+                  ],
+                  "thicknessMm": 150,
+                  "heightMm": 2600,
+                  "faceSide": "left"
+                }
+              ],
+              "openings": [
+                {
+                  "openingId": "open-a1",
+                  "wallId": "wall-a",
+                  "kind": "window",
+                  "offsetMm": 1200,
+                  "widthMm": 1000,
+                  "heightMm": 1200,
+                  "sillMm": 900
+                }
+              ],
+              "utilities": [
+                {
+                  "utilityId": "util-a1",
+                  "kind": "water_cold",
+                  "wallId": "wall-a",
+                  "offsetMm": 1600,
+                  "heightMm": 500,
+                  "label": "Agua fría tarja"
+                },
+                {
+                  "utilityId": "util-a2",
+                  "kind": "drain",
+                  "wallId": "wall-a",
+                  "offsetMm": 1700,
+                  "heightMm": 400,
+                  "label": "Desagüe tarja"
+                },
+                {
+                  "utilityId": "util-a3",
+                  "kind": "power",
+                  "wallId": "wall-a",
+                  "offsetMm": 300,
+                  "heightMm": 1100,
+                  "label": "Contacto"
+                }
+              ],
+              "obstacles": []
+            }
+          ],
+          "provenance": {
+            "source": "proyectar",
+            "measureIntent": "preliminary",
+            "capturedAt": "2026-11-20T15:00:00Z",
+            "revisionRef": null
+          }
+        },
+        "furniture": [
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000001",
+            "commercialCode": "BAJ-600",
+            "label": "Bajo 1P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                0,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000011",
+                "kind": "door_left",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000002",
+            "commercialCode": "TARJA-900",
+            "label": "Bajo tarja",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 900,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                1200,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000021",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 482,
+                "topMm": 718
+              },
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000021",
+                "kind": "drawer",
+                "fromMm": 2,
+                "toMm": 898,
+                "bottomMm": 2,
+                "topMm": 478
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000003",
+            "commercialCode": "BAJ-600",
+            "label": "Bajo 2P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 560,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                2100,
+                0,
+                0
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "floor",
+            "plinthMm": 100,
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000031",
+                "kind": "door_right",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
+          },
+          {
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000004",
+            "commercialCode": "ALA-600",
+            "label": "Alacena 1P",
+            "spaceId": "space-cocina",
+            "wallId": "wall-a",
+            "placement": "wall",
+            "footprintMm": {
+              "widthMm": 600,
+              "depthMm": 350,
+              "heightMm": 720
+            },
+            "transform": {
+              "translationMm": [
+                0,
+                0,
+                1450
+              ],
+              "yawDeg": 0
+            },
+            "elevation": "wall",
+            "fronts": [
+              {
+                "frontId": "5d000000-0000-4000-8000-000000000041",
+                "kind": "flap",
+                "fromMm": 2,
+                "toMm": 598,
+                "bottomMm": 2,
+                "topMm": 718
+              }
+            ]
           }
         ],
         "warnings": []

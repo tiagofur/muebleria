@@ -43,6 +43,18 @@ export interface PlanSceneSpaceInput {
   readonly utilities: readonly PlanSceneUtilityInput[];
 }
 
+/** #1671 PS-8 — one front leaf on the unit's front face, as the server resolves it. */
+export interface PlanSceneFrontInput {
+  readonly frontId: string;
+  readonly kind: 'door_left' | 'door_right' | 'door' | 'drawer' | 'flap';
+  /** Along the width, from the unit origin. */
+  readonly fromMm: number;
+  readonly toMm: number;
+  /** From the unit's bottom. */
+  readonly bottomMm: number;
+  readonly topMm: number;
+}
+
 export interface PlanSceneFootprintInput {
   readonly furnitureInstanceId: string;
   readonly commercialCode: string;
@@ -54,6 +66,7 @@ export interface PlanSceneFootprintInput {
   readonly transform: { readonly translationMm: PlanPoint; readonly yawDeg: number };
   readonly elevation: 'floor' | 'wall' | 'tall';
   readonly plinthMm?: number | null;
+  readonly fronts?: readonly PlanSceneFrontInput[];
 }
 
 export interface PlanSceneInput {

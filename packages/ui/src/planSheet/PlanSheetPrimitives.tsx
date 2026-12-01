@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import type { DimensionChain as DomainDimensionChain, PlanDrawnFootprint, PlanDrawnOpening, PlanDrawnUtility, PlanDrawnWall } from '@granete/domain';
 import { getCategoryTheme, getPlacementCategory } from '../projects/kitchenPlanHelpers';
-import { elevationCopy, formatPlanNumber, openingCopy, utilityCopy } from './planSheetFormat';
+import { elevationCopy, formatPlanMm, formatPlanNumber, frontsSummary, openingCopy, utilityCopy } from './planSheetFormat';
 
 type Pt = readonly [number, number];
 
@@ -71,15 +71,137 @@ export function Opening({ opening, wall, fontMm }: { readonly opening: PlanDrawn
   );
 }
 
+type PlanFront = PlanDrawnFootprint['fronts'][number];
+
+/**
+ * #1671 PS-8 — the front/plinth symbols of one footprint, drawn from the
+ * server's fronts as they come (React never decides a door side or a drawer).
+ * Unit frame: corners[0] origin, corners[1] +width, corners[3] +depth; the
+ * front face is the +depth edge. Seen from the front (#414 / SketchUp
+ * adapter), the viewer's LEFT is +X: a left-hinged door turns on its toMm
+ * edge, a right-hinged one on its fromMm edge. In plan, leaves stacked at the
+ * same width range (a drawer stack) share one symbol.
+ */
+export function FrontSymbols({
+  footprint,
+  fontMm,
+  layer,
+}: {
+  readonly footprint: PlanDrawnFootprint;
+  readonly fontMm: number;
+  readonly layer: 'simple' | 'full';
+}): ReactNode {
+  const [o, x1, , y1] = footprint.corners as readonly (readonly [number, number])[];
+  if (!o || !x1 || !y1) return null;
+  const w = footprint.widthMm || 1;
+  const d = footprint.depthMm || 1;
+  const ux: Pt = [(x1[0] - o[0]) / w, (x1[1] - o[1]) / w];
+  const n: Pt = [(y1[0] - o[0]) / d, (y1[1] - o[1]) / d];
+  /** Plan point at `along` on the front face, `out` mm in front of it (negative = inside). */
+  const at = (along: number, out = 0): [number, number] =>
+    svgPoint([o[0] + ux[0] * along + n[0] * (d + out), o[1] + ux[1] * along + n[1] * (d + out)]);
+  const line = (a: [number, number], b: [number, number], className: string, key: string): ReactNode => (
+    <line key={key} className={className} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} />
+  );
+
+  const seen = new Set<string>();
+  const leaves: PlanFront[] = [];
+  for (const front of footprint.fronts) {
+    const key = `${front.kind}:${front.fromMm}:${front.toMm}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    leaves.push(front);
+  }
+  const tick = fontMm * 0.35;
+  const marks: ReactNode[] = [];
+  for (const front of leaves) {
+    const id = front.frontId;
+    const leaf = front.toMm - front.fromMm;
+    switch (front.kind) {
+      case 'door_left':
+      case 'door_right': {
+        const hinge = front.kind === 'door_left' ? front.toMm : front.fromMm;
+        const free = front.kind === 'door_left' ? front.fromMm : front.toMm;
+        // Open leaf (90°) and the swing arc from its tip back to the closed edge.
+        const steps = 16;
+        const arc: string[] = [];
+        for (let i = 0; i <= steps; i += 1) {
+          const angle = (Math.PI / 2) * (i / steps);
+          const along = hinge + (free - hinge) * Math.sin(angle);
+          arc.push(at(along, leaf * Math.cos(angle)).join(','));
+        }
+        marks.push(
+          <g key={id} className={`plan-sheet__front plan-sheet__front--door`} data-front-kind={front.kind}>
+            {line(at(hinge), at(hinge, leaf), 'plan-sheet__front-leaf', 'leaf')}
+            <polyline className="plan-sheet__front-arc" points={arc.join(' ')} />
+          </g>,
+        );
+        break;
+      }
+      case 'door':
+        marks.push(
+          <g key={id} className="plan-sheet__front plan-sheet__front--door-undeclared" data-front-kind={front.kind}>
+            {line(at(front.fromMm, tick), at(front.toMm, tick), 'plan-sheet__front-leaf', 'leaf')}
+          </g>,
+        );
+        break;
+      case 'drawer': {
+        const mid = (front.fromMm + front.toMm) / 2;
+        const head = Math.min(fontMm * 0.5, leaf / 4);
+        marks.push(
+          <g key={id} className="plan-sheet__front plan-sheet__front--drawer" data-front-kind={front.kind}>
+            {line(at(front.fromMm, tick), at(front.toMm, tick), 'plan-sheet__front-leaf', 'leaf')}
+            {line(at(mid, tick), at(mid, tick + fontMm * 1.1), 'plan-sheet__front-pull', 'pull')}
+            <polyline
+              className="plan-sheet__front-pull"
+              points={[at(mid - head, tick + fontMm * 1.1 - head), at(mid, tick + fontMm * 1.1), at(mid + head, tick + fontMm * 1.1 - head)]
+                .map((p) => p.join(','))
+                .join(' ')}
+            />
+          </g>,
+        );
+        break;
+      }
+      case 'flap':
+        marks.push(
+          <g key={id} className="plan-sheet__front plan-sheet__front--flap" data-front-kind={front.kind}>
+            <polyline
+              className="plan-sheet__front-arc"
+              points={[at(front.fromMm), at(front.fromMm, tick * 1.6), at(front.toMm, tick * 1.6), at(front.toMm)].map((p) => p.join(',')).join(' ')}
+            />
+          </g>,
+        );
+        break;
+      default:
+        break;
+    }
+  }
+  // Plinth: a drawing convention (the recessed kick line just behind the
+  // front), never a measured setback — its height is in the title/table.
+  const plinth =
+    layer === 'full' && footprint.elevation !== 'wall' && footprint.plinthMm !== null && footprint.plinthMm > 0
+      ? line(at(0, -tick), at(footprint.widthMm, -tick), 'plan-sheet__plinth', 'plinth')
+      : null;
+  if (marks.length === 0 && !plinth) return null;
+  return (
+    <g className="plan-sheet__fronts" data-testid={`plan-fronts-${footprint.furnitureInstanceId}`} aria-hidden="true">
+      {plinth}
+      {marks}
+    </g>
+  );
+}
+
 export function Footprint({
   footprint,
   fontMm,
+  frontsLayer = 'full',
   selected,
   highlighted,
   onSelect,
 }: {
   readonly footprint: PlanDrawnFootprint;
   readonly fontMm: number;
+  readonly frontsLayer?: 'simple' | 'full';
   readonly selected: boolean;
   readonly highlighted: boolean;
   readonly onSelect?: (id: string) => void;
@@ -106,7 +228,15 @@ export function Footprint({
       data-elevation={footprint.elevation}
       onClick={onSelect ? () => onSelect(footprint.furnitureInstanceId) : undefined}
     >
-      <title>{`${footprint.label} (${elevationCopy(footprint.elevation)}) · ${formatPlanNumber(footprint.widthMm)} × ${formatPlanNumber(footprint.depthMm)} mm`}</title>
+      <title>
+        {[
+          `${footprint.label} (${elevationCopy(footprint.elevation)}) · ${formatPlanNumber(footprint.widthMm)} × ${formatPlanNumber(footprint.depthMm)} mm`,
+          footprint.fronts.length > 0 ? frontsSummary(footprint.fronts) : null,
+          footprint.plinthMm !== null && footprint.plinthMm > 0 ? `zoclo ${formatPlanMm(footprint.plinthMm)}` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+      </title>
       <polygon
         className="plan-sheet__footprint-box"
         points={points.map((p) => p.join(',')).join(' ')}
@@ -114,6 +244,7 @@ export function Footprint({
         stroke={theme.strokeColor}
         strokeDasharray={theme.isDashed ? '6 4' : undefined}
       />
+      <FrontSymbols footprint={footprint} fontMm={fontMm} layer={frontsLayer} />
       <text className="plan-sheet__footprint-label" x={cx} y={cy + labelMm * 0.35} fontSize={labelMm} textAnchor="middle">
         {footprint.label}
       </text>

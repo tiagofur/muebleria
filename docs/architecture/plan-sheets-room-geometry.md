@@ -57,7 +57,7 @@ DesignRevisionItem.transform + dims resueltas ─► FurnitureFootprint ┘     
 `{ projectId, designRevisionId|null, isDraft, roomGeometry, furniture: FurnitureFootprint[], warnings[] }`
 
 - `FurnitureFootprint`: `{ furnitureInstanceId, commercialCode, label, spaceId, wallId|null, placement: 'wall'|'free', footprintMm: {w,d,h}, transform: {translationMm, yawDeg}, elevation: 'floor'|'wall'|'tall', fronts?: FrontSymbol[], plinthMm? }`
-- `fronts` (Fase 2): derivado del opening-front system en servidor (`door_left|door_right|drawer|flap|fixed`), nunca recalculado en React.
+- `fronts` (PS-8, §3.11): derivado en servidor del resolve gobernado (`door_left|door_right|door|drawer|flap`), nunca recalculado en React.
 - `warnings`: p. ej. medida SketchUp vs Survey fuera de tolerancia, mueble sin colocar, revisión stale.
 
 ### 3.3 Capa de dominio TS (`packages/domain/src/planScene/`)
@@ -168,6 +168,29 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
 - **Venta:** el modo presentación muestra `<ConnectedPlanSheet variant="sales" designRevisionId={null}>`, con el badge «Borrador». Las pestañas de ambiente de la presentación controlan el plano (`spaceId` controlado), así que se ocultan las del plano.
 - **Instalación:** `InstalacionesProjectDetail` muestra «Plano de instalación» con `variant="installation"`, fijado a `resolvedProductionRelease.designRevisionId` (fuente canónica) y con el badge «Liberación N». Sin liberación se muestra un aviso, nunca el plano vivo.
 - **Un solo visor de planta de sólo lectura:** se borró `PresentationKitchenPlanSlide` junto con sus tests y su CSS. Quedan sólo los editores de Proyectar (`KitchenPlanPanel`, `ProjectSpatialStudio`), cuya edición está excluida.
+
+### 3.11 Simbología de frentes y zoclo (PS-8, #1671)
+
+- **Contrato:** `PlanFurnitureFootprint.fronts[]` (`PlanFootprintFront`: `frontId`, `kind`, `fromMm`/`toMm` a lo ancho desde el origen del mueble, `bottomMm`/`topMm` desde su base) sobre la cara frontal (y = fondo, la del lado opuesto al muro). `PlanFrontKind`: `door_left | door_right | door | drawer | flap`.
+  - `door` es una hoja con bisagra cuya apertura la definición no declara (sin parámetro `doorSwing`): se dibuja sin arco, nunca con un lado adivinado.
+  - `fixed` del borrador se retiró: ningún origen del servidor lo produce todavía.
+  - Nuevo código de integridad `FRONT_INVALID` (frente fuera de la caja o invertido); los ids de frente repetidos son `DUPLICATE_ID`. Nuevo aviso `FRONTS_UNRESOLVED`.
+- **Origen (servidor):** `engine.ResolvePlanFronts` corre el mismo resolve gobernado por defecto de definición que usa el routing de la liberación (`ResolveAuthoringLayout`), con las medidas, elecciones de material y parámetros exactos de la unidad.
+  - Los frentes son las tablas publicadas de los slots `puerta` / `frente_cajon` (nunca las tiras de apertura).
+  - El lado de bisagra es el `pivotSide` del movimiento que el resolve deriva de `doorSwing`.
+  - En borrador, la línea de cotización no guarda parámetros: se usan los defaults de la definición. En revisión fijada se usan los `parameters` del ítem.
+  - Si no resuelve, el mueble queda sin `fronts` y el plano avisa (`FRONTS_UNRESOLVED`).
+  - Es presentación: no alimenta BOM, pricing, maquinado ni fingerprint.
+- **Convención de lado:** vista de frente, la izquierda del observador es +X (#414, `presentation_motion_adapter.rb`). Una puerta `door_left` gira sobre su canto `toMm` y una `door_right` sobre `fromMm`.
+- **Dibujo (`FrontSymbols` en `PlanSheetPrimitives`):**
+  - Puerta: hoja abierta a 90° más el arco de giro (punteado).
+  - Cajón: línea de frente y una flecha de tiro. En planta, los cajones apilados del mismo ancho comparten un símbolo.
+  - Abatible: un trazo punteado delante del frente.
+  - Zoclo: una línea punteada justo detrás del frente. Es una convención de dibujo, no un retiro medido: no existe un dato de retranqueo. La altura del zoclo va en el tooltip y en la columna «Zoclo» de la tabla.
+  - Capas: Venta dibuja la simbología `simple` (puertas, cajones y abatibles, sin zoclo); Ingeniería, Producción e Instalación usan `full`.
+  - La tabla de muebles agrega las columnas «Frentes» («3 cajones», «1 puerta bisagra izq.») y «Zoclo».
+- **Elevación:** `elevationOf` lleva `fronts` y `plinthMm` de cada unidad. El dibujo de la hoja de elevación llega con su propia vista (PS-9/PS-10).
+- **Pendiente del owner:** el engine no tiene concepto de abatible (`doorSwing` sólo admite left / right / pair). `flap` existe en el contrato y en el dibujo (cubierto por fixture), pero el servidor todavía no lo emite.
 
 ## 4. Montaje en los 4 momentos
 

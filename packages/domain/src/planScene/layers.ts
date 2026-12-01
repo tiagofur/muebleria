@@ -15,13 +15,15 @@ export interface PlanLayerSet {
   readonly utilities: boolean;
   /** Whether a draft (unpinned) scene may be shown, marked as such. */
   readonly draftAllowed: boolean;
+  /** Front/plinth symbols (#1671): sales draws doors and drawers only; the rest add the plinth. */
+  readonly fronts: 'simple' | 'full';
 }
 
 const LAYERS: Readonly<Record<PlanVariant, PlanLayerSet>> = {
-  sales: { variant: 'sales', walls: true, openings: true, furnitureLabel: 'name', dimensions: 'totals', utilities: false, draftAllowed: true },
-  engineering: { variant: 'engineering', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: true, draftAllowed: false },
-  production: { variant: 'production', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: false, draftAllowed: false },
-  installation: { variant: 'installation', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: true, draftAllowed: false },
+  sales: { variant: 'sales', walls: true, openings: true, furnitureLabel: 'name', dimensions: 'totals', utilities: false, draftAllowed: true, fronts: 'simple' },
+  engineering: { variant: 'engineering', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: true, draftAllowed: false, fronts: 'full' },
+  production: { variant: 'production', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: false, draftAllowed: false, fronts: 'full' },
+  installation: { variant: 'installation', walls: true, openings: true, furnitureLabel: 'code', dimensions: 'full', utilities: true, draftAllowed: false, fronts: 'full' },
 };
 
 export function layerSet(variant: PlanVariant): PlanLayerSet {

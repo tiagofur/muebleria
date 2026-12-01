@@ -151,3 +151,53 @@ describe('formato y vista (#1667)', () => {
     expect(approximateScale(view, 0)).toBeNull();
   });
 });
+
+describe('<PlanSheet> frentes y zoclo (#1671)', () => {
+  const lineal = scene('lineal');
+  const pinned: PlanSceneInput = { ...lineal, isDraft: false, designRevisionId: '5b000000-0000-4000-8000-000000000009' };
+  const fi = (n: number): string => `5c000000-0000-4000-8000-00000000000${n}`;
+
+  it('dibuja cada frente tal como lo manda el servidor (puertas izq/der, cajonera, abatible)', () => {
+    const { container } = render(<PlanSheet state={{ status: 'ready', scene: pinned }} variant="engineering" pinnedLabel="Revisión 3" />);
+    const kinds = (n: number): string[] =>
+      [...container.querySelectorAll(`[data-testid="plan-fronts-${fi(n)}"] [data-front-kind]`)].map((el) => el.getAttribute('data-front-kind')!);
+    expect(kinds(1)).toEqual(['door_left']);
+    // Three stacked drawers share one plan symbol.
+    expect(kinds(2)).toEqual(['drawer']);
+    expect(kinds(3)).toEqual(['door_right']);
+    expect(kinds(4)).toEqual(['flap']);
+  });
+
+  it('la bisagra izquierda (vista de frente) gira sobre el canto +X del mueble', () => {
+    const { container } = render(<PlanSheet state={{ status: 'ready', scene: pinned }} variant="engineering" pinnedLabel="Revisión 3" />);
+    const corners = (n: number): number[] => {
+      const box = container.querySelector(`[data-testid="plan-footprint-${fi(n)}"] .plan-sheet__footprint-box`)!;
+      return box.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
+    };
+    const leafX = (n: number): number =>
+      Number(container.querySelector(`[data-testid="plan-fronts-${fi(n)}"] .plan-sheet__front-leaf`)!.getAttribute('x1'));
+    // On wall A (yaw 0) +X is the box's right side in plan.
+    expect(leafX(1)).toBeCloseTo(Math.min(...corners(1)) + 598, 3);
+    expect(leafX(3)).toBeCloseTo(Math.min(...corners(3)) + 2, 3);
+  });
+
+  it('el zoclo se dibuja en Ingeniería y no en Venta (simbología simple)', () => {
+    const { container, unmount } = render(<PlanSheet state={{ status: 'ready', scene: pinned }} variant="engineering" pinnedLabel="Revisión 3" />);
+    expect(container.querySelectorAll('.plan-sheet__plinth')).toHaveLength(3); // the three floor units, never the wall cabinet
+    unmount();
+    const sales = render(<PlanSheet state={{ status: 'ready', scene: lineal }} variant="sales" />);
+    expect(sales.container.querySelectorAll('.plan-sheet__plinth')).toHaveLength(0);
+    expect(sales.container.querySelectorAll('[data-front-kind]').length).toBeGreaterThan(0);
+  });
+
+  it('la tabla nombra los frentes y el zoclo; sin frentes no inventa ninguno', () => {
+    render(<PlanSheet state={{ status: 'ready', scene: pinned }} variant="engineering" pinnedLabel="Revisión 3" />);
+    const row = screen.getByTestId(`plan-sheet-row-${fi(2)}`);
+    expect(within(row).getByText('3 cajones')).toBeTruthy();
+    expect(within(row).getByText(formatPlanMm(100))).toBeTruthy();
+    cleanup();
+    render(<PlanSheet state={{ status: 'ready', scene: scene('U') }} variant="engineering" pinnedLabel="Revisión 5" />);
+    expect(screen.getAllByText('Sin frentes').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('[data-front-kind]')).toHaveLength(0);
+  });
+});
