@@ -18,7 +18,9 @@ import {
   type HardwareAssetRepresentation,
   type HardwareAssetUploadStaged,
   type LibraryOverlayDetail,
+  type PlanScene,
 } from './openapi/generated/types';
+import { parsePlanScene } from './planSceneContract';
 import { GeneratedGraneteApiClient, type GeneratedRequestOptions } from './openapi/generated/client';
 
 type SchemaName = Parameters<typeof parseGenerated>[0];
@@ -127,6 +129,27 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     }
     if (options.schema) return parseGenerated<T>(options.schema, value);
     return value as T;
+  }
+
+  /**
+   * #1668 PS-5 (ADR-0011) — the plan scene pinned to an EXACT design revision
+   * (null = the draft). The generated method cannot carry the query, so the
+   * pin is added here; the payload passes the schema and then the PS-1
+   * integrity guard (never rendered half-valid).
+   */
+  async getPinnedPlanScene(
+    token: string,
+    projectId: string,
+    designRevisionId: string | null,
+    signal?: AbortSignal,
+  ): Promise<PlanScene> {
+    const query = designRevisionId === null ? '' : `?designRevisionId=${encodeURIComponent(designRevisionId)}`;
+    const scene = await this.request<PlanScene>('GET', `/projects/${encodeURIComponent(projectId)}/plan-scene${query}`, {
+      schema: 'PlanScene',
+      token,
+      signal,
+    });
+    return parsePlanScene(scene);
   }
 
   async uploadHardwareAssetBytes(

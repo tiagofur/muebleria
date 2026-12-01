@@ -48,6 +48,7 @@ import type { ProductionOrderReadiness } from '../production/productionOrderMode
 import { ProductionOrderModulesPanel } from '../production/ProductionOrderModulesPanel';
 import { ProductionOrderDespiecePanel } from '../production/ProductionOrderDespiecePanel';
 import { ProductionOrderViewsPanel } from '../production/ProductionOrderViewsPanel';
+import { PlanSheet, type PlanSheetState } from '../planSheet';
 import { ProductionOrderOptimizationPanel } from '../production/ProductionOrderOptimizationPanel';
 import type {
   CuttingOutputTargetView,
@@ -69,6 +70,7 @@ const ENGINEERING_TABS = [
   'etiquetas',
   'herrajes',
   'vistas',
+  'plano',
   'optimizacion',
   'documentos',
 ] as const;
@@ -87,6 +89,7 @@ const TAB_LABELS: Readonly<Record<EngineeringTab, string>> = {
   etiquetas: 'Etiquetas',
   herrajes: 'Herrajes',
   vistas: 'Vistas',
+  plano: 'Plano',
   optimizacion: 'Optimización',
   documentos: 'Documentos',
 };
@@ -245,6 +248,7 @@ export function EngineeringWorkspace({
   onAuthorizeMaterials,
   releaseEngineeringBusy,
   releaseEngineeringError,
+  plan,
 }: {
   readonly project: Project;
   readonly modules: readonly Module[];
@@ -357,6 +361,17 @@ export function EngineeringWorkspace({
   readonly onAuthorizeMaterials?: () => void;
   readonly releaseEngineeringBusy?: boolean;
   readonly releaseEngineeringError?: string | null;
+  /**
+   * #1668 PS-5 — the plan of the pinned release's EXACT design revision,
+   * resolved by the shell (never latest). Absent = no release pinned.
+   */
+  readonly plan?: {
+    readonly state: PlanSheetState;
+    /** «Liberación N» (Vistas, production layers). */
+    readonly releaseLabel: string;
+    /** «Revisión N» (Plano, engineering layers). */
+    readonly revisionLabel: string;
+  };
 }): ReactNode {
   const [activeTab, setActiveTabState] = useState<EngineeringTab>(
     isEngineeringTab(initialTab) ? initialTab : 'resumen',
@@ -639,7 +654,7 @@ export function EngineeringWorkspace({
       {/* #738 — canonical obra: the data tabs that still read the live
           editable project/catalog stay explicitly separated from the frozen
           release content (never labeled as liberation documents). */}
-      {hasReleaseContext && !tabUsesFrozenContent && activeTab !== 'documentos' ? (
+      {hasReleaseContext && !tabUsesFrozenContent && activeTab !== 'documentos' && activeTab !== 'plano' ? (
         <p className="eng-workspace__live-notice eng-workspace__live-notice--compact" data-testid="eng-live-view-notice">
           <span className="eng-workspace__live-notice-icon" aria-hidden>ⓘ</span>
           Vista provisional: {LIVE_TAB_NOUN_ES[activeTab] ?? 'estos datos'} calculados desde el proyecto/catálogo actuales. {LIVE_TAB_CAVEAT_ES[activeTab] ?? 'El contenido congelado de la liberación vive en sus documentos.'}
@@ -740,8 +755,20 @@ export function EngineeringWorkspace({
             resolveMediaUrl={resolveMediaUrl}
             onExportElevations={documentExportsDisabled ? undefined : onExportElevations}
             exportBusy={exportBusy}
+            plan={plan ? { state: plan.state, pinnedLabel: plan.releaseLabel } : undefined}
           />
         )}
+        {/* #1668 PS-5 — the engineering plan of the pinned revision (codes,
+            every dimension chain and the utilities). Pinned content: no
+            «vista provisional» notice. */}
+        {activeTab === 'plano' &&
+          (plan ? (
+            <PlanSheet state={plan.state} variant="engineering" pinnedLabel={plan.revisionLabel} data-testid="eng-plan-sheet" />
+          ) : (
+            <p className="prod-vistas__hint" data-testid="eng-plan-unpinned">
+              El plano de ingeniería se fija a la revisión exacta de una liberación. Abrí la obra desde su liberación para verlo.
+            </p>
+          ))}
         {activeTab === 'optimizacion' && (
           <ProductionOrderOptimizationPanel
             project={project}

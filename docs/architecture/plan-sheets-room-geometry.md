@@ -149,6 +149,17 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - foco visible.
 - **Visual:** sólo tokens, con las alacenas translúcidas y punteadas.
 
+### 3.9 Montaje en Producción e Ingeniería (PS-5, #1668)
+
+- **Shell web:** `useEngineeringPlanScene` (`apps/web/src/engineeringPlanScene.ts`).
+  - Pide `getPinnedPlanScene(projectId, release.design_revision_id)` sólo cuando el contexto de liberación está verificado. La clave de caché es sesión + proyecto + revisión exacta.
+  - Traduce cada fallo a su estado de `<PlanSheet>`: sin conexión, `inconsistent` desde `details.planSceneIssues` del 409, y error con reintento.
+  - Marca desactualizado cuando `staleness.current_design_revision_id` difiere de la revisión fijada.
+- **Ingeniería › Vistas:** `<PlanSheet variant="production">` con «Liberación N» reemplaza la planta viva (`PresentationKitchenPlanSlide`) y las fichas de isla (`ProductionIslandPreview`, borrado). Las fichas de isla siguen en el PDF de elevaciones hasta PS-10.
+- **Ingeniería › Plano:** pestaña nueva con `<PlanSheet variant="engineering">` y «Revisión N». Es contenido fijado, sin el aviso de «vista provisional».
+- **Sin liberación fijada:** no se dibuja un plano desde el proyecto vivo; se muestra un aviso que lo explica.
+- **Contrato:** el 409 de un plano inconsistente lleva `details.planSceneIssues`. El cliente agrega la revisión por query, porque el cliente generado no soporta parámetros de query.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

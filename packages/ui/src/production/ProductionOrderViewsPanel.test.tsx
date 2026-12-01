@@ -1,5 +1,7 @@
 /** @vitest-environment jsdom */
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type {
@@ -18,15 +20,8 @@ const mocks = vi.hoisted(() => ({
     readonly modules: ReadonlyArray<{ readonly key: string }>;
     readonly walls: ReadonlyArray<{ readonly id: string }>;
   }>,
-  planRenders: [] as Array<{ readonly selectedSpaceId?: string }>,
 }));
 
-vi.mock('../projects/components/PresentationKitchenPlanSlide', () => ({
-  PresentationKitchenPlanSlide: (props: { selectedSpaceId?: string }) => {
-    mocks.planRenders.push(props);
-    return <div data-testid="kitchen-plan" />;
-  },
-}));
 vi.mock('./ProductionElevationPreview', () => ({
   ProductionElevationPreview: () => <div data-testid="elevation-preview" />,
 }));
@@ -177,7 +172,6 @@ const monoSpaceProject: Project = {
 
 beforeEach(() => {
   mocks.sceneRenders.length = 0;
-  mocks.planRenders.length = 0;
 });
 
 afterEach(cleanup);
@@ -247,9 +241,6 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     expect(panel.getAttribute('id')).toBe('prod-vistas-space-panel-cocina');
     expect(panel.getAttribute('aria-labelledby')).toBe('prod-vistas-space-tab-cocina');
 
-    // Planta controlada por la tab (sin tabs locales propios).
-    expect(mocks.planRenders.at(-1)!.selectedSpaceId).toBe('cocina');
-
     // 3D del ambiente seleccionado: muros y placements SÓLO de cocina
     // (incluye la isla free), nunca muros ni cola lineal de Baño.
     const sceneCocina = mocks.sceneRenders.at(-1)!;
@@ -269,7 +260,6 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     // Cambio de tab: planta y 3D pasan a Baño; cocina desaparece del 3D.
     fireEvent.click(tabBano);
     expect(tabBano.getAttribute('aria-selected')).toBe('true');
-    expect(mocks.planRenders.at(-1)!.selectedSpaceId).toBe('bano');
     const sceneBano = mocks.sceneRenders.at(-1)!;
     expect(sceneBano.walls.map((w) => w.id)).toEqual(['w2']);
     expect(sceneBano.modules.map((m) => m.key)).toEqual(['it-b#0']);
@@ -278,39 +268,50 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     );
   });
 
-  it('multi-ambiente: islas dibujadas en sección propia (#255), no nota de texto', () => {
+  it('#1668 el plano es el de la liberación fijada, no el del proyecto vivo', () => {
+    const scene = JSON.parse(
+      readFileSync(resolve(__dirname, '../../../../contracts/fixtures/planScene.contract.json'), 'utf-8'),
+    ).valid[2].scene;
     render(
       <ProductionOrderViewsPanel
         project={multiSpaceProject}
         modules={modules}
         catalog={catalog}
         onExportElevations={vi.fn()}
+        plan={{ state: { status: 'ready', scene, stale: true }, pinnedLabel: 'Liberación 3' }}
       />,
     );
-
-    // La isla (it-d, free en cocina) tiene ficha dibujada con código y
-    // medidas — reemplaza la vieja nota "Libre / isla…". En modo agrupado
-    // (#254) el ambiente lo aporta el heading del grupo, no la ficha.
-    const sheet = screen.getByTestId('prod-island-sheet-it-d-0');
-    expect(sheet.textContent).toContain('Isla MOD-B');
-    expect(sheet.textContent).toContain('400 × 720 × 560 mm');
-    expect(sheet.textContent).toContain('X 1200');
-    expect(sheet.textContent).toContain('rotación 90');
-    const section = screen.getByTestId('prod-vistas-islands');
-    expect(
-      within(section).getByRole('heading', { name: /Islas \(libres\)/ }),
-    ).toBeTruthy();
-    expect(screen.queryByTestId('prod-elev-free')).toBeNull();
-
-    // El botón de export queda habilitado (hay muros) y anuncia las fichas.
-    const exportBtn = screen.getByRole('button', {
-      name: 'Descargar PDF elevaciones',
-    });
+    const sheet = screen.getByTestId('prod-vistas-plan-sheet');
+    expect(sheet.getAttribute('data-variant')).toBe('production');
+    expect(within(sheet).getByTestId('plan-badge').textContent).toContain('Liberación 3');
+    expect(within(sheet).getByTestId('prod-vistas-plan-sheet-stale').textContent).toContain('Este plano es de la liberación 3.');
+    // Production draws codes, never the live Proyectar plan or island cards.
+    expect(within(sheet).getByTestId('plan-footprint-5c000000-0000-4000-8000-000000000002').textContent).toContain('BAJ-800');
+    expect(screen.queryByTestId('prod-vistas-islands')).toBeNull();
+    // The elevations export still offers the island sheets.
+    const exportBtn = screen.getByRole('button', { name: 'Descargar PDF elevaciones' });
     expect((exportBtn as HTMLButtonElement).disabled).toBe(false);
-    expect(exportBtn.getAttribute('title')).toContain('fichas de isla');
   });
 
-  it('multi-ambiente: elevaciones e islas agrupadas por ambiente (#254)', () => {
+  it('#1668 sin liberación fijada no dibuja un plano desde el proyecto vivo', () => {
+    render(<ProductionOrderViewsPanel project={multiSpaceProject} modules={modules} catalog={catalog} />);
+    expect(screen.getByTestId('prod-vistas-plan-unpinned').textContent).toContain('se fija a una liberación exacta');
+    expect(screen.queryByTestId('prod-vistas-plan-sheet')).toBeNull();
+  });
+
+  it('#1668 un plano inconsistente se informa sin dibujarlo', () => {
+    render(
+      <ProductionOrderViewsPanel
+        project={multiSpaceProject}
+        modules={modules}
+        catalog={catalog}
+        plan={{ state: { status: 'inconsistent', issues: ['UNKNOWN_WALL'] }, pinnedLabel: 'Liberación 3' }}
+      />,
+    );
+    expect(screen.getByTestId('prod-vistas-plan-sheet-inconsistent').textContent).toContain('muro que no existe');
+  });
+
+  it('multi-ambiente: elevaciones agrupadas por ambiente (#254)', () => {
     render(
       <ProductionOrderViewsPanel
         project={multiSpaceProject}
@@ -330,20 +331,6 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     expect(
       within(banoWalls).getByRole('heading', { name: 'Baño' }),
     ).toBeTruthy();
-
-    // Islas: mismo agrupado; la ficha no repite el ambiente (lo da el heading).
-    const islandGroups = screen.getByTestId('prod-island-groups');
-    const cocinaIslands = within(islandGroups).getByTestId(
-      'prod-island-group-cocina',
-    );
-    expect(
-      within(cocinaIslands).getByRole('heading', { name: 'Cocina' }),
-    ).toBeTruthy();
-    const sheet = within(cocinaIslands).getByTestId('prod-island-sheet-it-d-0');
-    expect(sheet.textContent).not.toContain('Cocina');
-    expect(
-      within(islandGroups).queryByTestId('prod-island-group-bano'),
-    ).toBeNull();
   });
 
   it('mono-ambiente: sin headings de grupo ni contenedores agrupados (#254)', () => {
@@ -356,10 +343,9 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     );
 
     expect(screen.queryByTestId('prod-elev-groups')).toBeNull();
-    expect(screen.queryByTestId('prod-island-groups')).toBeNull();
     expect(screen.queryAllByRole('heading', { level: 5 })).toHaveLength(0);
   });
-  it('obra sólo-islas: export habilitado y ficha dibujada (#255)', () => {
+  it('obra sólo-islas: export habilitado (las fichas de isla viven en el PDF, #255)', () => {
     const islandOnlyProject: Project = {
       ...monoSpaceProject,
       kitchenLayout: {
@@ -388,10 +374,6 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     expect(exportBtn.getAttribute('title')).toBe(
       'PDF multi-página de elevaciones y fichas de isla',
     );
-    // Ficha de la isla presente; el placeholder de "sin muros" sigue en
-    // elevaciones pero la obra tiene su artefacto dibujado.
-    expect(screen.getByTestId('prod-island-sheet-it-a-0')).toBeTruthy();
-    expect(screen.getByTestId('prod-vistas-islands')).toBeTruthy();
   });
 
   it('mono-ambiente: sin tabs de ambiente, planta sin control y hint sin nombre de espacio', () => {
@@ -405,8 +387,6 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
 
     expect(screen.queryByTestId('prod-vistas-space-tablist')).toBeNull();
     expect(screen.queryByRole('tabpanel')).toBeNull();
-    // Planta no controlada (comportamiento previo).
-    expect(mocks.planRenders.at(-1)!.selectedSpaceId).toBeUndefined();
     // 3D resuelto contra el proyecto tal cual (un solo espacio).
     const scene = mocks.sceneRenders.at(-1)!;
     expect(scene.walls.map((w) => w.id)).toEqual(['w1']);
