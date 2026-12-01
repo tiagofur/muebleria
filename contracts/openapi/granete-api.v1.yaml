@@ -8540,6 +8540,539 @@
       }
     },
     "schemas": {
+      "RoomGeometrySource": {
+        "type": "string",
+        "enum": [
+          "proyectar",
+          "site_survey",
+          "sketchup"
+        ],
+        "description": "#1664 ADR-0011 — where a RoomGeometry comes from."
+      },
+      "RoomMeasureIntent": {
+        "type": "string",
+        "enum": [
+          "preliminary",
+          "field",
+          "approved",
+          "fabrication"
+        ],
+        "description": "#1664 — confidence of the measures (SiteSurvey OC-041 vocabulary)."
+      },
+      "RoomGeometryProvenance": {
+        "type": "object",
+        "description": "#1664 ADR-0011 — the single declared source of a RoomGeometry (never mixed silently).",
+        "additionalProperties": false,
+        "required": [
+          "source",
+          "measureIntent",
+          "capturedAt"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/RoomGeometrySource"
+          },
+          "measureIntent": {
+            "$ref": "#/components/schemas/RoomMeasureIntent"
+          },
+          "capturedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revisionRef": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The DesignRevision id for source=sketchup; null for draft sources."
+          }
+        }
+      },
+      "RoomWallFaceSide": {
+        "type": "string",
+        "enum": [
+          "left",
+          "right"
+        ],
+        "description": "Side of the start→end segment where the room (the furniture face) is."
+      },
+      "RoomWall": {
+        "type": "object",
+        "description": "#1664 — a straight wall (v1: straight only, any plan angle). IDs are generated at the source and stable.",
+        "additionalProperties": false,
+        "required": [
+          "wallId",
+          "start",
+          "end",
+          "thicknessMm",
+          "heightMm",
+          "faceSide"
+        ],
+        "properties": {
+          "wallId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "start": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] in mm, plan XY."
+          },
+          "end": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] in mm, plan XY."
+          },
+          "thicknessMm": {
+            "type": "number"
+          },
+          "heightMm": {
+            "type": "number"
+          },
+          "faceSide": {
+            "$ref": "#/components/schemas/RoomWallFaceSide"
+          }
+        }
+      },
+      "RoomOpeningKind": {
+        "type": "string",
+        "enum": [
+          "window",
+          "door",
+          "pass"
+        ],
+        "description": "Same vocabulary as WallOpeningKind (F145/#311)."
+      },
+      "RoomWallOpening": {
+        "type": "object",
+        "description": "#1664 — a hole in a wall: offset along the wall from its start, sill from the floor.",
+        "additionalProperties": false,
+        "required": [
+          "openingId",
+          "wallId",
+          "kind",
+          "offsetMm",
+          "widthMm",
+          "heightMm",
+          "sillMm"
+        ],
+        "properties": {
+          "openingId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "wallId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoomOpeningKind"
+          },
+          "offsetMm": {
+            "type": "number"
+          },
+          "widthMm": {
+            "type": "number"
+          },
+          "heightMm": {
+            "type": "number"
+          },
+          "sillMm": {
+            "type": "number"
+          }
+        }
+      },
+      "RoomUtilityKind": {
+        "type": "string",
+        "enum": [
+          "water_cold",
+          "water_hot",
+          "drain",
+          "power",
+          "gas",
+          "data"
+        ]
+      },
+      "RoomUtility": {
+        "type": "object",
+        "description": "#1664 — a water/drain/power/gas/data point. On a wall (wallId + offsetMm) or free in plan (positionMm, e.g. an island floor drain): exactly one.",
+        "additionalProperties": false,
+        "required": [
+          "utilityId",
+          "kind",
+          "heightMm",
+          "label"
+        ],
+        "properties": {
+          "utilityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoomUtilityKind"
+          },
+          "wallId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offsetMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "positionMm": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            },
+            "description": "[x, y] in mm when the point is not on a wall."
+          },
+          "heightMm": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RoomObstacleKind": {
+        "type": "string",
+        "enum": [
+          "column",
+          "beam",
+          "pipe",
+          "other"
+        ]
+      },
+      "RoomObstacle": {
+        "type": "object",
+        "description": "#1664 — a column, beam, pipe… that constrains the layout. Along a wall (wallId + offsetMm) or free (positionMm): exactly one.",
+        "additionalProperties": false,
+        "required": [
+          "obstacleId",
+          "kind",
+          "widthMm",
+          "depthMm",
+          "heightMm",
+          "label"
+        ],
+        "properties": {
+          "obstacleId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/RoomObstacleKind"
+          },
+          "wallId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "offsetMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "positionMm": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "number"
+            }
+          },
+          "widthMm": {
+            "type": "number"
+          },
+          "depthMm": {
+            "type": "number"
+          },
+          "heightMm": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "RoomSpace": {
+        "type": "object",
+        "description": "#1664 — one room/ambient of the project.",
+        "additionalProperties": false,
+        "required": [
+          "spaceId",
+          "name",
+          "walls",
+          "openings",
+          "utilities",
+          "obstacles"
+        ],
+        "properties": {
+          "spaceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "walls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomWall"
+            }
+          },
+          "openings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomWallOpening"
+            }
+          },
+          "utilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomUtility"
+            }
+          },
+          "obstacles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomObstacle"
+            }
+          }
+        }
+      },
+      "RoomGeometry": {
+        "type": "object",
+        "description": "#1664 ADR-0011 — the single room model (mm, plan XY, Z up). Presentation/site only: never an input of BOM, pricing, machining or the manufacturing fingerprint.",
+        "additionalProperties": false,
+        "required": [
+          "spaces",
+          "provenance"
+        ],
+        "properties": {
+          "spaces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoomSpace"
+            }
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/RoomGeometryProvenance"
+          }
+        }
+      },
+      "PlanFootprintPlacement": {
+        "type": "string",
+        "enum": [
+          "wall",
+          "free"
+        ]
+      },
+      "PlanFootprintElevation": {
+        "type": "string",
+        "enum": [
+          "floor",
+          "wall",
+          "tall"
+        ]
+      },
+      "PlanFootprintSize": {
+        "type": "object",
+        "description": "Resolved furniture box in mm (server-resolved dimensions, never host bounding boxes).",
+        "additionalProperties": false,
+        "required": [
+          "widthMm",
+          "depthMm",
+          "heightMm"
+        ],
+        "properties": {
+          "widthMm": {
+            "type": "number"
+          },
+          "depthMm": {
+            "type": "number"
+          },
+          "heightMm": {
+            "type": "number"
+          }
+        }
+      },
+      "PlanFootprintTransform": {
+        "type": "object",
+        "description": "The revision transform in plan: translation [x, y, z] mm and yaw (rotation about Z) in degrees.",
+        "additionalProperties": false,
+        "required": [
+          "translationMm",
+          "yawDeg"
+        ],
+        "properties": {
+          "translationMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "yawDeg": {
+            "type": "number"
+          }
+        }
+      },
+      "PlanFurnitureFootprint": {
+        "type": "object",
+        "description": "#1664 — one furniture in the plan, from the revision's resolved dimensions and transform.",
+        "additionalProperties": false,
+        "required": [
+          "furnitureInstanceId",
+          "commercialCode",
+          "label",
+          "spaceId",
+          "placement",
+          "footprintMm",
+          "transform",
+          "elevation"
+        ],
+        "properties": {
+          "furnitureInstanceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commercialCode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "spaceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "wallId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "placement": {
+            "$ref": "#/components/schemas/PlanFootprintPlacement"
+          },
+          "footprintMm": {
+            "$ref": "#/components/schemas/PlanFootprintSize"
+          },
+          "transform": {
+            "$ref": "#/components/schemas/PlanFootprintTransform"
+          },
+          "elevation": {
+            "$ref": "#/components/schemas/PlanFootprintElevation"
+          },
+          "plinthMm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlanSceneWarningCode": {
+        "type": "string",
+        "enum": [
+          "MEASURE_MISMATCH",
+          "SOURCE_CONFLICT",
+          "FURNITURE_UNPLACED",
+          "REVISION_STALE"
+        ]
+      },
+      "PlanSceneWarning": {
+        "type": "object",
+        "description": "#1664 — a visible, non-blocking plan warning (never a silent mix or fallback).",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/PlanSceneWarningCode"
+          },
+          "message": {
+            "type": "string"
+          },
+          "wallId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "furnitureInstanceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PlanScene": {
+        "type": "object",
+        "description": "#1664 ADR-0011 — the single plan projection every <PlanSheet> renders. designRevisionId is null only for a draft (isDraft = true); Production/Installation always pin an exact revision.",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "designRevisionId",
+          "isDraft",
+          "roomGeometry",
+          "furniture",
+          "warnings"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "designRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isDraft": {
+            "type": "boolean"
+          },
+          "roomGeometry": {
+            "$ref": "#/components/schemas/RoomGeometry"
+          },
+          "furniture": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanFurnitureFootprint"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlanSceneWarning"
+            }
+          }
+        }
+      },
       "PriceResourceKind": {
         "type": "string",
         "enum": [
