@@ -1,8 +1,8 @@
 # Plan Sheets & Room Geometry — planos de planta/montaje en los 4 momentos
 
-> **Estado:** BORRADOR (target, no implementado) — pendiente de aprobación humana  
-> **Fecha:** 2026-11-21  
-> **ADR a crear:** ADR-0011 (issue PS-0)  
+> **Estado:** CANÓNICO — **target** (no implementado todavía; se entrega por fases bajo la épica #1677)\
+> **Fecha:** 2026-11-21 (decisiones del owner: 2026-11-30)\
+> **ADR:** [ADR-0011](../adr/0011-room-geometry-and-plan-sheets.md) (issue PS-0, #1663)\
 > **Ámbito:** SketchUp (autoría de muros) → backend (revisión fijada) → `PlanScene` DTO → `<PlanSheet>` React en Venta, Ingeniería, Producción e Instalación  
 > **Invariante central:** **una sola geometría de recinto, una sola proyección de plano, un solo componente; las vistas sólo cambian capas y la revisión que fijan.**
 
@@ -167,9 +167,11 @@ PS-0 → PS-1 ─┬─ PS-2 ─┐
 
 Paralelizable tras PS-1: {PS-2}, {PS-3→PS-4}, {PS-6} — sin archivos compartidos.
 
-## 6. Preguntas abiertas (para el humano)
+## 6. Decisiones del owner (2026-11-30)
 
-1. ¿En Venta el plano debe poder editarse (Proyectar) o sólo verse? Propuesta: Proyectar sigue editando; `<PlanSheet>` es sólo lectura en todas partes.
-2. Precedencia cuando hay SketchUp y Proyectar con muros distintos: propuesta, la revisión publicada manda y Proyectar queda como borrador histórico.
-3. ¿Muros curvos/inclinados en algún prospecto? v1 sólo rectos.
-4. Instalación en móvil (`apps/mobile`): ¿dentro de este épico o después de PS-7?
+Las cuatro preguntas abiertas quedaron resueltas (registradas en ADR-0011):
+
+1. **Plano en Venta: sólo lectura.** Proyectar sigue siendo el único editor de muros y posiciones; `<PlanSheet>` es de sólo lectura en los cuatro momentos.
+2. **Precedencia: manda la revisión publicada.** Con una `DesignRevision` publicada que trae `roomGeometry` de SketchUp, esos muros son la autoridad. Proyectar queda como borrador histórico, y si las fuentes difieren por encima de la tolerancia se avisa en `PlanScene.warnings`.
+3. **Muros sólo rectos en v1**, con cualquier ángulo en planta. Los curvos quedan para cuando un cliente los pida.
+4. **Instalación en móvil: después de PS-7**, como issue aparte, fuera de esta épica.
