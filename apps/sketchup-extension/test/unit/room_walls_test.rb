@@ -4,8 +4,10 @@ require 'json'
 require_relative '../test_helper'
 require_relative '../../src/granete_for_sketchup/logging'
 require_relative '../../src/granete_for_sketchup/model/room_walls'
+require_relative '../../src/granete_for_sketchup/model/room_wall_openings'
 require_relative '../../src/granete_for_sketchup/tools/room_wall_chain'
 require_relative '../../src/granete_for_sketchup/tools/room_wall_tool'
+require_relative '../../src/granete_for_sketchup/tools/room_opening_tool'
 
 # #1669 PS-6 — «Granete: dibujar muros»: native wall groups with the
 # `granete_room` dictionary and stable ids, the RoomGeometry serializer (the
@@ -40,7 +42,9 @@ class RoomWallsTest < Minitest::Test
     assert RW.wall?(group)
     assert_equal '5e000000-0000-4000-8000-000000000001', group.get_attribute(RW::DICTIONARY, 'wall_id')
     assert_equal [3000.0, 0.0], group.get_attribute(RW::DICTIONARY, 'local_end_mm')
-    face = group.entities.faces.first
+    # Without openings the wall is one solid block (a sub-group).
+    assert_equal 1, group.entities.groups.size
+    face = group.entities.groups.first.entities.faces.first
     # The thickness grows to the right of the drawn direction (room on the left) and the
     # face is pulled up (+Z normal).
     ys = face.points.map { |p| RW.to_mm(p.y).round }
@@ -233,5 +237,161 @@ class RoomWallsIdTest < Minitest::Test
     ids = Array.new(200) { Granete::SketchUpExtension::RoomWalls.generate_id }
     ids.each { |id| assert_match(/\A\h{8}-\h{4}-4\h{3}-[89ab]\h{3}-\h{12}\z/, id) }
     assert_equal ids.size, ids.uniq.size
+  end
+end
+
+# #1674 PS-11 — windows, doors and passes on the walls: stored on the wall
+# with stable ids, the wall rebuilt around them, serialized as openings[]
+# (the fixture with openings drawn here equals the golden ± 0.5 mm), one
+# operation per opening and a misfit never changes the wall.
+class RoomWallOpeningsTest < Minitest::Test
+  RW = Granete::SketchUpExtension::RoomWalls
+  OP = Granete::SketchUpExtension::RoomWalls::Openings
+  Tool = Granete::SketchUpExtension::Tools::RoomOpeningTool
+  FIXTURE = File.expand_path('../../../../contracts/fixtures/planScene.contract.json', __dir__)
+
+  def setup
+    SketchupStub.reset!
+    @model = SketchupStub::ModelStub.new
+    @ids = (1..50).map { |n| format('5f000000-0000-4000-8000-%012d', n) }
+  end
+
+  def wall(from = [0, 0], to = [3600, 0], height: 2600)
+    RW.create_wall(@model.entities, start_mm: from, end_mm: to, thickness_mm: 150, height_mm: height,
+                                    space_id: 's', space_name: 'Cocina', id_generator: -> { @ids.shift })
+  end
+
+  def test_the_wall_is_rebuilt_around_its_openings
+    group = wall
+    OP.add(group, point_mm: [1400, 0], kind: 'window', width_mm: 1200, height_mm: 1200, sill_mm: 900,
+                  id_generator: -> { 'w1' })
+    # left of the window, below its sill, above its head, right of it
+    assert_equal [[0.0, 800.0, 0.0, 2600.0], [800.0, 2000.0, 0.0, 900.0], [800.0, 2000.0, 2100.0, 2600.0],
+                  [2000.0, 3600.0, 0.0, 2600.0]], OP.blocks(3600.0, 2600.0, OP.read(group))
+    assert_equal 4, group.entities.groups.size
+    door = OP.plan(RW.read_wall(group), OP.read(group), kind: 'door', center_mm: 3000, width_mm: 900,
+                                                        height_mm: 2100, sill_mm: 0, id: 'd1')
+    assert_equal 2550.0, door['offset_mm']
+    over_door = OP.blocks(3600.0, 2600.0, [door]).select { |b| (b[0] - 2550.0).abs < 1e-6 }
+    assert_equal [[2550.0, 3450.0, 2100.0, 2600.0]], over_door
+  end
+
+  def test_the_opening_is_centred_on_the_click_and_kept_inside_the_wall
+    group = wall
+    near_end = OP.add(group, point_mm: [3550, 40], kind: 'door', width_mm: 900, height_mm: 2100, sill_mm: 0,
+                             id_generator: -> { 'd1' })
+    assert_equal 2700.0, near_end['offset_mm'], 'clamped so the door ends at the wall end'
+  end
+
+  def test_a_misfit_raises_before_anything_changes
+    group = wall
+    before = group.entities.groups.size
+    [
+      { kind: 'window', width_mm: 4000, height_mm: 1000, sill_mm: 900 },
+      { kind: 'door', width_mm: 900, height_mm: 2700, sill_mm: 0 },
+      { kind: 'window', width_mm: 1000, height_mm: 0, sill_mm: 900 }
+    ].each do |args|
+      assert_raises(OP::DoesNotFitError) { OP.add(group, point_mm: [1800, 0], **args, id_generator: -> { 'x' }) }
+    end
+    OP.add(group, point_mm: [1800, 0], kind: 'window', width_mm: 1200, height_mm: 1200, sill_mm: 900,
+                  id_generator: -> { 'w1' })
+    error = assert_raises(OP::DoesNotFitError) do
+      OP.add(group, point_mm: [2000, 0], kind: 'door', width_mm: 900, height_mm: 2100, sill_mm: 0,
+                    id_generator: -> { 'd1' })
+    end
+    assert_match(/superpone/, error.message)
+    assert_equal(['w1'], OP.read(group).map { |o| o['opening_id'] })
+    refute_equal before, group.entities.groups.size # only the accepted window rebuilt the wall
+  end
+
+  def test_the_fixture_with_openings_drawn_here_equals_the_golden
+    golden = JSON.parse(File.read(FIXTURE))['valid'].find { |tc| tc['name'].start_with?('L con isla') }['scene']
+    golden['roomGeometry']['spaces'].each do |space|
+      groups = space['walls'].to_h do |w|
+        [w['wallId'], RW.create_wall(@model.entities, start_mm: w['start'], end_mm: w['end'],
+                                                      thickness_mm: w['thicknessMm'], height_mm: w['heightMm'],
+                                                      space_id: space['spaceId'], space_name: space['name'],
+                                                      id_generator: -> { w['wallId'] })]
+      end
+      space['openings'].each do |o|
+        w = space['walls'].find { |x| x['wallId'] == o['wallId'] }
+        length = Math.hypot(w['end'][0] - w['start'][0], w['end'][1] - w['start'][1])
+        t = (o['offsetMm'] + (o['widthMm'] / 2.0)) / length
+        click = [w['start'][0] + ((w['end'][0] - w['start'][0]) * t),
+                 w['start'][1] + ((w['end'][1] - w['start'][1]) * t)]
+        OP.add(groups[o['wallId']], point_mm: click, kind: o['kind'], width_mm: o['widthMm'], height_mm: o['heightMm'],
+                                    sill_mm: o['sillMm'], id_generator: -> { o['openingId'] })
+      end
+    end
+    drawn = RW.for_model(@model)
+    golden['roomGeometry']['spaces'].each do |space|
+      got = drawn['spaces'].find { |s| s['spaceId'] == space['spaceId'] }
+      assert_equal space['openings'].map { |o| o['openingId'] }.sort, got['openings'].map { |o| o['openingId'] }.sort
+      space['openings'].each do |want|
+        have = got['openings'].find { |o| o['openingId'] == want['openingId'] }
+        assert_equal want['wallId'], have['wallId']
+        assert_equal want['kind'], have['kind']
+        %w[offsetMm widthMm heightMm sillMm].each do |k|
+          assert_in_delta want[k], have[k], 0.5, "#{want['openingId']} #{k}"
+        end
+      end
+    end
+    assert_equal 3, drawn['spaces'].sum { |s| s['openings'].size }, 'window, door and pass'
+  end
+
+  def test_openings_move_with_their_wall
+    group = wall
+    OP.add(group, point_mm: [1400, 0], kind: 'window', width_mm: 1200, height_mm: 1200, sill_mm: 900,
+                  id_generator: -> { 'w1' })
+    group.transformation = Geom::Transformation.translation(Geom::Vector3d.new(RW.to_inches(500), 0, 0))
+    opening = RW.for_model(@model)['spaces'].first['openings'].first
+    assert_equal 800.0, opening['offsetMm'], 'the offset is measured from the wall start, rigid under moves'
+  end
+
+  def tool(kind = 'window')
+    Tool.new(model: @model, kind: kind, id_generator: -> { @ids.shift })
+  end
+
+  def test_each_opening_is_one_operation_and_one_undo
+    group = wall
+    ops_before = @model.operations.size
+    t = tool
+    assert t.add_to(group, [1400, 0])
+    assert_equal [[:start, 'Granete: agregar vano', true], :commit], @model.operations.drop(ops_before)
+    assert_equal 1, OP.read(group).size
+    SketchupStub.undo
+    assert_empty OP.read(group), 'one undo removes exactly the opening'
+    assert_match(/Ventana agregada/, t.last_status) # status is kept for the user
+  end
+
+  def test_a_misfit_in_the_tool_aborts_and_says_why
+    group = wall([0, 0], [800, 0])
+    t = tool('door')
+    assert_nil t.add_to(group, [400, 0])
+    assert_equal :abort, @model.operations.last
+    assert_empty OP.read(group)
+    assert_match(/más ancho que el muro/, t.last_status)
+    assert_equal 1, group.entities.groups.size, 'the wall keeps its geometry'
+  end
+
+  def test_vcb_sets_width_height_and_sill_of_the_next_openings
+    t = tool('pass')
+    assert_equal [900.0, 900.0, 1050.0], [t.width_mm, t.height_mm, t.sill_mm]
+    assert t.onUserText('1000;800;1100', SketchupStub::ViewStub.new)
+    assert_equal [1000.0, 800.0, 1100.0], [t.width_mm, t.height_mm, t.sill_mm]
+    refute t.onUserText('x', SketchupStub::ViewStub.new)
+    t.add_to(wall, [1800, 0])
+    assert_match(/Pasaje agregado/, t.last_status)
+  end
+
+  def test_clicking_elsewhere_than_a_wall_adds_nothing
+    t = Tool.new(model: @model, kind: 'window', pick_helper_factory: -> { SketchupStub::PickHelperStub.new(nil) })
+    t.onLButtonDown(0, 10, 10, SketchupStub::ViewStub.new)
+    assert_match(/muro dibujado/, t.last_status)
+    assert_empty @model.operations
+  end
+
+  def test_unknown_kind_is_refused
+    assert_raises(ArgumentError) { Tool.new(model: @model, kind: 'garage') }
   end
 end

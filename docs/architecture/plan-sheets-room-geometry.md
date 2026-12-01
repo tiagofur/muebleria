@@ -271,6 +271,23 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - La huella de los muros (sin `capturedAt`) entra en la clave de idempotencia del prepare.
 - **Publicación:** `Publisher` lee los muros sin modificarlos y los envía en `room_geometry`, junto al manifest. Un fallo de publicación nunca toca la geometría.
 
+### 3.15 Vanos en la herramienta de muros (PS-11, #1674) — extensión 0.1.134
+
+- **Menú:** «Granete: agregar ventana / puerta / pasaje» (`Tools::RoomOpeningTool`).
+  - Clic sobre un muro de «Granete: dibujar muros»: el vano se centra en el clic y queda dentro del muro.
+  - En el VCB se escribe «ancho», «ancho;alto» o «ancho;alto;antepecho» en mm, para los vanos siguientes.
+  - Valores por defecto (los mismos altos y antepechos que usa el plano): ventana 1200 × 1200 / 900, puerta 900 × 2100 / 0, pasaje 900 × 900 / 1050.
+- **Guardado (`RoomWalls::Openings`):** el vano pertenece a su muro.
+  - Se guarda en el diccionario `granete_room` del grupo (`openings_json`) con un `opening_id` estable, generado al crearlo.
+  - El `offset_mm` se mide desde el **inicio** del muro: es rígido ante moverlo o rotarlo.
+  - Antes de escribir nada se rechazan los vanos más anchos o altos que el muro y los que se superponen (`DoesNotFitError`).
+- **Geometría:** el muro se reconstruye con bloques sólidos alrededor de los vanos: entre vanos a altura completa, bajo el antepecho y sobre el dintel. Cada bloque es un sub-grupo; no hay cortes booleanos sobre la geometría del host.
+- **Undo y fallos:** cada vano es una operación (un undo). Un vano que no entra aborta la operación y lo dice; el muro queda igual.
+- **Serialización:** `openings[]` de cada ambiente (`openingId`, `wallId`, `kind`, `offsetMm`, `widthMm`, `heightMm`, `sillMm`), por el canal `room_geometry` de PS-6.
+  - El backend ya los valida (`OPENING_OUT_OF_WALL`, `DUPLICATE_ID`) y el plano los dibuja.
+  - Nunca entran al manifest.
+- **Fixture PS-1:** «L con isla…» suma una puerta (`open-b1`, `wall-b`) y un pasaje (`open-l1`, `wall-l1`) a la ventana existente. Así el golden cubre los tres tipos.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

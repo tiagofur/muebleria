@@ -85,6 +85,49 @@ module Granete
         end
       end
 
+      # #1674 PS-11: openings on the real host — one undo per opening, the
+      # wall rebuilt around them, the golden openings round-trip.
+      def test_opening_tool_adds_one_undoable_opening_and_rebuilds_the_wall
+        model.start_operation('wall', true)
+        wall = RoomWalls.create_wall(model.entities, start_mm: [0, 0], end_mm: [3600, 0], thickness_mm: 150,
+                                                     height_mm: 2600, space_id: 's', space_name: 'Ambiente')
+        model.commit_operation
+        tool = Tools::RoomOpeningTool.new(model: model, kind: 'window')
+        assert tool.add_to(wall, [1400, 0]), tool.last_status
+        assert_equal 4, wall.entities.grep(Sketchup::Group).size, 'left, below, above and right of the window'
+        Sketchup.undo
+        assert_empty RoomWalls::Openings.read(wall), 'one undo removes exactly the opening'
+      end
+
+      def test_golden_openings_round_trip_on_the_host
+        golden = JSON.parse(File.read(FIXTURE))['valid'].find { |tc| tc['name'].start_with?('L con isla') }['scene']
+        space = golden['roomGeometry']['spaces'].find { |s| s['spaceId'] == 'space-cocina' }
+        model.start_operation('golden', true)
+        groups = space['walls'].to_h do |w|
+          [w['wallId'], RoomWalls.create_wall(model.entities, start_mm: w['start'], end_mm: w['end'],
+                                                              thickness_mm: w['thicknessMm'], height_mm: w['heightMm'],
+                                                              space_id: space['spaceId'], space_name: space['name'],
+                                                              id_generator: -> { w['wallId'] })]
+        end
+        space['openings'].each do |o|
+          w = space['walls'].find { |x| x['wallId'] == o['wallId'] }
+          length = Math.hypot(w['end'][0] - w['start'][0], w['end'][1] - w['start'][1])
+          t = (o['offsetMm'] + (o['widthMm'] / 2.0)) / length
+          click = [w['start'][0] + ((w['end'][0] - w['start'][0]) * t),
+                   w['start'][1] + ((w['end'][1] - w['start'][1]) * t)]
+          RoomWalls::Openings.add(groups[o['wallId']], point_mm: click, kind: o['kind'], width_mm: o['widthMm'],
+                                                       height_mm: o['heightMm'], sill_mm: o['sillMm'],
+                                                       id_generator: -> { o['openingId'] })
+        end
+        model.commit_operation
+        drawn = RoomWalls.for_model(model)['spaces'].first['openings']
+        space['openings'].each do |want|
+          have = drawn.find { |o| o['openingId'] == want['openingId'] }
+          refute_nil have
+          %w[offsetMm widthMm heightMm sillMm].each { |k| assert_in_delta want[k], have[k], 0.5 }
+        end
+      end
+
       def test_walls_never_enter_the_managed_manifest
         Connection::ModelBinding::Store.new(model).write!(
           Connection::ModelBinding::Binding.new(project_id: PROJECT_ID, design_id: DESIGN_ID, base_revision_id: nil)

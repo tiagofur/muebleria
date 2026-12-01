@@ -57,7 +57,8 @@ require_relative '../../src/granete_for_sketchup/application'
 
 class ApplicationTest < Minitest::Test
   MENU_LABELS = [
-    'Abrir Granete', 'Granete: dibujar muros', 'Migrar modelos anteriores…',
+    'Abrir Granete', 'Granete: dibujar muros', 'Granete: agregar ventana', 'Granete: agregar puerta',
+    'Granete: agregar pasaje', 'Migrar modelos anteriores…',
     'Granete: alternar modo dev de biblioteca (borrador)'
   ].freeze
 
