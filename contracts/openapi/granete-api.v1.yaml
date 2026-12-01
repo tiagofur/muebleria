@@ -2562,6 +2562,56 @@
         }
       }
     },
+    "/projects/{projectId}/plan-scene": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getProjectPlanScene",
+        "summary": "#1665 PS-2 (ADR-0011): the read-only plan scene — the draft from the Proyectar plan (no designRevisionId) or the exact pinned design revision (never latest)",
+        "parameters": [
+          {
+            "name": "designRevisionId",
+            "in": "query",
+            "required": false,
+            "description": "Pin this exact design revision of the project. Absent = the draft (isDraft = true). Unknown or foreign = 404, never a fallback.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plan scene",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanScene"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/grip": {
       "parameters": [
         {

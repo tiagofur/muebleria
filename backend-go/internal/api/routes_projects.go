@@ -26,6 +26,9 @@ func registerProjectRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// cambiar el estilo del proyecto, la excepción por mueble en una
 	// operación y el «Actualizar a los valores actuales del taller».
 	mux.Handle("GET /api/projects/{projectId}/grip", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectGrip))))
+	// #1665 PS-2 (ADR-0011): the read-only plan scene — the draft from the
+	// Proyectar plan or the exact pinned design revision (never latest).
+	mux.Handle("GET /api/projects/{projectId}/plan-scene", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectPlanScene))))
 	mux.Handle("PUT /api/projects/{projectId}/grip", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectGrip))))
 	mux.Handle("PUT /api/projects/{projectId}/grip/furniture", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectFurnitureGrip))))
 	mux.Handle("POST /api/projects/{projectId}/grip:refresh", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectGripRefresh))))

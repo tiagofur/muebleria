@@ -319,6 +319,14 @@ func (s *stubStore) ListProjects(context.Context) ([]domain.Project, error) {
 	return []domain.Project{}, nil
 }
 
+func (s *stubStore) GetPlanSceneSource(_ context.Context, projectID, designRevisionID string) (*storage.PlanSceneSource, error) {
+	s.planSceneArgs = [2]string{projectID, designRevisionID}
+	if s.planSceneErr != nil {
+		return nil, s.planSceneErr
+	}
+	return s.planSceneSource, nil
+}
+
 func (s *stubStore) GetProjectByID(context.Context, string) (*domain.Project, error) {
 	if s.lastUpdatedProject != nil {
 		if s.projectReadbackAfterUpdate != nil {

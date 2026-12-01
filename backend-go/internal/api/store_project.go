@@ -15,6 +15,9 @@ type ProjectStore interface {
 	// Projects
 	ListProjects(ctx context.Context) ([]domain.Project, error)
 	GetProjectByID(ctx context.Context, id string) (*domain.Project, error)
+	// #1665 PS-2 (ADR-0011): the plan inputs of a project — the draft
+	// (designRevisionID empty) or the exact revision, never latest.
+	GetPlanSceneSource(ctx context.Context, projectID, designRevisionID string) (*storage.PlanSceneSource, error)
 	CreateProject(ctx context.Context, p *domain.Project) error
 	// CreateProjectWithInlineCustomer is the atomic "nueva cotización + nuevo
 	// cliente" transition (#712): one transaction, server-owned customer id,
