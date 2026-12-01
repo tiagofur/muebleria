@@ -15,7 +15,6 @@ import type {
   Project,
 } from '@granete/domain';
 import {
-  buildProductionElevations,
   ensureProductionRevision,
   generateCutRows,
   generateHardwareList,
@@ -315,7 +314,6 @@ export function ProductionWorkspace({
         };
       }
     }
-    const elevations = buildProductionElevations(scopedProject, modules);
     // Piece labels resolve with the same domain engine the PDF uses — one
     // data source for office PDF and plant ZPL (Etiquetas tab).
     let pieceLabels: readonly PieceLabel[] | null = null;
@@ -435,9 +433,8 @@ export function ProductionWorkspace({
         hardwareRows={hardware.rows}
         hardwareError={hardware.error}
         hideHardwareCosts={hideHardwareCosts}
-        elevationsAvailable={
-          elevations.walls.length > 0 || elevations.islands.length > 0
-        }
+        // #1673: the plan PDF prints the canonical release's exact revision.
+        elevationsAvailable={authority?.source === 'canonical' && Boolean(authority.designRevisionId)}
         onSetFloorStatus={
           onSetFloorStatus
             ? (itemId, status) =>

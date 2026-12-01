@@ -78,10 +78,10 @@ export function useEngineeringDocuments({
       },
       {
         id: 'elevations',
-        label: 'Elevaciones por muro (PDF)',
-        hint: 'Alzados con códigos y medidas',
+        label: 'Plano y elevaciones (PDF)',
+        hint: 'A escala: planta, elevaciones por muro, esquinas e islas de la liberación',
         available: Boolean(onExportElevations),
-        reason: 'Sin muros en el layout de cocina',
+        reason: 'Requiere una liberación del diseño',
         onDownload: onExportElevations,
       },
       {

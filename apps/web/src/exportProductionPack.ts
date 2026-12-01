@@ -5,7 +5,6 @@
 
 import JSZip from 'jszip';
 import {
-  buildProductionElevations,
   collectExportIssues,
   generateCutRows, resolveProjectDrilling,
   generateHardwareList,
@@ -26,7 +25,6 @@ import {
   pieceLabelsPdfExport,
   moduleLabelsPdfExport,
   materialSummaryPdfExport,
-  wallElevationsPdfExport,
   productionDespiecePdfExport,
   productionCoverPdfExport,
   assemblySheetsPdfExport,
@@ -60,6 +58,9 @@ export type ExportProductionPackResult =
       readonly omissions: readonly string[];
     }
   | { readonly ok: false; readonly issues: readonly ExportIssue[] };
+
+/** #1673: the pack's plan PDF, already built from the canonical release — or the omission to list. */
+export type ProductionPackPlanPdf = { readonly bytes: Uint8Array } | { readonly omission: string };
 
 export interface ProductionPackCuttingOutputOptions {
   readonly cuttingOutputState: CuttingOutputSelectionState;
@@ -272,6 +273,8 @@ export async function buildProductionPackExport(
    * drilling annex composes from frozen evidence; absent ⇒ legacy behavior
    * byte-identical. */
   frozen?: FrozenDrillingSource,
+  /** #1673: the release-pinned plan PDF (plano + elevaciones), or why it is missing. */
+  plan?: ProductionPackPlanPdf,
 ): Promise<ExportProductionPackResult> {
   const issues = collectExportIssues(project, catalog);
   if (issues.length > 0) {
@@ -329,25 +332,15 @@ export async function buildProductionPackExport(
       rows: cutRows,
     });
 
-    // 7. Elevations PDF when layout has walls (best-effort)
+    // 7. Plan + elevations PDF (#1673): the canonical release's plan, built
+    // by the caller from the release-pinned scene. Absent or failed → listed
+    // as omitted, never redrawn from the live project.
     const omissions: string[] = [];
     let elevationsBuffer: Uint8Array | null = null;
-    const elevations = buildProductionElevations(
-      project,
-      catalog.modules ?? [],
-    );
-    // #255: islas también generan hojas — una obra sólo-islas exporta su PDF.
-    if (elevations.walls.length > 0 || elevations.islands.length > 0) {
-      try {
-        elevationsBuffer = await wallElevationsPdfExport({
-          project,
-          modules: catalog.modules ?? [],
-          customerName,
-        });
-      } catch {
-        elevationsBuffer = null;
-        omissions.push('elevaciones');
-      }
+    if (plan && 'bytes' in plan) {
+      elevationsBuffer = plan.bytes;
+    } else {
+      omissions.push(plan?.omission ?? 'plano y elevaciones (sin liberación)');
     }
 
     const zip = new JSZip();
@@ -381,10 +374,7 @@ export async function buildProductionPackExport(
       }
     }
     if (elevationsBuffer) {
-      zip.file(
-        `elevaciones_${baseName}.pdf`,
-        toUint8Array(elevationsBuffer),
-      );
+      zip.file(`plano_${baseName}.pdf`, toUint8Array(elevationsBuffer));
     }
 
     // 8. Visual Cut Layout PDF for manual cutting (PROD-4.2 / F072)

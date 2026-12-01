@@ -65,10 +65,6 @@ export {
   type CommercialScenarioPdfInput,
 } from './commercialScenarioPdfExport';
 
-export {
-  wallElevationsPdfExport,
-  type WallElevationsPdfInput,
-} from './wallElevationsPdfExport';
 
 export {
   productionDespiecePdfExport,

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import type { PlanSceneInput } from '@granete/domain';
 import { renderPlanPrintSheets } from '@granete/ui';
-import { buildPlanSheetPdf, planPdfFileName, planPdfFooter } from './exportPlanSheet';
+import { buildPlanSheetPdf, buildReleasedPlanPdf, planPdfFileName, planPdfFooter } from './exportPlanSheet';
 
 // #1673 PS-10 — fixture scene → the screen's SVG sheets → PDF, read back.
 
@@ -96,5 +96,26 @@ describe('PDF del plano desde el mismo SVG (#1673)', () => {
 
   it('nombre de archivo sin caracteres raros', () => {
     expect(planPdfFileName('  Obra / Pérez #2 ', 'Revisión 5')).toBe('plano-obra-pérez-2-revisión-5.pdf');
+  });
+});
+
+describe('documentos de producción desde la liberación (#1673)', () => {
+  it('«Plano y elevaciones» imprime la escena de la liberación con su número y su fecha', async () => {
+    const result = await buildReleasedPlanPdf('Cocina Ramírez', 'Ana Ramírez', {
+      scene: pinned(scene('L con isla')),
+      releaseNumber: 4,
+      releasedAt: '2026-11-30T10:00:00Z',
+    });
+    if (!result.ok) throw new Error(result.message);
+    const t = text(result.bytes);
+    expect(t).toContain('Liberación 4');
+    expect(t).toContain('30/11/2026');
+    expect(t).toContain('Elevación · Muro wall-a');
+    expect(result.fileName).toBe('plano-cocina-ramírez-liberación-4.pdf');
+  });
+
+  it('nunca imprime un borrador como si fuera de la liberación', async () => {
+    const result = await buildReleasedPlanPdf('Cocina', null, { scene: scene('lineal'), releaseNumber: 1, releasedAt: '2026-11-30T10:00:00Z' });
+    expect(result).toMatchObject({ ok: false });
   });
 });
