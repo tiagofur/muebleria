@@ -209,7 +209,8 @@ describe('<PlanSheet> vistas de esquina e isla (#1672)', () => {
   it('L: una pestaña por esquina, con el muro del fondo de frente y el esquinero de costado', () => {
     render(<PlanSheet state={{ status: 'ready', scene: pin(scene('L')) }} variant="engineering" pinnedLabel="Revisión 3" />);
     const views = screen.getByTestId('plan-sheet-views');
-    expect(within(views).getByRole('tab', { name: /Esquina wall-a → wall-b/ })).toBeTruthy();
+    expect(within(views).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Muro wall-a', 'Muro wall-b', 'Esquina wall-a → wall-b']);
+    fireEvent.click(within(views).getByRole('tab', { name: /Esquina wall-a → wall-b/ }));
     const figure = screen.getByTestId('plan-side-corner:wall-a:wall-b');
     expect(within(figure).getByRole('img').getAttribute('aria-label')).toContain('2 muebles');
     expect(figure.querySelector(`[data-testid="plan-side-unit-corner:wall-a:wall-b-${fi(3)}"]`)!.getAttribute('data-facing')).toBe('front');
@@ -238,9 +239,48 @@ describe('<PlanSheet> vistas de esquina e isla (#1672)', () => {
       ),
     };
     render(<PlanSheet state={{ status: 'ready', scene: withDoor }} variant="production" pinnedLabel="Liberación 2" />);
+    fireEvent.click(within(screen.getByTestId('plan-sheet-views')).getByRole('tab', { name: /Esquina/ }));
     const leaf = screen.getByTestId('plan-side-corner:wall-a:wall-b').querySelector('[data-front-kind="door_left"]')!;
     const points = leaf.querySelector('.plan-side__front-swing')!.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
     // Leaf at x 402..798: the free corners on 798, the apex (hinge) on 402.
     expect(points).toEqual([798, 402, 798]);
+  });
+});
+
+describe('<PlanSheet> exportar PDF (#1673)', () => {
+  const pinnedU: PlanSceneInput = { ...scene('U'), isDraft: false, designRevisionId: '5b000000-0000-4000-8000-000000000009' };
+
+  it('sin acción del host no hay botón; con acción, exporta la escena exacta y muestra «Generando PDF…»', async () => {
+    const { unmount } = render(<PlanSheet state={{ status: 'ready', scene: pinnedU }} variant="production" pinnedLabel="Liberación 2" />);
+    expect(screen.queryByTestId('plan-sheet-export-pdf')).toBeNull();
+    unmount();
+    let resolveExport: () => void = () => undefined;
+    const onExportPdf = vi.fn(() => new Promise<void>((r) => (resolveExport = r)));
+    render(<PlanSheet state={{ status: 'ready', scene: pinnedU }} variant="production" pinnedLabel="Liberación 2" onExportPdf={onExportPdf} />);
+    const button = screen.getByTestId('plan-sheet-export-pdf');
+    expect(button.textContent).toBe('Descargar PDF');
+    fireEvent.click(button);
+    expect(onExportPdf).toHaveBeenCalledWith(pinnedU);
+    expect(button.textContent).toBe('Generando PDF…');
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(button);
+    expect(onExportPdf).toHaveBeenCalledTimes(1); // no double export while busy
+    resolveExport();
+    await vi.waitFor(() => expect(button.textContent).toBe('Descargar PDF'));
+  });
+
+  it('un plano vacío no ofrece PDF', () => {
+    const empty: PlanSceneInput = { ...pinnedU, roomGeometry: { spaces: [] }, furniture: [] };
+    render(<PlanSheet state={{ status: 'ready', scene: empty }} variant="production" onExportPdf={() => undefined} />);
+    expect(screen.queryByTestId('plan-sheet-export-pdf')).toBeNull();
+  });
+});
+
+describe('<PlanSheet> elevación de muro en «Vistas» (#1673)', () => {
+  it('la primera pestaña es el primer muro, con sus vanos y sus frentes', () => {
+    render(<PlanSheet state={{ status: 'ready', scene: scene('lineal') }} variant="sales" />);
+    const figure = screen.getByTestId('plan-side-wall:wall-a');
+    expect(figure.querySelector('[data-testid="plan-side-opening-open-a1"]')).toBeTruthy();
+    expect(figure.querySelectorAll('[data-front-kind]').length).toBeGreaterThan(0);
   });
 });

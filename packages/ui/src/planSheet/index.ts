@@ -7,6 +7,8 @@ export {
   PlanSceneSourceProvider,
   usePlanSceneState,
   type ConnectedPlanSheetProps,
+  type ExportPlanPdf,
   type PlanSceneRequest,
   type UsePlanSceneState,
 } from './planSceneSourceContext';
+export { renderPlanPrintSheets, type PlanPrintSheet, type PlanPrintSheetKind } from './planPrintSheets';

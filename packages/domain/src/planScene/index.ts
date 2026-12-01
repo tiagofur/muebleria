@@ -20,6 +20,8 @@ export {
   type PlanSideView,
   type PlanSideViewFacing,
   type PlanSideViewFront,
+  type PlanSideViewOpening,
   type PlanSideViewUnit,
   type PlanSpaceViews,
 } from './views';
+export { PLAN_PRINT_AREA_MM, PLAN_PRINT_SCALES, PLAN_PRINT_TEXT_MM, planPrintScale } from './print';

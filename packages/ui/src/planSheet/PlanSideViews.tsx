@@ -8,9 +8,8 @@ import { useId, useState, type ReactNode } from 'react';
 import type { PlanSideView, PlanSideViewUnit, PlanSpaceViews } from '@granete/domain';
 import { WorkspaceTabs } from '../common/Tabs';
 import { getCategoryTheme, getPlacementCategory } from '../projects/kitchenPlanHelpers';
-import { formatPlanMm, formatPlanNumber, frontsSummary } from './planSheetFormat';
+import { formatPlanMm, formatPlanNumber, frontsSummary, openingCopy } from './planSheetFormat';
 
-const MARGIN_MM = 220;
 const FONT_MM = 70;
 
 function unitTheme(unit: PlanSideViewUnit): ReturnType<typeof getCategoryTheme> {
@@ -49,23 +48,29 @@ function FrontLeaf({ front, unit }: { readonly front: PlanSideViewUnit['fronts']
   );
 }
 
-export function SideViewDrawing({ view, title }: { readonly view: PlanSideView; readonly title: string }): ReactNode {
+/** Margin around a side view (mm) for a given text size. */
+export function sideViewMarginMm(fontMm: number): number {
+  return fontMm * 3.2;
+}
+
+/** The SVG of one side view — shared by the screen and the PDF export. */
+export function SideViewSvg({ view, title, fontMm = FONT_MM }: { readonly view: PlanSideView; readonly title: string; readonly fontMm?: number }): ReactNode {
+  const fontLocal = fontMm;
+  const MARGIN_MM = sideViewMarginMm(fontMm);
   const width = Math.max(view.widthMm, 1);
   const height = Math.max(view.heightMm, 1);
   const x0 = -MARGIN_MM;
   const y0 = -(height + MARGIN_MM);
   const w = width + MARGIN_MM * 2;
-  const h = height + MARGIN_MM * 2 + FONT_MM * 2;
+  const h = height + MARGIN_MM * 2 + fontLocal * 2;
   const summary = `${title}: ${view.units.length} ${view.units.length === 1 ? 'mueble' : 'muebles'}, ${formatPlanMm(view.widthMm)} de ancho`;
   return (
-    <figure className="plan-side" data-testid={`plan-side-${view.viewId}`} data-kind={view.kind}>
-      <figcaption className="plan-side__title">{title}</figcaption>
-      <svg className="plan-side__svg" role="img" aria-label={summary} viewBox={`${x0} ${y0} ${w} ${h}`} preserveAspectRatio="xMidYMid meet">
+      <svg className="plan-side__svg" role="img" aria-label={summary} viewBox={`${x0} ${y0} ${w} ${h}`} preserveAspectRatio="xMidYMid meet" data-view-id={view.viewId}>
         {view.units.map((unit) => {
           const theme = unitTheme(unit);
           const top = -(unit.bottomZMm + unit.heightMm);
           const label = unit.commercialCode || unit.label;
-          const labelMm = Math.min(FONT_MM, ((unit.xToMm - unit.xFromMm) * 0.85) / (Math.max(label.length, 1) * 0.6));
+          const labelMm = Math.min(fontLocal, ((unit.xToMm - unit.xFromMm) * 0.85) / (Math.max(label.length, 1) * 0.6));
           return (
             <g
               key={unit.furnitureInstanceId}
@@ -107,21 +112,47 @@ export function SideViewDrawing({ view, title }: { readonly view: PlanSideView; 
             </g>
           );
         })}
+        {(view.openings ?? []).map((opening) => (
+          <g key={opening.openingId} className={`plan-side__opening plan-side__opening--${opening.kind}`} data-testid={`plan-side-opening-${opening.openingId}`}>
+            <rect x={opening.xFromMm} y={-(opening.sillMm + opening.heightMm)} width={opening.xToMm - opening.xFromMm} height={opening.heightMm} />
+            <text
+              x={(opening.xFromMm + opening.xToMm) / 2}
+              y={-(opening.sillMm + opening.heightMm / 2)}
+              fontSize={fontLocal * 0.9}
+              textAnchor="middle"
+              dominantBaseline="middle"
+            >
+              {openingCopy(opening.kind)}
+            </text>
+          </g>
+        ))}
         {view.wallLineXMm !== null ? (
           <line className="plan-side__wall" x1={view.wallLineXMm} y1={0} x2={view.wallLineXMm} y2={y0 + MARGIN_MM / 2} />
         ) : null}
         <line className="plan-side__floor" x1={x0 + MARGIN_MM / 2} y1={0} x2={width + MARGIN_MM / 2} y2={0} />
         <g className="plan-side__dimension">
-          <line x1={0} y1={FONT_MM * 1.2} x2={width} y2={FONT_MM * 1.2} />
-          <line x1={0} y1={FONT_MM * 0.8} x2={0} y2={FONT_MM * 1.6} />
-          <line x1={width} y1={FONT_MM * 0.8} x2={width} y2={FONT_MM * 1.6} />
-          <text x={width / 2} y={FONT_MM * 2.4} fontSize={FONT_MM * 0.9} textAnchor="middle">
+          <line x1={0} y1={fontLocal * 1.2} x2={width} y2={fontLocal * 1.2} />
+          <line x1={0} y1={fontLocal * 0.8} x2={0} y2={fontLocal * 1.6} />
+          <line x1={width} y1={fontLocal * 0.8} x2={width} y2={fontLocal * 1.6} />
+          <text x={width / 2} y={fontLocal * 2.4} fontSize={fontLocal * 0.9} textAnchor="middle">
             {formatPlanNumber(view.widthMm)}
           </text>
         </g>
       </svg>
+  );
+}
+
+export function SideViewDrawing({ view, title }: { readonly view: PlanSideView; readonly title: string }): ReactNode {
+  return (
+    <figure className="plan-side" data-testid={`plan-side-${view.viewId}`} data-kind={view.kind}>
+      <figcaption className="plan-side__title">{title}</figcaption>
+      <SideViewSvg view={view} title={title} />
     </figure>
   );
+}
+
+export function wallTitle(view: PlanSideView): string {
+  return `Muro ${view.wallId ?? ''}`;
 }
 
 export function cornerTitle(view: PlanSideView): string {
@@ -136,6 +167,7 @@ export function islandTitle(index: number, total: number): string {
 export function PlanSideViews({ views, testId }: { readonly views: PlanSpaceViews; readonly testId: string }): ReactNode {
   const idPrefix = useId().replace(/:/g, '');
   const tabs = [
+    ...views.walls.map((view) => ({ id: view.viewId, label: wallTitle(view) })),
     ...views.corners.map((view) => ({ id: view.viewId, label: cornerTitle(view) })),
     ...views.islands.map((island, index) => ({ id: `island:${island.islandId}`, label: islandTitle(index, views.islands.length) })),
   ];
@@ -143,7 +175,7 @@ export function PlanSideViews({ views, testId }: { readonly views: PlanSpaceView
   if (tabs.length === 0) return null;
   const current = tabs.some((t) => t.id === active) ? active : tabs[0]!.id;
   const panelId = `${idPrefix}-side-panel`;
-  const corner = views.corners.find((v) => v.viewId === current);
+  const corner = views.corners.find((v) => v.viewId === current) ?? views.walls.find((v) => v.viewId === current);
   const island = views.islands.find((i) => `island:${i.islandId}` === current);
   return (
     <section className="plan-sheet__views" aria-label="Vistas laterales" data-testid={`${testId}-views`}>
@@ -158,7 +190,7 @@ export function PlanSideViews({ views, testId }: { readonly views: PlanSpaceView
         ariaControlsPanelId={panelId}
       />
       <div id={panelId} className={island ? 'plan-sheet__views-grid' : undefined}>
-        {corner ? <SideViewDrawing view={corner} title={cornerTitle(corner)} /> : null}
+        {corner ? <SideViewDrawing view={corner} title={corner.kind === 'wall' ? wallTitle(corner) : cornerTitle(corner)} /> : null}
         {island
           ? views.islandViews
               .filter((v) => v.islandId === island.islandId)

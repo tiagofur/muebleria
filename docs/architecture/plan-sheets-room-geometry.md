@@ -214,6 +214,27 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Símbolos de elevación: la puerta converge hacia la bisagra; el abatible converge arriba; el cajón lleva una línea de tirador; el zoclo es una banda bajo la caja.
 - **Fixtures PS-1:** los muebles de piso ahora están apoyados sobre su zoclo (z = `plinthMm`), igual que la proyección del servidor en borrador. Antes estaban en z = 0 con zoclo 100, lo que era incoherente.
 
+### 3.13 PDF del plano con pie de plano (PS-10, #1673)
+
+- **Un solo dibujo:** `PlanDrawingContent` (planta) y `SideViewSvg` (vistas laterales) son el árbol SVG que renderizan tanto la pantalla como el PDF.
+  - `renderPlanPrintSheets(scene, variant)` (`packages/ui/src/planSheet/planPrintSheets.tsx`) los serializa con `renderToStaticMarkup`, una hoja por planta, muro, esquina y vista de isla, ambiente por ambiente.
+  - Un momento que exige revisión fijada no imprime un borrador.
+- **Escala real:** `planPrintScale` (`packages/domain/src/planScene/print.ts`) elige la escala estándar más fina (1:10 … 1:1000) en la que la hoja entra en el área de dibujo A4 apaisada (273 × 150 mm).
+  - El renderer dimensiona textos y márgenes para que se impriman a 2,2 mm.
+  - El builder dibuja exactamente a esa escala, centrado en el área. Si ni la escala más gruesa entra, la hoja se reduce y el pie dice «Reducida (sin escala)».
+- **PDF (`planSheetPdfExport` en `@granete/excel`):** un parser mínimo del markup propio y su traducción a pdf-lib.
+  - `line` usa `drawLine` (coordenadas absolutas: la cota medida en el PDF verifica la escala). `polygon`/`polyline` usan `drawSvgPath`; `rect`, `circle` y `text` tienen su llamada directa.
+  - Una tabla de estilos de impresión traduce las clases del CSS de pantalla. Los colores por categoría salen del hex de reserva de `var(--token, #hex)`.
+  - Los textos pasan por `pdfSafeText` (WinAnsi; «→» se imprime como «->»).
+- **Pie de plano:** Proyecto · Cliente (sólo el nombre) · Fijado a («Liberación N», o «Liberación N · Revisión M» en Ingeniería) · Liberada dd/mm/aaaa · Escala 1:n · Medidas (`provenance.measureIntent`) · Hoja n/N.
+  - La fecha es sólo el `releasedAt` de la liberación exacta a la que está fijada la hoja. Si falta, dice «Sin fecha»: nunca se usa otra fecha (ni `createdAt` ni `capturedAt`).
+  - El borrador de Venta se marca «BORRADOR - no válido para fabricación ni instalación».
+- **Acción:** `<PlanSheet onExportPdf>` muestra «Descargar PDF» (secundaria, en el título; «Generando PDF…» mientras corre).
+  - Ingeniería y Producción la reciben con su prop `plan`. `ConnectedPlanSheet` (Venta, Instalación) la recibe del `PlanSceneSourceProvider` (`exportPlanPdf`).
+  - La web arma el PDF con `downloadPlanSheetPdf` (`apps/web/src/exportPlanSheet.ts`).
+- **Elevaciones por muro:** `planSpaceViews` agrega `walls`: cada muro visto desde el ambiente, con su dirección corriendo hacia la izquierda del observador, sus vanos y sus frentes. Se muestran también en «Vistas».
+- **Pendiente:** consolidar `wallElevationsPdfExport`. Ese export y el pack de producción todavía dibujan desde el proyecto vivo. Moverlos a la escena fijada a la liberación cambia su comportamiento (sin liberación no hay elevaciones), así que queda como un paso aparte con decisión del owner.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |
