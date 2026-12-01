@@ -1,0 +1,266 @@
+/* #1667 PS-4 — <PlanSheet>: plano de solo lectura. Hereda el mundo visual del
+   plano de Proyectar (muros en --text-primary, cajas por categoría) y usa sólo
+   tokens del design system. */
+
+.plan-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.plan-sheet__title-block {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.plan-sheet__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.plan-sheet__scale {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.plan-sheet__banner {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.plan-sheet__banner--stale {
+  color: var(--warning-700);
+  background: var(--warning-50);
+}
+
+.plan-sheet__banner--offline {
+  color: var(--info-700);
+  background: var(--info-50);
+}
+
+.plan-sheet__panel {
+  position: relative;
+}
+
+.plan-sheet__toolbar {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: var(--z-raised);
+  display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.plan-sheet__tool {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: center;
+}
+
+.plan-sheet__canvas {
+  height: clamp(18rem, 55vh, 40rem);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+
+.plan-sheet__canvas:active {
+  cursor: grabbing;
+}
+
+.plan-sheet__canvas:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+.plan-sheet__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.plan-sheet__wall {
+  fill: var(--text-primary);
+  stroke: var(--text-primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__opening-hole {
+  fill: var(--surface-card);
+}
+
+.plan-sheet__opening-line {
+  stroke: var(--text-primary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__opening--pass .plan-sheet__opening-hole,
+.plan-sheet__opening--door .plan-sheet__opening-hole {
+  stroke: var(--text-secondary);
+  stroke-dasharray: 4 3;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__opening-label {
+  fill: var(--text-secondary);
+}
+
+.plan-sheet__footprint {
+  cursor: pointer;
+}
+
+.plan-sheet__footprint-box {
+  fill-opacity: 0.85;
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Wall cabinets hang above the base units: in plan they are see-through
+   (dashed outline) so what stands below stays readable. */
+.plan-sheet__footprint[data-elevation='wall'] .plan-sheet__footprint-box {
+  fill-opacity: 0.3;
+}
+
+.plan-sheet__footprint[data-elevation='wall'] .plan-sheet__footprint-label {
+  fill: var(--info-700);
+}
+
+.plan-sheet__footprint-label {
+  fill: var(--text-inverse);
+  font-weight: var(--weight-semibold);
+  pointer-events: none;
+}
+
+.plan-sheet__footprint--highlighted .plan-sheet__footprint-box {
+  stroke: var(--warning-700);
+  stroke-width: 3;
+}
+
+.plan-sheet__footprint--selected .plan-sheet__footprint-box {
+  stroke: var(--brand-600);
+  stroke-width: 3.5;
+}
+
+.plan-sheet__chain line {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__chain text {
+  fill: var(--text-secondary);
+}
+
+.plan-sheet__chain--total text {
+  fill: var(--text-primary);
+  font-weight: var(--weight-semibold);
+}
+
+.plan-sheet__chain-segment--gap text {
+  font-style: italic;
+}
+
+.plan-sheet__utility circle {
+  fill: var(--surface-card);
+  stroke: var(--info-700);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__utility text {
+  fill: var(--info-700);
+  font-weight: var(--weight-semibold);
+}
+
+.plan-sheet__message {
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+  color: var(--text-secondary);
+  background: var(--surface-card);
+  border: 1px dashed var(--border-default);
+  border-radius: var(--radius-lg);
+}
+
+.plan-sheet__message-title {
+  margin: 0 0 var(--space-2);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.plan-sheet__message ul {
+  margin: 0 auto;
+  padding-left: var(--space-4);
+  text-align: left;
+  max-width: 36rem;
+}
+
+.plan-sheet__skeleton {
+  height: clamp(18rem, 55vh, 40rem);
+  border-radius: var(--radius-lg);
+  background: var(--surface-hover);
+}
+
+.plan-sheet__warnings {
+  margin: 0;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-6);
+  font-size: var(--text-sm);
+  color: var(--warning-700);
+  background: var(--warning-50);
+  border-radius: var(--radius-md);
+}
+
+.plan-sheet__table summary {
+  cursor: pointer;
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.plan-sheet__table table {
+  width: 100%;
+  margin-top: var(--space-2);
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.plan-sheet__table caption {
+  text-align: left;
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+  padding: var(--space-2) 0;
+}
+
+.plan-sheet__table th,
+.plan-sheet__table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--border-default);
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.plan-sheet__table tr[data-selected='true'] {
+  background: var(--brand-50);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plan-sheet * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

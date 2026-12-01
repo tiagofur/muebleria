@@ -95,6 +95,11 @@ describe('proyección por momento (#1666)', () => {
     expect(drawing.spaces[0]!.footprints.map((f) => f.label)).toContain('BAJ-800');
     expect(drawing.spaces[0]!.walls.some((w) => w.chains.some((c) => c.kind === 'base'))).toBe(true);
     expect(drawing.spaces[0]!.utilities.map((u) => u.kind)).toEqual(['water_hot', 'data']);
+    // On wall B (3200,0)→(3200,2600) at offset 1200.
+    expect(drawing.spaces[0]!.utilities[0]!.point).toEqual([3200, 1200]);
+    const passWall = drawing.spaces[0]!.walls.find((w) => w.wallId === 'wall-c')!;
+    // Wall C runs (3200,2600)→(0,2600): the pass at offset 1000, width 1200.
+    expect(passWall.openings[0]).toMatchObject({ openingId: 'open-c1', from: [2200, 2600], to: [1000, 2600] });
     expect(drawing.bounds.maxX).toBeGreaterThanOrEqual(3200);
   });
 
