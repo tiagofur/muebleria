@@ -27,9 +27,13 @@ import (
 const DesignPublishSessionTTL = 24 * time.Hour
 
 type PrepareDesignPublishCommand struct {
-	DesignID    string
-	Manifest    domain.DesignPublishManifest
-	ActorUserID string
+	DesignID string
+	Manifest domain.DesignPublishManifest
+	// RoomGeometry (#1669 PS-6): the walls sent beside the manifest, already
+	// validated by the api layer; nil = publish without walls. Staged with the
+	// session and frozen with the revision, never part of the manifest.
+	RoomGeometry json.RawMessage
+	ActorUserID  string
 	IP          string
 	RequestID   string
 }
@@ -207,12 +211,13 @@ func (s *PostgresStore) PrepareDesignPublish(ctx context.Context, cmd PrepareDes
 	session, err := scanDesignPublishSession(s.db(ctx).QueryRow(ctx, `
 		INSERT INTO design_publish_sessions (
 			organization_id, project_id, design_id, base_revision_id,
-			source, manifest, status, created_by, expires_at
+			source, manifest, status, created_by, expires_at, room_geometry
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, 'prepared', $7, NOW() + $8::interval)
+		VALUES ($1, $2, $3, $4, $5, $6, 'prepared', $7, NOW() + $8::interval, $9)
 		RETURNING `+designPublishSessionColumns,
 		designOrgID, projectID, cmd.DesignID, baseRev,
 		sourceJSON, manifestJSON, createdBy, fmt.Sprintf("%d seconds", int(DesignPublishSessionTTL.Seconds())),
+		nullableJSON(cmd.RoomGeometry),
 	))
 	if err != nil {
 		return nil, fmt.Errorf("insert design publish session: %w", err)
@@ -570,9 +575,14 @@ func (s *PostgresStore) FinalizeDesignPublish(ctx context.Context, cmd FinalizeD
 	}
 
 	// 6. Publish the immutable revision through the shared #387 core.
+	// #1669 PS-6: the walls staged with this exact session.
+	var roomGeometry json.RawMessage
+	if err := s.db(ctx).QueryRow(ctx, `SELECT room_geometry FROM design_publish_sessions WHERE id = $1`, session.ID).Scan(&roomGeometry); err != nil {
+		return nil, fmt.Errorf("read staged room geometry: %w", err)
+	}
 	rev, err := s.insertDesignRevisionAndItems(ctx, designOrgID, projectID, cmd.DesignID,
 		nextRevisionNum, effectiveParentID, domain.DesignRevisionSourceSketchup,
-		nonEmptyOrDefault(session.CreatedBy, cmd.ActorUserID), authoringDefaults, workingItems)
+		nonEmptyOrDefault(session.CreatedBy, cmd.ActorUserID), authoringDefaults, workingItems, roomGeometry)
 	if err != nil {
 		return nil, err
 	}

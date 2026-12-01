@@ -73,7 +73,10 @@ type PlanSceneSource struct {
 	// stored Proyectar plan can date from (no per-plan timestamp exists).
 	LayoutUpdatedAt     time.Time
 	RevisionPublishedAt time.Time
-	Units               []PlanSceneUnit
+	// RevisionRoomGeometry (#1669 PS-6): the walls SketchUp froze with the
+	// pinned revision; nil = published without walls (Proyectar stays the room).
+	RevisionRoomGeometry json.RawMessage
+	Units                []PlanSceneUnit
 }
 
 // GetPlanSceneSource loads a project's plan inputs. designRevisionID empty =
@@ -117,9 +120,10 @@ func (s *PostgresStore) GetPlanSceneSource(ctx context.Context, projectID, desig
 		return nil, domain.ErrDesignRevisionNotFound
 	}
 	var designID string
+	var roomGeometry json.RawMessage
 	if err := s.db(ctx).QueryRow(ctx, `
-		SELECT design_id::text FROM design_revisions WHERE id = $1 AND project_id = $2
-	`, designRevisionID, project.ID).Scan(&designID); err != nil {
+		SELECT design_id::text, room_geometry FROM design_revisions WHERE id = $1 AND project_id = $2
+	`, designRevisionID, project.ID).Scan(&designID, &roomGeometry); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrDesignRevisionNotFound
 		}
@@ -130,6 +134,7 @@ func (s *PostgresStore) GetPlanSceneSource(ctx context.Context, projectID, desig
 		return nil, err
 	}
 	source.DesignRevisionID = revision.ID
+	source.RevisionRoomGeometry = roomGeometry
 	source.RevisionPublishedAt = revision.CreatedAt
 	for _, item := range revision.Items {
 		module := modules[item.FurnitureDefinitionID]

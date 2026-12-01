@@ -16029,6 +16029,17 @@
         "properties": {
           "manifest": {
             "$ref": "#/components/schemas/DesignPublishManifest"
+          },
+          "room_geometry": {
+            "description": "#1669 PS-6 — the walls drawn in SketchUp, sent beside the manifest (never inside it) and frozen with the published revision. Presentation/site data: never an input of BOM, pricing, machining or the manufacturing fingerprint. Absent = publish without walls.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoomGeometry"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

@@ -191,7 +191,7 @@ func (s *PostgresStore) PublishDesignRevision(ctx context.Context, cmd PublishDe
 	}
 
 	rev, err := s.insertDesignRevisionAndItems(ctx, designOrgID, projectID, cmd.DesignID,
-		nextRevisionNum, effectiveParentID, cmd.SourceType, cmd.ActorUserID, authoringDefaults, itemsToPublish)
+		nextRevisionNum, effectiveParentID, cmd.SourceType, cmd.ActorUserID, authoringDefaults, itemsToPublish, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -476,7 +476,10 @@ func (s *PostgresStore) validateWorkingItemsForPublish(ctx context.Context, proj
 // inheritance modes (required for new publishes, in parity with choices).
 func (s *PostgresStore) insertDesignRevisionAndItems(ctx context.Context, designOrgID, projectID, designID string,
 	nextRevisionNum int, effectiveParentID *string, sourceType domain.DesignRevisionSourceType,
-	actorUserID string, authoringDefaults domain.DesignAuthoringDefaults, itemsToPublish []PublishDesignRevisionItemCommand) (*domain.DesignRevision, error) {
+	actorUserID string, authoringDefaults domain.DesignAuthoringDefaults, itemsToPublish []PublishDesignRevisionItemCommand,
+	// roomGeometry (#1669 PS-6): the walls frozen with the revision; nil = none.
+	// Written only here — the immutability trigger forbids any later change.
+	roomGeometry []byte) (*domain.DesignRevision, error) {
 	var createdBy *string
 	if isValidUUID(actorUserID) {
 		createdBy = &actorUserID
@@ -509,13 +512,13 @@ func (s *PostgresStore) insertDesignRevisionAndItems(ctx context.Context, design
 		INSERT INTO design_revisions (
 			organization_id, project_id, design_id, revision_number,
 			parent_revision_id, source_type, status, created_by, created_by_display_name,
-			authoring_defaults_snapshot, effective_library_release_id
+			authoring_defaults_snapshot, effective_library_release_id, room_geometry
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING `+designRevisionColumns,
 		designOrgID, projectID, designID, nextRevisionNum,
 		effectiveParentID, sourceType, domain.DesignRevisionStatusPublished, createdBy, createdByDisplayName,
-		defaultsJSON, effectiveLibraryReleaseID,
+		defaultsJSON, effectiveLibraryReleaseID, nullableJSON(roomGeometry),
 	).Scan(
 		&rev.ID, &rev.OrganizationID, &rev.ProjectID, &rev.DesignID,
 		&rev.RevisionNumber, &rev.ParentRevisionID,
