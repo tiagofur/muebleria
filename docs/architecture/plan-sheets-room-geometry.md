@@ -123,6 +123,16 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - el `roomGeometry` de SketchUp (PS-6);
   - la simbología de frentes (PS-8).
 
+### 3.7 Dominio implementado (PS-3, #1666)
+
+`packages/domain/src/planScene/` es TS puro, sin React. Lee un subconjunto estructural del `PlanScene` generado; un test en `@granete/storage` fija que el DTO generado entra sin conversión.
+
+- `chainWallSegments`: la única regla de encadenado de muros. `resolveWallFrames` delega aquí.
+- `dimensionChains`: arma las cadenas `total`, `base` (piso/alto), `upper` (alacenas) y `openings` de cada muro. Cada cadena son diferencias de una sola lista ordenada de límites, así que suma exactamente el largo del muro (resolución de 0,1 mm), y un solapamiento nunca la alarga.
+- `layerSet(variant)`: la tabla de capas de §3.4. `projectToPlan(scene, variant)` arma el modelo dibujable: muros con cadenas, esquinas de cada footprint (T + R·caja), servicios según la capa y bounds. Ingeniería, producción e instalación devuelven `draft_not_allowed` ante un borrador.
+- `elevationOf`: la vista frontal de un muro. `elevationBottomZ` / `orderElevationUnits` son las reglas que también usa `buildProductionElevations`.
+- **Migración sin cambio de salida:** `productionElevations.snapshot.test.ts` congela la salida de `buildProductionElevations` y `resolveWallFrames`, capturada antes de la migración.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

@@ -6,6 +6,7 @@
  * 3D viewer: originX along run, originY depth, originZ height.
  */
 
+import { chainWallSegments } from './planScene/walls';
 import type {
   KitchenPlanUnderlay,
   KitchenSpace,
@@ -325,41 +326,18 @@ export function allKitchenPlacements(
 export function resolveWallFrames(
   walls: readonly KitchenWall[],
 ): readonly ResolvedWallFrame[] {
-  const out: ResolvedWallFrame[] = [];
-  let cursorX = 0;
-  let cursorY = 0;
-
-  for (let i = 0; i < walls.length; i++) {
+  // #1666: the chaining rule lives in planScene (one rule for the Proyectar
+  // layout and the plan sheet).
+  return chainWallSegments(walls).map((segment, i) => {
     const w = walls[i]!;
-    const lengthMm = Math.max(1, Math.round(w.lengthMm) || 1);
-    const angleDeg = Number.isFinite(w.angleDeg) ? w.angleDeg : 0;
-    const rad = (angleDeg * Math.PI) / 180;
-    const originXMm =
-      w.originXMm !== undefined && Number.isFinite(w.originXMm)
-        ? w.originXMm
-        : cursorX;
-    const originYMm =
-      w.originYMm !== undefined && Number.isFinite(w.originYMm)
-        ? w.originYMm
-        : cursorY;
-    const endXMm = originXMm + Math.cos(rad) * lengthMm;
-    const endYMm = originYMm + Math.sin(rad) * lengthMm;
-    out.push({
+    return {
       id: w.id,
       name: w.name?.trim() || `Muro ${i + 1}`,
-      lengthMm,
-      angleDeg,
-      originXMm,
-      originYMm,
-      endXMm,
-      endYMm,
+      ...segment,
       wallMaterialId: w.wallMaterialId,
       ...(w.openings && w.openings.length > 0 ? { openings: w.openings } : {}),
-    });
-    cursorX = endXMm;
-    cursorY = endYMm;
-  }
-  return out;
+    };
+  });
 }
 
 /** True when placement is a free island (not wall-anchored). */

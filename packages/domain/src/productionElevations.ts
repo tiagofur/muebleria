@@ -19,6 +19,7 @@ import {
   isFreePlacement,
   pruneKitchenLayout,
 } from './kitchenLayout';
+import { elevationBottomZ, orderElevationUnits } from './planScene/elevation';
 
 export type ProductionElevationUnit = {
   readonly itemId: string;
@@ -247,7 +248,7 @@ export function buildProductionElevations(
         elev === 'floor'
           ? (p.baseClearanceMm ?? defaultBaseClearance)
           : 0;
-      const bottomZMm = elev === 'wall' ? wallCabinetsZ : baseClearance;
+      const bottomZMm = elevationBottomZ(elev, baseClearance, wallCabinetsZ);
 
       units.push({
         itemId: p.itemId,
@@ -265,7 +266,7 @@ export function buildProductionElevations(
       });
     }
 
-    units.sort((a, b) => a.offsetMm - b.offsetMm || a.instanceIndex - b.instanceIndex);
+    orderElevationUnits(units);
 
     return {
       wallId: wall.id,
