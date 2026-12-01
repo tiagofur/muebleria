@@ -3,13 +3,16 @@
 module Granete
   module SketchUpExtension
     class Lifecycle
-      def initialize(open_dialog:, close_dialog:, logger:, migrate_models: nil, toggle_library_dev_mode: nil)
+      def initialize(open_dialog:, close_dialog:, logger:, migrate_models: nil, toggle_library_dev_mode: nil,
+                     draw_room_walls: nil)
         @open_dialog = open_dialog
         @close_dialog = close_dialog
         # #416: optional entry point for the legacy-model migration review.
         @migrate_models = migrate_models
         # #1102 restante 2: optional bibliotecario dev-mode toggle.
         @toggle_library_dev_mode = toggle_library_dev_mode
+        # #1669 PS-6: optional «dibujar muros» entry point.
+        @draw_room_walls = draw_room_walls
         @logger = logger
         @menu_registered = false
         @started = false
@@ -41,10 +44,18 @@ module Granete
 
       def register_menu
         ::UI.menu('Extensions').add_item('Abrir Granete') { @open_dialog.call }
+        register_room_walls_menu
         register_migration_menu
         register_library_dev_mode_menu
         register_toolbar
         @menu_registered = true
+      end
+
+      # #1669 PS-6: the room-walls tool; the walls ride the next publication.
+      def register_room_walls_menu
+        return unless @draw_room_walls
+
+        ::UI.menu('Extensions').add_item('Granete: dibujar muros') { @draw_room_walls.call }
       end
 
       # Legacy Group → native migration review (#416). The entry is always

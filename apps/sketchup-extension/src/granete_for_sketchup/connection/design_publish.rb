@@ -157,9 +157,13 @@ module Granete
           # Validates the manifest against the authoritative working copy and
           # pins the base revision. Retry-safe via a deterministic
           # Idempotency-Key minted by the caller.
-          def prepare_publish(design_id, manifest:, idempotency_key:)
+          # #1669 PS-6: `room_geometry` (RoomGeometry or nil) rides beside the
+          # manifest, never inside it; nil publishes without walls.
+          def prepare_publish(design_id, manifest:, idempotency_key:, room_geometry: nil)
+            payload = { 'manifest' => manifest }
+            payload['room_geometry'] = room_geometry if room_geometry
             body = request(:post, "/designs/#{design_id}/publish:prepare",
-                           { 'manifest' => manifest }, extra_headers: { 'Idempotency-Key' => idempotency_key })
+                           payload, extra_headers: { 'Idempotency-Key' => idempotency_key })
             Contract.parse_session!(body)
           end
 
@@ -346,7 +350,8 @@ module Granete
 
           def initialize(model_provider:, binding_store_factory:, duplicate_resolver:,
                          service:, working_copy_service:, base_advancer:,
-                         metadata_store_factory:, host_reconciliation: nil, logger: SafeLogger.new)
+                         metadata_store_factory:, host_reconciliation: nil, logger: SafeLogger.new,
+                         room_geometry_provider: ->(model) { RoomWalls.for_model(model) })
             @model_provider = model_provider
             @binding_store_factory = binding_store_factory
             @duplicate_resolver = duplicate_resolver
@@ -356,6 +361,8 @@ module Granete
             @metadata_store_factory = metadata_store_factory
             @host_reconciliation = host_reconciliation
             @logger = logger
+            # #1669 PS-6: reads the walls drawn with «Granete: dibujar muros».
+            @room_geometry_provider = room_geometry_provider
           end
 
           attr_reader :service
@@ -388,6 +395,9 @@ module Granete
                                              plugin_version: Granete::SketchUpExtension::EXTENSION_VERSION)
             sync_working_copy(binding, model, manifest)
             assert_context_current!(model, binding)
+            # #1669 PS-6: the walls are read (never modified) before export; a
+            # copied wall blocks the publication with an actionable message.
+            room_geometry = @room_geometry_provider.call(model)
 
             report(on_progress, 'exporting')
             DesignPublish.with_temp_dir('granete-publish') do |dir|
@@ -401,7 +411,8 @@ module Granete
               session = @service.prepare_publish(
                 binding.design_id,
                 manifest: manifest,
-                idempotency_key: prepare_key(binding, manifest)
+                room_geometry: room_geometry,
+                idempotency_key: prepare_key(binding, manifest, room_geometry)
               )
               upload_and_verify(model, binding, session, artifacts)
 
@@ -432,6 +443,8 @@ module Granete
             end
           rescue ContextChangedError => e
             failure('context_changed', e.message)
+          rescue RoomWalls::DuplicateWallError => e
+            failure('room_walls_duplicated', e.message)
           rescue Service::Error => e
             failure(error_code(e.kind), e.message)
           rescue StandardError => e
@@ -537,9 +550,12 @@ module Granete
                     'la base autoritativa del servidor no coincide con la revisión publicada')
           end
 
-          def prepare_key(binding, manifest)
+          # The walls' content fingerprint joins the key: changed walls never
+          # reuse a prepare key; unchanged walls (or none) keep it stable.
+          def prepare_key(binding, manifest, room_geometry = nil)
             base = binding.base_revision_id || 'r0'
-            "pub:#{binding.design_id}:#{base}:#{ManifestBuilder.fingerprint(manifest)}"
+            walls = room_geometry ? ":w#{RoomWalls.fingerprint(room_geometry)}" : ''
+            "pub:#{binding.design_id}:#{base}:#{ManifestBuilder.fingerprint(manifest)}#{walls}"
           end
 
           def host_sketchup_version
