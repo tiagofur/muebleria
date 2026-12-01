@@ -301,3 +301,64 @@ func TestDesignWorkingCopyRejectsUnknownGolaRunBreak(t *testing.T) {
 		t.Fatalf("unknown break side must be an invalid design command, got %v", err)
 	}
 }
+
+// #1584 R10 — a blind corner: an 1050 mm corner cabinet with an 800 mm
+// cabinet turned 90° in front of its blind zone (front at x = 1050 − 560 =
+// 490). The corner cabinet's gola runs behind the filler to the other front
+// plus the profile depth (27.2) minus the 30 mm piece allowance:
+// 1014 − 560 + 18 + 27.2 − 30 ≈ 469; the other one reaches into its channel:
+// 764 + 18 + 27.2 − 30 ≈ 779. Both are singles at a corner (meters), one cap
+// each, and the corner cabinet buys the internal piece.
+func TestDesignQuoteBlindCornerCutsTheCornerCabinetGola(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	seedOpeningQuoteContext(t, fx)
+	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+	declareBarLength(t, fx.store, openingProfileID, 4100)
+	declareCornerInternal(t, fx.store, openingProfileID)
+	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L corrida", openingProfileID))
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		if _, err := UpdateWorkingCopyCurrent(ctx, fx.store, storage.UpdateDesignWorkingCopyCommand{
+			DesignID: fx.designID, SourceType: domain.DesignRevisionSourceSketchup, ActorUserID: rlsUserA,
+			Items: []storage.UpdateDesignWorkingCopyItemCommand{
+				{FurnitureInstanceID: fx.instances[0], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 1050.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial},
+					Transform: domain.Transform3D{TranslationMm: [3]float64{0, 0, 0}}, RoomID: "cocina"},
+				{FurnitureInstanceID: fx.instances[1], FurnitureDefinitionID: csModule, Parameters: map[string]any{"widthMm": 800.0, "heightMm": 720.0, "depthMm": 560.0}, MaterialChoices: map[string]string{"INTERIOR": csMaterial2},
+					Transform: domain.Transform3D{TranslationMm: [3]float64{1050, 560, 0}, RotationDeg: [3]float64{0, 0, 90}}, RoomID: "cocina"},
+			},
+		}); err != nil {
+			return err
+		}
+		return refreshDesignQuoteTokens(ctx, fx)
+	})
+	if err != nil {
+		t.Fatalf("place items: %v", err)
+	}
+	var result *storage.CreateInitialQuoteRevisionResult
+	err = fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		var err error
+		result, err = createDesignQuote(ctx, fx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("design-first Q1: %v", err)
+	}
+	snapshot := result.Revision.CommercialSnapshot
+	if err := domain.ValidateQuoteCommercialSnapshot(snapshot); err != nil {
+		t.Fatalf("snapshot invalid: %v", err)
+	}
+	byMember := map[string]domain.QuoteCommercialGripRun{}
+	for _, run := range snapshot.GripRuns {
+		byMember[run.MemberFurnitureInstanceIDs[0]] = run
+	}
+	corner, front := byMember[fx.instances[0]], byMember[fx.instances[1]]
+	if corner.LengthMm != 469 || corner.LastEndCorner != "internal" || corner.CornerPieceEnd != "last" || corner.CornerPieces != 1 || corner.EndCaps != 1 {
+		t.Fatalf("corner cabinet run drifted: %+v", corner)
+	}
+	if front.LengthMm != 779 || front.FirstEndCorner != "internal" || front.CornerPieces != 0 || front.EndCaps != 1 {
+		t.Fatalf("front cabinet run drifted: %+v", front)
+	}
+	// 100×(0.469+0.779) + 10×(3+3) + 5×(1+1) + 100 (piece) = 294.8
+	if math.Abs(snapshot.Breakdown.HardwareTotal-294.8) > 1e-6 {
+		t.Fatalf("hardware total = %v, want 294.8", snapshot.Breakdown.HardwareTotal)
+	}
+}

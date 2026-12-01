@@ -2131,6 +2131,7 @@ type QuoteCommercialGripRun struct {
 	CornerPieces               *int64   `json:"cornerPieces,omitempty"`
 	FirstEndCorner             *string  `json:"firstEndCorner,omitempty"`
 	LastEndCorner              *string  `json:"lastEndCorner,omitempty"`
+	CornerPieceEnd             *string  `json:"cornerPieceEnd,omitempty"`
 	ProfileId                  string   `json:"profileId"`
 	ProfileCode                *string  `json:"profileCode,omitempty"`
 	ProfileVersion             int64    `json:"profileVersion"`

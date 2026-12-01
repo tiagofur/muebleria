@@ -729,6 +729,17 @@ The corner is **internal** when the fronts face each other, a concave kitchen co
 
 The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 
+**Base cabinets only (R9).** Only `inferior` furniture enters runs and corners. Wall cabinets keep their top gola between their own sides, with no notch, and tall cabinets stay per furniture.
+
+**Blind corner (R10).** Chain C's end point E (the top-front corner of its first or last end) lies on chain D's front line (within 3 mm along `n_D`), strictly inside D's span (more than 3 mm from both of D's ends), with C at 90° to D (±0.5°), extending in front of D (`u_C` along `±n_D`), with the same profile, room and top height. Then:
+
+- **Blind side:** the part of D on the `−n_C` side of E is behind C. D's run is cut at E: its end on that side becomes a corner end, and its length runs from its far end (minus that side's panel) to E **plus** the profile depth (`profileDepthMm`), minus the corner piece allowance.
+- **C's length:** C's end at E is a corner end. Its length is measured from its far end (minus that side's panel) to E **plus** the profile depth, minus the allowance. The side panel at E is not subtracted, because the gola enters D's channel.
+- **Allowance:** `GripCornerPieceAllowanceMm = 30` per run end at a corner piece. It is provisional (owner, 2026-11-30), pending the datasheet.
+- **Purchase:** the corner is internal. D's run buys the piece (`cornerPieceEnd` names the end), and neither end takes a cap.
+- **Missing depth:** a profile without `profileDepthMm` does not form a blind corner. D keeps its full run, so the quote over-buys and never under-buys.
+- **Filler:** the 50 mm filler (R10) does not enter the computation.
+
 ### 15.6. Quote and freezing
 
 - Runs are computed when the quote revision is frozen, from that revision's items. The run lines are design-level quote lines («Perfil de gola por corrida»).
@@ -771,7 +782,7 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - **A single at a corner** becomes a one-member run (`gola-run:top:<id>`), because it now has a neighbour. It keeps the per-furniture **meter** quantity and is not rounded to bars (§15.6). Only its cap at the corner end and the corner piece change.
 - The profile roles `cornerInternal` / `cornerExternal` take a catalog hardware with rule `per_corner` (validated on write). The per-furniture BOM knows the keys but never emits them. The gola profile editor offers «Esquina interna» / «Esquina externa».
 - **Snapshot:** each `gripRuns` entry freezes `firstEndCorner`, `lastEndCorner` and `cornerPieces`. A price refresh replays them. The quote card shows «Gola en esquina: … · 1 esquina interna» and warns when the profile lacks the piece (`GRIP_CORNER_PIECE_MISSING`).
-- **Known limit:** the rule matches corners where the two top-front corner points meet. In a blind-corner layout, one cabinet runs into the corner and the other butts against its front. There, the meeting point is in the middle of the first run, not at its end, so no corner is detected and both runs quote their caps. Supporting it needs an owner decision on where the first run's gola is cut.
+- **Blind corners** (one cabinet runs into the corner, the other stands against its front) are handled by R10 (§15.5, §15.13).
 
 ### 15.11. Implemented (slice 3 — «Cortar la gola»)
 
@@ -785,6 +796,12 @@ The geometry of the corner furniture is unchanged: no cuts and no notch changes.
 - `resolveReleaseOpenings` derives the runs with the same `designGripRuns` the quote uses, over the released revision items (transform, room, `grip_run_breaks`). Run members drop their own top lines (`placement.TopGrip = false`) and the anchor's opening BOM carries the run's lines (`ResolveGripRunBOM`, corners included), so the frozen purchase requirements buy each run once.
 - **Quoted release:** replays the runs the governing quote froze (`gripRuns` of its commercial snapshot) — production buys what was sold. A quote without runs (or frozen before #1584) releases each furniture's own top profile, exactly as priced. A frozen run whose members no longer all mount a top gola is not replayed.
 - **Quote-less release:** detects the runs from the revision items.
+
+### 15.13. Implemented (base cabinets only and blind corners — R9, R10)
+
+- Runs and corners are detected only between `inferior` units (`designGripRuns`, shared by the quote, the price refresh and the release).
+- `DetectGripCorners` adds the blind pass (`detectBlindCorners` / `detectBlindCorners` in TS) after the end-to-end corners, pinned by the blind cases and `cornerPieceAllowanceMm` (30, **pending** the datasheet) of `gripRuns.contract.json`. The candidate carries `profileDepthMm` from the frozen top profile.
+- `cornerPieceEnd` names the end whose piece a run buys. It appears on the engine run, `GripRunEnds` and the frozen `gripRuns`. Slice-2 snapshots without it read as the last end. The quote card names the piece from that end.
 
 Acceptance of the engine slices (from #1584):
 

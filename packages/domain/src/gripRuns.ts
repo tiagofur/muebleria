@@ -25,6 +25,11 @@ export const GRIP_RUN_ISSUE_BAR_LENGTH_MISSING = 'GRIP_RUN_BAR_LENGTH_MISSING';
 export const GRIP_CORNER_TOLERANCE_MM = 3;
 export const GRIP_CORNER_ANGLE_TOLERANCE_DEG = 0.5;
 export const GRIP_RUN_ISSUE_CORNER_PIECE_MISSING = 'GRIP_CORNER_PIECE_MISSING';
+/** R10 (owner 2026-11-30): what each run end at a BLIND corner piece gives
+ * up for the piece. PENDING: provisional until the AG8006 datasheet value. */
+export const GRIP_CORNER_PIECE_ALLOWANCE_MM = 30;
+
+export type GripRunEnd = 'first' | 'last';
 
 export type GripCornerKind = 'internal' | 'external';
 
@@ -45,6 +50,8 @@ export type GripRunCandidate = {
   /** Frozen top profile identity; '' never joins a run. */
   readonly profileKey: string;
   readonly breaks?: readonly GripRunBreak[];
+  /** R10: the frozen top profile depth; absent/0 = no blind corner. */
+  readonly profileDepthMm?: number;
 };
 
 export type GripRun = {
@@ -55,6 +62,8 @@ export type GripRun = {
   /** Corner kind met at the first / last end (absent = exposed end). */
   readonly firstEndCorner?: GripCornerKind;
   readonly lastEndCorner?: GripCornerKind;
+  /** The end whose corner piece this run buys (absent = none). */
+  readonly cornerPieceEnd?: GripRunEnd;
 };
 
 export function gripRunId(boundary: string, memberIds: readonly string[]): string {
@@ -183,6 +192,8 @@ export type GripRunEnds = {
   readonly lastCorner?: GripCornerKind;
   /** A one-member run (a single at a corner) keeps the meter quantity. */
   readonly single?: boolean;
+  /** The end whose corner piece the run buys. */
+  readonly cornerPieceEnd?: GripRunEnd;
 };
 
 export type GripRunBOMResult =
@@ -255,8 +266,10 @@ export function resolveGripRunBOM(
     lines.push(line);
   }
   let cornerPieces = 0;
-  if (ends.lastCorner) {
-    const key: OpeningCornerMemberKey = ends.lastCorner === 'external' ? 'cornerExternal' : 'cornerInternal';
+  const pieceCorner =
+    ends.cornerPieceEnd === 'first' ? ends.firstCorner : ends.cornerPieceEnd === 'last' ? ends.lastCorner : undefined;
+  if (pieceCorner) {
+    const key: OpeningCornerMemberKey = pieceCorner === 'external' ? 'cornerExternal' : 'cornerInternal';
     const member = profile.bomMembers[key];
     if (!member) {
       issues.push(GRIP_RUN_ISSUE_CORNER_PIECE_MISSING);
@@ -300,6 +313,8 @@ export type GripCorner = {
   readonly kind: GripCornerKind;
   readonly lastMemberId: string;
   readonly firstMemberId: string;
+  /** R10: lastMemberId is the cut corner cabinet, firstMemberId the one in front. */
+  readonly blind?: boolean;
 };
 
 export const gripCornerId = (boundary: string, lastMemberId: string, firstMemberId: string): string =>
@@ -364,7 +379,8 @@ export function detectGripCorners(
   runs: readonly GripRun[],
 ): { runs: GripRun[]; corners: GripCorner[] } {
   const byId = new Map(candidates.map((c) => [c.furnitureInstanceId, c] as const));
-  const out: GripRun[] = runs.map((run) => ({ ...run }));
+  type MutableRun = { -readonly [K in keyof GripRun]: GripRun[K] };
+  const out: MutableRun[] = runs.map((run) => ({ ...run }));
   const inRun = new Set<string>();
   const chains: Chain[] = [];
   out.forEach((run, i) => {
@@ -427,15 +443,121 @@ export function detectGripCorners(
     const kind: GripCornerKind = ca.n[0] * cb.u[0] + ca.n[1] * cb.u[1] > 0 ? 'internal' : 'external';
     const ra = runIndex(a);
     const rb = runIndex(b);
-    out[ra] = { ...out[ra]!, lastEndCorner: kind };
-    out[rb] = { ...out[rb]!, firstEndCorner: kind };
+    out[ra]!.lastEndCorner = kind;
+    out[ra]!.cornerPieceEnd = 'last';
+    out[rb]!.firstEndCorner = kind;
     const lastMemberId = ca.last.furnitureInstanceId;
     const firstMemberId = cb.first.furnitureInstanceId;
     corners.push({ cornerId: gripCornerId(GRIP_RUN_BOUNDARY_TOP, lastMemberId, firstMemberId), kind, lastMemberId, firstMemberId });
   }
+  const existingRun = (chain: number): number => {
+    const ch = chains[chain]!;
+    if (ch.runIndex >= 0) return ch.runIndex;
+    return promoted.get(chain) ?? -1;
+  };
+  corners.push(...detectBlindCorners(chains, out, runIndex, existingRun));
   const byKey = <T>(key: (x: T) => string) => (x: T, y: T) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0);
   return {
     runs: out.sort(byKey<GripRun>((r) => r.runId)),
     corners: corners.sort(byKey<GripCorner>((c) => c.cornerId)),
   };
+}
+
+type BlindRun = { lengthMm: number; firstEndCorner?: GripCornerKind; lastEndCorner?: GripCornerKind; cornerPieceEnd?: GripRunEnd };
+
+/** R10 — whether chain C's end meets chain D as a blind corner: D's cut end,
+ * the distance of C's end point to D's front line and its position along D. */
+function blindCornerMeets(c: Chain, cEnd: GripRunEnd, d: Chain): { dEnd: GripRunEnd; dist: number; e: number } | null {
+  const cm = cEnd === 'last' ? c.last : c.first;
+  const point = cEnd === 'last' ? c.lastPt : c.firstPt;
+  const along = cEnd === 'last' ? -1 : 1;
+  const depth = d.first.profileDepthMm ?? 0;
+  if (cm.profileKey === '' || cm.profileKey !== d.first.profileKey || roomOf(cm) !== roomOf(d.first) || depth <= 0) return null;
+  if (cm.breaks?.includes(cEnd === 'last' ? 'right' : 'left')) return null;
+  if (Math.abs(c.topMm - d.topMm) > GRIP_RUN_TOP_TOLERANCE_MM + EPSILON) return null;
+  const turn = Math.abs(normalizeDeg(cm.rotationDeg[2] - d.first.rotationDeg[2]));
+  if (Math.abs(turn - 90) > GRIP_CORNER_ANGLE_TOLERANCE_DEG + EPSILON) return null;
+  if (along * (c.u[0] * d.n[0] + c.u[1] * d.n[1]) < 0.5) return null;
+  const offset: [number, number] = [point[0] - d.firstPt[0], point[1] - d.firstPt[1]];
+  const dist = Math.abs(offset[0] * d.n[0] + offset[1] * d.n[1]);
+  if (dist > GRIP_CORNER_TOLERANCE_MM + EPSILON) return null;
+  const e = offset[0] * d.u[0] + offset[1] * d.u[1];
+  const span = dot2(d.last.translationMm, d.u) + d.last.widthMm - dot2(d.first.translationMm, d.u);
+  if (e <= GRIP_CORNER_TOLERANCE_MM || e >= span - GRIP_CORNER_TOLERANCE_MM) return null;
+  const dEnd: GripRunEnd = -(c.n[0] * d.u[0] + c.n[1] * d.u[1]) < 0 ? 'first' : 'last';
+  if (dEnd === 'last' && e < dot2(d.last.translationMm, d.u) - dot2(d.first.translationMm, d.u)) return null;
+  if (dEnd === 'first' && e > d.first.widthMm) return null;
+  const dm = dEnd === 'last' ? d.last : d.first;
+  if (dm.breaks?.includes(dEnd === 'last' ? 'right' : 'left')) return null;
+  return { dEnd, dist, e };
+}
+
+function detectBlindCorners(
+  chains: readonly Chain[],
+  out: BlindRun[],
+  runIndex: (chain: number) => number,
+  existingRun: (chain: number) => number,
+): GripCorner[] {
+  const order = chains.map((_, i) => i).sort((x, y) => {
+    const a = chains[x]!.first.furnitureInstanceId;
+    const b = chains[y]!.first.furnitureInstanceId;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+  const endTaken = (chain: number, end: GripRunEnd): boolean => {
+    const idx = existingRun(chain);
+    if (idx < 0) return false;
+    return end === 'first' ? !!out[idx]!.firstEndCorner : !!out[idx]!.lastEndCorner;
+  };
+  const taken = new Set<string>();
+  const key = (chain: number, end: GripRunEnd): string => `${chain}|${end}`;
+  const corners: GripCorner[] = [];
+  for (const c of order) {
+    for (const cEnd of ['first', 'last'] as const) {
+      if (taken.has(key(c, cEnd)) || endTaken(c, cEnd)) continue;
+      let best = -1;
+      let bestEnd: GripRunEnd = 'last';
+      let bestDist = 0;
+      let bestE = 0;
+      for (const d of order) {
+        if (d === c) continue;
+        const hit = blindCornerMeets(chains[c]!, cEnd, chains[d]!);
+        if (!hit || taken.has(key(d, hit.dEnd)) || endTaken(d, hit.dEnd)) continue;
+        if (best < 0 || hit.dist < bestDist - EPSILON) {
+          best = d;
+          bestEnd = hit.dEnd;
+          bestDist = hit.dist;
+          bestE = hit.e;
+        }
+      }
+      if (best < 0) continue;
+      taken.add(key(c, cEnd));
+      taken.add(key(best, bestEnd));
+      const rc = runIndex(c);
+      const rd = runIndex(best);
+      const cc = chains[c]!;
+      const dc = chains[best]!;
+      const depth = dc.first.profileDepthMm ?? 0;
+      const cSide = cEnd === 'last' ? cc.last.sidePanelThicknessMm : cc.first.sidePanelThicknessMm;
+      out[rc]!.lengthMm = Math.round(out[rc]!.lengthMm + cSide + depth - GRIP_CORNER_PIECE_ALLOWANCE_MM);
+      const span = dot2(dc.last.translationMm, dc.u) + dc.last.widthMm - dot2(dc.first.translationMm, dc.u);
+      const beyond = bestEnd === 'first' ? bestE : span - bestE;
+      const dSide = bestEnd === 'first' ? dc.first.sidePanelThicknessMm : dc.last.sidePanelThicknessMm;
+      out[rd]!.lengthMm = Math.round(out[rd]!.lengthMm - beyond + dSide + depth - GRIP_CORNER_PIECE_ALLOWANCE_MM);
+      if (cEnd === 'first') out[rc]!.firstEndCorner = 'internal';
+      else out[rc]!.lastEndCorner = 'internal';
+      if (bestEnd === 'first') out[rd]!.firstEndCorner = 'internal';
+      else out[rd]!.lastEndCorner = 'internal';
+      out[rd]!.cornerPieceEnd = bestEnd;
+      const dMember = bestEnd === 'first' ? dc.first.furnitureInstanceId : dc.last.furnitureInstanceId;
+      const cMember = cEnd === 'last' ? cc.last.furnitureInstanceId : cc.first.furnitureInstanceId;
+      corners.push({
+        cornerId: gripCornerId(GRIP_RUN_BOUNDARY_TOP, dMember, cMember),
+        kind: 'internal',
+        lastMemberId: dMember,
+        firstMemberId: cMember,
+        blind: true,
+      });
+    }
+  }
+  return corners;
 }

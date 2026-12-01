@@ -23,6 +23,7 @@ func gripReplayState(id string, x float64) designOpeningUnitState {
 			ProfileID: "prof-8006", BOMVersion: 3,
 			BOMMembers: map[string]domain.OpeningBOMMember{"profile": {HardwareID: "hw-8006", Rule: "interior_width", Unit: "meter"}},
 		}},
+		furnitureType: "inferior",
 		dims:          &domain.ItemCustomDims{WidthMm: 600, HeightMm: 720, DepthMm: 560},
 		sideThickness: 18,
 		placement:     engine.OpeningGripPlacement{TopGrip: true},
@@ -65,5 +66,19 @@ func TestDesignGripRunsReplaysFrozenRuns(t *testing.T) {
 	}}
 	if runs := designGripRuns(states, corner); len(runs) != 1 || runs[0].LastEndCorner != "internal" {
 		t.Fatalf("corner replay = %+v", runs)
+	}
+}
+
+// #1584 R9: wall cabinets keep their gola between their own sides and tall
+// cabinets stay per furniture — only base cabinets run.
+func TestDesignGripRunsOnlyBaseCabinetsRun(t *testing.T) {
+	for _, ftype := range []string{"superior", "columna"} {
+		states := []designOpeningUnitState{gripReplayState("a", 0), gripReplayState("b", 600)}
+		for i := range states {
+			states[i].furnitureType = ftype
+		}
+		if runs := designGripRuns(states, nil); len(runs) != 0 {
+			t.Fatalf("%s cabinets must not run: %+v", ftype, runs)
+		}
 	}
 }

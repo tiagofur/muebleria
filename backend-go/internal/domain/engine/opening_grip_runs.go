@@ -54,6 +54,15 @@ const (
 	// the corner role — no piece is quoted (non-blocking).
 	GripRunIssueCornerPieceMissing = "GRIP_CORNER_PIECE_MISSING"
 
+	// GripCornerPieceAllowanceMm (R10, owner 2026-11-30): what each run end
+	// that reaches a BLIND corner piece gives up for the piece. PENDING: a
+	// provisional value until the AG8006 datasheet measurement is confirmed.
+	GripCornerPieceAllowanceMm = 30.0
+
+	// GripRunEndFirst / GripRunEndLast name a run end (cornerPieceEnd).
+	GripRunEndFirst = "first"
+	GripRunEndLast  = "last"
+
 	gripRunEpsilon = 1e-6
 )
 
@@ -72,6 +81,9 @@ type GripRunCandidate struct {
 	SidePanelThicknessMm float64    `json:"sidePanelThicknessMm"`
 	ProfileKey           string     `json:"profileKey"`
 	Breaks               []string   `json:"breaks,omitempty"`
+	// ProfileDepthMm (R10) is the frozen top profile's depth; a blind corner
+	// needs it (0 = undeclared: no blind corner, never a guessed length).
+	ProfileDepthMm float64 `json:"profileDepthMm,omitempty"`
 }
 
 // GripRun is a maximal chain of two or more neighbours, ordered along the
@@ -87,6 +99,10 @@ type GripRun struct {
 	// by the run whose LAST end meets it.
 	FirstEndCorner string `json:"firstEndCorner,omitempty"`
 	LastEndCorner  string `json:"lastEndCorner,omitempty"`
+	// CornerPieceEnd names the end whose corner piece this run buys
+	// ("first" / "last"; "" = none): the end-to-end corner's piece is bought
+	// at the last end, the blind corner's by the corner cabinet's run.
+	CornerPieceEnd string `json:"cornerPieceEnd,omitempty"`
 	ProfileKey     string `json:"-"`
 }
 
@@ -275,6 +291,9 @@ type GripRunEnds struct {
 	// per-furniture meter quantity — a single is never rounded to bars
 	// (§15.6); only its corner end and corner piece change.
 	Single bool
+	// CornerPieceEnd: the end whose corner piece the run buys ("first" /
+	// "last"; "" = none).
+	CornerPieceEnd string
 }
 
 // ResolveGripRunBOM resolves a run's lines from the frozen top profile with
@@ -347,9 +366,16 @@ func ResolveGripRunBOM(lengthMm int, profile *ProjectGripBOMProfile, ends GripRu
 		}
 		result.Lines = append(result.Lines, line)
 	}
-	if ends.LastCorner != "" {
+	pieceCorner := ""
+	switch ends.CornerPieceEnd {
+	case GripRunEndFirst:
+		pieceCorner = ends.FirstCorner
+	case GripRunEndLast:
+		pieceCorner = ends.LastCorner
+	}
+	if pieceCorner != "" {
 		key := OpeningBOMMemberCornerInternal
-		if ends.LastCorner == GripCornerExternal {
+		if pieceCorner == GripCornerExternal {
 			key = OpeningBOMMemberCornerExternal
 		}
 		member, declared := profile.BOMMembers[key]
@@ -403,6 +429,9 @@ type GripCorner struct {
 	Kind          string `json:"kind"`
 	LastMemberID  string `json:"lastMemberId"`
 	FirstMemberID string `json:"firstMemberId"`
+	// Blind (R10): LastMemberID is the corner cabinet whose run is cut, and
+	// FirstMemberID the cabinet standing in front of it.
+	Blind bool `json:"blind,omitempty"`
 }
 
 // GripCornerID is the deterministic corner identity: the boundary and the
@@ -521,6 +550,7 @@ func DetectGripCorners(candidates []GripRunCandidate, runs []GripRun) ([]GripRun
 		}
 		ra, rb := runIndex(a), runIndex(b)
 		out[ra].LastEndCorner = kind
+		out[ra].CornerPieceEnd = GripRunEndLast
 		out[rb].FirstEndCorner = kind
 		lastID, firstID := chains[a].last.FurnitureInstanceID, chains[b].first.FurnitureInstanceID
 		corners = append(corners, GripCorner{
@@ -530,9 +560,175 @@ func DetectGripCorners(candidates []GripRunCandidate, runs []GripRun) ([]GripRun
 			FirstMemberID: firstID,
 		})
 	}
+	existingRun := func(chain int) int {
+		if chains[chain].runIndex >= 0 {
+			return chains[chain].runIndex
+		}
+		if idx, ok := promoted[chain]; ok {
+			return idx
+		}
+		return -1
+	}
+	blind := detectBlindCorners(chains, &out, runIndex, existingRun)
+	corners = append(corners, blind...)
 	sort.Slice(out, func(i, j int) bool { return out[i].RunID < out[j].RunID })
 	sort.Slice(corners, func(i, j int) bool { return corners[i].CornerID < corners[j].CornerID })
 	return out, corners
+}
+
+// detectBlindCorners (R10): a chain C whose free end point E lies on chain
+// D's front line, strictly inside D's end member, with C at 90° in front of
+// D. D's run is cut at E (+ profile depth − allowance) and buys the internal
+// piece; C's run reaches into D's channel (+ depth − allowance, its side
+// panel at E no longer subtracted). Chains are visited in first-member id
+// order (deterministic); each end takes one corner at most.
+func detectBlindCorners(chains []gripChain, outRef *[]GripRun, runIndex, existingRun func(int) int) []GripCorner {
+	order := make([]int, len(chains))
+	for i := range order {
+		order[i] = i
+	}
+	sort.Slice(order, func(i, j int) bool {
+		return chains[order[i]].first.FurnitureInstanceID < chains[order[j]].first.FurnitureInstanceID
+	})
+	endTaken := func(chain int, end string) bool {
+		idx := existingRun(chain)
+		if idx < 0 {
+			return false
+		}
+		if end == GripRunEndFirst {
+			return (*outRef)[idx].FirstEndCorner != ""
+		}
+		return (*outRef)[idx].LastEndCorner != ""
+	}
+	taken := map[string]bool{}
+	key := func(chain int, end string) string { return fmt.Sprintf("%d|%s", chain, end) }
+	corners := []GripCorner{}
+	for _, c := range order {
+		for _, cEnd := range []string{GripRunEndFirst, GripRunEndLast} {
+			if taken[key(c, cEnd)] || endTaken(c, cEnd) {
+				continue
+			}
+			best, bestEnd, bestDist, bestE := -1, "", 0.0, 0.0
+			for _, d := range order {
+				if d == c {
+					continue
+				}
+				dEnd, dist, e, ok := gripBlindCornerMeets(chains[c], cEnd, chains[d])
+				if !ok || taken[key(d, dEnd)] || endTaken(d, dEnd) {
+					continue
+				}
+				if best < 0 || dist < bestDist-gripRunEpsilon {
+					best, bestEnd, bestDist, bestE = d, dEnd, dist, e
+				}
+			}
+			if best < 0 {
+				continue
+			}
+			taken[key(c, cEnd)], taken[key(best, bestEnd)] = true, true
+			rc, rd := runIndex(c), runIndex(best)
+			out := *outRef
+			cc, dc := chains[c], chains[best]
+			depth := dc.first.ProfileDepthMm
+			// C: its side panel at E is replaced by the reach into D's channel.
+			cSide := cc.first.SidePanelThicknessMm
+			if cEnd == GripRunEndLast {
+				cSide = cc.last.SidePanelThicknessMm
+			}
+			out[rc].LengthMm = int(math.Round(float64(out[rc].LengthMm) + cSide + depth - GripCornerPieceAllowanceMm))
+			// D: cut at E — drop what lies beyond E (the blind zone and the
+			// panel there), then reach C's channel.
+			span := dot2(dc.last.TranslationMm, dc.u) + dc.last.WidthMm - dot2(dc.first.TranslationMm, dc.u)
+			beyond := span - bestE
+			dSide := dc.last.SidePanelThicknessMm
+			if bestEnd == GripRunEndFirst {
+				beyond = bestE
+				dSide = dc.first.SidePanelThicknessMm
+			}
+			out[rd].LengthMm = int(math.Round(float64(out[rd].LengthMm) - beyond + dSide + depth - GripCornerPieceAllowanceMm))
+			setGripRunEndCorner(&out[rc], cEnd, GripCornerInternal)
+			setGripRunEndCorner(&out[rd], bestEnd, GripCornerInternal)
+			out[rd].CornerPieceEnd = bestEnd
+			dMember := dc.last.FurnitureInstanceID
+			if bestEnd == GripRunEndFirst {
+				dMember = dc.first.FurnitureInstanceID
+			}
+			cMember := cc.first.FurnitureInstanceID
+			if cEnd == GripRunEndLast {
+				cMember = cc.last.FurnitureInstanceID
+			}
+			corners = append(corners, GripCorner{
+				CornerID: GripCornerID(GripRunBoundaryTop, dMember, cMember), Kind: GripCornerInternal,
+				LastMemberID: dMember, FirstMemberID: cMember, Blind: true,
+			})
+		}
+	}
+	return corners
+}
+
+func setGripRunEndCorner(run *GripRun, end, kind string) {
+	if end == GripRunEndFirst {
+		run.FirstEndCorner = kind
+		return
+	}
+	run.LastEndCorner = kind
+}
+
+// gripBlindCornerMeets reports whether chain C's end (cEnd) meets chain D
+// as a blind corner: D's cut end, the distance of C's end point to D's front
+// line, and the point's position along D (from D's first face).
+func gripBlindCornerMeets(c gripChain, cEnd string, d gripChain) (string, float64, float64, bool) {
+	cm := c.first
+	point := c.firstPt
+	along := 1.0 // C extends from E along +u_C (first end) or −u_C (last end)
+	if cEnd == GripRunEndLast {
+		cm, point, along = c.last, c.lastPt, -1
+	}
+	breakSide := GripRunBreakLeft
+	if cEnd == GripRunEndLast {
+		breakSide = GripRunBreakRight
+	}
+	if cm.ProfileKey == "" || cm.ProfileKey != d.first.ProfileKey || cm.RoomID != d.first.RoomID ||
+		hasGripRunBreak(cm, breakSide) || d.first.ProfileDepthMm <= 0 {
+		return "", 0, 0, false
+	}
+	if math.Abs(c.topMm-d.topMm) > GripRunTopToleranceMm+gripRunEpsilon {
+		return "", 0, 0, false
+	}
+	turn := math.Abs(normalizeDeg(cm.RotationDeg[2] - d.first.RotationDeg[2]))
+	if math.Abs(turn-90) > GripCornerAngleToleranceDeg+gripRunEpsilon {
+		return "", 0, 0, false
+	}
+	// C stands in front of D.
+	if along*(c.u[0]*d.n[0]+c.u[1]*d.n[1]) < 0.5 {
+		return "", 0, 0, false
+	}
+	offset := [2]float64{point[0] - d.firstPt[0], point[1] - d.firstPt[1]}
+	dist := math.Abs(offset[0]*d.n[0] + offset[1]*d.n[1])
+	if dist > GripCornerToleranceMm+gripRunEpsilon {
+		return "", 0, 0, false
+	}
+	e := offset[0]*d.u[0] + offset[1]*d.u[1]
+	span := dot2(d.last.TranslationMm, d.u) + d.last.WidthMm - dot2(d.first.TranslationMm, d.u)
+	if e <= GripCornerToleranceMm || e >= span-GripCornerToleranceMm {
+		return "", 0, 0, false
+	}
+	// The blind zone is behind C: the −n_C side of E along D.
+	dEnd := GripRunEndLast
+	if -(c.n[0]*d.u[0] + c.n[1]*d.u[1]) < 0 {
+		dEnd = GripRunEndFirst
+	}
+	// E must fall inside D's end member on the blind side.
+	if dEnd == GripRunEndLast && e < dot2(d.last.TranslationMm, d.u)-dot2(d.first.TranslationMm, d.u) {
+		return "", 0, 0, false
+	}
+	if dEnd == GripRunEndFirst && e > d.first.WidthMm {
+		return "", 0, 0, false
+	}
+	if hasGripRunBreak(map[string]GripRunCandidate{GripRunEndFirst: d.first, GripRunEndLast: d.last}[dEnd],
+		map[string]string{GripRunEndFirst: GripRunBreakLeft, GripRunEndLast: GripRunBreakRight}[dEnd]) {
+		return "", 0, 0, false
+	}
+	return dEnd, dist, e, true
 }
 
 // gripCornerCandidate: a single can meet a corner only when it could join a

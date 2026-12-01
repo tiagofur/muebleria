@@ -221,9 +221,12 @@ type QuoteCommercialGripRun struct {
 	// CornerPieces / FirstEndCorner / LastEndCorner (#1584 slice 2, §15.5):
 	// the corner met at each end ("" = exposed); the run buys the piece of
 	// the corner at its LAST end.
-	CornerPieces   int      `json:"cornerPieces,omitempty"`
-	FirstEndCorner string   `json:"firstEndCorner,omitempty"`
-	LastEndCorner  string   `json:"lastEndCorner,omitempty"`
+	CornerPieces   int    `json:"cornerPieces,omitempty"`
+	FirstEndCorner string `json:"firstEndCorner,omitempty"`
+	LastEndCorner  string `json:"lastEndCorner,omitempty"`
+	// CornerPieceEnd (#1584 R10) names the end whose piece the run bought
+	// ("first" / "last"). Absent in slice-2 snapshots: the last end then.
+	CornerPieceEnd string   `json:"cornerPieceEnd,omitempty"`
 	ProfileID      string   `json:"profileId"`
 	ProfileCode    string   `json:"profileCode,omitempty"`
 	ProfileVersion int64    `json:"profileVersion"`
@@ -348,8 +351,14 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 		if run.FirstEndCorner != "" || run.LastEndCorner != "" {
 			minMembers = 1
 		}
+		pieceEnd := FrozenGripRunCornerPieceEnd(run)
+		pieceCorner := run.LastEndCorner
+		if pieceEnd == "first" {
+			pieceCorner = run.FirstEndCorner
+		}
 		if !validGripRunCorner(run.FirstEndCorner) || !validGripRunCorner(run.LastEndCorner) ||
-			(run.CornerPieces > 0 && run.LastEndCorner == "") || run.CornerPieces < 0 || run.CornerPieces > 1 {
+			(run.CornerPieceEnd != "" && run.CornerPieceEnd != "first" && run.CornerPieceEnd != "last") ||
+			(run.CornerPieces > 0 && pieceCorner == "") || run.CornerPieces < 0 || run.CornerPieces > 1 {
 			return fmt.Errorf("%w: gola run %s has an invalid corner", ErrInvalidRevisionSnapshot, run.RunID)
 		}
 		if strings.TrimSpace(run.RunID) == "" || run.Boundary != "top" || len(run.MemberFurnitureInstanceIDs) < minMembers ||
@@ -712,6 +721,19 @@ type ProjectCommercialSummary struct {
 	FurnitureQuantity         int64                        `json:"furnitureQuantity"`
 	CommercialActivityAt      *string                      `json:"commercialActivityAt"`
 	OwnerUserID               string                       `json:"-"`
+}
+
+// FrozenGripRunCornerPieceEnd is the end whose corner piece a frozen run
+// bought: the explicit cornerPieceEnd, else (slice-2 snapshots) the last end
+// when the run bought a piece there.
+func FrozenGripRunCornerPieceEnd(run QuoteCommercialGripRun) string {
+	if run.CornerPieceEnd != "" {
+		return run.CornerPieceEnd
+	}
+	if run.CornerPieces > 0 && run.LastEndCorner != "" {
+		return "last"
+	}
+	return ""
 }
 
 func validGripRunCorner(kind string) bool {

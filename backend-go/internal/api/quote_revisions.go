@@ -287,6 +287,10 @@ func toQuoteCommercialSnapshotDTO(snapshot *domain.QuoteCommercialSnapshot) *ope
 				corner := run.LastEndCorner
 				mapped.LastEndCorner = &corner
 			}
+			if run.CornerPieceEnd != "" {
+				end := run.CornerPieceEnd
+				mapped.CornerPieceEnd = &end
+			}
 			runs = append(runs, mapped)
 		}
 		dto.GripRuns = runs

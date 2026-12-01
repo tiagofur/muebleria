@@ -23,6 +23,7 @@ type gripRunsFixture struct {
 		RotationDeg float64 `json:"rotationDeg"`
 		CornerMm    float64 `json:"cornerMm"`
 		CornerAngle float64 `json:"cornerAngleDeg"`
+		Allowance   float64 `json:"cornerPieceAllowanceMm"`
 	} `json:"tolerances"`
 	Detection []struct {
 		Name       string                    `json:"name"`
@@ -48,6 +49,7 @@ type gripRunsFixture struct {
 			FirstCorner string `json:"firstCorner"`
 			LastCorner  string `json:"lastCorner"`
 			Single      bool   `json:"single"`
+			PieceEnd    string `json:"cornerPieceEnd"`
 		} `json:"ends"`
 		Expect struct {
 			Bars        int      `json:"bars"`
@@ -83,10 +85,10 @@ func loadGripRunsFixture(t *testing.T) gripRunsFixture {
 
 func TestGripRunsParityTolerances(t *testing.T) {
 	f := loadGripRunsFixture(t)
-	got := [7]float64{engine.GripRunGapMinMm, engine.GripRunGapMaxMm, engine.GripRunFrontToleranceMm, engine.GripRunTopToleranceMm, engine.GripRunRotationToleranceDeg,
-		engine.GripCornerToleranceMm, engine.GripCornerAngleToleranceDeg}
-	want := [7]float64{f.Tolerances.GapMinMm, f.Tolerances.GapMaxMm, f.Tolerances.FrontMm, f.Tolerances.TopMm, f.Tolerances.RotationDeg,
-		f.Tolerances.CornerMm, f.Tolerances.CornerAngle}
+	got := [8]float64{engine.GripRunGapMinMm, engine.GripRunGapMaxMm, engine.GripRunFrontToleranceMm, engine.GripRunTopToleranceMm, engine.GripRunRotationToleranceDeg,
+		engine.GripCornerToleranceMm, engine.GripCornerAngleToleranceDeg, engine.GripCornerPieceAllowanceMm}
+	want := [8]float64{f.Tolerances.GapMinMm, f.Tolerances.GapMaxMm, f.Tolerances.FrontMm, f.Tolerances.TopMm, f.Tolerances.RotationDeg,
+		f.Tolerances.CornerMm, f.Tolerances.CornerAngle, f.Tolerances.Allowance}
 	if got != want {
 		t.Fatalf("tolerancias del servidor %v ≠ contrato %v", got, want)
 	}
@@ -147,7 +149,7 @@ func TestGripRunsParityBOM(t *testing.T) {
 			}
 			got, resErr := engine.ResolveGripRunBOM(tc.LengthMm, &engine.ProjectGripBOMProfile{
 				ProfileID: f.Profile.ProfileID, Version: f.Profile.Version, BOMMembers: members,
-			}, engine.GripRunEnds{FirstCorner: tc.Ends.FirstCorner, LastCorner: tc.Ends.LastCorner, Single: tc.Ends.Single})
+			}, engine.GripRunEnds{FirstCorner: tc.Ends.FirstCorner, LastCorner: tc.Ends.LastCorner, Single: tc.Ends.Single, CornerPieceEnd: tc.Ends.PieceEnd})
 			if resErr != nil {
 				t.Fatalf("resolve: %v", resErr.Message)
 			}

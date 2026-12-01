@@ -359,6 +359,28 @@ describe('quoteRevisionPresentation', () => {
       expect(second.gripRun?.cornerPieceMissing).toBe(true);
     });
 
+    it('#1584 R10 la pieza de una esquina ciega se nombra por la punta que la compra', () => {
+      const run = { profileId: 'profile.gola-l.8006', profileCode: 'GOLA-L-8006', profileVersion: 8, boundary: 'top' as const };
+      const snapshot: QuoteCommercialSnapshot = {
+        ...sampleSnapshot,
+        openingBom: [
+          {
+            quoteLineId: 'line-1',
+            unitQuantity: 1,
+            lines: [
+              { ...run, lineId: 'run|top|profile', memberKey: 'profile', hardwareId: 'hw-8006', rule: 'interior_width', quantity: 0.429, unit: 'meter', cutLengthMm: 429 },
+              { ...run, lineId: 'run|top|cornerInternal', memberKey: 'cornerInternal', hardwareId: 'hw-ag', rule: 'per_corner', quantity: 1, unit: 'piece' },
+            ],
+          },
+        ],
+        gripRuns: [
+          { ...run, runId: 'gola-run:top:fi-1', memberFurnitureInstanceIds: ['fi-1'], anchorQuoteLineId: 'line-1', lengthMm: 429, bars: 0, supports: 3, endCaps: 1, cornerPieces: 1, firstEndCorner: 'internal', cornerPieceEnd: 'first' },
+        ],
+      };
+      const line = buildRevisionLines(snapshot).find((l) => l.quoteLineId === 'line-1')!;
+      expect(line.gripRun?.headline).toBe('Gola en esquina: 429 mm · perfil al metro · 3 soportes · 1 tapa · 1 esquina interna');
+    });
+
     it('#1330 una línea sin apertura del snapshot no inventa procedencia', () => {
       const result = buildRevisionLines(sampleSnapshot);
       expect(result.map((l) => l.openingProvenance)).toEqual([null, null]);

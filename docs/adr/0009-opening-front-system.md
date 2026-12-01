@@ -230,6 +230,17 @@ The project grip (Amendment 1) quotes the gola per furniture: each furniture buy
 
 **R8. Fail closed, visibly.** A missing `barLengthMm` or corner part never blocks the quote and is never approximated. The run quotes the exact length in meters, or no corner piece, and the quote shows a named, non-blocking issue: `GRIP_RUN_BAR_LENGTH_MISSING` or `GRIP_CORNER_PIECE_MISSING`.
 
+**R9. Base cabinets only (owner, 2026-11-30).** Runs and corners apply to base cabinets (`inferior`). Wall cabinets keep their top gola between their own side panels, with no notch in the sides, so nothing joins across furniture. Tall cabinets (columns) also stay per furniture.
+
+**R10. Blind corners (owner, 2026-11-30).** In an L-shaped kitchen, a corner cabinet often runs into the corner and the perpendicular cabinet stands against its front. The corner cabinet then has a door, a 50 mm filler aligned with the doors, and a blind zone the other cabinet covers. Rules:
+
+- The corner cabinet's gola runs behind the filler (the filler works like an extension of the door), up to the other cabinet's front plane plus one profile depth (it enters the other gola's channel). The blind zone takes no gola and no cap.
+- The other cabinet's gola enters the corner cabinet's channel by one profile depth.
+- Each of the two runs that reach the corner piece is shortened by **30 mm** for the piece. This is a provisional value, pending the datasheet measurement.
+- The corner adds one internal corner piece, bought by the corner cabinet's run. Neither meeting end takes a cap.
+- The filler is 50 mm for now. It does not enter the purchase, because the length comes from the placement. It may become a workshop value later.
+- The SketchUp drawing still does not change (R5).
+
 ### Rejected alternatives (amendment 2)
 
 - **The designer declares every run.** The owner chose automatic detection with a manual split: most runs follow the room layout, so declaring them all would be repetitive work.
