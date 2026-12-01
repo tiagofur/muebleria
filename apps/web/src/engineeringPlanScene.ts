@@ -6,7 +6,7 @@
  */
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { GraneteApiClient, GraneteApiError, GraneteNetworkError, PlanSceneContractError, type PlanScene } from '@granete/storage';
-import type { PlanSheetState } from '@granete/ui';
+import type { PlanSceneRequest, PlanSheetState, UsePlanSceneState } from '@granete/ui';
 
 export function engineeringPlanSceneQueryKey(scope: readonly unknown[], projectId: string, designRevisionId: string): QueryKey {
   return [...scope, 'projects', projectId, 'plan-scene', designRevisionId];
@@ -39,6 +39,42 @@ export function planSheetReadyState(scene: PlanScene, pin: EngineeringPlanPin): 
     scene,
     warnings: scene.warnings.map((warning) => ({ code: warning.code, message: warning.message })),
     stale: pin.currentDesignRevisionId !== null && pin.currentDesignRevisionId !== pin.designRevisionId,
+  };
+}
+
+/**
+ * #1670 PS-7 — the app's plan scene source for every <ConnectedPlanSheet>
+ * (Venta draft, Instalación pinned): one hook per session. The draft key is
+ * «draft» and a pinned key carries the exact revision, so a session or a
+ * revision change never serves another plan.
+ */
+export function planSceneQueryKey(scope: readonly unknown[], request: PlanSceneRequest | null): QueryKey {
+  return [...scope, 'projects', request?.projectId ?? 'none', 'plan-scene', request?.designRevisionId ?? 'draft'];
+}
+
+/** Reads one plan scene (draft or exact revision) through the client. */
+export function fetchPlanScene(baseUrl: string, token: string, request: PlanSceneRequest, signal?: AbortSignal): Promise<PlanScene> {
+  return new GraneteApiClient(baseUrl).getPinnedPlanScene(token, request.projectId, request.designRevisionId, signal);
+}
+
+export function makeUsePlanScene(baseUrl: string, token: string | null, scope: readonly unknown[]): UsePlanSceneState {
+  return function usePlanScene(request: PlanSceneRequest | null): PlanSheetState | null {
+    const query = useQuery({
+      queryKey: planSceneQueryKey(scope, request),
+      queryFn: ({ signal }) => fetchPlanScene(baseUrl, token as string, request as PlanSceneRequest, signal),
+      enabled: Boolean(token && request),
+      retry: false,
+    });
+    if (!token || !request) return null;
+    const retry = (): void => void query.refetch();
+    if (query.isPending) return { status: 'loading' };
+    if (query.isError || !query.data) return planSheetErrorState(query.error, retry);
+    if ((query.data.designRevisionId ?? null) !== request.designRevisionId) return { status: 'inconsistent', issues: ['REVISION_PIN_MISMATCH'] };
+    return {
+      status: 'ready',
+      scene: query.data,
+      warnings: query.data.warnings.map((warning) => ({ code: warning.code, message: warning.message })),
+    };
   };
 }
 

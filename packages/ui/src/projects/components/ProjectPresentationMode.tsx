@@ -28,7 +28,7 @@ import {
 } from '../../preview3d';
 import type { Module3DCatalogInput } from '../../modules/module3dPreview';
 import { buildPresentationShareUrl } from '../projectHelpers';
-import { PresentationKitchenPlanSlide } from './PresentationKitchenPlanSlide';
+import { ConnectedPlanSheet } from '../../planSheet';
 import { PresentationOptionsSlide } from './PresentationOptionsSlide';
 import { PresentationHeader } from './presentation/PresentationHeader';
 import { PresentationSummarySlide } from './presentation/PresentationSummarySlide';
@@ -484,16 +484,14 @@ export function ProjectPresentationMode({
               aria-label="Planta"
             >
               <h2 className="project-presentation__section-title">Planta</h2>
-              <PresentationKitchenPlanSlide
-                project={project}
-                modules={modules}
-                selectedSpaceId={presentationSpaceId}
-                onSelectedSpaceIdChange={setPresentationSpaceId}
-                onGoToProyectar={onGoToProyectar}
-                panelThickness={{
-                  materials: catalog.materials,
-                  projectLevelChoices: project.projectLevelChoices,
-                }}
+              {/* #1670 PS-7 — the sales plan: the server's draft scene of
+                  the Proyectar plan, visibly marked «Borrador». */}
+              <ConnectedPlanSheet
+                projectId={project.id}
+                designRevisionId={null}
+                variant="sales"
+                spaceId={presentationSpaceId}
+                data-testid="presentation-plan-sheet"
               />
             </section>
           </div>

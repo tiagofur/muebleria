@@ -36,3 +36,34 @@ describe('plano de la liberación fijada (#1668)', () => {
     expect(engineeringPlanSceneQueryKey(['s'], 'p', 'r1')).not.toEqual(engineeringPlanSceneQueryKey(['s'], 'p', 'r2'));
   });
 });
+
+describe('fuente del plano de la app (#1670)', () => {
+  it('borrador sin query y revisión exacta por query', async () => {
+    const { fetchPlanScene } = await import('./engineeringPlanScene');
+    const draft = JSON.parse(readFileSync(resolve(__dirname, '../../../contracts/fixtures/planScene.contract.json'), 'utf-8')).valid[0].scene;
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push(url);
+      const body = url.includes('designRevisionId=') ? golden : draft;
+      return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }));
+    try {
+      expect((await fetchPlanScene('https://api.test', 'tok', { projectId: 'p1', designRevisionId: null })).isDraft).toBe(true);
+      expect((await fetchPlanScene('https://api.test', 'tok', { projectId: 'p1', designRevisionId: golden.designRevisionId! })).isDraft).toBe(false);
+      expect(calls).toEqual([
+        'https://api.test/projects/p1/plan-scene',
+        `https://api.test/projects/p1/plan-scene?designRevisionId=${golden.designRevisionId}`,
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('la clave separa sesión, borrador y cada revisión', async () => {
+    const { planSceneQueryKey } = await import('./engineeringPlanScene');
+    const draftKey = planSceneQueryKey(['s1'], { projectId: 'p1', designRevisionId: null });
+    expect(draftKey).toContain('draft');
+    expect(draftKey).not.toEqual(planSceneQueryKey(['s1'], { projectId: 'p1', designRevisionId: 'r1' }));
+    expect(draftKey).not.toEqual(planSceneQueryKey(['s2'], { projectId: 'p1', designRevisionId: null }));
+  });
+});

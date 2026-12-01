@@ -160,6 +160,15 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
 - **Sin liberación fijada:** no se dibuja un plano desde el proyecto vivo; se muestra un aviso que lo explica.
 - **Contrato:** el 409 de un plano inconsistente lleva `details.planSceneIssues`. El cliente agrega la revisión por query, porque el cliente generado no soporta parámetros de query.
 
+### 3.10 Montaje en Venta e Instalación (PS-7, #1670)
+
+- **`PlanSceneSourceProvider`** (`packages/ui/src/planSheet/planSceneSourceContext.tsx`): la app aporta un único hook de plano por sesión, `makeUsePlanScene` en `apps/web/src/engineeringPlanScene.ts`.
+  - La clave de caché es sesión + proyecto + `draft` o la revisión exacta.
+  - `<ConnectedPlanSheet>` le pide el borrador o la revisión. Sin provider muestra «El plano no está disponible acá»; la UI nunca hace fetch.
+- **Venta:** el modo presentación muestra `<ConnectedPlanSheet variant="sales" designRevisionId={null}>`, con el badge «Borrador». Las pestañas de ambiente de la presentación controlan el plano (`spaceId` controlado), así que se ocultan las del plano.
+- **Instalación:** `InstalacionesProjectDetail` muestra «Plano de instalación» con `variant="installation"`, fijado a `resolvedProductionRelease.designRevisionId` (fuente canónica) y con el badge «Liberación N». Sin liberación se muestra un aviso, nunca el plano vivo.
+- **Un solo visor de planta de sólo lectura:** se borró `PresentationKitchenPlanSlide` junto con sus tests y su CSS. Quedan sólo los editores de Proyectar (`KitchenPlanPanel`, `ProjectSpatialStudio`), cuya edición está excluida.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

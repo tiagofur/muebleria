@@ -7,6 +7,7 @@
  * home screen stays a project list; the process work lives here.
  */
 
+import { ConnectedPlanSheet } from '../planSheet';
 import { useState, type ReactNode } from 'react';
 import { ArrowLeft, Hammer, Mail, MapPin, Phone } from 'lucide-react';
 
@@ -137,6 +138,30 @@ export function InstalacionesProjectDetail({
         </div>
         </div>
       </header>
+
+      {/* #1670 PS-7 — the installation plan of the EXACT release the obra
+          was produced from: codes, every dimension chain and the water /
+          drain / power points. No release = no plan (never the live one). */}
+      <div className="ship-board__section" data-testid="instalaciones-plan">
+        <h3 className="ship-board__section-title">Plano de instalación</h3>
+        {project.resolvedProductionRelease?.source === 'canonical' && project.resolvedProductionRelease.designRevisionId ? (
+          <ConnectedPlanSheet
+            projectId={project.id}
+            designRevisionId={project.resolvedProductionRelease.designRevisionId}
+            variant="installation"
+            pinnedLabel={
+              project.resolvedProductionRelease.releaseNumber !== undefined
+                ? `Liberación ${project.resolvedProductionRelease.releaseNumber}`
+                : 'Liberación fijada'
+            }
+            data-testid="instalaciones-plan-sheet"
+          />
+        ) : (
+          <p className="ship-board__row-meta" data-testid="instalaciones-plan-unpinned">
+            El plano de instalación se fija a la liberación de la obra. Esta obra todavía no tiene una liberación.
+          </p>
+        )}
+      </div>
 
       {toInstall.length > 0 ? (
         <div className="ship-board__section">

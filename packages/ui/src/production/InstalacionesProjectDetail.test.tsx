@@ -165,3 +165,38 @@ describe('InstalacionesProjectDetail', () => {
     expect(screen.getByText('Av. Reforma 120, CDMX')).not.toBeNull();
   });
 });
+
+describe('InstalacionesProjectDetail — plano de instalación (#1670)', () => {
+  it('fija el plano a la revisión de la liberación de la obra, con capas de instalación', async () => {
+    const { PlanSceneSourceProvider } = await import('../planSheet');
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const scene = JSON.parse(readFileSync(resolve(__dirname, '../../../../contracts/fixtures/planScene.contract.json'), 'utf-8')).valid[2].scene;
+    const asked: unknown[] = [];
+    const project = {
+      ...makeProject([]),
+      resolvedProductionRelease: { source: 'canonical', releaseId: 'rel-1', releaseNumber: 4, designRevisionId: scene.designRevisionId },
+    } as Project;
+    render(
+      <PlanSceneSourceProvider
+        usePlanScene={(request) => {
+          asked.push(request);
+          return { status: 'ready', scene };
+        }}
+      >
+        <InstalacionesProjectDetail project={project} />
+      </PlanSceneSourceProvider>,
+    );
+    expect(asked.at(-1)).toEqual({ projectId: project.id, designRevisionId: scene.designRevisionId });
+    const sheet = screen.getByTestId('instalaciones-plan-sheet');
+    expect(sheet.getAttribute('data-variant')).toBe('installation');
+    expect(screen.getByTestId('plan-badge').textContent).toContain('Liberación 4');
+    expect(screen.getByTestId('plan-utility-util-b1')).toBeTruthy();
+  });
+
+  it('sin liberación no dibuja el plano vivo', () => {
+    render(<InstalacionesProjectDetail project={makeProject([])} />);
+    expect(screen.getByTestId('instalaciones-plan-unpinned').textContent).toContain('todavía no tiene una liberación');
+    expect(screen.queryByTestId('instalaciones-plan-sheet')).toBeNull();
+  });
+});

@@ -1,6 +1,5 @@
 /**
  * Unit tests for presentation components:
- * - PresentationKitchenPlanSlide
  * - PresentationOptionsSlide
  * - ProjectPresentationMode (4-slide presentation)
  * @vitest-environment jsdom
@@ -9,6 +8,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type {
+  PlanSceneInput,
   Customer,
   EdgeBand,
   Hardware,
@@ -19,8 +19,8 @@ import type {
   ProjectKitchenLayout,
 } from '@granete/domain';
 
-import { PresentationKitchenPlanSlide } from './PresentationKitchenPlanSlide';
 import { PresentationOptionsSlide } from './PresentationOptionsSlide';
+import { PlanSceneSourceProvider, type UsePlanSceneState } from '../../planSheet';
 import { ProjectPresentationMode } from './ProjectPresentationMode';
 
 /* ── fixtures ─────────────────────────────────────────── */
@@ -120,283 +120,6 @@ function makeKitchenLayout(overrides: Partial<ProjectKitchenLayout> = {}): Proje
     ...overrides,
   };
 }
-
-/* ── PresentationKitchenPlanSlide ─────────────────────── */
-
-describe('PresentationKitchenPlanSlide', () => {
-  afterEach(() => cleanup());
-
-  it('renders empty state when project has no kitchen layout', () => {
-    const project = makeProject({ kitchenLayout: undefined });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-    expect(screen.getByText('Sin planta definida')).toBeTruthy();
-    expect(screen.getByText(/Definí muros y ubicá/)).toBeTruthy();
-  });
-
-  it('empty plan CTA calls onGoToProyectar', () => {
-    const onGo = vi.fn();
-    const project = makeProject({ kitchenLayout: undefined });
-    render(
-      <PresentationKitchenPlanSlide
-        project={project}
-        modules={modules}
-        onGoToProyectar={onGo}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: /Ir a Proyectar/i }));
-    expect(onGo).toHaveBeenCalledTimes(1);
-  });
-
-  it('renders SVG with walls when kitchen layout has walls', () => {
-    const layout = makeKitchenLayout();
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    const svg = screen.getByTestId('presentation-kitchen-plan').querySelector('svg');
-    expect(svg).toBeTruthy();
-    expect(svg!.querySelectorAll('line')).toHaveLength(1); // 1 wall
-    expect(svg!.querySelectorAll('text').length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('renders placed modules on walls', () => {
-    const layout = makeKitchenLayout();
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    const rects = screen.getByTestId('presentation-kitchen-plan').querySelectorAll('rect');
-    expect(rects.length).toBe(1); // 1 placement
-  });
-
-  it('shows legend when placements exist', () => {
-    const layout = makeKitchenLayout();
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    expect(screen.getByText('Base (piso)')).toBeTruthy();
-    expect(screen.getByText('Alacena (muro)')).toBeTruthy();
-  });
-
-  it('hides legend when no placements', () => {
-    const layout = makeKitchenLayout({ placements: [] });
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    expect(screen.queryByText('Base (piso)')).toBeNull();
-    expect(screen.queryByText('Alacena (muro)')).toBeNull();
-  });
-
-  it('warns when quote has unplaced units', () => {
-    const layout = makeKitchenLayout({ placements: [] });
-    const project = makeProject({
-      kitchenLayout: layout,
-      items: [
-        {
-          id: 'it-1',
-          moduleId: modules[0]!.id,
-          quantity: 2,
-          optionChoices: {},
-        },
-      ],
-    });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-    expect(screen.getByTestId('presentation-kitchen-unplaced').textContent).toMatch(
-      /2 unidad/,
-    );
-  });
-
-  it('renders multiple walls', () => {
-    const layout = makeKitchenLayout({
-      walls: [
-        { id: 'w1', name: 'Muro sur', lengthMm: 3000, angleDeg: 0, originXMm: 0, originYMm: 0 },
-        { id: 'w2', name: 'Muro oeste', lengthMm: 2500, angleDeg: 90, originXMm: 0, originYMm: 0 },
-      ],
-    });
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    const lines = screen.getByTestId('presentation-kitchen-plan').querySelectorAll('line');
-    expect(lines.length).toBe(2);
-  });
-
-  it('shows free/island placements on the plan', () => {
-    const layout = makeKitchenLayout({
-      placements: [
-        {
-          itemId: 'item-1',
-          instanceIndex: 0,
-          wallId: '',
-          offsetMm: 0,
-          elevation: 'floor',
-          mode: 'free',
-          freeXMm: 800,
-          freeYMm: 600,
-        },
-      ],
-    });
-    const project = makeProject({ kitchenLayout: layout });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    expect(
-      screen.getByTestId('presentation-plan-free-item-1-0'),
-    ).toBeTruthy();
-    expect(screen.getByText('Isla (libre)')).toBeTruthy();
-  });
-
-  it('shows local tabs for multi-ambiente and switches plant', () => {
-    const layout: ProjectKitchenLayout = {
-      walls: [
-        {
-          id: 'w-c',
-          name: 'Muro cocina',
-          lengthMm: 3000,
-          angleDeg: 0,
-          originXMm: 0,
-          originYMm: 0,
-        },
-      ],
-      placements: [
-        {
-          itemId: 'item-1',
-          instanceIndex: 0,
-          wallId: 'w-c',
-          offsetMm: 100,
-          elevation: 'floor',
-        },
-      ],
-      activeSpaceId: 'sp-cocina',
-      spaces: [
-        {
-          id: 'sp-cocina',
-          name: 'Cocina',
-          walls: [
-            {
-              id: 'w-c',
-              name: 'Muro cocina',
-              lengthMm: 3000,
-              angleDeg: 0,
-              originXMm: 0,
-              originYMm: 0,
-            },
-          ],
-          placements: [
-            {
-              itemId: 'item-1',
-              instanceIndex: 0,
-              wallId: 'w-c',
-              offsetMm: 100,
-              elevation: 'floor',
-            },
-          ],
-        },
-        {
-          id: 'sp-lav',
-          name: 'Lavandería',
-          walls: [
-            {
-              id: 'w-l',
-              name: 'Muro lav',
-              lengthMm: 2000,
-              angleDeg: 0,
-              originXMm: 0,
-              originYMm: 0,
-            },
-          ],
-          placements: [
-            {
-              itemId: 'item-1',
-              instanceIndex: 1,
-              wallId: 'w-l',
-              offsetMm: 50,
-              elevation: 'floor',
-            },
-          ],
-        },
-      ],
-    };
-    const project = makeProject({
-      kitchenLayout: layout,
-      items: [
-        {
-          id: 'item-1',
-          moduleId: 'mod-1',
-          quantity: 2,
-          measurePresetId: 'p1',
-          optionChoices: { INTERIOR: 'mat-a', FRENTE: 'mat-c' },
-        },
-      ],
-    });
-    render(<PresentationKitchenPlanSlide project={project} modules={modules} />);
-
-    expect(screen.getByTestId('presentation-kitchen-space-tablist')).toBeTruthy();
-    expect(screen.getByTestId('presentation-kitchen-space-tab-sp-cocina')).toBeTruthy();
-    expect(screen.getByTestId('presentation-kitchen-space-tab-sp-lav')).toBeTruthy();
-    expect(screen.getByTestId('presentation-kitchen-space-title').textContent).toBe(
-      'Cocina',
-    );
-    expect(screen.getByTestId('presentation-kitchen-svg-sp-cocina')).toBeTruthy();
-
-    fireEvent.click(screen.getByTestId('presentation-kitchen-space-tab-sp-lav'));
-    expect(screen.getByTestId('presentation-kitchen-space-title').textContent).toBe(
-      'Lavandería',
-    );
-    expect(screen.getByTestId('presentation-kitchen-svg-sp-lav')).toBeTruthy();
-  });
-
-  it('hides local tabs when space selection is controlled by parent', () => {
-    const layout: ProjectKitchenLayout = {
-      walls: [],
-      placements: [],
-      activeSpaceId: 'sp-a',
-      spaces: [
-        {
-          id: 'sp-a',
-          name: 'Cocina',
-          walls: [
-            {
-              id: 'w1',
-              name: 'M1',
-              lengthMm: 1000,
-              angleDeg: 0,
-              originXMm: 0,
-              originYMm: 0,
-            },
-          ],
-          placements: [],
-        },
-        {
-          id: 'sp-b',
-          name: 'Lavandería',
-          walls: [
-            {
-              id: 'w2',
-              name: 'M2',
-              lengthMm: 1000,
-              angleDeg: 0,
-              originXMm: 0,
-              originYMm: 0,
-            },
-          ],
-          placements: [],
-        },
-      ],
-    };
-    const project = makeProject({ kitchenLayout: layout });
-    render(
-      <PresentationKitchenPlanSlide
-        project={project}
-        modules={modules}
-        selectedSpaceId="sp-b"
-        onSelectedSpaceIdChange={() => {}}
-      />,
-    );
-    expect(screen.queryByTestId('presentation-kitchen-space-tablist')).toBeNull();
-    expect(screen.getByTestId('presentation-kitchen-space-title').textContent).toBe(
-      'Lavandería',
-    );
-  });
-});
-
-/* ── PresentationOptionsSlide ─────────────────────────── */
 
 describe('PresentationOptionsSlide', () => {
   afterEach(() => cleanup());
@@ -591,9 +314,9 @@ describe('ProjectPresentationMode', () => {
     onClose.mockClear();
   });
 
-  function renderPresentation(overrides: Record<string, unknown> = {}) {
+  function renderPresentation(overrides: Record<string, unknown> = {}, usePlanScene?: UsePlanSceneState) {
     const project = makeProject();
-    const result = render(
+    const presentation = (
       <ProjectPresentationMode
         open={true}
         project={project}
@@ -606,7 +329,10 @@ describe('ProjectPresentationMode', () => {
         onClose={onClose}
         prefer3dHero={false}
         {...overrides}
-      />,
+      />
+    );
+    const result = render(
+      usePlanScene ? <PlanSceneSourceProvider usePlanScene={usePlanScene}>{presentation}</PlanSceneSourceProvider> : presentation,
     );
     return { ...result, project };
   }
@@ -819,11 +545,11 @@ describe('ProjectPresentationMode', () => {
     expect(slide.textContent).toContain('Bajo mesada');
   });
 
-  it('slide 1 renders PresentationKitchenPlanSlide', () => {
+  it('#1670 slide 1 renders the sales PlanSheet (draft) through the app source', () => {
     renderPresentation();
     fireEvent.click(screen.getByTestId('presentation-slide-tab-1'));
-    // KitchenPlanSlide shows empty state when no layout
-    expect(screen.getByText('Sin planta definida')).toBeTruthy();
+    // Without a plan source (no provider) the plan is unavailable, never guessed.
+    expect(screen.getByTestId('presentation-plan-sheet-unavailable')).toBeTruthy();
   });
 
   it('slide 1 title is Planta (not Plano de cocina)', () => {
@@ -910,6 +636,18 @@ describe('ProjectPresentationMode', () => {
         },
       ],
     };
+    const wall = (wallId: string, length: number) => ({ wallId, start: [0, 0], end: [length, 0], thicknessMm: 100, heightMm: 2400, faceSide: 'left' as const });
+    const planScene: PlanSceneInput = {
+      isDraft: true,
+      designRevisionId: null,
+      roomGeometry: {
+        spaces: [
+          { spaceId: 'sp-cocina', name: 'Cocina', walls: [wall('w-c', 3000)], openings: [], utilities: [] },
+          { spaceId: 'sp-lav', name: 'Lavandería', walls: [wall('w-l', 2000)], openings: [], utilities: [] },
+        ],
+      },
+      furniture: [],
+    };
     renderPresentation({
       project: makeProject({
         kitchenLayout: multiLayout,
@@ -923,20 +661,21 @@ describe('ProjectPresentationMode', () => {
           },
         ],
       }),
-    });
+    }, () => ({ status: 'ready', scene: planScene }));
 
     expect(screen.getByTestId('presentation-space-tablist')).toBeTruthy();
     expect(screen.getByTestId('presentation-space-tab-sp-cocina')).toBeTruthy();
     expect(screen.getByTestId('presentation-space-tab-sp-lav')).toBeTruthy();
 
     fireEvent.click(screen.getByTestId('presentation-slide-tab-1'));
-    expect(screen.getByTestId('presentation-kitchen-svg-sp-cocina')).toBeTruthy();
+    // #1670: the presentation's ambient tabs drive the sales PlanSheet (its
+    // own tabs hide), the plan scene keyed by the same Proyectar space ids.
+    const svg = () => within(screen.getByTestId('presentation-plan-sheet')).getByRole('img');
+    expect(svg().getAttribute('aria-label')).toContain('Plano de Cocina');
+    expect(within(screen.getByTestId('presentation-plan-sheet')).queryByRole('tablist')).toBeNull();
 
     fireEvent.click(screen.getByTestId('presentation-space-tab-sp-lav'));
-    expect(screen.getByTestId('presentation-kitchen-svg-sp-lav')).toBeTruthy();
-    expect(screen.getByTestId('presentation-kitchen-space-title').textContent).toBe(
-      'Lavandería',
-    );
+    expect(svg().getAttribute('aria-label')).toContain('Plano de Lavandería');
   });
 
   it('slide 2 renders PresentationOptionsSlide', () => {
