@@ -57,8 +57,9 @@ describe('buildProductionPackExport (Issue #134)', () => {
 
     expect(result.fileName).toBe(productionPackFileName(project.name));
     expect(result.bytes.byteLength).toBeGreaterThan(1000);
-    // Optional annexes list — empty when everything generated.
-    expect(result.omissions).toEqual([]);
+    // Optional annexes list — #1673: without the release's plan PDF the pack
+    // says so (never redrawn from the live project).
+    expect(result.omissions).toEqual(['plano y elevaciones (sin liberación)']);
 
     const zip = await JSZip.loadAsync(result.bytes);
     const filenames = Object.keys(zip.files);
@@ -68,6 +69,24 @@ describe('buildProductionPackExport (Issue #134)', () => {
     expect(filenames).toContain('etiquetas_Demo_plantilla.pdf');
     expect(filenames).toContain('etiquetas_muebles_Demo_plantilla.pdf');
     expect(filenames).toContain('resumen_materiales_Demo_plantilla.pdf');
+  });
+
+  it('#1673 lleva el PDF del plano de la liberación cuando el llamador lo armó', async () => {
+    const seed = createSeedWorkspace();
+    const project = seed.projects.find((p) => p.name === 'Demo plantilla')!;
+    const planBytes = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55]); // "%PDF-1.7"
+    const result = await buildProductionPackExport(project, seed.catalog, 'Cliente Test', undefined, undefined, { bytes: planBytes });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.omissions).toEqual([]);
+    const zip = await JSZip.loadAsync(result.bytes);
+    expect(new Uint8Array(await zip.file('plano_Demo_plantilla.pdf')!.async('uint8array'))).toEqual(planBytes);
+    expect(Object.keys(zip.files).some((name) => name.startsWith('elevaciones_'))).toBe(false);
+
+    const failed = await buildProductionPackExport(project, seed.catalog, 'Cliente Test', undefined, undefined, {
+      omission: 'plano y elevaciones (no se pudo leer el plano de la liberación)',
+    });
+    expect(failed.ok && failed.omissions).toEqual(['plano y elevaciones (no se pudo leer el plano de la liberación)']);
   });
 
   it('includes thermal labels ZPL for Zebra printers (default preset)', async () => {

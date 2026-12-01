@@ -138,10 +138,10 @@ export function useProductionOrderDocuments({
       },
       {
         id: 'elevations',
-        label: 'Elevaciones e islas (PDF)',
-        hint: 'Alzados por muro y fichas de isla con medidas',
+        label: 'Plano y elevaciones (PDF)',
+        hint: 'A escala: planta, elevaciones por muro, esquinas e islas de la liberación',
         available: elevationsAvailable && Boolean(onExportElevations),
-        reason: 'Sin muros ni islas en el layout',
+        reason: 'Requiere una liberación del diseño',
         onDownload: onExportElevations,
       },
       {

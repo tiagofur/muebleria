@@ -40,8 +40,8 @@ import {
   buildOptimizerExport,
   downloadOptimizerXlsx,
 } from '../exportOptimizer';
-import { buildProductionPackExport, composeFrozenDrilling } from '../exportProductionPack';
-import { buildWallElevationsExport } from '../exportWallElevations';
+import { buildProductionPackExport, composeFrozenDrilling, type ProductionPackPlanPdf } from '../exportProductionPack';
+import { buildReleasedPlanPdf, RELEASE_REQUIRED_MESSAGE, type ReleasedPlanFetcher } from '../exportPlanSheet';
 import { buildCutListCsvExport } from '../exportCutListCsv';
 import { buildCncPilotExport } from '../exportCncPilot';
 import { buildAssemblySheetsExport } from '../exportAssemblySheets';
@@ -71,6 +71,12 @@ export interface ExportHandlersDeps {
     | null
     | import('../exportProductionPack').FrozenDrillingSource
   >;
+  /**
+   * #1673: the plan scene of a project's canonical release — the «Elevaciones»
+   * export and the pack print it (never the live project). Absent/null = no
+   * canonical release.
+   */
+  readonly releasedPlanFetcher?: ReleasedPlanFetcher;
   readonly selectedProject: Project | null | undefined;
   readonly catalog: Catalog | null;
   readonly customers: readonly Customer[];
@@ -110,6 +116,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
     selectedProject,
     catalog,
     frozenDrillingFetcher,
+    releasedPlanFetcher,
     customers,
     session,
     actorRole,
@@ -292,23 +299,30 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
         return;
       }
       await runExport({
-        build: () =>
-          buildWallElevationsExport(
-            project,
-            catalog,
-            resolveCustomerName(project.customerId, customers),
-          ),
+        // #1673: the canonical release's plan PDF (plano, elevaciones por
+        // muro, esquinas e islas) — no release, no PDF, said in words.
+        build: async () => {
+          let released;
+          try {
+            released = releasedPlanFetcher ? await releasedPlanFetcher(project.id) : null;
+          } catch {
+            return { ok: false, issues: [{ field: 'elevations', message: 'No se pudo leer el plano de la liberación. Probá de nuevo.' }] };
+          }
+          if (!released) return { ok: false, issues: [{ field: 'elevations', message: RELEASE_REQUIRED_MESSAGE }] };
+          const result = await buildReleasedPlanPdf(project.name, resolveCustomerName(project.customerId, customers), released);
+          return result.ok
+            ? { ok: true, bytes: result.bytes, fileName: result.fileName }
+            : { ok: false, issues: [{ field: 'elevations', message: result.message }] };
+        },
         onIssues: (issues) =>
           toast({
             type: 'error',
-            message:
-              issues[0]?.message ??
-              'No se pudo exportar elevaciones (¿hay muros en el layout?)',
+            message: issues[0]?.message ?? 'No se pudo exportar el plano y las elevaciones.',
           }),
         stamp: () => recordProductionExport(project.id),
       });
     },
-    [selectedProject, projects, catalog, customers, toast, session, actorRole, recordProductionExport],
+    [selectedProject, projects, catalog, customers, toast, session, actorRole, recordProductionExport, releasedPlanFetcher],
   );
 
   const handleExportCncPilot = useCallback(
@@ -777,12 +791,25 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
               }
             }
           }
+          // #1673: the pack's plan PDF comes from the canonical release.
+          let plan: ProductionPackPlanPdf = { omission: 'plano y elevaciones (sin liberación)' };
+          try {
+            const released = releasedPlanFetcher ? await releasedPlanFetcher(project.id) : null;
+            if (released) {
+              const built = await buildReleasedPlanPdf(project.name, resolveCustomerName(project.customerId, customers), released);
+              plan = built.ok ? { bytes: built.bytes } : { omission: `plano y elevaciones (${built.message})` };
+            }
+          } catch (error) {
+            plan = { omission: 'plano y elevaciones (no se pudo leer el plano de la liberación)' };
+            if (session === 'auth') console.warn('[export] released plan fetch failed', error);
+          }
           const result = await buildProductionPackExport(
             project,
             catalog,
             resolveCustomerName(project.customerId, customers),
             { cuttingOutputState: cuttingOutputSelectionState },
             frozen ?? undefined,
+            plan,
           );
           if (result.ok && result.omissions.length > 0) {
             omissionNote = ` (sin: ${result.omissions.join(', ')})`;
@@ -818,6 +845,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       actorRole,
       recordProductionExport,
       cuttingOutputSelectionState,
+      releasedPlanFetcher,
     ],
   );
 

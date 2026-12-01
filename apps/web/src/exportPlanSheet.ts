@@ -76,3 +76,29 @@ export async function downloadPlanSheetPdf(scene: PlanSceneInput, variant: PlanV
   const delivery = await deliverExcelFile(result.bytes, result.fileName);
   return { ...result, delivery };
 }
+
+/**
+ * #1673 consolidation — the production documents («Elevaciones» and the
+ * pack) print the plan of the project's canonical release: its exact design
+ * revision, never the live project. No release → no plan, said in words.
+ */
+export interface ReleasedPlan {
+  readonly scene: PlanSceneInput;
+  readonly releaseNumber?: number;
+  readonly releasedAt?: string | null;
+}
+
+/** Fetches the plan scene of a project's canonical release (null = no canonical release). */
+export type ReleasedPlanFetcher = (projectId: string) => Promise<ReleasedPlan | null>;
+
+export const RELEASE_REQUIRED_MESSAGE =
+  'El plano y las elevaciones se imprimen desde una liberación: liberá el diseño para descargarlos.';
+
+export async function buildReleasedPlanPdf(projectName: string, customerName: string | null | undefined, released: ReleasedPlan): Promise<PlanPdfResult> {
+  return buildPlanSheetPdf(released.scene, 'production', {
+    projectName,
+    customerName,
+    pinnedLabel: released.releaseNumber !== undefined ? `Liberación ${released.releaseNumber}` : 'Liberación',
+    releasedAt: released.releasedAt ?? null,
+  });
+}

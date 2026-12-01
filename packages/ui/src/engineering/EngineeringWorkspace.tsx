@@ -372,7 +372,10 @@ export function EngineeringWorkspace({
     readonly releaseLabel: string;
     /** «Revisión N» (Plano, engineering layers). */
     readonly revisionLabel: string;
-    /** #1673 PS-10 — the shell's PDF export of the scene for a moment. */
+    /**
+     * #1673 PS-10 — the shell's PDF export of the scene (Plano tab). The
+     * Vistas tab prints through its «Descargar plano (PDF)» header action.
+     */
     readonly onExportPdf?: (scene: PlanSceneInput, variant: 'engineering' | 'production') => void | Promise<void>;
   };
 }): ReactNode {
@@ -758,15 +761,7 @@ export function EngineeringWorkspace({
             resolveMediaUrl={resolveMediaUrl}
             onExportElevations={documentExportsDisabled ? undefined : onExportElevations}
             exportBusy={exportBusy}
-            plan={
-              plan
-                ? {
-                    state: plan.state,
-                    pinnedLabel: plan.releaseLabel,
-                    onExportPdf: plan.onExportPdf ? (scene: PlanSceneInput) => plan.onExportPdf?.(scene, 'production') : undefined,
-                  }
-                : undefined
-            }
+            plan={plan ? { state: plan.state, pinnedLabel: plan.releaseLabel } : undefined}
           />
         )}
         {/* #1668 PS-5 — the engineering plan of the pinned revision (codes,

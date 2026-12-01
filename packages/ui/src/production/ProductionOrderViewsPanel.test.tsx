@@ -191,10 +191,11 @@ describe('ProductionOrderViewsPanel F101 page chrome migration', () => {
     expect(within(header).getByRole('heading', { level: 3, name: 'Vistas de producción' })).toBeTruthy();
     const secondarySlot = header.querySelector('.page-header__secondary-actions');
     expect(secondarySlot).not.toBeNull();
-    const action = within(secondarySlot as HTMLElement).getByRole('button', { name: 'Descargar PDF elevaciones' });
+    const action = within(secondarySlot as HTMLElement).getByRole('button', { name: 'Descargar plano (PDF)' });
+    // #1673: without a pinned release there is no plan to print.
     expect((action as HTMLButtonElement).disabled).toBe(true);
-    expect(action.getAttribute('title')).toBe('Sin muros ni islas en el layout');
-    expect(screen.queryAllByRole('button', { name: 'Descargar PDF elevaciones' })).toHaveLength(1);
+    expect(action.getAttribute('title')).toBe('Requiere una liberación del diseño');
+    expect(screen.queryAllByRole('button', { name: 'Descargar plano (PDF)' })).toHaveLength(1);
     expect(action.className).toBe('btn');
     expect(header.querySelector('.page-header__primary-action')).toBeNull();
   });
@@ -288,9 +289,15 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     // Production draws codes, never the live Proyectar plan or island cards.
     expect(within(sheet).getByTestId('plan-footprint-5c000000-0000-4000-8000-000000000002').textContent).toContain('BAJ-800');
     expect(screen.queryByTestId('prod-vistas-islands')).toBeNull();
-    // The elevations export still offers the island sheets.
-    const exportBtn = screen.getByRole('button', { name: 'Descargar PDF elevaciones' });
+    // #1673: ONE plan PDF action (the header's), printing the release's plan;
+    // the release's wall elevations live in the plan's «Vistas», so the
+    // live-project elevations section is gone.
+    const exportBtn = screen.getByRole('button', { name: 'Descargar plano (PDF)' });
     expect((exportBtn as HTMLButtonElement).disabled).toBe(false);
+    expect(exportBtn.getAttribute('title')).toBe('PDF a escala: planta, elevaciones por muro, esquinas e islas de la liberación');
+    expect(within(sheet).queryByTestId('prod-vistas-plan-sheet-export-pdf')).toBeNull();
+    expect(screen.queryByTestId('prod-vistas-elevaciones')).toBeNull();
+    expect(within(sheet).getByTestId('prod-vistas-plan-sheet-views')).toBeTruthy();
   });
 
   it('#1668 sin liberación fijada no dibuja un plano desde el proyecto vivo', () => {
@@ -345,7 +352,7 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
     expect(screen.queryByTestId('prod-elev-groups')).toBeNull();
     expect(screen.queryAllByRole('heading', { level: 5 })).toHaveLength(0);
   });
-  it('obra sólo-islas: export habilitado (las fichas de isla viven en el PDF, #255)', () => {
+  it('#1673 sin liberación el plano no se imprime desde el proyecto vivo, aunque tenga islas', () => {
     const islandOnlyProject: Project = {
       ...monoSpaceProject,
       kitchenLayout: {
@@ -367,13 +374,9 @@ describe('ProductionOrderViewsPanel #256 multi-ambiente scope', () => {
       />,
     );
 
-    const exportBtn = screen.getByRole('button', {
-      name: 'Descargar PDF elevaciones',
-    });
-    expect((exportBtn as HTMLButtonElement).disabled).toBe(false);
-    expect(exportBtn.getAttribute('title')).toBe(
-      'PDF multi-página de elevaciones y fichas de isla',
-    );
+    const exportBtn = screen.getByRole('button', { name: 'Descargar plano (PDF)' });
+    expect((exportBtn as HTMLButtonElement).disabled).toBe(true);
+    expect(exportBtn.getAttribute('title')).toBe('Requiere una liberación del diseño');
   });
 
   it('mono-ambiente: sin tabs de ambiente, planta sin control y hint sin nombre de espacio', () => {

@@ -233,7 +233,11 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Ingeniería y Producción la reciben con su prop `plan`. `ConnectedPlanSheet` (Venta, Instalación) la recibe del `PlanSceneSourceProvider` (`exportPlanPdf`).
   - La web arma el PDF con `downloadPlanSheetPdf` (`apps/web/src/exportPlanSheet.ts`).
 - **Elevaciones por muro:** `planSpaceViews` agrega `walls`: cada muro visto desde el ambiente, con su dirección corriendo hacia la izquierda del observador, sus vanos y sus frentes. Se muestran también en «Vistas».
-- **Pendiente:** consolidar `wallElevationsPdfExport`. Ese export y el pack de producción todavía dibujan desde el proyecto vivo. Moverlos a la escena fijada a la liberación cambia su comportamiento (sin liberación no hay elevaciones), así que queda como un paso aparte con decisión del owner.
+- **Consolidación (decisión del owner, 2026-12-01):** se borró `wallElevationsPdfExport` (excel) junto con `exportWallElevations` (web).
+  - El documento «Plano y elevaciones (PDF)» (Ingeniería y Producción) y el `plano_<obra>.pdf` del pack de producción son este mismo PDF. Se arman con la escena de la **liberación canónica** (`releasedPlanFetcher` → `getPinnedPlanScene` con su `designRevisionId` exacto) y su `releasedAt`.
+  - Sin liberación canónica (o en modo local) no hay plano. El export lo dice («El plano y las elevaciones se imprimen desde una liberación…») y el pack lo lista como omisión («plano y elevaciones (sin liberación)»). Nunca se redibuja desde el proyecto vivo.
+  - En Vistas de producción hay una sola acción de PDF: «Descargar plano (PDF)» en el encabezado. Se habilita sólo con un plano fijado; la hoja embebida no repite el botón.
+  - Con plano fijado, la sección heredada «Elevaciones por muro» (proyecto vivo) desaparece: las elevaciones de la liberación están en «Vistas» del plano. Sólo queda para obras sin liberación.
 
 ## 4. Montaje en los 4 momentos
 

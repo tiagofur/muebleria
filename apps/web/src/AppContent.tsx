@@ -9,6 +9,7 @@
  * Price formulas call @granete/domain only here (not in UI package).
  */
 
+import type { ReleasedPlanFetcher } from './exportPlanSheet';
 import {
   useCallback,
   useEffect,
@@ -1648,6 +1649,21 @@ export function AppContent({
     [session, authToken, projects, shellApiClient],
   );
 
+  // #1673: the plan scene of the project's canonical release (its exact
+  // design revision) for the «Elevaciones» export and the pack — never the
+  // live project. No canonical release (or local mode) → null.
+  const releasedPlanFetcher = useCallback<ReleasedPlanFetcher>(
+    async (projectId: string) => {
+      if (session !== 'auth' || !authToken) return null;
+      const project = projects.find((p) => p.id === projectId);
+      const authority = project ? releaseAuthorityOf(project) : undefined;
+      if (authority?.source !== 'canonical' || !authority.designRevisionId) return null;
+      const scene = await shellApiClient.getPinnedPlanScene(authToken, projectId, authority.designRevisionId);
+      return { scene, releaseNumber: authority.releaseNumber, releasedAt: authority.releasedAt ?? null };
+    },
+    [session, authToken, projects, shellApiClient],
+  );
+
   // F120: the 14 export/workflow handlers live in useExportHandlers.
   const {
     handleExportOptimizer,
@@ -1673,6 +1689,7 @@ export function AppContent({
     selectedProject,
     catalog,
     frozenDrillingFetcher,
+    releasedPlanFetcher,
     customers,
     session,
     actorRole,

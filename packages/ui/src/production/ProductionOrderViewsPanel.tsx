@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Module, PlanSceneInput, Project } from '@granete/domain';
+import type { Module, Project } from '@granete/domain';
 import {
   buildProductionElevations,
   groupProductionElevationsBySpace,
@@ -46,12 +46,7 @@ export type ProductionOrderViewsPanelProps = {
    * resolved by the shell. Absent = no release pinned: the plan is not drawn
    * from the live project (production never reads «latest»).
    */
-  readonly plan?: {
-    readonly state: PlanSheetState;
-    readonly pinnedLabel: string;
-    /** #1673 PS-10 — the shell's PDF export of this scene. */
-    readonly onExportPdf?: (scene: PlanSceneInput) => void | Promise<void>;
-  };
+  readonly plan?: { readonly state: PlanSheetState; readonly pinnedLabel: string };
 };
 
 export function ProductionOrderViewsPanel({
@@ -192,24 +187,24 @@ export function ProductionOrderViewsPanel({
         subtitle="Planta, elevaciones y vista 3D de la obra aceptada."
         secondaryActions={
           onExportElevations ? (
+            // #1673: ONE plan PDF action on this screen — the release's plan
+            // (planta, elevaciones por muro, esquinas e islas), never the
+            // live project. No pinned release → disabled with the reason.
             <button
               type="button"
               className="btn"
-              disabled={
-                exportBusy ||
-                (elevations.walls.length === 0 && elevations.islands.length === 0)
-              }
+              disabled={exportBusy || !plan}
               onClick={() => {
                 void onExportElevations();
               }}
               data-testid="prod-vistas-export-elevations"
               title={
-                elevations.walls.length === 0 && elevations.islands.length === 0
-                  ? 'Sin muros ni islas en el layout'
-                  : 'PDF multi-página de elevaciones y fichas de isla'
+                plan
+                  ? 'PDF a escala: planta, elevaciones por muro, esquinas e islas de la liberación'
+                  : 'Requiere una liberación del diseño'
               }
             >
-              Descargar PDF elevaciones
+              Descargar plano (PDF)
             </button>
           ) : undefined
         }
@@ -247,7 +242,6 @@ export function ProductionOrderViewsPanel({
             state={plan.state}
             variant="production"
             pinnedLabel={plan.pinnedLabel}
-            onExportPdf={plan.onExportPdf}
             data-testid="prod-vistas-plan-sheet"
           />
         ) : (
@@ -257,6 +251,9 @@ export function ProductionOrderViewsPanel({
         )}
       </section>
 
+      {/* #1673: with a pinned plan its «Vistas» carry the release's wall
+          elevations; the live-project elevations only remain unpinned. */}
+      {plan ? null : (
       <section
         className="prod-vistas__section"
         aria-label="Elevaciones por muro"
@@ -304,6 +301,7 @@ export function ProductionOrderViewsPanel({
           </p>
         ) : null}
       </section>
+      )}
 
       <section
         className="prod-vistas__section prod-vistas__section--3d"
