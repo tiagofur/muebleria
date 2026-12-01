@@ -189,8 +189,30 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Zoclo: una línea punteada justo detrás del frente. Es una convención de dibujo, no un retiro medido: no existe un dato de retranqueo. La altura del zoclo va en el tooltip y en la columna «Zoclo» de la tabla.
   - Capas: Venta dibuja la simbología `simple` (puertas, cajones y abatibles, sin zoclo); Ingeniería, Producción e Instalación usan `full`.
   - La tabla de muebles agrega las columnas «Frentes» («3 cajones», «1 puerta bisagra izq.») y «Zoclo».
-- **Elevación:** `elevationOf` lleva `fronts` y `plinthMm` de cada unidad. El dibujo de la hoja de elevación llega con su propia vista (PS-9/PS-10).
+- **Elevación:** `elevationOf` lleva `fronts` y `plinthMm` de cada unidad. Las vistas de esquina e isla los dibujan en elevación (PS-9, §3.12); la hoja de elevación por muro llega con el PDF (PS-10).
 - **Pendiente del owner:** el engine no tiene concepto de abatible (`doorSwing` sólo admite left / right / pair). `flap` existe en el contrato y en el dibujo (cubierto por fixture), pero el servidor todavía no lo emite.
+
+### 3.12 Vistas de esquina y ejes de isla (PS-9, #1672)
+
+- **Dominio puro:** `planSpaceViews(scene, spaceId)` en `packages/domain/src/planScene/views.ts`, sin React ni resolve. Devuelve `corners`, `islands` e `islandViews`.
+  - Convención de pantalla: x crece hacia la derecha del observador y z sube desde el piso.
+  - Los frentes se ubican en x con la geometría del mueble, tal como los manda el servidor (PS-8); nunca se decide un lado de bisagra.
+- **Vista de esquina** (`corner:<muroEntrante>:<muroSaliente>`): en cada encuentro de dos muros no colineales, lo que ve alguien parado en el ambiente mirando a lo largo del muro entrante hacia la esquina.
+  - Los muebles del muro del fondo se ven de frente, con sus frentes.
+  - Los del muro entrante se ven de costado, como perfil punteado.
+  - Alcance: `CORNER_REACH_MM` (1200) desde el encuentro en cada muro.
+  - La cara del muro entrante es una línea vertical. Sirve para revisar el esquinero, el ajuste y el tramo perpendicular.
+- **Islas:** se agrupan los muebles libres que se tocan (`ISLAND_CONTACT_MM`, 5).
+  - El id de la isla es el `furnitureInstanceId` más bajo del grupo (el ancla), un id de origen.
+  - A es el lado al que mira el frente del ancla; B, C y D siguen en sentido horario visto desde arriba.
+  - Cada eje tiene su vista. Cada mueble se ve de frente, de costado o de espaldas según su orientación; los frentes sólo aparecen de frente.
+  - Los ejes son estables: la misma revisión da los mismos ids, letras y vistas en cada render y con cualquier orden de muebles (test).
+- **UI:**
+  - `<PlanSheet>` dibuja en la planta los marcadores A/B/C/D de cada isla (`IslandAxisMarker`): la letra donde se para el observador y una flecha hacia la isla. «Ajustar» los incluye.
+  - Debajo de la planta, el bloque «Vistas» (`PlanSideViews`) tiene una pestaña por esquina y una por isla. Las 4 vistas de isla se ven en grilla 2 × 2, o en una columna en el teléfono.
+  - Cada vista (`SideViewDrawing`) se encuadra sola, sin zoom, y es `role="img"` con resumen.
+  - Símbolos de elevación: la puerta converge hacia la bisagra; el abatible converge arriba; el cajón lleva una línea de tirador; el zoclo es una banda bajo la caja.
+- **Fixtures PS-1:** los muebles de piso ahora están apoyados sobre su zoclo (z = `plinthMm`), igual que la proyección del servidor en borrador. Antes estaban en z = 0 con zoclo 100, lo que era incoherente.
 
 ## 4. Montaje en los 4 momentos
 
