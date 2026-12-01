@@ -3,7 +3,7 @@
  * moment. Presentation derived from the DTO: no resolve, no pricing. A moment
  * that pins a revision never draws a draft (the caller shows its blocked state).
  */
-import type { PlanSceneInput, PlanVariant } from './types';
+import type { PlanSceneFrontInput, PlanSceneInput, PlanVariant } from './types';
 import { dimensionChains, type DimensionChain } from './dimensions';
 import { layerSet, type PlanLayerSet } from './layers';
 import { planWallDirection, planWallLength } from './walls';
@@ -50,6 +50,10 @@ export interface PlanDrawnFootprint {
   readonly wallId: string | null;
   /** Plan corners (mm): origin, +width, +width+depth, +depth in the unit frame. */
   readonly corners: readonly (readonly [number, number])[];
+  /** Server-resolved front leaves (#1671 PS-8); the front face is corners[3] → corners[2]. */
+  readonly fronts: readonly PlanSceneFrontInput[];
+  /** Plinth height (mm) for floor/tall units; null when the unit hangs or has none. */
+  readonly plinthMm: number | null;
 }
 
 export interface PlanDrawnSpace {
@@ -128,6 +132,8 @@ export function projectToPlan(scene: PlanSceneInput, variant: PlanVariant): Plan
           heightMm: f.footprintMm.heightMm,
           wallId: f.wallId ?? null,
           corners,
+          fronts: f.fronts ?? [],
+          plinthMm: f.plinthMm ?? null,
         };
       });
     return {

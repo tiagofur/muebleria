@@ -158,6 +158,43 @@
   stroke-width: 3.5;
 }
 
+/* #1671 PS-8 — front and plinth symbols (server fronts, drawn as they come). */
+.plan-sheet__fronts {
+  pointer-events: none;
+}
+
+.plan-sheet__front-leaf,
+.plan-sheet__front-pull {
+  fill: none;
+  stroke: var(--text-primary);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__front-arc {
+  fill: none;
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.plan-sheet__front--door-undeclared .plan-sheet__front-leaf {
+  stroke-dasharray: 2 2;
+}
+
+.plan-sheet__plinth {
+  stroke: var(--text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 6 3;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Wall cabinets hang above: their swings stay faint so the base units read. */
+.plan-sheet__footprint[data-elevation='wall'] .plan-sheet__fronts {
+  opacity: 0.55;
+}
+
 .plan-sheet__chain line {
   stroke: var(--text-secondary);
   stroke-width: 1;

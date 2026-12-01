@@ -9,7 +9,7 @@ import { projectToPlan, type PlanSceneInput, type PlanVariant } from '@granete/d
 import { InlineLoading } from '../common/InlineLoading';
 import { WorkspaceTabs } from '../common/Tabs';
 import { DimensionChain, Footprint, Opening, TitleBlock, UtilityMarker, Wall } from './PlanSheetPrimitives';
-import { elevationCopy, formatPlanMm, planIssueCopy, utilityCopy } from './planSheetFormat';
+import { elevationCopy, formatPlanMm, frontsSummary, planIssueCopy, utilityCopy } from './planSheetFormat';
 import { approximateScale, fitViewport, panViewport, viewBoxOf, zoomViewport, type PlanViewport } from './planSheetViewport';
 import '../common/statusBadge.css';
 import './planSheet.css';
@@ -310,6 +310,7 @@ function ReadyPlanSheet({
                       key={footprint.furnitureInstanceId}
                       footprint={footprint}
                       fontMm={fontMm}
+                      frontsLayer={drawing.layers.fronts}
                       selected={selectedId === footprint.furnitureInstanceId}
                       highlighted={highlighted.has(footprint.furnitureInstanceId)}
                       onSelect={onSelect ? (id) => onSelect(id) : undefined}
@@ -373,6 +374,8 @@ function ReadyPlanSheet({
                 <th scope="col">Nombre</th>
                 <th scope="col">Ancho × fondo × alto</th>
                 <th scope="col">Muro</th>
+                <th scope="col">Frentes</th>
+                <th scope="col">Zoclo</th>
               </tr>
             </thead>
             <tbody>
@@ -403,6 +406,8 @@ function ReadyPlanSheet({
                     {formatPlanMm(footprint.widthMm)} × {formatPlanMm(footprint.depthMm)} × {formatPlanMm(footprint.heightMm)}
                   </td>
                   <td>{footprint.wallId ?? 'Libre'}</td>
+                  <td>{frontsSummary(footprint.fronts)}</td>
+                  <td>{footprint.plinthMm === null ? '—' : formatPlanMm(footprint.plinthMm)}</td>
                 </tr>
               ))}
             </tbody>

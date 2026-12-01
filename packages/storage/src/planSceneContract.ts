@@ -16,6 +16,7 @@ export const PLAN_SCENE_ISSUE_CODES = [
   'ANCHOR_AMBIGUOUS',
   'FOOTPRINT_INVALID',
   'REVISION_PIN_MISMATCH',
+  'FRONT_INVALID',
 ] as const;
 export type PlanSceneIssueCode = (typeof PLAN_SCENE_ISSUE_CODES)[number];
 
@@ -133,6 +134,20 @@ export function planSceneIssues(scene: PlanScene): PlanSceneIssueCode[] {
       else if (walls && !walls.has(wallId)) add('UNKNOWN_WALL');
     } else if (wallId !== null) {
       add('FOOTPRINT_INVALID');
+    }
+    // #1671 PS-8: every front leaf lies on the unit's front face.
+    for (const front of furniture.fronts ?? []) {
+      unique(`front:${furniture.furnitureInstanceId}:${front.frontId}`);
+      if (
+        front.fromMm < -LENGTH_TOLERANCE_MM ||
+        front.toMm > size.widthMm + LENGTH_TOLERANCE_MM ||
+        front.fromMm >= front.toMm ||
+        front.bottomMm < -LENGTH_TOLERANCE_MM ||
+        front.topMm > size.heightMm + LENGTH_TOLERANCE_MM ||
+        front.bottomMm >= front.topMm
+      ) {
+        add('FRONT_INVALID');
+      }
     }
   }
 

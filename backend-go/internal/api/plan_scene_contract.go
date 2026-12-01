@@ -24,6 +24,7 @@ const (
 	PlanSceneIssueAnchorAmbiguous     = "ANCHOR_AMBIGUOUS"
 	PlanSceneIssueFootprintInvalid    = "FOOTPRINT_INVALID"
 	PlanSceneIssueRevisionPinMismatch = "REVISION_PIN_MISMATCH"
+	PlanSceneIssueFrontInvalid        = "FRONT_INVALID"
 	planSceneLengthToleranceMm        = 0.5
 	planSceneSourceSketchUp           = "sketchup"
 	planScenePlacementWall            = "wall"
@@ -132,6 +133,14 @@ func PlanSceneIssues(scene openapi.PlanScene) []string {
 		case planScenePlacementFree:
 			if furniture.WallId != nil {
 				add(PlanSceneIssueFootprintInvalid)
+			}
+		}
+		// #1671 PS-8: every front leaf lies on the unit's front face.
+		for _, front := range furniture.Fronts {
+			unique("front:" + furniture.FurnitureInstanceId + ":" + front.FrontId)
+			if front.FromMm < -planSceneLengthToleranceMm || front.ToMm > size.WidthMm+planSceneLengthToleranceMm || front.FromMm >= front.ToMm ||
+				front.BottomMm < -planSceneLengthToleranceMm || front.TopMm > size.HeightMm+planSceneLengthToleranceMm || front.BottomMm >= front.TopMm {
+				add(PlanSceneIssueFrontInvalid)
 			}
 		}
 	}

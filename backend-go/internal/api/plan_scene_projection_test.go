@@ -10,6 +10,7 @@ import (
 
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/domain/engine"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
@@ -170,6 +171,48 @@ func TestProjectPlanScenePinnedRevision(t *testing.T) {
 	}
 	if len(scene.Furniture) != 2 || len(scene.Warnings) != 1 || *scene.Warnings[0].FurnitureInstanceId != planFI("3") {
 		t.Fatalf("a revision unit without position is reported, not drawn: furniture=%+v warnings=%+v", scene.Furniture, scene.Warnings)
+	}
+}
+
+// #1671 PS-8: the projection copies the server-resolved fronts and reports a
+// unit whose fronts did not resolve — never a guessed door or drawer.
+func TestProjectPlanSceneAttachesServerFronts(t *testing.T) {
+	src := planDraftSource()
+	src.Units[0].Fronts = []engine.PlanFront{{FrontID: "door-1", Kind: engine.PlanFrontDoorLeft, FromMm: 2, ToMm: 598, BottomMm: 2, TopMm: 718}}
+	src.Units[1].Fronts = []engine.PlanFront{
+		{FrontID: "drawer-1", Kind: engine.PlanFrontDrawer, FromMm: 2, ToMm: 798, BottomMm: 362, TopMm: 718},
+		{FrontID: "drawer-2", Kind: engine.PlanFrontDrawer, FromMm: 2, ToMm: 798, BottomMm: 2, TopMm: 358},
+	}
+	src.Units[3].FrontsUnresolved = "parámetros inválidos"
+	scene, err := ProjectPlanScene(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := PlanSceneIssues(scene); len(issues) != 0 {
+		t.Fatalf("scene with fronts must pass the integrity guard, got %v", issues)
+	}
+	door := footprintOf(t, scene, "1")
+	if len(door.Fronts) != 1 || door.Fronts[0].Kind != openapi.PlanFrontKindDoorLeft || door.Fronts[0].FrontId != "door-1" || door.Fronts[0].ToMm != 598 {
+		t.Fatalf("door front drifted: %+v", door.Fronts)
+	}
+	if drawers := footprintOf(t, scene, "2").Fronts; len(drawers) != 2 || drawers[1].Kind != openapi.PlanFrontKindDrawer {
+		t.Fatalf("drawer stack drifted: %+v", drawers)
+	}
+	if island := footprintOf(t, scene, "3"); island.Fronts != nil {
+		t.Fatalf("a unit without resolved leaves draws none: %+v", island.Fronts)
+	}
+	wallCabinet := footprintOf(t, scene, "4")
+	if wallCabinet.Fronts != nil {
+		t.Fatalf("unresolved fronts are never drawn: %+v", wallCabinet.Fronts)
+	}
+	found := false
+	for _, w := range scene.Warnings {
+		if w.Code == openapi.PlanSceneWarningCodeFrontsUnresolved && *w.FurnitureInstanceId == planFI("4") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unresolved fronts must be reported: %+v", scene.Warnings)
 	}
 }
 

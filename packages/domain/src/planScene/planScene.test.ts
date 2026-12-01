@@ -131,6 +131,30 @@ describe('elevación de un muro (#1666)', () => {
   });
 });
 
+describe('frentes y zoclo (#1671)', () => {
+  it('la planta y la elevación llevan los frentes del servidor tal cual, sin recalcularlos', () => {
+    const { scene } = fixture.valid.find((tc) => tc.name === 'lineal')!;
+    const drawing = projectToPlan(scene, 'sales');
+    if (drawing.status !== 'ready') throw new Error('expected ready');
+    const kinds = drawing.spaces[0]!.footprints.map((f) => f.fronts.map((front) => front.kind));
+    expect(kinds).toEqual([['door_left'], ['drawer', 'drawer', 'drawer'], ['door_right'], ['flap']]);
+    const drawers = drawing.spaces[0]!.footprints[1]!;
+    expect(drawers.fronts).toBe(scene.furniture[1]!.fronts);
+    expect(drawers.plinthMm).toBe(scene.furniture[1]!.plinthMm ?? null);
+    const elevation = elevationOf(scene, 'space-cocina', 'wall-a')!;
+    expect(elevation.units.flatMap((u) => u.fronts.map((f) => f.kind)).sort()).toEqual(
+      ['door_left', 'door_right', 'drawer', 'drawer', 'drawer', 'flap'].sort(),
+    );
+  });
+
+  it('un mueble sin frentes resueltos no inventa ninguno', () => {
+    const { scene } = fixture.valid.find((tc) => tc.name === 'U')!;
+    const drawing = projectToPlan(scene, 'sales');
+    if (drawing.status !== 'ready') throw new Error('expected ready');
+    expect(drawing.spaces[0]!.footprints.every((f) => f.fronts.length === 0)).toBe(true);
+  });
+});
+
 describe('sin React (#1666)', () => {
   it('ningún archivo de planScene importa React', () => {
     const dir = __dirname;

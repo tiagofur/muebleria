@@ -9039,6 +9039,58 @@
               "number",
               "null"
             ]
+          },
+          "fronts": {
+            "type": "array",
+            "description": "#1671 PS-8 — the unit's front leaves as the server resolves them (opening-front system). Absent = no leaf to draw (open unit, or fronts unresolved — then a FRONTS_UNRESOLVED warning says so). React draws them, never recomputes them.",
+            "items": {
+              "$ref": "#/components/schemas/PlanFootprintFront"
+            }
+          }
+        }
+      },
+      "PlanFrontKind": {
+        "type": "string",
+        "description": "#1671 PS-8 — door_left/door_right: hinged on that side seen from the front (the viewer's left is +X, so door_left turns on its toMm edge and door_right on fromMm); door: hinged leaf whose swing the definition does not declare; drawer; flap: lift-up leaf.",
+        "enum": [
+          "door_left",
+          "door_right",
+          "door",
+          "drawer",
+          "flap"
+        ]
+      },
+      "PlanFootprintFront": {
+        "type": "object",
+        "description": "#1671 PS-8 — one front leaf on the unit's front face (local y = depth). fromMm/toMm run along the width from the unit origin; bottomMm/topMm rise from the unit's bottom.",
+        "additionalProperties": false,
+        "required": [
+          "frontId",
+          "kind",
+          "fromMm",
+          "toMm",
+          "bottomMm",
+          "topMm"
+        ],
+        "properties": {
+          "frontId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlanFrontKind"
+          },
+          "fromMm": {
+            "type": "number"
+          },
+          "toMm": {
+            "type": "number"
+          },
+          "bottomMm": {
+            "type": "number"
+          },
+          "topMm": {
+            "type": "number"
           }
         }
       },
@@ -9048,7 +9100,8 @@
           "MEASURE_MISMATCH",
           "SOURCE_CONFLICT",
           "FURNITURE_UNPLACED",
-          "REVISION_STALE"
+          "REVISION_STALE",
+          "FRONTS_UNRESOLVED"
         ]
       },
       "PlanSceneWarning": {

@@ -210,7 +210,46 @@ func ProjectPlanScene(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
 	sort.SliceStable(scene.Furniture, func(i, j int) bool {
 		return scene.Furniture[i].FurnitureInstanceId < scene.Furniture[j].FurnitureInstanceId
 	})
+	scene.Warnings = append(scene.Warnings, planAttachFronts(scene.Furniture, src.Units)...)
 	return scene, nil
+}
+
+// planAttachFronts copies each drawn unit's server-resolved fronts (#1671
+// PS-8) onto its footprint. A unit whose fronts did not resolve keeps no
+// fronts and the plan says so — never a guessed door or drawer.
+func planAttachFronts(furniture []openapi.PlanFurnitureFootprint, units []storage.PlanSceneUnit) []openapi.PlanSceneWarning {
+	byID := make(map[string]storage.PlanSceneUnit, len(units))
+	for _, unit := range units {
+		byID[unit.FurnitureInstanceID] = unit
+	}
+	warnings := []openapi.PlanSceneWarning{}
+	for i := range furniture {
+		unit, ok := byID[furniture[i].FurnitureInstanceId]
+		if !ok {
+			continue
+		}
+		if unit.FrontsUnresolved != "" {
+			id := unit.FurnitureInstanceID
+			warnings = append(warnings, openapi.PlanSceneWarning{
+				Code:                openapi.PlanSceneWarningCodeFrontsUnresolved,
+				FurnitureInstanceId: &id,
+				Message:             fmt.Sprintf("Los frentes de «%s» no se pudieron resolver; el plano no dibuja sus puertas ni cajones.", unit.Label),
+			})
+			continue
+		}
+		if unit.Fronts == nil {
+			continue
+		}
+		fronts := make([]openapi.PlanFootprintFront, 0, len(unit.Fronts))
+		for _, f := range unit.Fronts {
+			fronts = append(fronts, openapi.PlanFootprintFront{
+				FrontId: f.FrontID, Kind: openapi.PlanFrontKind(f.Kind),
+				FromMm: f.FromMm, ToMm: f.ToMm, BottomMm: f.BottomMm, TopMm: f.TopMm,
+			})
+		}
+		furniture[i].Fronts = fronts
+	}
+	return warnings
 }
 
 // planWallFrames mirrors resolveWallFrames: each wall starts where the
