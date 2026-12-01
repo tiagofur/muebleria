@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { dimensionChains, type PlanSceneInput } from '@granete/domain';
 import { parseGenerated, type PlanScene } from './openapi/generated/types';
 import { PlanSceneContractError, parsePlanScene, planSceneIssues } from './planSceneContract';
 
@@ -37,6 +38,14 @@ describe('contrato PlanScene (#1664)', () => {
       expect(() => parsePlanScene(tc.scene)).toThrow(PlanSceneContractError);
     });
   }
+
+  it('el PlanScene generado entra al dominio de plano sin conversión (#1666)', () => {
+    const scene = parsePlanScene(fixture.valid[0]!.scene);
+    // Compile-time pin: the generated DTO is assignable to the domain input.
+    const input: PlanSceneInput = scene;
+    const space = input.roomGeometry.spaces[0]!;
+    expect(dimensionChains(input, space.spaceId, space.walls[0]!).length).toBeGreaterThan(0);
+  });
 
   it('el esquema generado rechaza un campo desconocido', () => {
     const scene = JSON.parse(JSON.stringify(fixture.valid[0]!.scene)) as Record<string, unknown>;
