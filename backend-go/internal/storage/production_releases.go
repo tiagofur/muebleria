@@ -486,7 +486,8 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 		if snapshot == nil || domain.ValidateGripSnapshotShape(snapshot) != nil {
 			continue
 		}
-		recipe, recipeErr := snapshot.GripRecipeFor(catalogModuleType(catalog, item.FurnitureDefinitionID))
+		ftype := catalogModuleType(catalog, item.FurnitureDefinitionID)
+		recipe, recipeErr := snapshot.GripRecipeFor(ftype)
 		if recipeErr != nil || recipe == nil || recipe.Mode != domain.GripModeGola {
 			continue
 		}
@@ -509,7 +510,7 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 			placement:     placement, recipe: recipe,
 		}
 		runStates = append(runStates, designOpeningUnitState{
-			unit: unit, recipe: recipe, dims: dims, placement: placement,
+			unit: unit, furnitureType: ftype, recipe: recipe, dims: dims, placement: placement,
 			sideThickness: openingQuoteSideThickness(unit, catalog),
 		})
 	}
@@ -582,7 +583,7 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 			lines = resolvedLines
 			if inRun && run.MemberIDs[0] == item.FurnitureInstanceID {
 				runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile),
-					engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1})
+					engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1, CornerPieceEnd: run.CornerPieceEnd})
 				if runErr != nil {
 					return nil, fmt.Errorf("la corrida de gola %s no puede resolverse (%s)", run.RunID, runErr.Code)
 				}

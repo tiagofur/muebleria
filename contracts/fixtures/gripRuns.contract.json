@@ -1,5 +1,5 @@
 {
-  "$comment": "#1584 slices 1 y 2 — corridas de gola entre muebles y piezas de esquina (ADR-0009 enmienda 2, §15). Autoridad única para Go (backend-go/internal/domain/engine/opening_grip_runs_parity_test.go) y TS (packages/domain/src/gripRuns.test.ts). Cambiar una tolerancia es un cambio de contrato.",
+  "$comment": "#1584 slices 1, 2 y esquina ciega (R10) — corridas de gola entre muebles y piezas de esquina (ADR-0009 enmienda 2, §15). Autoridad única para Go (backend-go/internal/domain/engine/opening_grip_runs_parity_test.go) y TS (packages/domain/src/gripRuns.test.ts). Cambiar una tolerancia es un cambio de contrato.",
   "tolerances": {
     "gapMinMm": -1,
     "gapMaxMm": 3,
@@ -7,7 +7,8 @@
     "topMm": 2,
     "rotationDeg": 0.5,
     "cornerMm": 3,
-    "cornerAngleDeg": 0.5
+    "cornerAngleDeg": 0.5,
+    "cornerPieceAllowanceMm": 30
   },
   "detection": [
     {
@@ -1106,7 +1107,8 @@
       "lengthMm": 1164,
       "barLengthMm": 4100,
       "ends": {
-        "lastCorner": "internal"
+        "lastCorner": "internal",
+        "cornerPieceEnd": "last"
       },
       "expect": {
         "bars": 1,
@@ -1190,7 +1192,8 @@
       "lengthMm": 1164,
       "barLengthMm": 4100,
       "ends": {
-        "lastCorner": "external"
+        "lastCorner": "external",
+        "cornerPieceEnd": "last"
       },
       "expect": {
         "bars": 1,
@@ -1258,6 +1261,53 @@
             "lineId": "run|top|endCaps",
             "memberKey": "endCaps",
             "hardwareId": "hw-tapa",
+            "quantity": 1,
+            "unit": "piece"
+          }
+        ]
+      }
+    },
+    {
+      "name": "esquinero cortado en su primer extremo: metros, una tapa y la pieza de esa punta",
+      "lengthMm": 429,
+      "barLengthMm": 4100,
+      "ends": {
+        "firstCorner": "internal",
+        "cornerPieceEnd": "first",
+        "single": true
+      },
+      "expect": {
+        "bars": 0,
+        "supports": 3,
+        "endCaps": 1,
+        "cornerPieces": 1,
+        "lines": [
+          {
+            "lineId": "run|top|profile",
+            "memberKey": "profile",
+            "hardwareId": "hw-8006",
+            "quantity": 0.429,
+            "unit": "meter",
+            "cutLengthMm": 429
+          },
+          {
+            "lineId": "run|top|supports",
+            "memberKey": "supports",
+            "hardwareId": "hw-su116",
+            "quantity": 3,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|endCaps",
+            "memberKey": "endCaps",
+            "hardwareId": "hw-tapa",
+            "quantity": 1,
+            "unit": "piece"
+          },
+          {
+            "lineId": "run|top|cornerInternal",
+            "memberKey": "cornerInternal",
+            "hardwareId": "hw-esq-int",
             "quantity": 1,
             "unit": "piece"
           }
@@ -1332,7 +1382,8 @@
             "u-b"
           ],
           "lengthMm": 1164,
-          "lastEndCorner": "internal"
+          "lastEndCorner": "internal",
+          "cornerPieceEnd": "last"
         },
         {
           "runId": "gola-run:top:u-c",
@@ -1418,7 +1469,8 @@
             "u-b"
           ],
           "lengthMm": 1164,
-          "lastEndCorner": "external"
+          "lastEndCorner": "external",
+          "cornerPieceEnd": "last"
         },
         {
           "runId": "gola-run:top:u-c",
@@ -1485,7 +1537,8 @@
             "u-a"
           ],
           "lengthMm": 564,
-          "lastEndCorner": "internal"
+          "lastEndCorner": "internal",
+          "cornerPieceEnd": "last"
         },
         {
           "runId": "gola-run:top:u-c",
@@ -1753,6 +1806,282 @@
           ],
           "widthMm": 600,
           "depthMm": 560,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        }
+      ],
+      "runs": [],
+      "corners": []
+    },
+    {
+      "name": "esquina ciega: esquinero de 1050 con el bajo girado 90° delante de su zona ciega",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-e",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 1050,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1050,
+            600,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90
+          ],
+          "widthMm": 600,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        }
+      ],
+      "runs": [
+        {
+          "runId": "gola-run:top:u-c",
+          "memberIds": [
+            "u-c"
+          ],
+          "lengthMm": 579,
+          "firstEndCorner": "internal"
+        },
+        {
+          "runId": "gola-run:top:u-e",
+          "memberIds": [
+            "u-e"
+          ],
+          "lengthMm": 429,
+          "lastEndCorner": "internal",
+          "cornerPieceEnd": "last"
+        }
+      ],
+      "corners": [
+        {
+          "cornerId": "gola-corner:top:u-e>u-c",
+          "kind": "internal",
+          "lastMemberId": "u-e",
+          "firstMemberId": "u-c",
+          "blind": true
+        }
+      ]
+    },
+    {
+      "name": "esquina ciega espejada: la zona ciega a la izquierda del esquinero",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-e",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 1050,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            0,
+            1200,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            270
+          ],
+          "widthMm": 600,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        }
+      ],
+      "runs": [
+        {
+          "runId": "gola-run:top:u-c",
+          "memberIds": [
+            "u-c"
+          ],
+          "lengthMm": 579,
+          "lastEndCorner": "internal"
+        },
+        {
+          "runId": "gola-run:top:u-e",
+          "memberIds": [
+            "u-e"
+          ],
+          "firstEndCorner": "internal",
+          "lengthMm": 429,
+          "cornerPieceEnd": "first"
+        }
+      ],
+      "corners": [
+        {
+          "cornerId": "gola-corner:top:u-e>u-c",
+          "kind": "internal",
+          "lastMemberId": "u-e",
+          "firstMemberId": "u-c",
+          "blind": true
+        }
+      ]
+    },
+    {
+      "name": "esquina ciega al final de una corrida de dos",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-a",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 600,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        },
+        {
+          "furnitureInstanceId": "u-e",
+          "translationMm": [
+            600,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 1050,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1650,
+            600,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90
+          ],
+          "widthMm": 600,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P",
+          "profileDepthMm": 27.2
+        }
+      ],
+      "runs": [
+        {
+          "runId": "gola-run:top:u-a+u-e",
+          "memberIds": [
+            "u-a",
+            "u-e"
+          ],
+          "lengthMm": 1029,
+          "lastEndCorner": "internal",
+          "cornerPieceEnd": "last"
+        },
+        {
+          "runId": "gola-run:top:u-c",
+          "memberIds": [
+            "u-c"
+          ],
+          "lengthMm": 579,
+          "firstEndCorner": "internal"
+        }
+      ],
+      "corners": [
+        {
+          "cornerId": "gola-corner:top:u-e>u-c",
+          "kind": "internal",
+          "lastMemberId": "u-e",
+          "firstMemberId": "u-c",
+          "blind": true
+        }
+      ]
+    },
+    {
+      "name": "sin profundidad de perfil no hay esquina ciega (nunca un largo adivinado)",
+      "candidates": [
+        {
+          "furnitureInstanceId": "u-e",
+          "translationMm": [
+            0,
+            0,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            0
+          ],
+          "widthMm": 1050,
+          "depthMm": 600,
+          "heightMm": 720,
+          "sidePanelThicknessMm": 18,
+          "profileKey": "P"
+        },
+        {
+          "furnitureInstanceId": "u-c",
+          "translationMm": [
+            1050,
+            600,
+            0
+          ],
+          "rotationDeg": [
+            0,
+            0,
+            90
+          ],
+          "widthMm": 600,
+          "depthMm": 600,
           "heightMm": 720,
           "sidePanelThicknessMm": 18,
           "profileKey": "P"

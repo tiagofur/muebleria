@@ -75,8 +75,10 @@ function gripRunViewOf(run: QuoteCommercialGripRun, quoteLineId: string): Projec
     parts.push('perfil al metro (sin largo de barra)');
   }
   parts.push(`${run.supports} soportes`, `${run.endCaps} ${run.endCaps === 1 ? 'tapa' : 'tapas'}`);
-  if ((run.cornerPieces ?? 0) > 0 && run.lastEndCorner) {
-    parts.push(`1 esquina ${CORNER_LABELS[run.lastEndCorner] ?? run.lastEndCorner}`);
+  // #1584 R10: the piece is bought at cornerPieceEnd (slice-2 snapshots: the last end).
+  const pieceCorner = run.cornerPieceEnd === 'first' ? run.firstEndCorner : run.lastEndCorner;
+  if ((run.cornerPieces ?? 0) > 0 && pieceCorner) {
+    parts.push(`1 esquina ${CORNER_LABELS[pieceCorner] ?? pieceCorner}`);
   }
   const isAnchor = run.anchorQuoteLineId === quoteLineId;
   const summary = parts.join(' · ');

@@ -9,6 +9,7 @@ import {
   GRIP_RUN_TOP_TOLERANCE_MM,
   GRIP_CORNER_ANGLE_TOLERANCE_DEG,
   GRIP_CORNER_TOLERANCE_MM,
+  GRIP_CORNER_PIECE_ALLOWANCE_MM,
   detectGripCorners,
   detectGripRuns,
   resolveGripRunBOM,
@@ -32,6 +33,7 @@ interface GripRunsFixture {
     rotationDeg: number;
     cornerMm: number;
     cornerAngleDeg: number;
+    cornerPieceAllowanceMm: number;
   };
   detection: { name: string; candidates: GripRunCandidate[]; runs: Omit<GripRun, 'boundary'>[] }[];
   corners: { name: string; candidates: GripRunCandidate[]; runs: Omit<GripRun, 'boundary'>[]; corners: GripCorner[] }[];
@@ -67,6 +69,7 @@ describe('corridas de gola — paridad (#1584)', () => {
       GRIP_RUN_ROTATION_TOLERANCE_DEG,
       GRIP_CORNER_TOLERANCE_MM,
       GRIP_CORNER_ANGLE_TOLERANCE_DEG,
+      GRIP_CORNER_PIECE_ALLOWANCE_MM,
     ]).toEqual([
       fixture.tolerances.gapMinMm,
       fixture.tolerances.gapMaxMm,
@@ -75,6 +78,7 @@ describe('corridas de gola — paridad (#1584)', () => {
       fixture.tolerances.rotationDeg,
       fixture.tolerances.cornerMm,
       fixture.tolerances.cornerAngleDeg,
+      fixture.tolerances.cornerPieceAllowanceMm,
     ]);
   });
 

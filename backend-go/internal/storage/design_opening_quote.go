@@ -54,7 +54,9 @@ type designOpeningCommercial struct {
 // designOpeningUnitState is one gola unit after the first pass: everything
 // its own BOM and the run detection need.
 type designOpeningUnitState struct {
-	unit          designOpeningUnit
+	unit designOpeningUnit
+	// furnitureType (#1584 R9): only base cabinets («inferior») run.
+	furnitureType string
 	recipe        *domain.GripSnapshotRecipe
 	dims          *domain.ItemCustomDims
 	interiorWidth int
@@ -129,6 +131,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		}
 		states = append(states, designOpeningUnitState{
 			unit:          unit,
+			furnitureType: ftype,
 			recipe:        recipe,
 			dims:          dims,
 			interiorWidth: openingQuoteInteriorWidth(unit, dims.WidthMm, catalog),
@@ -168,7 +171,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		}
 		if run != nil && run.MemberIDs[0] == unit.FurnitureInstanceID {
 			runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile),
-				engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1})
+				engine.GripRunEnds{FirstCorner: run.FirstEndCorner, LastCorner: run.LastEndCorner, Single: len(run.MemberIDs) == 1, CornerPieceEnd: run.CornerPieceEnd})
 			if runErr != nil {
 				return nil, fmt.Errorf("%w: la corrida de gola %s no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, run.RunID, runErr.Code)
 			}
@@ -187,6 +190,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 					CornerPieces:               runBOM.CornerPieces,
 					FirstEndCorner:             run.FirstEndCorner,
 					LastEndCorner:              run.LastEndCorner,
+					CornerPieceEnd:             run.CornerPieceEnd,
 					ProfileID:                  recipe.TopProfile.ProfileID,
 					ProfileCode:                recipe.TopProfile.Code,
 					ProfileVersion:             recipe.TopProfile.BOMVersion,
@@ -267,6 +271,7 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 				RunID: frozen.RunID, Boundary: frozen.Boundary,
 				MemberIDs: append([]string(nil), frozen.MemberFurnitureInstanceIDs...), LengthMm: frozen.LengthMm,
 				FirstEndCorner: frozen.FirstEndCorner, LastEndCorner: frozen.LastEndCorner,
+				CornerPieceEnd: domain.FrozenGripRunCornerPieceEnd(frozen),
 			})
 		}
 		return runs
@@ -275,6 +280,15 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 	for _, state := range states {
 		if _, ok := topUnits[state.unit.FurnitureInstanceID]; !ok || state.unit.Transform == nil || state.sideThickness <= 0 {
 			continue
+		}
+		// R9: wall cabinets keep their gola between their own sides and
+		// tall cabinets stay per furniture — only base cabinets run.
+		if state.furnitureType != "inferior" {
+			continue
+		}
+		depth := 0.0
+		if state.recipe.TopProfile.ProfileDepthMm != nil {
+			depth = *state.recipe.TopProfile.ProfileDepthMm
 		}
 		key := gripRunProfileKey(state.recipe.TopProfile)
 		if key == "" {
@@ -291,6 +305,7 @@ func designGripRuns(states []designOpeningUnitState, frozenRuns []domain.QuoteCo
 			SidePanelThicknessMm: float64(state.sideThickness),
 			ProfileKey:           key,
 			Breaks:               state.unit.GripRunBreaks,
+			ProfileDepthMm:       depth,
 		})
 	}
 	// #1584 slice 2: the corners between the runs and the singles (§15.5);

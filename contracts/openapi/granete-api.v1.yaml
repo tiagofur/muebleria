@@ -16312,7 +16312,15 @@
               "internal",
               "external"
             ],
-            "description": "#1584 slice 2 — corner met at the run's last end (the run buys its piece); absent = exposed end."
+            "description": "#1584 slice 2 — corner met at the run's last end; absent = exposed end."
+          },
+          "cornerPieceEnd": {
+            "type": "string",
+            "enum": [
+              "first",
+              "last"
+            ],
+            "description": "#1584 R10 — the end whose corner piece this run bought; absent in slice-2 snapshots (the last end when cornerPieces > 0)."
           },
           "profileId": {
             "type": "string"
