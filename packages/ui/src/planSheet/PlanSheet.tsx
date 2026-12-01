@@ -5,10 +5,11 @@
  * screens is PS-5/PS-7. UX brief: issue #1667 «UX Brief».
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { projectToPlan, type PlanSceneInput, type PlanVariant } from '@granete/domain';
+import { planSpaceViews, projectToPlan, type PlanSceneInput, type PlanVariant } from '@granete/domain';
 import { InlineLoading } from '../common/InlineLoading';
 import { WorkspaceTabs } from '../common/Tabs';
-import { DimensionChain, Footprint, Opening, TitleBlock, UtilityMarker, Wall } from './PlanSheetPrimitives';
+import { DimensionChain, Footprint, IslandAxisMarker, Opening, TitleBlock, UtilityMarker, Wall } from './PlanSheetPrimitives';
+import { PlanSideViews } from './PlanSideViews';
 import { elevationCopy, formatPlanMm, frontsSummary, planIssueCopy, utilityCopy } from './planSheetFormat';
 import { approximateScale, fitViewport, panViewport, viewBoxOf, zoomViewport, type PlanViewport } from './planSheetViewport';
 import '../common/statusBadge.css';
@@ -114,6 +115,8 @@ function ReadyPlanSheet({
   const spaces = drawing.status === 'ready' ? drawing.spaces : [];
   const [spaceId, setSpaceId] = useState<string>(spaces[0]?.spaceId ?? '');
   const space = spaces.find((s) => s.spaceId === (controlledSpaceId ?? spaceId)) ?? spaces[0];
+  // #1672 PS-9: corner and island views of the ambient (pure domain).
+  const sideViews = useMemo(() => (space ? planSpaceViews(state.scene, space.spaceId) : null), [state.scene, space]);
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const [pixelWidth, setPixelWidth] = useState(0);
@@ -125,12 +128,13 @@ function ReadyPlanSheet({
     const points = [
       ...space.walls.flatMap((w) => [w.start, w.end]),
       ...space.footprints.flatMap((f) => f.corners),
+      ...(sideViews?.islands.flatMap((island) => island.axes.map((a) => a.pointMm)) ?? []),
     ];
     if (points.length === 0) return null;
     const xs = points.map((p) => p[0]);
     const ys = points.map((p) => p[1]);
     return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
-  }, [space]);
+  }, [space, sideViews]);
   const [view, setView] = useState<PlanViewport | null>(null);
   const fit = (): void => {
     if (bounds) setView(fitViewport(bounds, aspect));
@@ -324,6 +328,9 @@ function ReadyPlanSheet({
                   {space.utilities.map((utility) => (
                     <UtilityMarker key={utility.utilityId} utility={utility} fontMm={fontMm} />
                   ))}
+                  {sideViews?.islands.flatMap((island) =>
+                    island.axes.map((marker) => <IslandAxisMarker key={`${island.islandId}-${marker.axis}`} marker={marker} islandId={island.islandId} fontMm={fontMm} />),
+                  )}
                 </svg>
               ) : null}
             </div>
@@ -338,6 +345,8 @@ function ReadyPlanSheet({
           ))}
         </ul>
       ) : null}
+
+      {sideViews && !isEmpty ? <PlanSideViews key={space?.spaceId} views={sideViews} testId={testId} /> : null}
 
       {space && !isEmpty ? (
         <details className="plan-sheet__table" data-testid={`${testId}-table`}>

@@ -58,7 +58,7 @@ describe('<PlanSheet> estados (#1667)', () => {
     render(<PlanSheet state={{ status: 'ready', scene: U, stale: true, offline: true }} variant="production" pinnedLabel="Revisión 5" />);
     expect(screen.getByTestId('plan-sheet-stale').textContent).toBe('Hay una revisión más nueva del diseño. Este plano es de la revisión 5.');
     expect(screen.getByTestId('plan-sheet-offline').textContent).toContain('Sin conexión');
-    expect(screen.getByRole('img')).toBeTruthy();
+    expect(screen.getByTestId('plan-sheet-svg')).toBeTruthy();
   });
 });
 
@@ -66,7 +66,7 @@ describe('<PlanSheet> dibujo y capas (#1667)', () => {
   it('venta: borrador marcado, nombres de muebles, sólo cotas totales, sin servicios', () => {
     render(<PlanSheet state={{ status: 'ready', scene: lineal }} variant="sales" />);
     expect(screen.getByTestId('plan-badge').textContent).toContain('Borrador');
-    expect(screen.getByRole('img').getAttribute('aria-label')).toBe('Plano de Cocina: 1 muro, 4 muebles, borrador');
+    expect(screen.getByTestId('plan-sheet-svg').getAttribute('aria-label')).toBe('Plano de Cocina: 1 muro, 4 muebles, borrador');
     expect(screen.getByTestId('plan-footprint-5c000000-0000-4000-8000-000000000002').textContent).toContain('Bajo tarja');
     expect(screen.getByTestId('plan-chain-wall-a-total')).toBeTruthy();
     expect(screen.queryByTestId('plan-chain-wall-a-base')).toBeNull();
@@ -85,10 +85,10 @@ describe('<PlanSheet> dibujo y capas (#1667)', () => {
 
   it('varios ambientes: pestañas semánticas que cambian el plano', () => {
     render(<PlanSheet state={{ status: 'ready', scene: LI }} variant="engineering" pinnedLabel="Revisión 3" />);
-    const tabs = screen.getAllByRole('tab');
+    const tabs = within(screen.getByRole('tablist', { name: 'Ambientes del plano' })).getAllByRole('tab');
     expect(tabs.map((t) => t.textContent)).toEqual([expect.stringContaining('Cocina'), expect.stringContaining('Lavado')]);
     fireEvent.click(tabs[1]!);
-    expect(screen.getByRole('img').getAttribute('aria-label')).toContain('Plano de Lavado');
+    expect(screen.getByTestId('plan-sheet-svg').getAttribute('aria-label')).toContain('Plano de Lavado');
     expect(screen.getByTestId('plan-wall-wall-l1')).toBeTruthy();
   });
 
@@ -199,5 +199,48 @@ describe('<PlanSheet> frentes y zoclo (#1671)', () => {
     render(<PlanSheet state={{ status: 'ready', scene: scene('U') }} variant="engineering" pinnedLabel="Revisión 5" />);
     expect(screen.getAllByText('Sin frentes').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('[data-front-kind]')).toHaveLength(0);
+  });
+});
+
+describe('<PlanSheet> vistas de esquina e isla (#1672)', () => {
+  const pin = (s: PlanSceneInput): PlanSceneInput => ({ ...s, isDraft: false, designRevisionId: '5b000000-0000-4000-8000-000000000009' });
+  const fi = (n: number): string => `5c000000-0000-4000-8000-00000000000${n}`;
+
+  it('L: una pestaña por esquina, con el muro del fondo de frente y el esquinero de costado', () => {
+    render(<PlanSheet state={{ status: 'ready', scene: pin(scene('L')) }} variant="engineering" pinnedLabel="Revisión 3" />);
+    const views = screen.getByTestId('plan-sheet-views');
+    expect(within(views).getByRole('tab', { name: /Esquina wall-a → wall-b/ })).toBeTruthy();
+    const figure = screen.getByTestId('plan-side-corner:wall-a:wall-b');
+    expect(within(figure).getByRole('img').getAttribute('aria-label')).toContain('2 muebles');
+    expect(figure.querySelector(`[data-testid="plan-side-unit-corner:wall-a:wall-b-${fi(3)}"]`)!.getAttribute('data-facing')).toBe('front');
+    expect(figure.querySelector(`[data-testid="plan-side-unit-corner:wall-a:wall-b-${fi(2)}"]`)!.getAttribute('data-facing')).toBe('side');
+    // L has no free units: no island tab, no axis markers.
+    expect(document.querySelectorAll('.plan-sheet__axis')).toHaveLength(0);
+  });
+
+  it('L con isla: ejes A/B/C/D en la planta y las cuatro vistas de la isla', () => {
+    render(<PlanSheet state={{ status: 'ready', scene: LI }} variant="engineering" pinnedLabel="Revisión 3" />);
+    for (const axis of ['A', 'B', 'C', 'D']) {
+      expect(screen.getByTestId(`plan-axis-${fi(3)}-${axis}`)).toBeTruthy();
+    }
+    fireEvent.click(within(screen.getByTestId('plan-sheet-views')).getByRole('tab', { name: /Isla/ }));
+    const titles = [...document.querySelectorAll('.plan-side__title')].map((el) => el.textContent);
+    expect(titles).toEqual(['Vista A', 'Vista B', 'Vista C', 'Vista D']);
+    expect(screen.getByTestId(`plan-side-island:${fi(3)}:C`).querySelector('[data-facing]')!.getAttribute('data-facing')).toBe('back');
+  });
+
+  it('la elevación dibuja los frentes del servidor: la bisagra izquierda converge a la izquierda del observador', () => {
+    const base = pin(scene('L'));
+    const withDoor: PlanSceneInput = {
+      ...base,
+      furniture: base.furniture.map((f) =>
+        f.furnitureInstanceId === fi(3) ? { ...f, fronts: [{ frontId: 'd1', kind: 'door_left' as const, fromMm: 2, toMm: 398, bottomMm: 2, topMm: 718 }] } : f,
+      ),
+    };
+    render(<PlanSheet state={{ status: 'ready', scene: withDoor }} variant="production" pinnedLabel="Liberación 2" />);
+    const leaf = screen.getByTestId('plan-side-corner:wall-a:wall-b').querySelector('[data-front-kind="door_left"]')!;
+    const points = leaf.querySelector('.plan-side__front-swing')!.getAttribute('points')!.split(' ').map((p) => Number(p.split(',')[0]));
+    // Leaf at x 402..798: the free corners on 798, the apex (hinge) on 402.
+    expect(points).toEqual([798, 402, 798]);
   });
 });

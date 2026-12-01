@@ -9,3 +9,17 @@ export { chainSumMm, dimensionChains, type DimensionChain, type DimensionChainKi
 export { layerSet, type PlanLayerSet } from './layers';
 export { elevationBottomZ, elevationOf, orderElevationUnits, type PlanElevationOpening, type PlanElevationUnit, type PlanWallElevation } from './elevation';
 export { footprintCorners, projectToPlan, type PlanBounds, type PlanDrawing, type PlanDrawnFootprint, type PlanDrawnOpening, type PlanDrawnSpace, type PlanDrawnUtility, type PlanDrawnWall } from './project';
+export {
+  CORNER_REACH_MM,
+  ISLAND_CONTACT_MM,
+  ISLAND_MARKER_GAP_MM,
+  planSpaceViews,
+  type PlanIsland,
+  type PlanIslandAxis,
+  type PlanIslandAxisMarker,
+  type PlanSideView,
+  type PlanSideViewFacing,
+  type PlanSideViewFront,
+  type PlanSideViewUnit,
+  type PlanSpaceViews,
+} from './views';

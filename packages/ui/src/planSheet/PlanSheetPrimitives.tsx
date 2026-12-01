@@ -5,7 +5,7 @@
  * here beyond placing marks. Shared by the screen and, later, the PDF (PS-10).
  */
 import type { ReactNode } from 'react';
-import type { DimensionChain as DomainDimensionChain, PlanDrawnFootprint, PlanDrawnOpening, PlanDrawnUtility, PlanDrawnWall } from '@granete/domain';
+import type { DimensionChain as DomainDimensionChain, PlanDrawnFootprint, PlanDrawnOpening, PlanDrawnUtility, PlanDrawnWall, PlanIslandAxisMarker } from '@granete/domain';
 import { getCategoryTheme, getPlacementCategory } from '../projects/kitchenPlanHelpers';
 import { elevationCopy, formatPlanMm, formatPlanNumber, frontsSummary, openingCopy, utilityCopy } from './planSheetFormat';
 
@@ -339,5 +339,36 @@ export function TitleBlock({
       </span>
       {scale ? <span className="plan-sheet__scale">Escala aprox. 1:{scale}</span> : null}
     </header>
+  );
+}
+
+/**
+ * #1672 PS-9 — an island view axis on the plan: the letter where the viewer
+ * stands and an arrow toward the island (the direction it looks).
+ */
+export function IslandAxisMarker({ marker, islandId, fontMm }: { readonly marker: PlanIslandAxisMarker; readonly islandId: string; readonly fontMm: number }): ReactNode {
+  const [x, y] = svgPoint(marker.pointMm);
+  const [lx, ly] = [marker.lookMm[0], -marker.lookMm[1]];
+  const r = fontMm * 0.75;
+  const tipX = x + lx * r * 2.4;
+  const tipY = y + ly * r * 2.4;
+  const head = r * 0.6;
+  // Arrow head: two strokes back from the tip, ±45° off the look direction.
+  const back = (angle: number): string => {
+    const c = Math.cos(angle);
+    const s = Math.sin(angle);
+    const bx = -(lx * c - ly * s);
+    const by = -(lx * s + ly * c);
+    return `${tipX + bx * head},${tipY + by * head}`;
+  };
+  return (
+    <g className="plan-sheet__axis" data-testid={`plan-axis-${islandId}-${marker.axis}`} aria-hidden="true">
+      <line x1={x + lx * r} y1={y + ly * r} x2={tipX} y2={tipY} />
+      <polyline points={`${back(Math.PI / 4)} ${tipX},${tipY} ${back(-Math.PI / 4)}`} />
+      <circle cx={x} cy={y} r={r} />
+      <text x={x} y={y} fontSize={fontMm * 0.9} textAnchor="middle" dominantBaseline="central">
+        {marker.axis}
+      </text>
+    </g>
   );
 }
