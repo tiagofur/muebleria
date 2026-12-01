@@ -6,7 +6,7 @@
 import type { PlanSceneInput, PlanVariant } from './types';
 import { dimensionChains, type DimensionChain } from './dimensions';
 import { layerSet, type PlanLayerSet } from './layers';
-import { planWallLength } from './walls';
+import { planWallDirection, planWallLength } from './walls';
 
 export interface PlanDrawnWall {
   readonly wallId: string;
@@ -16,12 +16,38 @@ export interface PlanDrawnWall {
   readonly thicknessMm: number;
   readonly faceSide: 'left' | 'right';
   readonly chains: readonly DimensionChain[];
+  /** Openings of the wall with their plan endpoints (start → end along the wall). */
+  readonly openings: readonly PlanDrawnOpening[];
+}
+
+export interface PlanDrawnOpening {
+  readonly openingId: string;
+  readonly kind: 'window' | 'door' | 'pass';
+  readonly widthMm: number;
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+}
+
+export interface PlanDrawnUtility {
+  readonly utilityId: string;
+  readonly kind: string;
+  readonly label: string;
+  readonly heightMm: number;
+  /** Plan point: on its wall at the offset, or its free position. Null when unplaceable. */
+  readonly point: readonly [number, number] | null;
 }
 
 export interface PlanDrawnFootprint {
   readonly furnitureInstanceId: string;
   readonly label: string;
   readonly elevation: 'floor' | 'wall' | 'tall';
+  readonly placement: 'wall' | 'free';
+  readonly commercialCode: string;
+  readonly name: string;
+  readonly widthMm: number;
+  readonly depthMm: number;
+  readonly heightMm: number;
+  readonly wallId: string | null;
   /** Plan corners (mm): origin, +width, +width+depth, +depth in the unit frame. */
   readonly corners: readonly (readonly [number, number])[];
 }
@@ -31,7 +57,7 @@ export interface PlanDrawnSpace {
   readonly name: string;
   readonly walls: readonly PlanDrawnWall[];
   readonly footprints: readonly PlanDrawnFootprint[];
-  readonly utilities: readonly { readonly utilityId: string; readonly kind: string; readonly label: string }[];
+  readonly utilities: readonly PlanDrawnUtility[];
 }
 
 export interface PlanBounds {
@@ -69,6 +95,11 @@ export function projectToPlan(scene: PlanSceneInput, variant: PlanVariant): Plan
       const end: [number, number] = [wall.end[0] ?? 0, wall.end[1] ?? 0];
       points.push(start, end);
       const chains = dimensionChains(scene, space.spaceId, wall);
+      const [ux, uy] = planWallDirection(wall);
+      const along = (offset: number): [number, number] => [start[0] + ux * offset, start[1] + uy * offset];
+      const openings: PlanDrawnOpening[] = space.openings
+        .filter((o) => o.wallId === wall.wallId)
+        .map((o) => ({ openingId: o.openingId, kind: o.kind, widthMm: o.widthMm, from: along(o.offsetMm), to: along(o.offsetMm + o.widthMm) }));
       return {
         wallId: wall.wallId,
         start,
@@ -77,6 +108,7 @@ export function projectToPlan(scene: PlanSceneInput, variant: PlanVariant): Plan
         thicknessMm: wall.thicknessMm,
         faceSide: wall.faceSide,
         chains: layers.dimensions === 'full' ? chains : chains.filter((c) => c.kind === 'total'),
+        openings,
       };
     });
     const footprints: PlanDrawnFootprint[] = scene.furniture
@@ -88,6 +120,13 @@ export function projectToPlan(scene: PlanSceneInput, variant: PlanVariant): Plan
           furnitureInstanceId: f.furnitureInstanceId,
           label: layers.furnitureLabel === 'name' ? f.label : f.commercialCode,
           elevation: f.elevation,
+          placement: f.placement,
+          commercialCode: f.commercialCode,
+          name: f.label,
+          widthMm: f.footprintMm.widthMm,
+          depthMm: f.footprintMm.depthMm,
+          heightMm: f.footprintMm.heightMm,
+          wallId: f.wallId ?? null,
           corners,
         };
       });
@@ -96,7 +135,21 @@ export function projectToPlan(scene: PlanSceneInput, variant: PlanVariant): Plan
       name: space.name,
       walls,
       footprints,
-      utilities: layers.utilities ? space.utilities.map((u) => ({ utilityId: u.utilityId, kind: u.kind, label: u.label })) : [],
+      utilities: layers.utilities
+        ? space.utilities.map((u): PlanDrawnUtility => {
+            let point: [number, number] | null = null;
+            if (u.positionMm && u.positionMm.length === 2) {
+              point = [u.positionMm[0]!, u.positionMm[1]!];
+            } else if (u.wallId && u.offsetMm !== null && u.offsetMm !== undefined) {
+              const wall = space.walls.find((w) => w.wallId === u.wallId);
+              if (wall) {
+                const [ux, uy] = planWallDirection(wall);
+                point = [(wall.start[0] ?? 0) + ux * u.offsetMm, (wall.start[1] ?? 0) + uy * u.offsetMm];
+              }
+            }
+            return { utilityId: u.utilityId, kind: u.kind, label: u.label, heightMm: u.heightMm, point };
+          })
+        : [],
     };
   });
   const xs = points.map((p) => p[0]);

@@ -8,4 +8,4 @@ export { chainWallSegments, offsetAlongWall, planWallDirection, planWallLength, 
 export { chainSumMm, dimensionChains, type DimensionChain, type DimensionChainKind, type DimensionSegment, type DimensionSegmentKind } from './dimensions';
 export { layerSet, type PlanLayerSet } from './layers';
 export { elevationBottomZ, elevationOf, orderElevationUnits, type PlanElevationOpening, type PlanElevationUnit, type PlanWallElevation } from './elevation';
-export { footprintCorners, projectToPlan, type PlanBounds, type PlanDrawing, type PlanDrawnFootprint, type PlanDrawnSpace, type PlanDrawnWall } from './project';
+export { footprintCorners, projectToPlan, type PlanBounds, type PlanDrawing, type PlanDrawnFootprint, type PlanDrawnOpening, type PlanDrawnSpace, type PlanDrawnUtility, type PlanDrawnWall } from './project';

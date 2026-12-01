@@ -133,6 +133,22 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
 - `elevationOf`: la vista frontal de un muro. `elevationBottomZ` / `orderElevationUnits` son las reglas que también usa `buildProductionElevations`.
 - **Migración sin cambio de salida:** `productionElevations.snapshot.test.ts` congela la salida de `buildProductionElevations` y `resolveWallFrames`, capturada antes de la migración.
 
+### 3.8 Componente implementado (PS-4, #1667)
+
+`packages/ui/src/planSheet/` implementa el brief UX publicado en #1667.
+
+- **`<PlanSheet state variant pinnedLabel selectedId onSelect highlight>`:** dibuja lo que devuelve `projectToPlan`. Sólo lee; la pantalla anfitriona trae los datos y la acción primaria.
+- **Primitivas SVG:** `Wall`, `Opening`, `Footprint`, `DimensionChain`, `UtilityMarker` y `TitleBlock`, reutilizables por el PDF (PS-10).
+- **Estados distintos:** `loading`, `error` (con «Sin conexión» y Reintentar), `inconsistent` (409 de PS-2, con motivos legibles), borrador bloqueado en momentos técnicos, vacío, y banners de desactualizado / sin conexión sobre el plano.
+- **Vista:** zoom con rueda, botones y teclado (`+`/`-`/`0`), paneo con arrastre o flechas, y «Ajustar» como encuadre inicial con la proporción real del lienzo.
+- **Selección por `furnitureInstanceId`:** clic en el mueble o en su fila, y `Esc` la quita. `highlight` resalta lo que pase el anfitrión.
+- **Accesibilidad:**
+  - el SVG es `role="img"` con un resumen;
+  - «Tabla de cotas» en `<details>` con muros, cadenas, muebles y servicios;
+  - botones de 44 × 44 con `aria-label`;
+  - foco visible.
+- **Visual:** sólo tokens, con las alacenas translúcidas y punteadas.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |
