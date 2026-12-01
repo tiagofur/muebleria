@@ -601,6 +601,15 @@
                   "widthMm": 1200,
                   "heightMm": 1200,
                   "sillMm": 950
+                },
+                {
+                  "openingId": "open-b1",
+                  "wallId": "wall-b",
+                  "kind": "door",
+                  "offsetMm": 1500,
+                  "widthMm": 900,
+                  "heightMm": 2100,
+                  "sillMm": 0
                 }
               ],
               "utilities": [
@@ -662,7 +671,17 @@
                   "faceSide": "left"
                 }
               ],
-              "openings": [],
+              "openings": [
+                {
+                  "openingId": "open-l1",
+                  "wallId": "wall-l1",
+                  "kind": "pass",
+                  "offsetMm": 1000,
+                  "widthMm": 800,
+                  "heightMm": 900,
+                  "sillMm": 1050
+                }
+              ],
               "utilities": [],
               "obstacles": []
             }

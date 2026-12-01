@@ -31,7 +31,8 @@ module Granete
       MODEL_SPACE_ID_KEY = 'space_id'
       MIN_LENGTH_MM = 1.0
 
-      Wall = Struct.new(:wall_id, :space_id, :space_name, :start_mm, :end_mm, :thickness_mm, :height_mm,
+      # openings (#1674 PS-11): the wall's openings as stored (Openings).
+      Wall = Struct.new(:wall_id, :space_id, :space_name, :start_mm, :end_mm, :thickness_mm, :height_mm, :openings,
                         keyword_init: true)
 
       # Two groups share a wall id: a copy of a wall (Ctrl+move / copy-paste)
@@ -107,16 +108,45 @@ module Granete
         raise ArgumentError, 'el espesor debe ser mayor que 0' unless thickness_mm.to_f.positive?
         raise ArgumentError, 'el alto debe ser mayor que 0' unless height_mm.to_f.positive?
 
-        corners = footprint_mm(start_mm, end_mm, thickness_mm.to_f)
+        footprint_mm(start_mm, end_mm, thickness_mm.to_f) # validates the length first
         group = entities.add_group
         group.name = 'Muro' if group.respond_to?(:name=)
-        points = corners.map { |(x, y)| Geom::Point3d.new(to_inches(x), to_inches(y), 0) }
-        face = group.entities.add_face(points)
-        face.reverse! if face.respond_to?(:normal) && face.normal.z.negative?
-        face.pushpull(to_inches(height_mm))
         write_attributes(group, wall_id: id_generator.call, space_id: space_id, space_name: space_name,
                                 start_mm: start_mm, end_mm: end_mm, thickness_mm: thickness_mm, height_mm: height_mm)
+        rebuild_geometry(group)
         group
+      end
+
+      # Redraws the wall (local frame) from its attributes: one solid block
+      # per stretch around its openings (#1674), each a sub-group. Call
+      # inside an operation; the attributes are the source.
+      def rebuild_geometry(group)
+        start_mm = group.get_attribute(DICTIONARY, 'local_start_mm')
+        end_mm = group.get_attribute(DICTIONARY, 'local_end_mm')
+        thickness = group.get_attribute(DICTIONARY, 'thickness_mm').to_f
+        height = group.get_attribute(DICTIONARY, 'height_mm').to_f
+        length, along = wall_axis(start_mm, end_mm)
+        group.entities.clear!
+        Openings.blocks(length, height, Openings.read(group)).each do |(from, to, bottom, top)|
+          draw_block(group.entities, footprint_mm(along.call(from), along.call(to), thickness), bottom, top)
+        end
+      end
+
+      # [length, point-at-distance] of the wall line from start to end (mm).
+      def wall_axis(start_mm, end_mm)
+        length = Math.hypot(end_mm[0] - start_mm[0], end_mm[1] - start_mm[1])
+        ux = (end_mm[0] - start_mm[0]) / length
+        uy = (end_mm[1] - start_mm[1]) / length
+        [length, ->(mm) { [start_mm[0] + (ux * mm), start_mm[1] + (uy * mm)] }]
+      end
+
+      def draw_block(entities, corners, bottom_mm, top_mm)
+        block = entities.add_group
+        points = corners.map { |(x, y)| Geom::Point3d.new(to_inches(x), to_inches(y), to_inches(bottom_mm)) }
+        face = block.entities.add_face(points)
+        face.reverse! if face.respond_to?(:normal) && face.normal.z.negative?
+        face.pushpull(to_inches(top_mm - bottom_mm))
+        block
       end
 
       def write_attributes(group, wall_id:, space_id:, space_name:, start_mm:, end_mm:, thickness_mm:, height_mm:)
@@ -151,7 +181,8 @@ module Granete
         Wall.new(
           wall_id: get.call('wall_id'), space_id: get.call('space_id'), space_name: get.call('space_name'),
           start_mm: world_mm(group, local_start), end_mm: world_mm(group, local_end),
-          thickness_mm: get.call('thickness_mm').to_f, height_mm: get.call('height_mm').to_f
+          thickness_mm: get.call('thickness_mm').to_f, height_mm: get.call('height_mm').to_f,
+          openings: Openings.read(group)
         )
       end
 
@@ -184,13 +215,19 @@ module Granete
             'spaceId' => space_id,
             'name' => space_walls.first.space_name.to_s.empty? ? DEFAULT_SPACE_NAME : space_walls.first.space_name,
             'walls' => space_walls.sort_by(&:wall_id).map { |wall| wall_contract(wall) },
-            'openings' => [], 'utilities' => [], 'obstacles' => []
+            'openings' => space_openings(space_walls), 'utilities' => [], 'obstacles' => []
           }
         end
         {
           'spaces' => spaces,
           'provenance' => { 'source' => 'sketchup', 'measureIntent' => measure_intent, 'capturedAt' => captured_at }
         }
+      end
+
+      def space_openings(walls)
+        walls.sort_by(&:wall_id).flat_map do |wall|
+          (wall.openings || []).sort_by { |o| o['offset_mm'].to_f }.map { |o| Openings.contract(wall.wall_id, o) }
+        end
       end
 
       def wall_contract(wall)

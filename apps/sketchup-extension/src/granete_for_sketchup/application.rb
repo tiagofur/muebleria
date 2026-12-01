@@ -179,6 +179,7 @@ module Granete
           migrate_models: method(:open_migration_review),
           toggle_library_dev_mode: method(:toggle_library_dev_mode),
           draw_room_walls: method(:draw_room_walls),
+          add_room_opening: method(:add_room_opening),
           logger: logger
         )
       end
@@ -230,6 +231,14 @@ module Granete
         return nil unless model
 
         model.select_tool(Tools::RoomWallTool.new(model: model, logger: @logger))
+      end
+
+      # #1674 PS-11: «Granete: agregar ventana / puerta / pasaje» on a wall.
+      def add_room_opening(kind)
+        model = active_model
+        return nil unless model
+
+        model.select_tool(Tools::RoomOpeningTool.new(model: model, kind: kind, logger: @logger))
       end
 
       def shutdown

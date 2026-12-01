@@ -19,6 +19,7 @@ require_relative '../../src/granete_for_sketchup/connection/project_furniture'
 require_relative '../../src/granete_for_sketchup/connection/design_sync'
 require_relative '../../src/granete_for_sketchup/connection/duplicate_resolver'
 require_relative '../../src/granete_for_sketchup/model/room_walls'
+require_relative '../../src/granete_for_sketchup/model/room_wall_openings'
 require_relative '../../src/granete_for_sketchup/connection/design_publish'
 
 # #392 / DT-8 — Publish immutable DesignRevision with manifest + 3D
@@ -435,6 +436,22 @@ class DesignPublishTest < Minitest::Test
     assert_equal([FI_1], prepare['body']['manifest']['items'].map { |i| i['furnitureInstanceId'] })
     assert_match(/:w[0-9a-f]{16}\z/, prepare['headers']['Idempotency-Key'])
     assert_equal 2, @model.entities.groups.count { |g| RW.wall?(g) }, 'publishing never touches the walls'
+  end
+
+  def test_openings_ride_with_their_walls_never_in_the_manifest
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    group = draw_wall('wall-1', [0, 0], [3600, 0])
+    RW::Openings.add(group, point_mm: [1400, 0], kind: 'window', width_mm: 1200, height_mm: 1200, sill_mm: 900,
+                            id_generator: -> { 'open-1' })
+    stub_publish_routes
+
+    assert @publisher.publish['ok']
+    prepare = @transport.requests.find { |r| r['path'].end_with?('publish:prepare') }
+    opening = prepare['body']['room_geometry']['spaces'].first['openings'].first
+    assert_equal({ 'openingId' => 'open-1', 'wallId' => 'wall-1', 'kind' => 'window', 'offsetMm' => 800.0,
+                   'widthMm' => 1200.0, 'heightMm' => 1200.0, 'sillMm' => 900.0 }, opening)
+    refute_includes JSON.generate(prepare['body']['manifest']), 'open-1'
   end
 
   def test_a_copied_wall_blocks_publish_before_any_http_and_keeps_the_geometry
