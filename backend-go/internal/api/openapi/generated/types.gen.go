@@ -2080,7 +2080,8 @@ type DesignPublishManifest struct {
 }
 
 type PrepareDesignPublishRequest struct {
-	Manifest DesignPublishManifest `json:"manifest"`
+	Manifest     DesignPublishManifest `json:"manifest"`
+	RoomGeometry *RoomGeometry         `json:"room_geometry,omitempty"`
 }
 
 type DesignPublishSession struct {

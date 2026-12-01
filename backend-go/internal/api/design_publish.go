@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -173,10 +174,26 @@ func (s *Server) HandleDesignPublishPrepare(w http.ResponseWriter, r *http.Reque
 		respondWithDesignPublishError(w, err)
 		return
 	}
+	// #1669 PS-6: the walls ride their own channel, checked before staging.
+	var roomGeometry json.RawMessage
+	if body.RoomGeometry != nil {
+		if issues := RoomGeometryPublishIssues(*body.RoomGeometry); len(issues) > 0 {
+			respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest,
+				"los muros enviados con la publicación no son válidos", map[string]any{"roomGeometryIssues": issues})
+			return
+		}
+		raw, err := json.Marshal(body.RoomGeometry)
+		if err != nil {
+			respondWithInternalError(w, err, "encode room geometry")
+			return
+		}
+		roomGeometry = raw
+	}
 
 	result, err := s.Store.PrepareDesignPublish(r.Context(), storage.PrepareDesignPublishCommand{
-		DesignID:    designID,
-		Manifest:    *manifest,
+		DesignID:     designID,
+		Manifest:     *manifest,
+		RoomGeometry: roomGeometry,
 		ActorUserID: claims.UserID,
 		IP:          clientIP(r),
 		RequestID:   RequestIDFromContext(r.Context()),

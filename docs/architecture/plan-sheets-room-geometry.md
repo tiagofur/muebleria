@@ -239,6 +239,24 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - En Vistas de producción hay una sola acción de PDF: «Descargar plano (PDF)» en el encabezado. Se habilita sólo con un plano fijado; la hoja embebida no repite el botón.
   - Con plano fijado, la sección heredada «Elevaciones por muro» (proyecto vivo) desaparece: las elevaciones de la liberación están en «Vistas» del plano. Sólo queda para obras sin liberación.
 
+### 3.14 Muros de SketchUp en la publicación (PS-6, #1669) — slice 1 backend
+
+- **Canal separado:** `PrepareDesignPublishRequest.room_geometry` (`RoomGeometry` | null) viaja junto al `manifest`, nunca dentro de él. Si se omite, la publicación sigue igual que antes, sin muros.
+- **Validación antes de preparar** (`RoomGeometryPublishIssues`, `internal/api/room_geometry_publish.go`):
+  - corren las mismas reglas de integridad del plano (`PlanSceneIssues`) sobre la geometría, como la revisión fijada que va a ser;
+  - además se exige `provenance.source = sketchup` (`ROOM_GEOMETRY_SOURCE`) y que no traiga `revisionRef` (`ROOM_GEOMETRY_REVISION_REF`): la revisión todavía no existe;
+  - si falla, responde `400 BAD_REQUEST` con `details.roomGeometryIssues` y no se prepara nada.
+- **Persistencia** (migración 000197): `design_publish_sessions.room_geometry` y `design_revisions.room_geometry` (JSONB nullable, sólo objeto).
+  - El finalize copia la geometría de esa misma sesión al INSERT de la revisión (`insertDesignRevisionAndItems`).
+  - El trigger de inmutabilidad la incluye: ningún UPDATE la cambia, tampoco la transición published→approved.
+  - Una revisión publicada sin muros queda en NULL, nunca hereda los muros de la anterior.
+- **Plano:** con revisión fijada y `room_geometry`, `ProjectPlanScene` usa esos muros en lugar del plano de Proyectar (ADR-0011: gana la revisión publicada).
+  - Estampa `provenance.revisionRef` con la revisión exacta de la que se leyó y `source = sketchup`, así que no puede divergir.
+  - Los muebles de la revisión conservan sus transforms, que comparten el marco de SketchUp, y se asignan por `room_id` a los ambientes de la geometría.
+  - El borrador nunca usa muros de una revisión.
+- **Frontera negativa:** `TestRoomGeometryNeverReachesManufacturingCode` falla si `room_geometry`/`RoomGeometry` aparece fuera de la lista de archivos de publicación, inserción de la revisión y plano. Los tests de storage prueban que los muros no entran al manifest ni crean ítems de revisión ni `FurnitureInstance`.
+- **Slice 2 (pendiente):** la herramienta de muros en SketchUp (clic-clic con VCB, grupos nativos con `granete_room`, undo atómico, IDs estables) y su serialización a este canal.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |

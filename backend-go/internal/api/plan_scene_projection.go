@@ -131,6 +131,33 @@ func ProjectPlanScene(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
 		scene.DesignRevisionId = &revision
 	}
 
+	// #1669 PS-6: the walls SketchUp froze with this exact revision win over
+	// the Proyectar plan (ADR-0011: the published revision wins). They share
+	// the frame of the revision's own item transforms; the revision ref is
+	// stamped here from the row they were frozen with, so it cannot diverge.
+	if !draft && len(src.RevisionRoomGeometry) > 0 {
+		var geometry openapi.RoomGeometry
+		if err := json.Unmarshal(src.RevisionRoomGeometry, &geometry); err != nil {
+			return openapi.PlanScene{}, fmt.Errorf("los muros de la revisión no se pueden leer: %w", err)
+		}
+		revision := src.DesignRevisionID
+		geometry.Provenance.RevisionRef = &revision
+		geometry.Provenance.Source = openapi.RoomGeometrySourceSketchup
+		scene.RoomGeometry = geometry
+		spaceIDs := make([]string, 0, len(geometry.Spaces))
+		for _, space := range geometry.Spaces {
+			spaceIDs = append(spaceIDs, space.SpaceId)
+		}
+		footprints, unplaced := planRevisionFootprints(src, spaceIDs)
+		scene.Furniture = append(scene.Furniture, footprints...)
+		scene.Warnings = append(scene.Warnings, unplaced...)
+		sort.SliceStable(scene.Furniture, func(i, j int) bool {
+			return scene.Furniture[i].FurnitureInstanceId < scene.Furniture[j].FurnitureInstanceId
+		})
+		scene.Warnings = append(scene.Warnings, planAttachFronts(scene.Furniture, src.Units)...)
+		return scene, nil
+	}
+
 	unitsByKey := map[string]storage.PlanSceneUnit{}
 	for _, unit := range src.Units {
 		unitsByKey[fmt.Sprintf("%s#%d", unit.QuoteLineID, unit.InstanceIndex)] = unit
@@ -203,7 +230,11 @@ func ProjectPlanScene(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
 			}
 		}
 	} else {
-		footprints, unplaced := planRevisionFootprints(src, spaces)
+		spaceIDs := make([]string, 0, len(spaces))
+		for _, space := range spaces {
+			spaceIDs = append(spaceIDs, space.ID)
+		}
+		footprints, unplaced := planRevisionFootprints(src, spaceIDs)
 		scene.Furniture = append(scene.Furniture, footprints...)
 		scene.Warnings = append(scene.Warnings, unplaced...)
 	}
@@ -364,10 +395,10 @@ func planOriginOnWall(wall planWallFrame, offsetMm float64) (float64, float64) {
 // design transforms. The revision does not say which wall a unit stands
 // against, so units are free in plan (wallId null) — never a wall guessed
 // from geometry.
-func planRevisionFootprints(src *storage.PlanSceneSource, spaces []planLayoutSpace) ([]openapi.PlanFurnitureFootprint, []openapi.PlanSceneWarning) {
+func planRevisionFootprints(src *storage.PlanSceneSource, spaces []string) ([]openapi.PlanFurnitureFootprint, []openapi.PlanSceneWarning) {
 	spaceIDs := map[string]bool{}
 	for _, space := range spaces {
-		spaceIDs[space.ID] = true
+		spaceIDs[space] = true
 	}
 	out := []openapi.PlanFurnitureFootprint{}
 	warnings := []openapi.PlanSceneWarning{}
@@ -393,7 +424,7 @@ func planRevisionFootprints(src *storage.PlanSceneSource, spaces []planLayoutSpa
 				unplaced(unit, "su ambiente no existe en el plano")
 				continue
 			}
-			spaceID = spaces[0].ID
+			spaceID = spaces[0]
 		}
 		elevation := openapi.PlanFootprintElevationFloor
 		switch unit.FurnitureType {
