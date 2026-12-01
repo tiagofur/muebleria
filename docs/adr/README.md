@@ -37,6 +37,7 @@ El estado de un ADR es determinante para saber si rige el comportamiento del pro
 | [ADR-0008](0008-manufacturing-library-releases-overlays-and-local-store.md) | Manufacturing library releases, overlays and persistent local store | 2026-09-17 | **Accepted** | Distribución de librerías de manufactura y overlays ([`docs/architecture/manufacturing-library-platform.md`](../architecture/manufacturing-library-platform.md)) |
 | [ADR-0009](0009-opening-front-system.md) | Opening / Front System separated from Body Construction | 2026-10-05 | **Accepted** (enmienda 1 aceptada; en implementación #1522) | Sistema de aperturas y frentes ([`docs/architecture/opening-front-system.md`](../architecture/opening-front-system.md)) |
 | [ADR-0010](0010-construction-variants.md) | Construction Variants for the Body: fronteras y contrato inicial | 2026-10-10 | **Proposed** | Variantes constructivas del cuerpo ([`docs/architecture/construction-variants.md`](../architecture/construction-variants.md)) |
+| [ADR-0011](0011-room-geometry-and-plan-sheets.md) | Room geometry & plan sheets: un solo modelo de recinto y un solo plano en los 4 momentos | 2026-11-30 | **Accepted target** | Planos de planta y montaje ([`docs/architecture/plan-sheets-room-geometry.md`](../architecture/plan-sheets-room-geometry.md)) |
 
 ---
 
