@@ -792,7 +792,10 @@
             "code": "MEASURE_MISMATCH",
             "message": "El muro B mide 3000 en el diseño y 2985 en la medición de obra.",
             "wallId": "wall-b",
-            "furnitureInstanceId": null
+            "furnitureInstanceId": null,
+            "designMm": 3000,
+            "measuredMm": 2985,
+            "toleranceMm": 5
           }
         ]
       }

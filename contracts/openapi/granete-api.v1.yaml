@@ -9139,6 +9139,27 @@
               "string",
               "null"
             ]
+          },
+          "designMm": {
+            "description": "#1676 PS-13 — MEASURE_MISMATCH: the wall length in the design (SketchUp walls of the scene), mm.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "measuredMm": {
+            "description": "#1676 PS-13 — MEASURE_MISMATCH: the approved/fabrication field length of that wall in the site survey, mm.",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "toleranceMm": {
+            "description": "#1676 PS-13 — MEASURE_MISMATCH: the tolerance the difference exceeded, mm.",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       },

@@ -3097,7 +3097,13 @@ describe('site survey roundtrip (OC-040/OC-041)', () => {
           id: 'spc-1',
           name: 'Cocina',
           intent: 'fabrication',
-          measures: { widthMm: 3200, heightMm: 2600, depthMm: 600, notes: 'Pared derecha con desplome' },
+          measures: {
+            widthMm: 3200,
+            heightMm: 2600,
+            depthMm: 600,
+            notes: 'Pared derecha con desplome',
+            wallLengths: [{ wallSource: 'sketchup', planSpaceId: 'space-cocina', planWallId: 'wall-a', lengthMm: 2985 }],
+          },
           preliminaryMeasures: { widthMm: 3150, heightMm: 2600 },
           elements: [
             { id: 'elm-1', kind: 'opening', label: 'Ventana', widthMm: 1200, heightMm: 900, distanceMm: 800 },
@@ -3136,6 +3142,12 @@ describe('site survey roundtrip (OC-040/OC-041)', () => {
       utility_kind: 'drain', wall_source: 'proyectar', plan_space_id: 'space-cocina', plan_wall_id: 'wall-a', offset_mm: 1500, mount_height_mm: 350,
     });
     expect('placement' in wire.spaces[0]!.elements[1]!).toBe(false);
+    // #1676 PS-13: the field wall lengths travel snake_case inside the measures; none → no key.
+    const measuresWire = siteSurveyToApi(survey) as { spaces: { measures?: Record<string, unknown>; preliminary_measures?: Record<string, unknown> }[] };
+    expect(measuresWire.spaces[0]!.measures!.wall_lengths).toEqual([
+      { wall_source: 'sketchup', plan_space_id: 'space-cocina', plan_wall_id: 'wall-a', length_mm: 2985 },
+    ]);
+    expect('wall_lengths' in measuresWire.spaces[0]!.preliminary_measures!).toBe(false);
   });
 
   it('siteSurveyFromApi accepts camelCase payloads defensively and returns undefined for missing', () => {

@@ -192,6 +192,9 @@ type PlanSceneWarning struct {
 	WallId              *string              `json:"wallId,omitempty"`
 	FurnitureInstanceId *string              `json:"furnitureInstanceId,omitempty"`
 	UtilityId           *string              `json:"utilityId,omitempty"`
+	DesignMm            *float64             `json:"designMm,omitempty"`
+	MeasuredMm          *float64             `json:"measuredMm,omitempty"`
+	ToleranceMm         *float64             `json:"toleranceMm,omitempty"`
 }
 
 type PlanScene struct {

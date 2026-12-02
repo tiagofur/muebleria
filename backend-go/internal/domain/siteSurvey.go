@@ -111,6 +111,47 @@ func validateSurveyUtilityPlacement(kind SurveyElementKind, placement *SurveyUti
 	return nil
 }
 
+// #1676 PS-13 — the field length of one SketchUp wall, measured on site.
+// It lives in the space's measures, so it carries the space's intent: only
+// approved/fabrication lengths are reconciled against the design, and
+// re-measuring sends the space back to field (re-approval). The wall is named
+// explicitly (source, space, id), never inferred from names or geometry.
+// Site data only: never an input of BOM, pricing or machining.
+var surveyWallLengthSources = map[string]struct{}{"sketchup": {}}
+
+func IsValidSurveyWallLengthSource(s string) bool {
+	_, ok := surveyWallLengthSources[s]
+	return ok
+}
+
+type SurveyWallLength struct {
+	WallSource  string  `json:"wall_source"`
+	PlanSpaceID string  `json:"plan_space_id"`
+	PlanWallID  string  `json:"plan_wall_id"`
+	LengthMm    float64 `json:"length_mm"`
+}
+
+func validateSurveyWallLengths(lengths []SurveyWallLength) error {
+	seen := map[string]struct{}{}
+	for _, wl := range lengths {
+		if !IsValidSurveyWallLengthSource(wl.WallSource) {
+			return fmt.Errorf("origen de muro inválido para una medida: %s", wl.WallSource)
+		}
+		if strings.TrimSpace(wl.PlanSpaceID) == "" || strings.TrimSpace(wl.PlanWallID) == "" {
+			return errors.New("la medida del muro necesita su ambiente y su muro del plano")
+		}
+		if !(wl.LengthMm > 0) {
+			return errors.New("el largo medido del muro debe ser mayor a cero")
+		}
+		key := wl.WallSource + "|" + wl.PlanSpaceID + "|" + wl.PlanWallID
+		if _, dup := seen[key]; dup {
+			return errors.New("el mismo muro tiene dos medidas")
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
+}
+
 /* ── Entities ──────────────────────────────────────────────────────────────── */
 
 // SurveyElement is a wall opening, obstacle or utility with optional
@@ -135,6 +176,8 @@ type SpaceMeasures struct {
 	HeightMm float64  `json:"height_mm"`
 	DepthMm  *float64 `json:"depth_mm,omitempty"`
 	Notes    string   `json:"notes,omitempty"`
+	// WallLengths (#1676 PS-13): field lengths of SketchUp walls.
+	WallLengths []SurveyWallLength `json:"wall_lengths,omitempty"`
 }
 
 // SurveySpace is one surveyed space/room. Measures holds the current (field
@@ -381,6 +424,9 @@ func CaptureSpaceMeasures(survey *SiteSurvey, spaceID string, measures SpaceMeas
 	if measures.DepthMm != nil && *measures.DepthMm <= 0 {
 		return nil, "", errors.New("BAD_REQUEST:la profundidad (mm) debe ser mayor a cero")
 	}
+	if err := validateSurveyWallLengths(measures.WallLengths); err != nil {
+		return nil, "", fmt.Errorf("BAD_REQUEST:%s", err.Error())
+	}
 
 	spaces := make([]SurveySpace, len(survey.Spaces))
 	copy(spaces, survey.Spaces)
@@ -556,6 +602,9 @@ func ValidateSiteSurveyShape(survey *SiteSurvey) error {
 			}
 			if space.Measures.DepthMm != nil && *space.Measures.DepthMm <= 0 {
 				return fmt.Errorf("space %s: depth_mm debe ser > 0", space.ID)
+			}
+			if err := validateSurveyWallLengths(space.Measures.WallLengths); err != nil {
+				return fmt.Errorf("space %s: %s", space.ID, err.Error())
 			}
 		}
 		for _, el := range space.Elements {

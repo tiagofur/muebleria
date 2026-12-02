@@ -105,6 +105,7 @@ import type {
   SurveySpace,
   SurveyElement,
   SurveyUtilityPlacement,
+  SurveyWallLength,
   SurveyGateBlocker,
   SpaceMeasures,
   UnitQcRecord,
@@ -4655,15 +4656,42 @@ function spaceMeasuresFromApi(raw: unknown): SpaceMeasures | undefined {
     heightMm: num(rec.height_mm ?? rec.heightMm),
     depthMm: optionalNum(rec.depth_mm ?? rec.depthMm),
     notes: optionalStr(rec.notes),
+    ...surveyWallLengthsFromApi(rec.wall_lengths ?? rec.wallLengths),
   };
 }
 
-function spaceMeasuresToApi(m: SpaceMeasures): Record<string, unknown> {
+/** #1676 PS-13: the wire (snake_case) field lengths of SketchUp walls. */
+function surveyWallLengthsFromApi(raw: unknown): { wallLengths?: SurveyWallLength[] } {
+  if (!Array.isArray(raw) || raw.length === 0) return {};
+  return {
+    wallLengths: raw.map((item) => {
+      const rec = (item ?? {}) as Record<string, unknown>;
+      return {
+        wallSource: str(rec.wall_source ?? rec.wallSource) as SurveyWallLength['wallSource'],
+        planSpaceId: str(rec.plan_space_id ?? rec.planSpaceId),
+        planWallId: str(rec.plan_wall_id ?? rec.planWallId),
+        lengthMm: num(rec.length_mm ?? rec.lengthMm),
+      };
+    }),
+  };
+}
+
+export function spaceMeasuresToApi(m: SpaceMeasures): Record<string, unknown> {
   return {
     width_mm: m.widthMm,
     height_mm: m.heightMm,
     depth_mm: m.depthMm,
     notes: m.notes,
+    ...(m.wallLengths && m.wallLengths.length > 0
+      ? {
+          wall_lengths: m.wallLengths.map((wl) => ({
+            wall_source: wl.wallSource,
+            plan_space_id: wl.planSpaceId,
+            plan_wall_id: wl.planWallId,
+            length_mm: wl.lengthMm,
+          })),
+        }
+      : {}),
   };
 }
 

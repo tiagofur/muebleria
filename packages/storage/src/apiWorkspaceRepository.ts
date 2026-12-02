@@ -48,6 +48,7 @@ import type {
   DeliveryCommitmentInput,
   DeliveryCommitmentOutcome,
   ProjectEvent,
+  SpaceMeasures,
 } from '@granete/domain';
 import {
   DEFAULT_WORKSHOP_SETTINGS,
@@ -166,6 +167,7 @@ import {
   machineOutputSelectionToApi,
   machineOutputSelectionsReadModelFromApi,
   surveyUtilityPlacementToApi,
+  spaceMeasuresToApi,
 } from './apiMappers';
 
 import { SCHEMA_VERSION } from './seed';
@@ -3481,18 +3483,13 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   async captureSurveyMeasures(
     projectId: string,
     spaceId: string,
-    measures: { widthMm: number; heightMm: number; depthMm?: number; notes?: string },
+    measures: SpaceMeasures,
   ): Promise<SiteSurveyView> {
     return this.surveyRequest(
       `/projects/${projectId}/site-survey/spaces/${spaceId}/capture`,
       'POST',
       'capture survey measures',
-      {
-        width_mm: measures.widthMm,
-        height_mm: measures.heightMm,
-        depth_mm: measures.depthMm,
-        notes: measures.notes,
-      },
+      spaceMeasuresToApi(measures),
     );
   }
 

@@ -1,5 +1,5 @@
 {
-  "comment": "Contract fixture de paridad TS↔Go (OC-040/OC-041, issue #305): vocabulario canónico del levantamiento estructurado de obra — intenciones de medida, tipos de elemento del sitio, transiciones permitidas y reglas del gate de fabricación. Consumido por packages/domain/src/siteSurvey.test.ts y backend-go/internal/domain/siteSurveyParity_test.go — una divergencia rompe CI en algún lado (docs/architecture.md §7). Actualizar fixture + ambas implementaciones juntos. #1675 PS-12: tipos de servicio (los de RoomUtilityKind) y origen del muro (Proyectar o SketchUp) de un servicio ubicado.",
+  "comment": "Contract fixture de paridad TS↔Go (OC-040/OC-041, issue #305): vocabulario canónico del levantamiento estructurado de obra — intenciones de medida, tipos de elemento del sitio, transiciones permitidas y reglas del gate de fabricación. Consumido por packages/domain/src/siteSurvey.test.ts y backend-go/internal/domain/siteSurveyParity_test.go — una divergencia rompe CI en algún lado (docs/architecture.md §7). Actualizar fixture + ambas implementaciones juntos. #1675 PS-12: tipos de servicio (los de RoomUtilityKind) y origen del muro (Proyectar o SketchUp) de un servicio ubicado. #1676 PS-13: origen del muro de una medida de largo en obra (sólo SketchUp).",
   "measureIntents": ["preliminary", "field", "approved", "fabrication"],
   "rejectedMeasureIntents": ["comercial", "final", "verificada"],
   "surveyElementKinds": ["opening", "obstacle", "utility"],
@@ -8,6 +8,8 @@
   "rejectedUtilityKinds": ["agua", "electricidad", "luz_cocina"],
   "utilityWallSources": ["proyectar", "sketchup"],
   "rejectedUtilityWallSources": ["web", "manual", "revit"],
+  "wallLengthSources": ["sketchup"],
+  "rejectedWallLengthSources": ["proyectar", "manual", "revit"],
   "intentTransitions": {
     "preliminary": ["field"],
     "field": ["approved"],
