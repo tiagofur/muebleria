@@ -146,7 +146,9 @@ func TestProjectPlanScenePrefersRevisionRoomGeometry(t *testing.T) {
 	if len(scene.RoomGeometry.Spaces) != 1 || scene.RoomGeometry.Spaces[0].Walls[1].WallId != "wall-b" || scene.RoomGeometry.Spaces[0].Walls[0].End[0] != 3000 {
 		t.Fatalf("the SketchUp walls must replace the Proyectar plan: %+v", scene.RoomGeometry.Spaces)
 	}
-	if len(scene.Furniture) != 1 || scene.Furniture[0].SpaceId != "space-cocina" || scene.Furniture[0].Placement != openapi.PlanFootprintPlacementFree {
+	// #1665: its back stands on wall A's room face, so the explicit rule attaches it.
+	if len(scene.Furniture) != 1 || scene.Furniture[0].SpaceId != "space-cocina" || scene.Furniture[0].Placement != openapi.PlanFootprintPlacementWall ||
+		*scene.Furniture[0].WallId != "wall-a" || scene.Furniture[0].Transform.TranslationMm[0] != 0 || *scene.Furniture[0].PlinthMm != 100 {
 		t.Fatalf("revision units keep their own transforms in the SketchUp frame: %+v", scene.Furniture)
 	}
 

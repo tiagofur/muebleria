@@ -50,6 +50,16 @@ El riesgo es sumar un tercer modelo de muros y un cuarto visor.
    - Los tipos web existentes se proyectan; no se mantienen modelos paralelos.
 9. **Fuera de esta épica: el plano en la app móvil** (`apps/mobile`, owner, 2026-11-30). Se planifica como issue aparte cuando `<PlanSheet>` esté estable en los cuatro momentos web, después de PS-7.
 
+### Enmienda 1 — Muro de un mueble liberado (owner, 2026-12-02, #1665)
+
+Una revisión fijada dice dónde está cada mueble (su transform) pero no contra qué muro se apoya. Dejarlos libres dejaba los planos liberados sin cadenas por módulo, sin elevaciones ni vistas de esquina, y trataba cada mueble como isla. Con los muros que SketchUp congeló con esa revisión, el servidor apoya un mueble en un muro **sólo con esta regla explícita**, nunca por cercanía:
+
+- su orientación corre en la dirección del muro (±0,5°, mismo sentido: el fondo queda sobre el muro);
+- su esquina trasera izquierda está sobre la línea de la cara interior del muro (±5 mm);
+- su ancho cabe dentro del muro (±5 mm en cada extremo).
+
+Si coincide exactamente un muro, el mueble queda `placement = wall` con ese `wallId`. Si no coincide ninguno, o coinciden varios, queda libre. El zócalo de un mueble de piso o columna es la altura a la que la revisión apoya su caja (z del transform), la misma regla que el borrador usa para la holgura. La regla reemplaza, para este caso, el «nunca un muro adivinado por geometría» de PS-2: es determinista, tiene tolerancias fijas y está probada por casos límite (`plan_scene_wall_attach_test.go`).
+
 ## Consequences
 
 - **Venta, Ingeniería, Producción e Instalación ven el mismo plano.** Sólo cambian las capas y la revisión fijada. Un cambio de muro se corrige en un único lugar.

@@ -117,7 +117,7 @@ describe('elevación de muro (#1673)', () => {
     expect(walls.map((w) => w.viewId)).toEqual(['wall:wall-a']);
     const wall = walls[0]!;
     expect(wall.widthMm).toBe(3600);
-    expect(wall.heightMm).toBe(2600);
+    expect(wall.heightMm).toBe(2400); // Proyectar draft walls: presentation height (#1665)
     // Wall A runs +X from (0,0); seen from the room (+Y) the start is on the right.
     const byId = new Map(wall.units.map((u) => [u.furnitureInstanceId, u]));
     expect(byId.get(fi(1))).toMatchObject({ facing: 'front', xFromMm: 3000, xToMm: 3600 });
