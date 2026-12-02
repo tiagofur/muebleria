@@ -23,6 +23,9 @@ import {
   isSurveyUtilityWallSource,
   type SpaceMeasures,
   type SurveyUtilityPlacement,
+  SURVEY_WALL_LENGTH_SOURCES,
+  isSurveyWallLengthSource,
+  type SurveyWallLength,
 } from './siteSurvey';
 import { evaluateProductionReleaseGates } from './projectLifecycle';
 import { roleCanAppendProjectEvent, USER_ROLES } from './rbac';
@@ -471,5 +474,54 @@ describe('servicios ubicados en un muro (#1675 PS-12)', () => {
         elements: [{ kind, label: 'x', placement: { ...placement, ...change } as SurveyUtilityPlacement }],
       }),
     ).toThrow(message);
+  });
+});
+
+describe('largo de muros de SketchUp medido en obra (#1676 PS-13)', () => {
+  const withSpace = (): Project =>
+    upsertSurveySpace(createSiteSurvey(makeProject(), { byUserId: 'vend-1', at: '2026-08-21T10:00:00Z' }).project, {
+      name: 'Cocina',
+    }).project;
+  const length: SurveyWallLength = { wallSource: 'sketchup', planSpaceId: 'space-cocina', planWallId: 'wall-a', lengthMm: 2985 };
+
+  it('el origen del muro coincide con el contrato compartido', () => {
+    expect([...SURVEY_WALL_LENGTH_SOURCES]).toEqual(siteSurveyContract.wallLengthSources);
+    for (const rejected of siteSurveyContract.rejectedWallLengthSources) expect(isSurveyWallLengthSource(rejected)).toBe(false);
+  });
+
+  it('se captura con las medidas del ambiente, que vuelve a «en obra»', () => {
+    const project = withSpace();
+    const spaceId = project.siteSurvey!.spaces[0]!.id;
+    const { survey } = captureSpaceMeasures(project, {
+      spaceId,
+      measures: { widthMm: 3000, heightMm: 2400, wallLengths: [length] },
+    });
+    expect(survey.spaces[0]!.intent).toBe('field');
+    expect(survey.spaces[0]!.measures?.wallLengths).toEqual([length]);
+    expect(validateSiteSurveyShape(survey)).toEqual([]);
+  });
+
+  it.each([
+    ['un muro de Proyectar', { wallSource: 'proyectar' }, 'Origen de muro'],
+    ['sin muro', { planWallId: ' ' }, 'ambiente y su muro'],
+    ['largo cero', { lengthMm: 0 }, 'mayor a cero'],
+  ] as const)('rechaza %s', (_name, change, message) => {
+    const project = withSpace();
+    expect(() =>
+      captureSpaceMeasures(project, {
+        spaceId: project.siteSurvey!.spaces[0]!.id,
+        measures: { widthMm: 3000, heightMm: 2400, wallLengths: [{ ...length, ...change } as SurveyWallLength] },
+      }),
+    ).toThrow(message);
+  });
+
+  it('rechaza dos medidas del mismo muro', () => {
+    const project = withSpace();
+    expect(() =>
+      captureSpaceMeasures(project, {
+        spaceId: project.siteSurvey!.spaces[0]!.id,
+        measures: { widthMm: 3000, heightMm: 2400, wallLengths: [length, { ...length, lengthMm: 2990 }] },
+      }),
+    ).toThrow('dos medidas');
   });
 });

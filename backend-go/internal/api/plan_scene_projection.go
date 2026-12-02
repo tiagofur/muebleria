@@ -102,6 +102,8 @@ func ProjectPlanScene(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
 	}
 	// #1675 PS-12: the survey's utilities on the walls of THIS scene.
 	planAttachSurveyUtilities(&scene, src.SurveyUtilities)
+	// #1676 PS-13: SketchUp walls vs the approved field measures.
+	planWarnMeasureMismatches(&scene, src.SurveyWallLengths)
 	return scene, nil
 }
 

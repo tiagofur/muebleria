@@ -949,6 +949,29 @@ Con la cotización **aceptada**:
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
 
+### 9.1 Medir en obra los muros de SketchUp
+
+Cuando el diseño publicado trae muros dibujados en SketchUp, podés anotar
+cuánto mide cada muro en la obra y Granete te avisa si no coincide con el
+diseño.
+
+1. En la obra, abrí **Relevamiento** y buscá el espacio. Primero tienen que
+   estar levantadas las medidas del ambiente (**Levantar en obra**).
+2. En **Largo de muros (SketchUp)**, tocá **Medir muro**. Elegí el muro (el
+   menú muestra cuánto mide en el diseño), escribí el largo medido en mm y
+   tocá **Guardar medida**. Con el lápiz o la papelera corregís o quitás una
+   medida.
+3. Guardar o cambiar una medida vuelve el ambiente a **Levantada en obra**.
+   Ingeniería lo tiene que **Aprobar** de nuevo.
+4. Con el ambiente **Aprobado** o **Para fabricación**, el plano (Ingeniería,
+   Producción, Instalación) muestra un aviso cuando el diseño y la obra
+   difieren más de **5 mm**. El aviso indica las dos medidas, la diferencia y
+   la tolerancia.
+
+El plano sigue dibujando el muro del diseño: el aviso no cambia nada por sí
+solo ni frena la liberación. Corregí el diseño en SketchUp y publicalo de
+nuevo, o volvé a medir.
+
 ## 10. Vitrina y clientes
 
 - **Vitrina:** catálogo comercial por fotos, sin costos, para mostrar al

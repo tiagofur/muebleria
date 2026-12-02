@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // #1675 PS-12 — a utility element positioned on a plan wall (Proyectar or
@@ -84,5 +85,42 @@ func TestSurveyStoredBeforePlacementsRoundTripsWithoutLoss(t *testing.T) {
 		if !strings.Contains(string(raw), kept) {
 			t.Fatalf("round trip lost %s: %s", kept, raw)
 		}
+	}
+}
+
+// #1676 PS-13 — field lengths of SketchUp walls travel with the space's
+// measures (re-measuring returns the space to field) and are validated.
+func TestCaptureSpaceMeasuresKeepsAndValidatesWallLengths(t *testing.T) {
+	base, err := UpsertSurveySpace(utilitySurvey(), SurveySpaceInput{Name: "Cocina"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaceID := base.Spaces[0].ID
+	valid := SurveyWallLength{WallSource: "sketchup", PlanSpaceID: "space-cocina", PlanWallID: "wall-a", LengthMm: 2985}
+	next, _, err := CaptureSpaceMeasures(base, spaceID, SpaceMeasures{WidthMm: 3000, HeightMm: 2400, WallLengths: []SurveyWallLength{valid}}, "u1", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := next.Spaces[0].Measures.WallLengths; len(got) != 1 || got[0] != valid || next.Spaces[0].Intent != MeasureIntentField {
+		t.Fatalf("space = %+v", next.Spaces[0])
+	}
+	if err := ValidateSiteSurveyShape(next); err != nil {
+		t.Fatal(err)
+	}
+	for name, bad := range map[string][]SurveyWallLength{
+		"proyectar wall":  {{WallSource: "proyectar", PlanSpaceID: "s", PlanWallID: "w", LengthMm: 1}},
+		"no wall":         {{WallSource: "sketchup", PlanSpaceID: "s", PlanWallID: " ", LengthMm: 1}},
+		"zero length":     {{WallSource: "sketchup", PlanSpaceID: "s", PlanWallID: "w", LengthMm: 0}},
+		"same wall twice": {valid, valid},
+	} {
+		if _, _, err := CaptureSpaceMeasures(base, spaceID, SpaceMeasures{WidthMm: 3000, HeightMm: 2400, WallLengths: bad}, "u1", time.Now()); err == nil ||
+			!strings.HasPrefix(err.Error(), "BAD_REQUEST:") {
+			t.Errorf("%s: err = %v", name, err)
+		}
+	}
+	// Stored before PS-13: no wall_lengths key, nothing lost.
+	var m SpaceMeasures
+	if err := json.Unmarshal([]byte(`{"width_mm":3000,"height_mm":2400}`), &m); err != nil || m.WallLengths != nil {
+		t.Fatalf("legacy measures = %+v, %v", m, err)
 	}
 }

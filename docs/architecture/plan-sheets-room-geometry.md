@@ -310,6 +310,20 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Guarda la lista completa de elementos del espacio y conserva las notas.
 - **Frontera:** `plan_scene_utilities.go` entra en la lista de `TestRoomGeometryNeverReachesManufacturingCode` porque es presentación del plano. Los servicios nunca alimentan el BOM, el precio ni el maquinado.
 
+### 3.17 Conciliación de la medida de obra con el diseño (PS-13, #1676)
+
+- **Decisiones del owner (2026-12-02):** el relevamiento no tenía medidas por muro, sólo ancho × alto × fondo por ambiente. Se agrega la medida de largo por muro de SketchUp, y la tolerancia es de **5 mm**.
+- **Modelo:** `SpaceMeasures.wall_lengths[]` (Go `SurveyWallLength`; TS `SurveyWallLength`): `wall_source` (sólo `sketchup`, fijado en `contracts/siteSurvey.json`), `plan_space_id`, `plan_wall_id` y `length_mm > 0`. Un muro tiene a lo sumo una medida.
+  - Vive en las medidas del ambiente, así que hereda su `intent`. Guardarla re-captura el ambiente (vuelve a `field`) y hay que aprobarlo de nuevo. Un ambiente congelado para fabricación no se edita en la UI.
+  - Relevamientos anteriores no tienen la clave y no pierden nada (JSONB, sin migración).
+- **Plano (servidor, `plan_scene_measures.go`):** sólo cuando los muros de la escena vienen de SketchUp. Se compara cada largo de un ambiente `approved` o `fabrication` con el largo dibujado de ese muro.
+  - Si la diferencia supera 5 mm, aparece `MEASURE_MISMATCH` con `wallId`, `designMm`, `measuredMm` y `toleranceMm`, y un mensaje con las dos medidas, la diferencia, la tolerancia y el estado de la medida.
+  - El plano sigue dibujando el muro del diseño: nunca se mezclan las fuentes.
+  - Una medida de un muro que la escena ya no tiene no se compara. Las medidas `preliminary` y `field` tampoco.
+- **No bloquea:** ninguna regla de lifecycle ni gate de liberación lee el aviso. Bloquear la liberación queda para una issue de lifecycle explícita.
+- **Captura (Relevamiento):** `SurveyWallLengthsEditor`, en cada espacio con muros de SketchUp de la liberación canónica, permite medir, editar y quitar largos. Guarda por `captureSurveyMeasures` con el resto de las medidas intacto. React no calcula diferencias ni tolerancias.
+- **Frontera:** `plan_scene_measures.go` entra en la lista de `TestRoomGeometryNeverReachesManufacturingCode`. Las medidas por muro nunca alimentan el BOM, el precio ni el maquinado.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |
@@ -377,7 +391,7 @@ Aceptación: PDF de fixture con readback de textos del pie; escala verificada.
 Ventana/puerta/pasaje sobre muro (el modelo web ya existe; aquí sólo autoría SketchUp → `openings[]`).  
 **PS-12 · [Survey+UI] Puntos hidrosanitarios/eléctricos posicionados** — size:m — dep PS-2  
 Promueve `SurveyElement.utility` a `utilities[]` con muro, offset y altura; capa en engineering/installation; aviso de choque utility↔mueble (servidor).  
-**PS-13 · [Backend] Conciliación medida campo vs diseño** — size:s — dep PS-6  
+**PS-13 · [Backend] Conciliación medida campo vs diseño** — size:s (creció a m: medida por muro en el relevamiento, §3.17) — dep PS-6  
 Warning cuando muro SketchUp difiere de medida Survey `approved/fabrication` por encima de tolerancia; bloquea liberación sólo si la issue de lifecycle lo decide.
 
 ### Grafo

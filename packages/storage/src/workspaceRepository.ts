@@ -49,6 +49,7 @@ import type {
   SiteSurvey,
   SurveyGateBlocker,
   SurveyElementInput,
+  SpaceMeasures,
   CommercialStatus,
   DepositCommandInput,
   DeliveryCommitmentInput,
@@ -677,7 +678,7 @@ export interface WorkspaceRepository {
   captureSurveyMeasures?(
     projectId: string,
     spaceId: string,
-    measures: { widthMm: number; heightMm: number; depthMm?: number; notes?: string },
+    measures: SpaceMeasures,
   ): Promise<SiteSurveyView>;
 
   /** Verify the whole survey (OC-040 verifiedAt/verifiedBy). */

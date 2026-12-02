@@ -80,6 +80,32 @@ type PlanSceneSource struct {
 	// SurveyUtilities (#1675 PS-12): the site survey's utility elements that
 	// carry a wall placement (Proyectar or SketchUp wall), in survey order.
 	SurveyUtilities []domain.SurveyElement
+	// SurveyWallLengths (#1676 PS-13): field lengths of SketchUp walls from
+	// survey spaces whose measures are approved or frozen for fabrication.
+	SurveyWallLengths []PlanSurveyWallLength
+}
+
+// PlanSurveyWallLength is one reconcilable field measure with its intent.
+type PlanSurveyWallLength struct {
+	domain.SurveyWallLength
+	Intent domain.MeasureIntent
+}
+
+func planSceneSurveyWallLengths(project *domain.Project) []PlanSurveyWallLength {
+	if project.SiteSurvey == nil {
+		return nil
+	}
+	out := []PlanSurveyWallLength{}
+	for _, space := range project.SiteSurvey.Spaces {
+		if space.Measures == nil ||
+			(space.Intent != domain.MeasureIntentApproved && space.Intent != domain.MeasureIntentFabrication) {
+			continue
+		}
+		for _, wl := range space.Measures.WallLengths {
+			out = append(out, PlanSurveyWallLength{SurveyWallLength: wl, Intent: space.Intent})
+		}
+	}
+	return out
 }
 
 func planSceneSurveyUtilities(project *domain.Project) []domain.SurveyElement {
@@ -125,6 +151,8 @@ func (s *PostgresStore) GetPlanSceneSource(ctx context.Context, projectID, desig
 		KitchenLayout:   project.KitchenLayout,
 		LayoutUpdatedAt: project.UpdatedAt,
 		SurveyUtilities: planSceneSurveyUtilities(project),
+		// #1676 PS-13
+		SurveyWallLengths: planSceneSurveyWallLengths(project),
 	}
 	if designRevisionID == "" {
 		units, err := s.planSceneDraftUnits(ctx, project, modules, &catalog)

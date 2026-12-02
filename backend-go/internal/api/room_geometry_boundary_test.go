@@ -20,6 +20,7 @@ func TestRoomGeometryNeverReachesManufacturingCode(t *testing.T) {
 		"internal/api/plan_scene_contract.go":         true, // plan integrity rules
 		"internal/api/plan_scene_projection.go":       true, // plan scene (presentation)
 		"internal/api/plan_scene_utilities.go":        true, // survey utilities on the plan (#1675)
+		"internal/api/plan_scene_measures.go":         true, // field measure vs design warning (#1676)
 		"internal/api/room_geometry_publish.go":       true,
 		"internal/storage/design_publish.go":          true, // session staging → revision
 		"internal/storage/design_revisions.go":        true, // the immutable insert

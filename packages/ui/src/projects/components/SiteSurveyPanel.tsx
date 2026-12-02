@@ -15,11 +15,13 @@ import {
   surveyFabricationBlockers,
   type MeasureIntent,
   type SiteSurvey,
+  type SpaceMeasures,
   type SurveyElementInput,
   type SurveyElementKind,
 } from '@granete/domain';
 import { SurveyUtilitiesEditor } from './SurveyUtilitiesEditor';
 import type { UtilityWallOption } from './surveyUtilityWalls';
+import { SurveyWallLengthsEditor } from './SurveyWallLengthsEditor';
 import { EmptyState } from '../../common';
 import '../projects.css';
 import './siteSurvey.css';
@@ -42,7 +44,7 @@ export type SurveyHandlers = {
   readonly onCaptureMeasures?: (
     projectId: string,
     spaceId: string,
-    measures: { widthMm: number; heightMm: number; depthMm?: number; notes?: string },
+    measures: SpaceMeasures,
   ) => void | Promise<void>;
   readonly onVerify?: (projectId: string) => void | Promise<void>;
   readonly onApproveSpace?: (projectId: string, spaceId: string) => void | Promise<void>;
@@ -335,6 +337,15 @@ export function SiteSurveyPanel({
                         elements,
                       })
                   : undefined
+              }
+            />
+
+            <SurveyWallLengthsEditor
+              space={space}
+              walls={utilityWalls}
+              canEdit={canCapture}
+              onSaveMeasures={
+                handlers.onCaptureMeasures ? (measures) => handlers.onCaptureMeasures?.(projectId, space.id, measures) : undefined
               }
             />
 

@@ -103,6 +103,40 @@ export function surveyUtilityPlacementIssue(kind: SurveyElementKind, placement: 
   return null;
 }
 
+/**
+ * #1676 PS-13 — the field length of one SketchUp wall, measured on site. It
+ * lives in the space's measures, so it carries the space's intent: only
+ * approved/fabrication lengths are reconciled against the design and
+ * re-measuring sends the space back to field. Twin of Go SurveyWallLength.
+ */
+export const SURVEY_WALL_LENGTH_SOURCES = ['sketchup'] as const;
+export type SurveyWallLengthSource = (typeof SURVEY_WALL_LENGTH_SOURCES)[number];
+
+export interface SurveyWallLength {
+  readonly wallSource: SurveyWallLengthSource;
+  readonly planSpaceId: string;
+  readonly planWallId: string;
+  readonly lengthMm: number;
+}
+
+export function isSurveyWallLengthSource(value: string): value is SurveyWallLengthSource {
+  return (SURVEY_WALL_LENGTH_SOURCES as readonly string[]).includes(value);
+}
+
+/** The reason a wall-length list is invalid, or null. Twin of Go validateSurveyWallLengths. */
+export function surveyWallLengthsIssue(lengths: readonly SurveyWallLength[] | undefined): string | null {
+  const seen = new Set<string>();
+  for (const wl of lengths ?? []) {
+    if (!isSurveyWallLengthSource(wl.wallSource)) return `Origen de muro inválido para una medida: ${String(wl.wallSource)}`;
+    if (!wl.planSpaceId?.trim() || !wl.planWallId?.trim()) return 'La medida del muro necesita su ambiente y su muro del plano';
+    if (!(wl.lengthMm > 0) || !Number.isFinite(wl.lengthMm)) return 'El largo medido del muro debe ser mayor a cero';
+    const key = `${wl.wallSource}|${wl.planSpaceId}|${wl.planWallId}`;
+    if (seen.has(key)) return 'El mismo muro tiene dos medidas';
+    seen.add(key);
+  }
+  return null;
+}
+
 /* ── Entities ──────────────────────────────────────────────────────────────── */
 
 /** A wall opening, obstacle or utility with optional dimensions in mm. */
@@ -125,6 +159,8 @@ export interface SpaceMeasures {
   readonly heightMm: number;
   readonly depthMm?: number;
   readonly notes?: string;
+  /** #1676 PS-13: field lengths of SketchUp walls. */
+  readonly wallLengths?: readonly SurveyWallLength[];
 }
 
 /**
@@ -526,6 +562,8 @@ export function validateSiteSurveyShape(survey: SiteSurvey | undefined): string[
       if (m.depthMm !== undefined && !(m.depthMm > 0)) {
         errors.push(`space ${space.id}: depthMm debe ser > 0`);
       }
+      const wallIssue = surveyWallLengthsIssue(m.wallLengths);
+      if (wallIssue) errors.push(`space ${space.id}: ${wallIssue}`);
     }
     for (const el of space.elements) {
       if (!isSurveyElementKind(el.kind)) errors.push(`element ${el.id}: tipo inválido`);
@@ -586,6 +624,8 @@ function validateMeasures(measures: SpaceMeasures): void {
   if (measures.depthMm !== undefined && (!Number.isFinite(measures.depthMm) || measures.depthMm <= 0)) {
     throw new ValidationError('La profundidad (mm) debe ser mayor a cero');
   }
+  const wallIssue = surveyWallLengthsIssue(measures.wallLengths);
+  if (wallIssue) throw new ValidationError(wallIssue);
 }
 
 function validateElements(elements: readonly SurveyElementInput[]): void {
