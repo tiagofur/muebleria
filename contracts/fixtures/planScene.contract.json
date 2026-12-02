@@ -23,8 +23,8 @@
                     3600,
                     0
                   ],
-                  "thicknessMm": 150,
-                  "heightMm": 2600,
+                  "thicknessMm": 100,
+                  "heightMm": 2400,
                   "faceSide": "left"
                 }
               ],
@@ -224,7 +224,20 @@
             ]
           }
         ],
-        "warnings": []
+        "warnings": [
+          {
+            "code": "UTILITY_CLASH",
+            "message": "El servicio «Agua fría tarja» (agua fría, a 500 mm del piso) queda detrás de «Bajo tarja»: revisá el paso o el recorte.",
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000002",
+            "utilityId": "util-a1"
+          },
+          {
+            "code": "UTILITY_CLASH",
+            "message": "El servicio «Desagüe tarja» (desagüe, a 400 mm del piso) queda detrás de «Bajo tarja»: revisá el paso o el recorte.",
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000002",
+            "utilityId": "util-a2"
+          }
+        ]
       }
     },
     {
@@ -249,8 +262,8 @@
                     3000,
                     0
                   ],
-                  "thicknessMm": 150,
-                  "heightMm": 2600,
+                  "thicknessMm": 100,
+                  "heightMm": 2400,
                   "faceSide": "left"
                 },
                 {
@@ -263,8 +276,8 @@
                     3000,
                     2400
                   ],
-                  "thicknessMm": 150,
-                  "heightMm": 2600,
+                  "thicknessMm": 100,
+                  "heightMm": 2400,
                   "faceSide": "left"
                 }
               ],
@@ -293,8 +306,8 @@
             }
           ],
           "provenance": {
-            "source": "site_survey",
-            "measureIntent": "field",
+            "source": "proyectar",
+            "measureIntent": "preliminary",
             "capturedAt": "2026-11-21T10:30:00Z",
             "revisionRef": null
           }
@@ -380,7 +393,14 @@
             "plinthMm": 100
           }
         ],
-        "warnings": []
+        "warnings": [
+          {
+            "code": "UTILITY_CLASH",
+            "message": "El servicio «Gas estufa» (gas, a 300 mm del piso) queda detrás de «Bajo 1P»: revisá el paso o el recorte.",
+            "furnitureInstanceId": "5c000000-0000-4000-8000-000000000001",
+            "utilityId": "util-a1"
+          }
+        ]
       }
     },
     {
@@ -781,7 +801,7 @@
                 4000,
                 100
               ],
-              "yawDeg": 180
+              "yawDeg": 0
             },
             "elevation": "floor",
             "plinthMm": 100
@@ -790,9 +810,8 @@
         "warnings": [
           {
             "code": "MEASURE_MISMATCH",
-            "message": "El muro B mide 3000 en el diseño y 2985 en la medición de obra.",
+            "message": "El muro 2 de «Cocina» mide 3000 mm en el diseño y 2985 mm en la medición de obra congelada para fabricación: difieren 15 mm (tolerancia ±5 mm).",
             "wallId": "wall-b",
-            "furnitureInstanceId": null,
             "designMm": 3000,
             "measuredMm": 2985,
             "toleranceMm": 5

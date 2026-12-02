@@ -98,6 +98,8 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - TS: `planSceneIssues` / `parsePlanScene` en `@granete/storage`.
   - Un error reporta sólo su causa raíz, nunca una cascada.
 - **Fixture `contracts/fixtures/planScene.contract.json`:** 4 escenas golden (lineal; L; U; L con isla, vanos, servicios, obstáculo y dos ambientes) y casos inválidos con su código exacto. Go y TS los corren igual.
+  - Desde #1665 el endpoint las reproduce exactas (`TestPlanSceneEndpointReproducesTheGoldenScenes`): cada golden se convierte en las entradas reales (plano de Proyectar o muros congelados de SketchUp, unidades con medidas, frentes y transforms, servicios y largos de muro del relevamiento).
+  - Para eso se alinearon con decisiones posteriores a PS-1: los borradores usan los muros de presentación de Proyectar (100 / 2400 mm, fuente `proyectar`, medida `preliminary`; ya no hay golden `site_survey`, porque ningún camino arma muros desde el relevamiento); los servicios detrás de la tarja y de la estufa llevan su `UTILITY_CLASH` (PS-12); el aviso de medida usa el texto y los valores de PS-13; el mueble del lavado estaba girado 180° fuera de su muro y quedó a 0°.
 - **Prueba negativa del contrato:** ningún esquema de cotización, BOM, ítems de diseño, orden de producción o snapshot de manufactura alcanza `Room*`/`Plan*`, y el manifest de publicación de SketchUp sigue cerrado (DT-8). La prueba en runtime (cambiar un muro no cambia BOM, precio ni fingerprint) llega con la persistencia de PS-2/PS-6.
 
 ### 3.6 Proyección implementada (PS-2, #1665)
@@ -116,7 +118,7 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - `capturedAt` es la última actualización del proyecto: no existe un timestamp propio del plano.
 - **Revisión fijada** (`isDraft = false`):
   - Los ítems exactos de la revisión, con su `transform` y las medidas de sus parámetros.
-  - Quedan libres en planta (`wallId` null): nunca un muro adivinado por geometría.
+  - Con muros de SketchUp, un mueble se apoya en un muro sólo por la regla explícita de la enmienda 1 de ADR-0011 (#1665, `plan_scene_wall_attach.go`): orientación ±0,5°, fondo sobre la cara ±5 mm, ancho dentro del muro, y un único muro que cumpla. Si no, queda libre. El zócalo de piso/columna es la z de su transform.
   - Hasta PS-6 el recinto declara la fuente `proyectar`. Los muros de SketchUp mandarán cuando la publicación los traiga.
 - **Pendiente:**
   - las medidas y servicios del Survey sobre muros (PS-12) y la conciliación con la obra (PS-13);

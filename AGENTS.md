@@ -65,7 +65,7 @@ mirror context but never overrides repository, GitHub, code, tests, or remote st
 | Mutación / interacción SketchUp | `apps/sketchup-extension/AGENTS.md`, contrato de autoría/nativo, runtime #498; no coordinadores por feature |
 | UI React | Secciones pertinentes de `docs/design.md`; su §8 completo al cerrar UI; `docs/operational-ux.md` en pantallas operativas |
 | Proyectar | `docs/proyectar-3d-north-star.md` y documentos de performance/usabilidad cuando afecte sus hot paths |
-| Planos de planta/montaje / `RoomGeometry` / `PlanScene` / `<PlanSheet>` | `docs/architecture/plan-sheets-room-geometry.md`, ADR-0011, épica #1677 y su issue PS-n exacta |
+| Planos de planta/montaje / `RoomGeometry` / `PlanScene` / `<PlanSheet>` | `docs/architecture/plan-sheets-room-geometry.md`, ADR-0011 (enmienda 1: muro de un mueble liberado, #1665), épica #1677 y su issue PS-n exacta |
 | Producción / lifecycle | `docs/production-flow-v2.md`, `docs/project-lifecycle.md` |
 | Export / máquina | `docs/verification.md`, contratos y perfiles/adapters del receptor exacto |
 | Verificación / release | `docs/verification.md`, `docs/architecture/test-database-isolation.md`, `docs/pilot-readiness.md`, aceptación específica de la issue |

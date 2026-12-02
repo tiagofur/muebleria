@@ -161,6 +161,9 @@ func projectPlanSceneRoomAndFurniture(src *storage.PlanSceneSource) (openapi.Pla
 			spaceIDs = append(spaceIDs, space.SpaceId)
 		}
 		footprints, unplaced := planRevisionFootprints(src, spaceIDs)
+		// #1665: the units standing against a frozen SketchUp wall (§ADR-0011
+		// amendment 2026-12-02, explicit rule in plan_scene_wall_attach.go).
+		planAttachRevisionFootprintsToWalls(footprints, geometry)
 		scene.Furniture = append(scene.Furniture, footprints...)
 		scene.Warnings = append(scene.Warnings, unplaced...)
 		sort.SliceStable(scene.Furniture, func(i, j int) bool {
@@ -404,9 +407,9 @@ func planOriginOnWall(wall planWallFrame, offsetMm float64) (float64, float64) {
 }
 
 // planRevisionFootprints places the pinned revision's items with their own
-// design transforms. The revision does not say which wall a unit stands
-// against, so units are free in plan (wallId null) — never a wall guessed
-// from geometry.
+// design transforms, free in plan. With SketchUp walls, the explicit rule of
+// planAttachRevisionFootprintsToWalls then attaches the units that stand
+// against one; never a nearest-wall guess.
 func planRevisionFootprints(src *storage.PlanSceneSource, spaces []string) ([]openapi.PlanFurnitureFootprint, []openapi.PlanSceneWarning) {
 	spaceIDs := map[string]bool{}
 	for _, space := range spaces {
@@ -446,13 +449,20 @@ func planRevisionFootprints(src *storage.PlanSceneSource, spaces []string) ([]op
 			elevation = openapi.PlanFootprintElevationTall
 		}
 		t := unit.Transform.TranslationMm
-		out = append(out, openapi.PlanFurnitureFootprint{
+		footprint := openapi.PlanFurnitureFootprint{
 			FurnitureInstanceId: unit.FurnitureInstanceID, CommercialCode: unit.CommercialCode, Label: unit.Label,
 			SpaceId: spaceID, Placement: openapi.PlanFootprintPlacementFree,
 			FootprintMm: openapi.PlanFootprintSize{WidthMm: float64(unit.WidthMm), DepthMm: float64(unit.DepthMm), HeightMm: float64(unit.HeightMm)},
 			Transform:   openapi.PlanFootprintTransform{TranslationMm: []float64{t[0], t[1], t[2]}, YawDeg: unit.Transform.RotationDeg[2]},
 			Elevation:   elevation,
-		})
+		}
+		// #1665: a floor or tall unit's plinth is the height its box stands
+		// at in the revision (the same rule the draft uses for clearance).
+		if elevation != openapi.PlanFootprintElevationWall && t[2] >= 0 {
+			plinth := math.Round(t[2]*10) / 10
+			footprint.PlinthMm = &plinth
+		}
+		out = append(out, footprint)
 	}
 	return out, warnings
 }
