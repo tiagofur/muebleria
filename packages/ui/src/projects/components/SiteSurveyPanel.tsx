@@ -15,8 +15,11 @@ import {
   surveyFabricationBlockers,
   type MeasureIntent,
   type SiteSurvey,
+  type SurveyElementInput,
   type SurveyElementKind,
 } from '@granete/domain';
+import { SurveyUtilitiesEditor } from './SurveyUtilitiesEditor';
+import type { UtilityWallOption } from './surveyUtilityWalls';
 import { EmptyState } from '../../common';
 import '../projects.css';
 import './siteSurvey.css';
@@ -25,7 +28,15 @@ export type SurveyHandlers = {
   readonly onStart?: (projectId: string) => void | Promise<void>;
   readonly onUpsertSpace?: (
     projectId: string,
-    input: { id?: string; name: string; plumbNote?: string; levelNote?: string; squareNote?: string },
+    input: {
+      id?: string;
+      name: string;
+      plumbNote?: string;
+      levelNote?: string;
+      squareNote?: string;
+      /** #1675 PS-12: the space's full element list (replaces it). */
+      elements?: readonly SurveyElementInput[];
+    },
   ) => void | Promise<void>;
   readonly onRemoveSpace?: (projectId: string, spaceId: string) => void | Promise<void>;
   readonly onCaptureMeasures?: (
@@ -48,6 +59,8 @@ export interface SiteSurveyPanelProps {
   readonly canVerify?: boolean;
   /** May approve/freeze for fabrication (RBAC survey_measures_approved: ingeniería/admin). */
   readonly canApprove?: boolean;
+  /** #1675 PS-12: walls a utility can be placed on (Proyectar + released SketchUp walls). */
+  readonly utilityWalls?: readonly UtilityWallOption[];
   readonly testId?: string;
 };
 
@@ -69,6 +82,7 @@ export function SiteSurveyPanel({
   canCapture = false,
   canVerify = false,
   canApprove = false,
+  utilityWalls = [],
   testId = 'site-survey-panel',
 }: SiteSurveyPanelProps): ReactNode {
   const [newSpaceName, setNewSpaceName] = useState('');
@@ -289,9 +303,9 @@ export function SiteSurveyPanel({
               ) : null}
             </dl>
 
-            {space.elements.length > 0 ? (
+            {space.elements.some((el) => !el.placement) ? (
               <ul className="site-survey__elements">
-                {space.elements.map((el) => (
+                {space.elements.filter((el) => !el.placement).map((el) => (
                   <li key={el.id} className="site-survey__element">
                     <span className="site-survey__element-kind">
                       {SURVEY_ELEMENT_KIND_LABELS_ES[el.kind as SurveyElementKind]}
@@ -304,6 +318,25 @@ export function SiteSurveyPanel({
                 ))}
               </ul>
             ) : null}
+
+            <SurveyUtilitiesEditor
+              space={space}
+              walls={utilityWalls}
+              canEdit={canCapture}
+              onSaveElements={
+                handlers.onUpsertSpace
+                  ? (elements) =>
+                      handlers.onUpsertSpace?.(projectId, {
+                        id: space.id,
+                        name: space.name,
+                        plumbNote: space.plumbNote,
+                        levelNote: space.levelNote,
+                        squareNote: space.squareNote,
+                        elements,
+                      })
+                  : undefined
+              }
+            />
 
             {space.plumbNote || space.levelNote || space.squareNote ? (
               <div className="site-survey__notes">

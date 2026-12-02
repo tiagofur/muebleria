@@ -16,7 +16,13 @@ import {
   approveSpaceMeasures,
   freezeMeasuresForFabrication,
   validateSiteSurveyShape,
+  SURVEY_UTILITY_KINDS,
+  SURVEY_UTILITY_KIND_LABELS_ES,
+  SURVEY_UTILITY_WALL_SOURCES,
+  isSurveyUtilityKind,
+  isSurveyUtilityWallSource,
   type SpaceMeasures,
+  type SurveyUtilityPlacement,
 } from './siteSurvey';
 import { evaluateProductionReleaseGates } from './projectLifecycle';
 import { roleCanAppendProjectEvent, USER_ROLES } from './rbac';
@@ -419,5 +425,51 @@ describe('production release gate — survey_verified (OC-041 hardening)', () =>
     const bare = makeProject();
     const checksBare = evaluateProductionReleaseGates(bare, { requireSurvey: true });
     expect(checksBare.find((c) => c.code === 'survey_verified')!.passed).toBe(false);
+  });
+});
+
+describe('servicios ubicados en un muro (#1675 PS-12)', () => {
+  const withSurvey = (): Project =>
+    createSiteSurvey(makeProject(), { byUserId: 'vend-1', at: '2026-08-21T10:00:00Z' }).project;
+  const placement: SurveyUtilityPlacement = {
+    utilityKind: 'water_cold',
+    wallSource: 'sketchup',
+    planSpaceId: 'space-cocina',
+    planWallId: '5e000000-0000-4000-8000-000000000001',
+    offsetMm: 1200,
+    mountHeightMm: 450,
+  };
+
+  it('tipos de servicio y orígenes de muro coinciden con el contrato compartido', () => {
+    expect([...SURVEY_UTILITY_KINDS]).toEqual(siteSurveyContract.utilityKinds);
+    expect([...SURVEY_UTILITY_WALL_SOURCES]).toEqual(siteSurveyContract.utilityWallSources);
+    for (const rejected of [...siteSurveyContract.rejectedUtilityKinds, ...siteSurveyContract.rejectedUtilityWallSources]) {
+      expect(isSurveyUtilityKind(rejected) || isSurveyUtilityWallSource(rejected)).toBe(false);
+    }
+    for (const kind of SURVEY_UTILITY_KINDS) expect(SURVEY_UTILITY_KIND_LABELS_ES[kind].length).toBeGreaterThan(0);
+  });
+
+  it('un servicio ubicado se guarda tal cual y pasa la validación de forma', () => {
+    const { survey } = upsertSurveySpace(withSurvey(), {
+      name: 'Cocina',
+      elements: [{ kind: 'utility', label: 'Agua fría tarja', placement }],
+    });
+    expect(survey.spaces[0]!.elements[0]!.placement).toEqual(placement);
+    expect(validateSiteSurveyShape(survey)).toEqual([]);
+  });
+
+  it.each([
+    ['ubicación en un hueco', 'opening', {}, 'Sólo un servicio'],
+    ['tipo desconocido', 'utility', { utilityKind: 'agua' }, 'Tipo de servicio'],
+    ['origen desconocido', 'utility', { wallSource: 'revit' }, 'Origen de muro'],
+    ['sin muro', 'utility', { planWallId: ' ' }, 'ambiente y su muro'],
+    ['distancia negativa', 'utility', { offsetMm: -1 }, 'negativas'],
+  ] as const)('rechaza %s', (_name, kind, change, message) => {
+    expect(() =>
+      upsertSurveySpace(withSurvey(), {
+        name: 'Cocina',
+        elements: [{ kind, label: 'x', placement: { ...placement, ...change } as SurveyUtilityPlacement }],
+      }),
+    ).toThrow(message);
   });
 });

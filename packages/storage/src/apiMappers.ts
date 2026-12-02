@@ -104,6 +104,7 @@ import type {
   SiteSurvey,
   SurveySpace,
   SurveyElement,
+  SurveyUtilityPlacement,
   SurveyGateBlocker,
   SpaceMeasures,
   UnitQcRecord,
@@ -4676,6 +4677,31 @@ function surveyElementFromApi(raw: unknown): SurveyElement {
     heightMm: optionalNum(rec.height_mm ?? rec.heightMm),
     distanceMm: optionalNum(rec.distance_mm ?? rec.distanceMm),
     notes: optionalStr(rec.notes),
+    ...(rec.placement && typeof rec.placement === 'object' ? { placement: surveyUtilityPlacementFromApi(rec.placement) } : {}),
+  };
+}
+
+/** #1675 PS-12: the wire placement (snake_case) of a utility on a plan wall. */
+function surveyUtilityPlacementFromApi(raw: unknown): SurveyUtilityPlacement {
+  const rec = (raw ?? {}) as Record<string, unknown>;
+  return {
+    utilityKind: str(rec.utility_kind ?? rec.utilityKind) as SurveyUtilityPlacement['utilityKind'],
+    wallSource: str(rec.wall_source ?? rec.wallSource) as SurveyUtilityPlacement['wallSource'],
+    planSpaceId: str(rec.plan_space_id ?? rec.planSpaceId),
+    planWallId: str(rec.plan_wall_id ?? rec.planWallId),
+    offsetMm: optionalNum(rec.offset_mm ?? rec.offsetMm) ?? 0,
+    mountHeightMm: optionalNum(rec.mount_height_mm ?? rec.mountHeightMm) ?? 0,
+  };
+}
+
+export function surveyUtilityPlacementToApi(placement: SurveyUtilityPlacement): Record<string, unknown> {
+  return {
+    utility_kind: placement.utilityKind,
+    wall_source: placement.wallSource,
+    plan_space_id: placement.planSpaceId,
+    plan_wall_id: placement.planWallId,
+    offset_mm: placement.offsetMm,
+    mount_height_mm: placement.mountHeightMm,
   };
 }
 
@@ -4688,6 +4714,7 @@ function surveyElementToApi(el: SurveyElement): Record<string, unknown> {
     height_mm: el.heightMm,
     distance_mm: el.distanceMm,
     notes: el.notes,
+    ...(el.placement ? { placement: surveyUtilityPlacementToApi(el.placement) } : {}),
   };
 }
 

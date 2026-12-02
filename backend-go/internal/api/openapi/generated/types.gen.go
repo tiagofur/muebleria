@@ -182,6 +182,8 @@ const (
 	PlanSceneWarningCodeFurnitureUnplaced PlanSceneWarningCode = "FURNITURE_UNPLACED"
 	PlanSceneWarningCodeRevisionStale     PlanSceneWarningCode = "REVISION_STALE"
 	PlanSceneWarningCodeFrontsUnresolved  PlanSceneWarningCode = "FRONTS_UNRESOLVED"
+	PlanSceneWarningCodeUtilityUnplaced   PlanSceneWarningCode = "UTILITY_UNPLACED"
+	PlanSceneWarningCodeUtilityClash      PlanSceneWarningCode = "UTILITY_CLASH"
 )
 
 type PlanSceneWarning struct {
@@ -189,6 +191,7 @@ type PlanSceneWarning struct {
 	Message             string               `json:"message"`
 	WallId              *string              `json:"wallId,omitempty"`
 	FurnitureInstanceId *string              `json:"furnitureInstanceId,omitempty"`
+	UtilityId           *string              `json:"utilityId,omitempty"`
 }
 
 type PlanScene struct {

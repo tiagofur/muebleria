@@ -52,6 +52,57 @@ export const SURVEY_ELEMENT_KIND_LABELS_ES: Readonly<Record<SurveyElementKind, s
   utility: 'Instalación',
 };
 
+/**
+ * #1675 PS-12 — a utility point positioned on a plan wall. The wall belongs to
+ * the Proyectar plan or to the walls SketchUp published with a revision
+ * (ADR-0011); source, space and wall are named explicitly, never inferred.
+ * Same vocabulary as the plan's RoomUtilityKind.
+ */
+export const SURVEY_UTILITY_KINDS = ['water_cold', 'water_hot', 'drain', 'power', 'gas', 'data'] as const;
+export type SurveyUtilityKind = (typeof SURVEY_UTILITY_KINDS)[number];
+
+export const SURVEY_UTILITY_KIND_LABELS_ES: Readonly<Record<SurveyUtilityKind, string>> = {
+  water_cold: 'Agua fría',
+  water_hot: 'Agua caliente',
+  drain: 'Desagüe',
+  power: 'Luz',
+  gas: 'Gas',
+  data: 'Datos',
+};
+
+export const SURVEY_UTILITY_WALL_SOURCES = ['proyectar', 'sketchup'] as const;
+export type SurveyUtilityWallSource = (typeof SURVEY_UTILITY_WALL_SOURCES)[number];
+
+export interface SurveyUtilityPlacement {
+  readonly utilityKind: SurveyUtilityKind;
+  readonly wallSource: SurveyUtilityWallSource;
+  readonly planSpaceId: string;
+  readonly planWallId: string;
+  /** Along the wall from its start (mm). */
+  readonly offsetMm: number;
+  /** From the floor (mm). */
+  readonly mountHeightMm: number;
+}
+
+export function isSurveyUtilityKind(value: string): value is SurveyUtilityKind {
+  return (SURVEY_UTILITY_KINDS as readonly string[]).includes(value);
+}
+
+export function isSurveyUtilityWallSource(value: string): value is SurveyUtilityWallSource {
+  return (SURVEY_UTILITY_WALL_SOURCES as readonly string[]).includes(value);
+}
+
+/** The reason a placement is invalid, or null. Twin of Go validateSurveyUtilityPlacement. */
+export function surveyUtilityPlacementIssue(kind: SurveyElementKind, placement: SurveyUtilityPlacement | undefined): string | null {
+  if (!placement) return null;
+  if (kind !== 'utility') return 'Sólo un servicio se ubica sobre un muro';
+  if (!isSurveyUtilityKind(placement.utilityKind)) return `Tipo de servicio inválido: ${String(placement.utilityKind)}`;
+  if (!isSurveyUtilityWallSource(placement.wallSource)) return `Origen de muro inválido: ${String(placement.wallSource)}`;
+  if (!placement.planSpaceId?.trim() || !placement.planWallId?.trim()) return 'El servicio necesita su ambiente y su muro del plano';
+  if (!(placement.offsetMm >= 0) || !(placement.mountHeightMm >= 0)) return 'La distancia y la altura del servicio no pueden ser negativas';
+  return null;
+}
+
 /* ── Entities ──────────────────────────────────────────────────────────────── */
 
 /** A wall opening, obstacle or utility with optional dimensions in mm. */
@@ -64,6 +115,8 @@ export interface SurveyElement {
   /** Reference distance (from corner/wall) in mm. */
   readonly distanceMm?: number;
   readonly notes?: string;
+  /** #1675 PS-12: a utility positioned on a plan wall (absent when not placed). */
+  readonly placement?: SurveyUtilityPlacement;
 }
 
 /** Room/space dimensions in mm. widthMm/heightMm are required to fabricate. */
@@ -183,6 +236,7 @@ export interface SurveyElementInput {
   readonly heightMm?: number;
   readonly distanceMm?: number;
   readonly notes?: string;
+  readonly placement?: SurveyUtilityPlacement;
 }
 
 /**
@@ -476,6 +530,8 @@ export function validateSiteSurveyShape(survey: SiteSurvey | undefined): string[
     for (const el of space.elements) {
       if (!isSurveyElementKind(el.kind)) errors.push(`element ${el.id}: tipo inválido`);
       if (!el.label?.trim()) errors.push(`element ${el.id}: label requerido`);
+      const placementIssue = surveyUtilityPlacementIssue(el.kind, el.placement);
+      if (placementIssue) errors.push(`element ${el.id}: ${placementIssue}`);
     }
   }
   return errors;
@@ -545,6 +601,8 @@ function validateElements(elements: readonly SurveyElementInput[]): void {
         throw new ValidationError('Las medidas del elemento deben ser mayores a cero');
       }
     }
+    const placementIssue = surveyUtilityPlacementIssue(el.kind, el.placement);
+    if (placementIssue) throw new ValidationError(placementIssue);
   }
 }
 
@@ -557,5 +615,6 @@ function normalizeElement(el: SurveyElementInput): SurveyElement {
     heightMm: el.heightMm,
     distanceMm: el.distanceMm,
     notes: el.notes?.trim() || undefined,
+    ...(el.placement ? { placement: el.placement } : {}),
   };
 }

@@ -77,6 +77,24 @@ type PlanSceneSource struct {
 	// pinned revision; nil = published without walls (Proyectar stays the room).
 	RevisionRoomGeometry json.RawMessage
 	Units                []PlanSceneUnit
+	// SurveyUtilities (#1675 PS-12): the site survey's utility elements that
+	// carry a wall placement (Proyectar or SketchUp wall), in survey order.
+	SurveyUtilities []domain.SurveyElement
+}
+
+func planSceneSurveyUtilities(project *domain.Project) []domain.SurveyElement {
+	if project.SiteSurvey == nil {
+		return nil
+	}
+	out := []domain.SurveyElement{}
+	for _, space := range project.SiteSurvey.Spaces {
+		for _, el := range space.Elements {
+			if el.Kind == domain.SurveyElementUtility && el.Placement != nil {
+				out = append(out, el)
+			}
+		}
+	}
+	return out
 }
 
 // GetPlanSceneSource loads a project's plan inputs. designRevisionID empty =
@@ -106,6 +124,7 @@ func (s *PostgresStore) GetPlanSceneSource(ctx context.Context, projectID, desig
 		ProjectID:       project.ID,
 		KitchenLayout:   project.KitchenLayout,
 		LayoutUpdatedAt: project.UpdatedAt,
+		SurveyUtilities: planSceneSurveyUtilities(project),
 	}
 	if designRevisionID == "" {
 		units, err := s.planSceneDraftUnits(ctx, project, modules, &catalog)

@@ -3102,6 +3102,13 @@ describe('site survey roundtrip (OC-040/OC-041)', () => {
           elements: [
             { id: 'elm-1', kind: 'opening', label: 'Ventana', widthMm: 1200, heightMm: 900, distanceMm: 800 },
             { id: 'elm-2', kind: 'utility', label: 'Toma de agua', notes: 'Esquina NE' },
+            {
+              id: 'elm-3',
+              kind: 'utility',
+              label: 'Desagüe tarja',
+              heightMm: 500,
+              placement: { utilityKind: 'drain', wallSource: 'proyectar', planSpaceId: 'space-cocina', planWallId: 'wall-a', offsetMm: 1500, mountHeightMm: 350 },
+            },
           ],
           plumbNote: 'Pared izquierda fuera de plomo 8mm',
           levelNote: 'Piso con caída al desagüe',
@@ -3123,6 +3130,12 @@ describe('site survey roundtrip (OC-040/OC-041)', () => {
     };
     const back = siteSurveyFromApi(siteSurveyToApi(survey));
     expect(back).toEqual(survey);
+    // #1675 PS-12: the placement travels snake_case; an unplaced utility carries none.
+    const wire = siteSurveyToApi(survey) as { spaces: { elements: Record<string, unknown>[] }[] };
+    expect(wire.spaces[0]!.elements[2]!.placement).toEqual({
+      utility_kind: 'drain', wall_source: 'proyectar', plan_space_id: 'space-cocina', plan_wall_id: 'wall-a', offset_mm: 1500, mount_height_mm: 350,
+    });
+    expect('placement' in wire.spaces[0]!.elements[1]!).toBe(false);
   });
 
   it('siteSurveyFromApi accepts camelCase payloads defensively and returns undefined for missing', () => {

@@ -288,6 +288,28 @@ Primitivas SVG compartidas (`Wall`, `Opening`, `Footprint`, `DimensionChain`, `F
   - Nunca entran al manifest.
 - **Fixture PS-1:** «L con isla…» suma una puerta (`open-b1`, `wall-b`) y un pasaje (`open-l1`, `wall-l1`) a la ventana existente. Así el golden cubre los tres tipos.
 
+### 3.16 Servicios del relevamiento sobre los muros (PS-12, #1675)
+
+- **Modelo:** un `SurveyElement` de tipo `utility` puede llevar `placement` (Go `SurveyUtilityPlacement`; TS `SurveyUtilityPlacement`; en JSONB snake_case). Sus campos:
+  - `utility_kind`: el mismo vocabulario que `RoomUtilityKind`;
+  - `wall_source`: `proyectar` o `sketchup`;
+  - `plan_space_id` y `plan_wall_id`;
+  - `offset_mm`: a lo largo del muro desde su inicio;
+  - `mount_height_mm`: desde el piso.
+- **Contrato y validación:** `contracts/siteSurvey.json` fija el vocabulario para Go y TS. Se valida al guardar el espacio y en la validación de forma; sólo un servicio puede llevar ubicación.
+- **Datos existentes:** los servicios anteriores no tienen `placement` y conservan todos sus campos (`distance_mm`, `height_mm`, `notes`; test de ida y vuelta). No hay migración de esquema porque el relevamiento es JSONB; tampoco se infiere un muro de textos ni de distancias viejas.
+- **Plano (servidor, `plan_scene_utilities.go`):**
+  - Cada servicio ubicado se dibuja en la escena sólo si su muro es del mismo origen que los muros del plano: Proyectar en el borrador y en revisiones sin muros de SketchUp, SketchUp cuando la revisión los trae. Además ese muro tiene que seguir existiendo.
+  - Si no se puede dibujar, aparece el aviso `UTILITY_UNPLACED` con el motivo: el otro origen, el muro que ya no existe o la distancia fuera del muro.
+  - `UTILITY_CLASH` avisa cuando el punto queda dentro de la huella de un mueble: entre su fondo (con 50 mm de holgura de muro) y su frente, dentro de su ancho y entre su base y su tope. Se calcula con las medidas y los transforms que resolvió el servidor.
+  - Los avisos llevan `utilityId`.
+  - La capa de servicios ya era visible en Ingeniería e Instalación.
+- **Captura (Relevamiento):** en cada espacio, «Servicios en muros» permite ubicar, editar y quitar servicios (`SurveyUtilitiesEditor`). Se elige el tipo, la etiqueta, el muro, la distancia y la altura.
+  - El muro se elige entre los del plano de Proyectar y los muros de SketchUp de la liberación canónica (revisión exacta, leída por el `PlanSceneSourceProvider`).
+  - Para el layout de un solo ambiente se usa el mismo id por defecto que el servidor (`space-main`).
+  - Guarda la lista completa de elementos del espacio y conserva las notas.
+- **Frontera:** `plan_scene_utilities.go` entra en la lista de `TestRoomGeometryNeverReachesManufacturingCode` porque es presentación del plano. Los servicios nunca alimentan el BOM, el precio ni el maquinado.
+
 ## 4. Montaje en los 4 momentos
 
 | Momento | Superficie existente donde se monta | Fuente / revisión |
