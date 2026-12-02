@@ -1,0 +1,8 @@
+# Build context of backend-go/Dockerfile (#1766): source only.
+.env
+.env.*
+/server
+/admin
+*.test
+*.out
+tmp
