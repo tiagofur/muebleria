@@ -96,6 +96,16 @@ type planWallFrame struct {
 // revision items with their own transforms and keeps the Proyectar walls as
 // its declared room source until SketchUp publishes room geometry (PS-6).
 func ProjectPlanScene(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
+	scene, err := projectPlanSceneRoomAndFurniture(src)
+	if err != nil {
+		return scene, err
+	}
+	// #1675 PS-12: the survey's utilities on the walls of THIS scene.
+	planAttachSurveyUtilities(&scene, src.SurveyUtilities)
+	return scene, nil
+}
+
+func projectPlanSceneRoomAndFurniture(src *storage.PlanSceneSource) (openapi.PlanScene, error) {
 	layout := planLayout{}
 	if len(src.KitchenLayout) > 0 && string(src.KitchenLayout) != "null" {
 		if err := json.Unmarshal(src.KitchenLayout, &layout); err != nil {

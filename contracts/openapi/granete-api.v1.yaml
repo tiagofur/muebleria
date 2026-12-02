@@ -9101,7 +9101,9 @@
           "SOURCE_CONFLICT",
           "FURNITURE_UNPLACED",
           "REVISION_STALE",
-          "FRONTS_UNRESOLVED"
+          "FRONTS_UNRESOLVED",
+          "UTILITY_UNPLACED",
+          "UTILITY_CLASH"
         ]
       },
       "PlanSceneWarning": {
@@ -9126,6 +9128,13 @@
             ]
           },
           "furnitureInstanceId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utilityId": {
+            "description": "#1675 PS-12 — the survey utility a UTILITY_UNPLACED / UTILITY_CLASH warning is about.",
             "type": [
               "string",
               "null"

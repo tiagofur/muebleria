@@ -25,6 +25,10 @@ func TestSiteSurveyFixtureParity(t *testing.T) {
 		RejectedMeasureIntents []string `json:"rejectedMeasureIntents"`
 		SurveyElementKinds     []string `json:"surveyElementKinds"`
 		RejectedElementKinds   []string `json:"rejectedSurveyElementKinds"`
+		UtilityKinds           []string `json:"utilityKinds"`
+		RejectedUtilityKinds   []string `json:"rejectedUtilityKinds"`
+		UtilityWallSources     []string `json:"utilityWallSources"`
+		RejectedWallSources    []string `json:"rejectedUtilityWallSources"`
 		FabricationGate        struct {
 			BlockingSpaceIntents   []string `json:"blockingSpaceIntents"`
 			RequiresSurveyVerified bool     `json:"requiresSurveyVerified"`
@@ -38,6 +42,14 @@ func TestSiteSurveyFixtureParity(t *testing.T) {
 
 	assertFixtureSetParity(t, "measureIntents", fixture.MeasureIntents, measureIntents, IsValidMeasureIntent)
 	assertFixtureSetParity(t, "surveyElementKinds", fixture.SurveyElementKinds, surveyElementKinds, IsValidSurveyElementKind)
+	// #1675 PS-12
+	assertFixtureSetParity(t, "utilityKinds", fixture.UtilityKinds, surveyUtilityKinds, IsValidSurveyUtilityKind)
+	assertFixtureSetParity(t, "utilityWallSources", fixture.UtilityWallSources, surveyUtilityWallSources, IsValidSurveyUtilityWallSource)
+	for _, rejected := range append(append([]string{}, fixture.RejectedUtilityKinds...), fixture.RejectedWallSources...) {
+		if IsValidSurveyUtilityKind(rejected) || IsValidSurveyUtilityWallSource(rejected) {
+			t.Errorf("fixture rejected utility value %q must be invalid in Go", rejected)
+		}
+	}
 
 	for _, rejected := range fixture.RejectedMeasureIntents {
 		if IsValidMeasureIntent(rejected) {

@@ -2,7 +2,7 @@
  * Renders the active secondary tool panel in ProjectDetailView.
  */
 
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { QuoteToolsPanel } from './ProjectDetailToolsNav';
 import { LifecyclePanel } from '../LifecyclePanel';
 import { ProjectOverviewPanel } from '../ProjectOverviewPanel';
@@ -14,6 +14,8 @@ import { ProjectPhotosGallery } from '../ProjectPhotosGallery';
 import { InternalCommsPanel } from '../InternalCommsPanel';
 import { WarrantyTicketsPanel } from '../WarrantyTicketsPanel';
 import { useProjectDetail } from '../projectDetailContext';
+import { usePlanSceneState } from '../../../planSheet/planSceneSourceContext';
+import { proyectarUtilityWalls, sketchupUtilityWalls } from '../surveyUtilityWalls';
 
 export interface ProjectDetailToolsContentProps {
   readonly toolsPanel: QuoteToolsPanel;
@@ -51,6 +53,22 @@ export function ProjectDetailToolsContent({
     onExportWarrantyRefabricationOptimizer,
   } = ctx;
 
+  // #1675 PS-12: walls a survey utility can be placed on — the Proyectar plan
+  // and the walls SketchUp published with the canonical release (exact
+  // revision, never latest), when that revision carries them.
+  const release = project.resolvedProductionRelease;
+  const releasedRevisionId = release?.source === 'canonical' ? release.designRevisionId ?? null : null;
+  const releasedPlan = usePlanSceneState(
+    toolsPanel === 'survey' && releasedRevisionId ? { projectId: project.id, designRevisionId: releasedRevisionId } : null,
+  );
+  const utilityWalls = useMemo(
+    () => [
+      ...proyectarUtilityWalls(project.kitchenLayout),
+      ...sketchupUtilityWalls(releasedPlan?.status === 'ready' ? releasedPlan.scene : null),
+    ],
+    [project.kitchenLayout, releasedPlan],
+  );
+
   if (!toolsPanel) return null;
 
   return (
@@ -75,6 +93,7 @@ export function ProjectDetailToolsContent({
           canCapture={ctx.canCaptureSurvey ?? false}
           canVerify={ctx.canVerifySurvey ?? false}
           canApprove={ctx.canApproveSurvey ?? false}
+          utilityWalls={utilityWalls}
         />
       ) : null}
 

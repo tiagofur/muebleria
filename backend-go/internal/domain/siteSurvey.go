@@ -57,6 +57,60 @@ func IsValidSurveyElementKind(s string) bool {
 	return ok
 }
 
+// #1675 PS-12 — a utility point positioned on a plan wall. The wall belongs
+// to the Proyectar plan or to the walls SketchUp published with a revision
+// (ADR-0011): its source, space and id are named explicitly, never inferred
+// from names or geometry. Site data only: never an input of BOM or pricing.
+var surveyUtilityKinds = map[string]struct{}{
+	"water_cold": {}, "water_hot": {}, "drain": {}, "power": {}, "gas": {}, "data": {},
+}
+
+var surveyUtilityWallSources = map[string]struct{}{"proyectar": {}, "sketchup": {}}
+
+func IsValidSurveyUtilityKind(s string) bool {
+	_, ok := surveyUtilityKinds[s]
+	return ok
+}
+
+func IsValidSurveyUtilityWallSource(s string) bool {
+	_, ok := surveyUtilityWallSources[s]
+	return ok
+}
+
+// SurveyUtilityPlacement places a utility element on a plan wall.
+type SurveyUtilityPlacement struct {
+	UtilityKind string `json:"utility_kind"`
+	// WallSource is "proyectar" or "sketchup": which plan the wall belongs to.
+	WallSource  string `json:"wall_source"`
+	PlanSpaceID string `json:"plan_space_id"`
+	PlanWallID  string `json:"plan_wall_id"`
+	// OffsetMm runs along the wall from its start; MountHeightMm from the floor.
+	OffsetMm      float64 `json:"offset_mm"`
+	MountHeightMm float64 `json:"mount_height_mm"`
+}
+
+func validateSurveyUtilityPlacement(kind SurveyElementKind, placement *SurveyUtilityPlacement) error {
+	if placement == nil {
+		return nil
+	}
+	if kind != SurveyElementUtility {
+		return errors.New("sólo un servicio se ubica sobre un muro")
+	}
+	if !IsValidSurveyUtilityKind(placement.UtilityKind) {
+		return fmt.Errorf("tipo de servicio inválido: %s", placement.UtilityKind)
+	}
+	if !IsValidSurveyUtilityWallSource(placement.WallSource) {
+		return fmt.Errorf("origen de muro inválido: %s", placement.WallSource)
+	}
+	if strings.TrimSpace(placement.PlanSpaceID) == "" || strings.TrimSpace(placement.PlanWallID) == "" {
+		return errors.New("el servicio necesita su ambiente y su muro del plano")
+	}
+	if placement.OffsetMm < 0 || placement.MountHeightMm < 0 {
+		return errors.New("la distancia y la altura del servicio no pueden ser negativas")
+	}
+	return nil
+}
+
 /* ── Entities ──────────────────────────────────────────────────────────────── */
 
 // SurveyElement is a wall opening, obstacle or utility with optional
@@ -69,35 +123,38 @@ type SurveyElement struct {
 	HeightMm   *float64          `json:"height_mm,omitempty"`
 	DistanceMm *float64          `json:"distance_mm,omitempty"`
 	Notes      string            `json:"notes,omitempty"`
+	// Placement (#1675 PS-12): a utility positioned on a plan wall; nil on
+	// every other element and on utilities not yet placed.
+	Placement *SurveyUtilityPlacement `json:"placement,omitempty"`
 }
 
 // SpaceMeasures are room/space dimensions in mm; width/height are required
 // to fabricate.
 type SpaceMeasures struct {
-	WidthMm  float64 `json:"width_mm"`
-	HeightMm float64 `json:"height_mm"`
+	WidthMm  float64  `json:"width_mm"`
+	HeightMm float64  `json:"height_mm"`
 	DepthMm  *float64 `json:"depth_mm,omitempty"`
-	Notes    string  `json:"notes,omitempty"`
+	Notes    string   `json:"notes,omitempty"`
 }
 
 // SurveySpace is one surveyed space/room. Measures holds the current (field
 // or better) measurements; PreliminaryMeasures preserves the commercial
 // approximation so deviations stay visible.
 type SurveySpace struct {
-	ID                   string            `json:"id"`
-	Name                 string            `json:"name"`
-	Intent               MeasureIntent     `json:"intent"`
-	Measures             *SpaceMeasures    `json:"measures,omitempty"`
-	PreliminaryMeasures  *SpaceMeasures    `json:"preliminary_measures,omitempty"`
-	Elements             []SurveyElement   `json:"elements"`
-	PlumbNote            string            `json:"plumb_note,omitempty"`
-	LevelNote            string            `json:"level_note,omitempty"`
-	SquareNote           string            `json:"square_note,omitempty"`
-	PhotoIDs             []string          `json:"photo_ids,omitempty"`
-	CapturedAt           *time.Time        `json:"captured_at,omitempty"`
-	CapturedByUserID     string            `json:"captured_by_user_id,omitempty"`
-	ApprovedAt           *time.Time        `json:"approved_at,omitempty"`
-	ApprovedByUserID     string            `json:"approved_by_user_id,omitempty"`
+	ID                  string          `json:"id"`
+	Name                string          `json:"name"`
+	Intent              MeasureIntent   `json:"intent"`
+	Measures            *SpaceMeasures  `json:"measures,omitempty"`
+	PreliminaryMeasures *SpaceMeasures  `json:"preliminary_measures,omitempty"`
+	Elements            []SurveyElement `json:"elements"`
+	PlumbNote           string          `json:"plumb_note,omitempty"`
+	LevelNote           string          `json:"level_note,omitempty"`
+	SquareNote          string          `json:"square_note,omitempty"`
+	PhotoIDs            []string        `json:"photo_ids,omitempty"`
+	CapturedAt          *time.Time      `json:"captured_at,omitempty"`
+	CapturedByUserID    string          `json:"captured_by_user_id,omitempty"`
+	ApprovedAt          *time.Time      `json:"approved_at,omitempty"`
+	ApprovedByUserID    string          `json:"approved_by_user_id,omitempty"`
 }
 
 // SiteSurvey is the survey subprocess of one project.
@@ -117,10 +174,10 @@ type SiteSurvey struct {
 type SurveyGateBlockerKind string
 
 const (
-	SurveyBlockerNoSpaces          SurveyGateBlockerKind = "no_spaces"
-	SurveyBlockerPreliminarySpace  SurveyGateBlockerKind = "preliminary_space"
-	SurveyBlockerFieldUnapproved   SurveyGateBlockerKind = "field_space_unapproved"
-	SurveyBlockerNotVerified       SurveyGateBlockerKind = "not_verified"
+	SurveyBlockerNoSpaces         SurveyGateBlockerKind = "no_spaces"
+	SurveyBlockerPreliminarySpace SurveyGateBlockerKind = "preliminary_space"
+	SurveyBlockerFieldUnapproved  SurveyGateBlockerKind = "field_space_unapproved"
+	SurveyBlockerNotVerified      SurveyGateBlockerKind = "not_verified"
 )
 
 type SurveyGateBlocker struct {
@@ -206,6 +263,9 @@ func UpsertSurveySpace(survey *SiteSurvey, input SurveySpaceInput) (*SiteSurvey,
 				return nil, errors.New("BAD_REQUEST:las medidas del elemento deben ser mayores a cero")
 			}
 		}
+		if err := validateSurveyUtilityPlacement(el.Kind, el.Placement); err != nil {
+			return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
+		}
 	}
 
 	existingIdx := -1
@@ -235,7 +295,7 @@ func UpsertSurveySpace(survey *SiteSurvey, input SurveySpaceInput) (*SiteSurvey,
 		elements = append(elements, SurveyElement{
 			ID: id, Kind: el.Kind, Label: strings.TrimSpace(el.Label),
 			WidthMm: el.WidthMm, HeightMm: el.HeightMm, DistanceMm: el.DistanceMm,
-			Notes: strings.TrimSpace(el.Notes),
+			Notes: strings.TrimSpace(el.Notes), Placement: el.Placement,
 		})
 	}
 
@@ -446,6 +506,8 @@ type SurveyElementInput struct {
 	HeightMm   *float64          `json:"height_mm,omitempty"`
 	DistanceMm *float64          `json:"distance_mm,omitempty"`
 	Notes      string            `json:"notes,omitempty"`
+	// Placement (#1675 PS-12): only for kind utility.
+	Placement *SurveyUtilityPlacement `json:"placement,omitempty"`
 }
 
 /* ── Shape validation ──────────────────────────────────────────────────────── */
@@ -502,6 +564,9 @@ func ValidateSiteSurveyShape(survey *SiteSurvey) error {
 			}
 			if strings.TrimSpace(el.Label) == "" {
 				return fmt.Errorf("element %s: label requerido", el.ID)
+			}
+			if err := validateSurveyUtilityPlacement(el.Kind, el.Placement); err != nil {
+				return fmt.Errorf("element %s: %s", el.ID, err.Error())
 			}
 		}
 	}

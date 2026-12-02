@@ -165,6 +165,7 @@ import {
   machineOutputSelectionRecordFromApi,
   machineOutputSelectionToApi,
   machineOutputSelectionsReadModelFromApi,
+  surveyUtilityPlacementToApi,
 } from './apiMappers';
 
 import { SCHEMA_VERSION } from './seed';
@@ -3458,6 +3459,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
               height_mm: el.heightMm,
               distance_mm: el.distanceMm,
               notes: el.notes,
+              ...(el.placement ? { placement: surveyUtilityPlacementToApi(el.placement) } : {}),
             })),
           }
         : {}),
