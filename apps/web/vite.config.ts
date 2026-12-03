@@ -6,7 +6,11 @@ import react from '@vitejs/plugin-react';
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  base: './',
+  // Desktop (Electron, file://) needs relative asset paths. The served web
+  // app uses BrowserRouter, so its production image builds with an absolute
+  // base: with './' a reload of /proyectos/123 asked /proyectos/assets/… and
+  // got the SPA fallback HTML instead of the bundle (#1766).
+  base: process.env.GRANETE_WEB_BASE ?? './',
   plugins: [react()],
   server: {
     port: 5173,

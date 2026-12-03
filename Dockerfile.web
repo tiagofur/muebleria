@@ -1,12 +1,16 @@
 # Multi-stage production build for Granete React Web application
-FROM node:20-alpine AS builder
+# Node major in step with CI (node-version 22). pnpm comes from the root
+# package.json `packageManager` field — never a second hand-pinned version.
+FROM node:22-alpine AS builder
 
-RUN corepack enable && corepack prepare pnpm@10.29.0 --activate
+# The corepack bundled with Node can lag behind pnpm's signing keys.
+RUN npm install -g corepack@latest && corepack enable
 
 WORKDIR /app
 
 # Copy dependency manifests first for layer caching
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN corepack install
 COPY packages/domain/package.json ./packages/domain/
 COPY packages/excel/package.json ./packages/excel/
 COPY packages/storage/package.json ./packages/storage/
@@ -18,6 +22,8 @@ RUN pnpm install --frozen-lockfile --filter "@granete/web..."
 
 # Copy source trees
 COPY tsconfig.base.json ./
+# Domain code imports shared contract fixtures (TS ↔ Go parity) at build time.
+COPY contracts ./contracts
 COPY packages/domain ./packages/domain
 COPY packages/excel ./packages/excel
 COPY packages/storage ./packages/storage
@@ -26,12 +32,17 @@ COPY apps/web ./apps/web
 
 # Build frontend bundle
 ENV NODE_ENV=production
+# Absolute asset base for the served SPA (BrowserRouter deep links, #1766).
+ENV GRANETE_WEB_BASE=/
 RUN pnpm --filter "@granete/web" build
 
-# Minimal static asset container (to copy into Caddy or serve directly)
+# Minimal static asset container. Caddy serves /srv from the shared
+# `web_dist` volume. Docker fills a named volume from the image only when the
+# volume is first created, so on every start this container replaces the
+# volume's contents with the bundle of THIS image (#1766): a redeploy with
+# `up -d --build` never keeps serving the previous frontend.
 FROM alpine:3.20
 
-WORKDIR /srv
-COPY --from=builder /app/apps/web/dist /srv
+COPY --from=builder /app/apps/web/dist /dist
 
-CMD ["sh", "-c", "echo 'Static web assets ready at /srv' && sleep infinity"]
+CMD ["sh", "-c", "find /srv -mindepth 1 -delete && cp -a /dist/. /srv/ && echo 'Static web assets ready at /srv' && exec sleep infinity"]

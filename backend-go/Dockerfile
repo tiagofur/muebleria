@@ -1,6 +1,7 @@
 # Multi-stage production build for Granete Go backend
 # 1. Builder stage
-FROM golang:1.22-alpine AS builder
+# Keep in step with the `go` line of go.mod (CI checks it: production-images.yml).
+FROM golang:1.25-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates tzdata
 

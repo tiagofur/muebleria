@@ -1,0 +1,23 @@
+# Build context of Dockerfile.web (#1766): only the web workspace goes in.
+# Secrets and local state never reach the context.
+.env
+.env.*
+**/.env
+**/.env.*
+.git
+.github
+.claude
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+backend-go
+apps/desktop
+apps/mobile
+apps/sketchup-extension
+docs
+progress
+odd
+tests
+test-results
+playwright-report

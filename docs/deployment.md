@@ -290,6 +290,12 @@ docker compose -f docker-compose.prod.yml --env-file .env up -d --build
 docker compose -f docker-compose.prod.yml logs --tail=50 backend
 ```
 
+El contenedor `web` reemplaza en cada arranque el contenido del volumen `web_dist`
+con el build de su imagen (#1766): tras `--build`, Caddy sirve la versión nueva sin
+borrar el volumen a mano. La imagen web se construye con base de assets absoluta
+(`GRANETE_WEB_BASE=/`), de modo que recargar una URL profunda como
+`/proyectos/<id>` carga el bundle correcto.
+
 ### 5.4 Rollback
 
 Si una actualización causa problemas, revertir a una versión anterior:
