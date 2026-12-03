@@ -275,4 +275,34 @@ describe('2D Guillotine Cut Plan Optimizer', () => {
     expect(pieceFinal?.lengthMm).toBe(720); // Medida final sin descuento
     expect(pieceFinal?.widthMm).toBe(400);  // Medida final sin descuento
   });
+
+  // #1768 — L1/L2 are the LONG edges (they run along the length): their
+  // thickness adds to the finished width. W1/W2 add to the finished length.
+  it.each([
+    { edges: { L1: 1, L2: 1, W1: 0, W2: 0 }, cut: [720, 396], label: 'sólo cantos largos (L1+L2) → descuenta del ancho' },
+    { edges: { L1: 0, L2: 0, W1: 1, W2: 1 }, cut: [716, 400], label: 'sólo cantos cortos (W1+W2) → descuenta del largo' },
+    { edges: { L1: 1, L2: 0, W1: 1, W2: 0 }, cut: [718, 398], label: 'un canto de cada eje' },
+  ] as const)('descuenta el canto en el eje correcto: $label', ({ edges, cut }) => {
+    const plan = optimizeCutPlan(
+      'proj-axis',
+      [
+        {
+          quantity: 1,
+          lengthMm: 720,
+          widthMm: 400,
+          description: 'Puerta',
+          materialName: 'MDF Blanco 18mm',
+          materialCode: 'MDF18',
+          grain: 1,
+          ...edges,
+          edgeBandThicknessMm: 2,
+        },
+      ],
+      catalogMaterials,
+      { ...DEFAULT_CUT_PLAN_CONFIG, deductEdgeBand: true },
+    );
+    const piece = plan.sheets[0]?.pieces[0];
+    const [cutLength, cutWidth] = piece?.rotated ? [piece.widthMm, piece.lengthMm] : [piece?.lengthMm, piece?.widthMm];
+    expect([cutLength, cutWidth]).toEqual(cut);
+  });
 });

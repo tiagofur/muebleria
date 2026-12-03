@@ -11,7 +11,7 @@ import {
 } from './cadlinkRlt';
 import { buildGoldenR5Candidate } from './cutPlanPtxGoldenR5';
 
-const GOLDEN_R5_SHA256 = '239e9f7c8989c5f3756545da94a184b7b79aa1bdda797755c065301917201932';
+const GOLDEN_R5_SHA256 = 'd2f1e6c61ca17638d65c8317eceb0a984d49073213ad66deceebeffa1e9cf2b5';
 
 function rlt(text: string): Uint8Array {
   return new TextEncoder().encode(text);

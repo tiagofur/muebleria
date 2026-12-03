@@ -20,8 +20,8 @@ import {
 } from './cadlinkFieldPack';
 import { CadlinkRltParseError } from './cadlinkRlt';
 
-const GOLDEN_R5_SHA256 = '239e9f7c8989c5f3756545da94a184b7b79aa1bdda797755c065301917201932';
-const GOLDEN_R5_BYTES = 3303;
+const GOLDEN_R5_SHA256 = 'd2f1e6c61ca17638d65c8317eceb0a984d49073213ad66deceebeffa1e9cf2b5';
+const GOLDEN_R5_BYTES = 3276;
 const CANDIDATE_FILENAME = 'LAB-792-R5-GOLDEN.ptx';
 
 /**
@@ -153,7 +153,7 @@ describe('#792 field pack — valid golden r5 builds a deterministic pack', () =
     expect(manifest.candidate.title).toBe('LAB-R5-GOLDEN-TEST-ONLY1');
     expect(manifest.ptx).toEqual({ sha256: GOLDEN_R5_SHA256, byteLength: GOLDEN_R5_BYTES });
     expect(manifest.records).toMatchObject({
-      total: 60,
+      total: 59,
       jobs: 1,
       parts: 10,
       partsInf: 10,

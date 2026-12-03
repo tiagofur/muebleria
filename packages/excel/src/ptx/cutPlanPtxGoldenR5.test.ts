@@ -32,9 +32,11 @@ const EXPECTED_GOLDEN_R5_LAB_TEST_MANIFEST = {
   partsReqDimensionPolicy: 'part-local-pre-rotation-cut',
   partsUdiPolicy: 'structural',
   offcutCutMarkers: 'function92-only',
-  sha256: '239e9f7c8989c5f3756545da94a184b7b79aa1bdda797755c065301917201932',
-  byteLength: 3303,
-  records: 60,
+  // #1768 moved the edge deduction to the correct axis: the optimizer input
+  // changed, the r5 compiler did not.
+  sha256: 'd2f1e6c61ca17638d65c8317eceb0a984d49073213ad66deceebeffa1e9cf2b5',
+  byteLength: 3276,
+  records: 59,
   parts: 10,
   materials: 2,
   sheets: 4,

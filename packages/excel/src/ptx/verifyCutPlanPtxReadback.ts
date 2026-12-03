@@ -1075,14 +1075,16 @@ export function verifyCutPlanPtxReadback(
         const cutLength = piece.rotated ? piece.widthMm : piece.lengthMm;
         const cutWidth = piece.rotated ? piece.lengthMm : piece.widthMm;
         const deduct = cutPlan.config.deductEdgeBand !== false;
+        // L1/L2 (long edges) add to the finished WIDTH; W1/W2 to the
+        // finished LENGTH (#1768).
         const finishedFromCutLength =
           cutLength +
-          (deduct && piece.L1 === 1 ? bandThickness : 0) +
-          (deduct && piece.L2 === 1 ? bandThickness : 0);
-        const finishedFromCutWidth =
-          cutWidth +
           (deduct && piece.W1 === 1 ? bandThickness : 0) +
           (deduct && piece.W2 === 1 ? bandThickness : 0);
+        const finishedFromCutWidth =
+          cutWidth +
+          (deduct && piece.L1 === 1 ? bandThickness : 0) +
+          (deduct && piece.L2 === 1 ? bandThickness : 0);
         if (
           !close(label.finishedLengthMm, piece.originalLengthMm) ||
           !close(label.finishedWidthMm, piece.originalWidthMm) ||

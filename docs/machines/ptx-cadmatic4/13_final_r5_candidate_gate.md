@@ -173,6 +173,13 @@ El README conserva el contrato #792 (`/CAD4 /RESULT /UDI /INF`, warning
 cadlink.ini, DO NOT START THE SAW / DO NOT CUT / RETURN THE .RLT, sin
 `/DELETE`). Resultado esperado de CADLink: `0/0/0` — sin afirmar que ocurra.
 
+> **2026-12-03 — #1768.** El descuento de canto pasó al eje correcto
+> (L1/L2 descuentan del ancho; la Puerta del fixture se corta 596×394 en vez
+> de 594×396). Los bytes del pack de revisión cambian aunque el compiler r5
+> no: PTX `0b823ee75958a2ffdcfc2db82afa03c78e9666d2f2d50f5201e61656beecb9d5`
+> (2284 bytes), manifest `cb60f273…`. El registro de arriba queda como
+> histórico. r5 no sale a campo: lo sucede r6 (#1769).
+
 ## 7. Identidades históricas preservadas
 
 | Revisión | Profile digest | Golden bytes sha256 |
