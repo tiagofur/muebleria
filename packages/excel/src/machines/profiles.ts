@@ -180,6 +180,17 @@ export const PTX_COMPILER_R5_REQUIRED_DIMENSIONS = [
 ] as const;
 
 /**
+ * Dimensions ONLY the r6 revision (#1769) requires on top of the r5 set:
+ * rip-first patterns only (no PATTERNS.TYPE 4) and the record shapes of the
+ * sanitized customer samples. Both reach the bytes or a gate.
+ */
+export const PTX_COMPILER_R6_REQUIRED_DIMENSIONS = [
+  ...PTX_COMPILER_R5_REQUIRED_DIMENSIONS,
+  'patternTypePolicy',
+  'fieldSampleShape',
+] as const;
+
+/**
  * `ptx-cadmatic-4` r2 — the CANDIDATE revision routed to the documented PTX
  * compiler (#650 PR 6: CutProgram → PtxDocument → CADLink/CAD4 route).
  *
@@ -431,6 +442,36 @@ export const PTX_CADMATIC_4_R5_PROFILE: OutputCompatibilityProfile = {
   supportStatus: 'NOT_TESTED',
   digest: '3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b',
   evidenceUri: 'docs/machines/ptx-cadmatic4/13_final_r5_candidate_gate.md',
+};
+
+/**
+ * `ptx-cadmatic-4` r6 — the field candidate that succeeds r5 (#1769) after
+ * the independent review of the r5 gate (#793). r5 never reached the field
+ * and stays an immutable historical constant. r6 keeps every r5 decision
+ * and adds two, both taken from the sanitized customer samples:
+ *
+ * - patternTypePolicy 'longitudinal-rip-only': every sheet opens with a
+ *   longitudinal rip (PATTERNS.TYPE 0). The samples never carry TYPE 4, which
+ *   every rejected candidate did; a plan with a crosscut-first sheet BLOCKS
+ *   and the optimizer keeps only rip-first strategies for this output;
+ * - fieldSampleShape 'hpp250-samples-v1': JOBS.STATUS 1, JOBS/CUTS end at
+ *   their last non-empty cell (no part ⇒ no QTY_PARTS) and PARTS_UDI carries
+ *   the samples' four INFO cells (empty: their semantics stay unknown).
+ *
+ * EVIDENCE STATUS: shapes copied from sanitized customer samples, not
+ * receiver evidence. supportStatus NOT_TESTED / notClaimed until a real
+ * CADLink result lands in #348.
+ */
+export const PTX_CADMATIC_4_R6_PROFILE: OutputCompatibilityProfile = {
+  ...PTX_CADMATIC_4_R5_PROFILE,
+  ref: { outputCompatibilityProfileId: 'ptx-cadmatic-4', revisionId: 'r6' },
+  dimensions: {
+    ...PTX_CADMATIC_4_R5_PROFILE.dimensions,
+    patternTypePolicy: 'longitudinal-rip-only',
+    fieldSampleShape: 'hpp250-samples-v1',
+  },
+  digest: '5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7',
+  evidenceUri: 'docs/machines/ptx-cadmatic4/14_candidato_r6.md',
 };
 
 // ---------------------------------------------------------------------------

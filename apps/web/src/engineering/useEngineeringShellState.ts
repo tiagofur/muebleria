@@ -219,14 +219,22 @@ export function useEngineeringShellState({
   // loop.
   const engDemandReady =
     engineeringDemandContext.kind === 'ready' ? engineeringDemandContext.demand : undefined;
-  const engManufacturingLabels = useMemo<ManufacturingLabelProjection | undefined>(() => {
-    if (!engDemandReady) return undefined;
+  // #1769 F6: a projection failure keeps its actionable reason (e.g. a
+  // release frozen before the codes existed must be released again) instead
+  // of surfacing later as the generic «sin autoridad de etiquetas».
+  const engLabelProjection = useMemo<{
+    readonly projection?: ManufacturingLabelProjection;
+    readonly error?: string;
+  }>(() => {
+    if (!engDemandReady) return {};
     try {
-      return manufacturingLabelProjectionFromDemand(engDemandReady);
-    } catch {
-      return undefined;
+      return { projection: manufacturingLabelProjectionFromDemand(engDemandReady) };
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : 'No se pudieron proyectar las etiquetas de la liberación.' };
     }
   }, [engDemandReady]);
+  const engManufacturingLabels = engLabelProjection.projection;
+  const engManufacturingLabelsError = engLabelProjection.error;
   const [engPartLabels, setEngPartLabels] = useState<readonly PtxPartLabelData[] | undefined>(
     undefined,
   );
@@ -447,6 +455,7 @@ export function useEngineeringShellState({
     componentSideAssignments,
     editingComponentId,
     engManufacturingLabels,
+    engManufacturingLabelsError,
     engPartLabels,
     engineeringCommandBusy,
     engineeringCommandError,

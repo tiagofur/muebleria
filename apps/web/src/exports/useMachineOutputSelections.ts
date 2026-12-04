@@ -317,6 +317,8 @@ export function useMachineOutputSelections({
       machineLabel: resolved.machineLabel,
       formatLabel: (profile?.formatFamily ?? 'ptx').toUpperCase(),
       profileLabel: resolved.profileLabel,
+      requiresLongitudinalRipFirst: resolved.requiresLongitudinalRipFirst,
+      notMachineValidated: resolved.supportStatus !== 'VALIDATED',
       ready: cuttingOutputSelectionState.status === 'configured',
       blockerMessage:
         cuttingOutputSelectionState.status === 'blocked'
@@ -422,6 +424,8 @@ export function useMachineOutputSelections({
         machineLabel: evaluated.machineLabel,
         formatLabel: (exactProfile?.formatFamily ?? 'ptx').toUpperCase(),
         profileLabel: evaluated.profileLabel,
+        requiresLongitudinalRipFirst: evaluated.requiresLongitudinalRipFirst,
+        notMachineValidated: evaluated.supportStatus !== 'VALIDATED',
         status: evaluated.readiness.ready ? 'configured-ready' : 'configured-blocked',
         ready: evaluated.readiness.ready,
         blockerMessage: machineOutputBlockerMessageEs(evaluated.readiness.reasons),

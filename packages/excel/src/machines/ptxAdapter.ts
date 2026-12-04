@@ -66,6 +66,7 @@ import {
 import {
   PTX_COMPILER_R4_REQUIRED_DIMENSIONS,
   PTX_COMPILER_R5_REQUIRED_DIMENSIONS,
+  PTX_COMPILER_R6_REQUIRED_DIMENSIONS,
   PTX_COMPILER_REQUIRED_DIMENSIONS,
   PTX_REQUIRED_DIMENSIONS,
 } from './profiles';
@@ -128,6 +129,9 @@ export const PTX_CANDIDATE_TITLE = 'GRANETE-PTX-CANDIDATE NOT_MACHINE_VALIDATED'
  */
 export const PTX_R5_FIELD_TEST_TITLE = 'GRANETE-R5-FIELD-TEST';
 
+/** #1769 r6 TITLE — fixed, ASCII, deterministic, 21 characters (limit 25). */
+export const PTX_R6_FIELD_TEST_TITLE = 'GRANETE-R6-FIELD-TEST';
+
 /**
  * Exact profile revisions routed to the documented PTX compiler: r2 (#650,
  * trim = 0 only), r3 (#661, evidenced positive-trim subset), r4 (#781, field
@@ -138,7 +142,7 @@ export const PTX_R5_FIELD_TEST_TITLE = 'GRANETE-R5-FIELD-TEST';
 export function profileUsesDocumentedPtxCompiler(profile: OutputCompatibilityProfile): boolean {
   return (
     profile.ref.outputCompatibilityProfileId === 'ptx-cadmatic-4' &&
-    (profile.ref.revisionId === 'r2' || profile.ref.revisionId === 'r3' || profile.ref.revisionId === 'r4' || profile.ref.revisionId === 'r5')
+    (profile.ref.revisionId === 'r2' || profile.ref.revisionId === 'r3' || profile.ref.revisionId === 'r4' || profile.ref.revisionId === 'r5' || profile.ref.revisionId === 'r6')
   );
 }
 
@@ -150,11 +154,37 @@ export function isCadmatic4R5(profile: OutputCompatibilityProfile): boolean {
   );
 }
 
+/** True only for the #1769 field candidate (r5 decisions + sample shapes). */
+export function isCadmatic4R6(profile: OutputCompatibilityProfile): boolean {
+  return (
+    profile.ref.outputCompatibilityProfileId === 'ptx-cadmatic-4' &&
+    profile.ref.revisionId === 'r6'
+  );
+}
+
+/**
+ * r5 and r6 share the productive route: strict spec preflight, frozen label
+ * authority, receiver policy and fail-closed release identity.
+ */
+export function isCadmatic4ProductiveRoute(profile: OutputCompatibilityProfile): boolean {
+  return isCadmatic4R5(profile) || isCadmatic4R6(profile);
+}
+
+/** Required dimension set of an exact documented-compiler revision. */
+function documentedCompilerRequiredDimensions(profile: OutputCompatibilityProfile): readonly string[] {
+  if (isCadmatic4R6(profile)) return [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R6_REQUIRED_DIMENSIONS];
+  if (isCadmatic4R5(profile)) return [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R5_REQUIRED_DIMENSIONS];
+  if (profile.ref.revisionId === 'r4') return [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R4_REQUIRED_DIMENSIONS];
+  return PTX_COMPILER_REQUIRED_DIMENSIONS;
+}
+
 /** Profile-driven effective configuration for the compiler route. */
 export interface PtxCompilerRouteConfig {
   readonly compileOptions: CompileCutPlanToPtxOptions;
   readonly lineEnding: '\r\n' | '\n';
   readonly allowedFunctions: readonly number[];
+  /** Serializer row width policy (#1769: r6 uses the customer-sample shape). */
+  readonly rowShape: 'documented-width' | 'field-sample-v1';
 }
 
 /**
@@ -167,15 +197,14 @@ export function resolvePtxCompilerRoute(profile: OutputCompatibilityProfile):
   const label = `${profile.ref.outputCompatibilityProfileId}@${profile.ref.revisionId}`;
   const isCadmatic4R3 = label === 'ptx-cadmatic-4@r3';
   const isCadmatic4R4 = label === 'ptx-cadmatic-4@r4';
-  const r5 = isCadmatic4R5(profile);
+  // r5 (#793) and r6 (#1769) share the productive route; r6 adds two
+  // customer-sample decisions on top.
+  const r5 = isCadmatic4ProductiveRoute(profile);
+  const r6 = isCadmatic4R6(profile);
   // r4 (#781) additionally requires its field-dialect dimensions; r5 (#793)
-  // requires the r4 set plus its own four decisions. r2/r3 keep their
-  // historical sets and must not fail on dimensions they never had.
-  const required = r5
-    ? [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R5_REQUIRED_DIMENSIONS]
-    : isCadmatic4R4
-      ? [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R4_REQUIRED_DIMENSIONS]
-      : PTX_COMPILER_REQUIRED_DIMENSIONS;
+  // requires the r4 set plus its own four decisions; r6 two more. r2/r3 keep
+  // their historical sets and must not fail on dimensions they never had.
+  const required = documentedCompilerRequiredDimensions(profile);
   const missing = checkRequiredDimensions(profile, required);
   if (missing.length > 0) return { reasons: missing };
 
@@ -339,6 +368,23 @@ export function resolvePtxCompilerRoute(profile: OutputCompatibilityProfile):
     }
   }
 
+  // r6 (#1769) decisions — both reach the compiler (pattern gate, JOBS/CUTS
+  // values) and the serializer (row shape).
+  let patternTypePolicy: CompileCutPlanToPtxOptions['patternTypePolicy'];
+  let fieldSampleShape: CompileCutPlanToPtxOptions['fieldSampleShape'];
+  if (r6) {
+    if (dims.patternTypePolicy !== 'longitudinal-rip-only') {
+      unsupported(`patternTypePolicy '${String(dims.patternTypePolicy)}' no implementado (r6 exige 'longitudinal-rip-only' #1769)`);
+    } else {
+      patternTypePolicy = 'longitudinal-rip-only';
+    }
+    if (dims.fieldSampleShape !== 'hpp250-samples-v1') {
+      unsupported(`fieldSampleShape '${String(dims.fieldSampleShape)}' no implementado (r6 exige 'hpp250-samples-v1' #1769)`);
+    } else {
+      fieldSampleShape = 'hpp250-samples-v1';
+    }
+  }
+
   if (reasons.length > 0 || lineEnding === undefined || typeof decimalPlaces !== 'number') {
     return { reasons };
   }
@@ -349,7 +395,7 @@ export function resolvePtxCompilerRoute(profile: OutputCompatibilityProfile):
         headerVersion,
         headerOrigin: headerOrigin as number,
         trimType: trimType as 0 | 1,
-        title: r5 ? PTX_R5_FIELD_TEST_TITLE : PTX_CANDIDATE_TITLE,
+        title: r6 ? PTX_R6_FIELD_TEST_TITLE : r5 ? PTX_R5_FIELD_TEST_TITLE : PTX_CANDIDATE_TITLE,
         decimalPlaces: decimalPlaces as number,
         includeVectors: (includeVectors as boolean) === true ? true : undefined,
         supportsPositiveTrim: (supportsPositiveTrim as boolean) === true ? true : undefined,
@@ -362,9 +408,12 @@ export function resolvePtxCompilerRoute(profile: OutputCompatibilityProfile):
         ...(partsReqDimensionPolicy !== undefined ? { partsReqDimensionPolicy } : {}),
         ...(partsUdi !== undefined ? { partsUdi } : {}),
         ...(r5 ? { receiverPolicy: HPP250_CAD4_R5_CANDIDATE_RECEIVER_POLICY } : {}),
+        ...(patternTypePolicy !== undefined ? { patternTypePolicy } : {}),
+        ...(fieldSampleShape !== undefined ? { fieldSampleShape } : {}),
       },
       lineEnding,
       allowedFunctions,
+      rowShape: fieldSampleShape !== undefined ? 'field-sample-v1' : 'documented-width',
     },
     reasons,
   };
@@ -490,7 +539,7 @@ function serializeWithDocumentedCompiler(
   profile: OutputCompatibilityProfile,
 ): Uint8Array {
   const route = resolvePtxCompilerRoute(profile);
-  const r5 = isCadmatic4R5(profile);
+  const r5 = isCadmatic4ProductiveRoute(profile);
   const reasons: AdapterBlockReason[] = [...route.reasons];
   if (r5) {
     reasons.push(...r5LabelAuthorityReasons(job));
@@ -528,6 +577,7 @@ function serializeWithDocumentedCompiler(
         ? serializePtxDocumentBytesSpecChecked(compiled.document, {
             decimalPlaces: route.config.compileOptions.decimalPlaces,
             lineEnding: route.config.lineEnding,
+            rowShape: route.config.rowShape,
           })
         : serializePtxDocumentBytes(compiled.document, {
             decimalPlaces: route.config.compileOptions.decimalPlaces,
@@ -577,17 +627,30 @@ function serializeWithDocumentedCompiler(
  * (fail-closed: no projection/labels/frozen release identity ⇒ BLOCK, never
  * a fallback). r2/r3/r4 routing and the legacy route are unchanged and keep
  * their byte identities.
+ * v1.5.0 (#1769): routes ptx-cadmatic-4@r6 through the SAME r5 productive
+ * route plus two customer-sample decisions — longitudinal-rip-only patterns
+ * (a crosscut-first sheet BLOCKS; PATTERNS.TYPE 4 is never emitted) and the
+ * sample record shapes (JOBS.STATUS 1, JOBS/CUTS end at their last
+ * non-empty cell, PARTS_UDI with four INFO cells). TITLE
+ * GRANETE-R6-FIELD-TEST. r2–r5 routing and the legacy route are unchanged.
+ * Byte identity note: 1.5.0 also transliterates accented label text (NFD,
+ * combining marks dropped: Ñ → N) before the ASCII filter, for every route
+ * that emits labels. Historical r5 bytes are pinned to adapter 1.4.0, which
+ * is no longer produced (a persisted r5/1.4.0 selection resolves stale).
  */
 export const PTX_ADAPTER_IMPLEMENTATION_DESCRIPTOR = {
   postprocessorAdapterId: 'granete-ptx',
-  adapterVersion: '1.4.0',
+  adapterVersion: '1.5.0',
   producedFormatFamily: 'ptx',
-  generator: 'packages/excel/src/machines/ptxAdapter.ts@5',
+  generator: 'packages/excel/src/machines/ptxAdapter.ts@6',
   r4OffcutCode: 'empty-field-internal-region-id-not-serialized',
   r5Title: 'GRANETE-R5-FIELD-TEST',
   r5SerializationBoundary: 'strict-spec-preflight-checked-bytes-only',
   r5LabelAuthority: 'neutral-frozen-manufacturing-projection-fail-closed',
   r5ReceiverPolicy: 'HPP250-CAD4-R5-CANDIDATE',
+  r6Title: 'GRANETE-R6-FIELD-TEST',
+  r6PatternTypePolicy: 'longitudinal-rip-only',
+  r6FieldSampleShape: 'hpp250-samples-v1',
 } as const;
 
 /**
@@ -606,10 +669,17 @@ export const PTX_ADAPTER_1_3_0_HISTORICAL_IDENTITY = {
   implementationDigest: 'e856f8e88ba4deb7077ba24f4182378a8d706591bd8831affa0b45370d56584c',
 } as const;
 
-export const PTX_ADAPTER_INDUSTRIAL_CONTRACT = {
+/** granete-ptx@1.4.0 (#793, r5 route): immutable historical evidence. */
+export const PTX_ADAPTER_1_4_0_HISTORICAL_IDENTITY = {
+  postprocessorAdapterId: 'granete-ptx',
+  adapterVersion: '1.4.0',
   implementationDigest: '8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916',
+} as const;
+
+export const PTX_ADAPTER_INDUSTRIAL_CONTRACT = {
+  implementationDigest: '7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df',
   behaviorMarkers: {
-    compilerRoutes: ['ptx-cadmatic-4@r2', 'ptx-cadmatic-4@r3', 'ptx-cadmatic-4@r4', 'ptx-cadmatic-4@r5'],
+    compilerRoutes: ['ptx-cadmatic-4@r2', 'ptx-cadmatic-4@r3', 'ptx-cadmatic-4@r4', 'ptx-cadmatic-4@r5', 'ptx-cadmatic-4@r6'],
     r3TrimProjection: 'fixed-frame-trim-type-1-vectors-off',
     r3ReleaseScheduling: 'phase-2-rest-remnant-function-92-before-dependent-recut',
     r4OffcutQuantity: 'ofc-qty-1-92-paired-offcuts-only',
@@ -625,6 +695,9 @@ export const PTX_ADAPTER_INDUSTRIAL_CONTRACT = {
     r5LabelAuthority: 'neutral-frozen-release-projection-1-1-coverage-fail-closed',
     r5CncAuthority: 'drawing-barcode1-only-with-explicit-machining-frozen-scope',
     r5LegacyFallback: 'none-block-instead',
+    r6Title: 'granete-r6-field-test-21-chars-spec-limit-25',
+    r6PatternTypes: 'type-0-longitudinal-rip-only-crosscut-first-blocks',
+    r6RecordShapes: 'jobs-status-1-trailing-empty-cells-trimmed-udi-4-info-cells',
     readback: 'parser-plus-independent-cut-program-verifier',
     legacyRoute: 'ptx-generic@r1-only',
   },
@@ -644,26 +717,29 @@ export const PTX_ADAPTER_INDUSTRIAL_CONTRACT = {
     r5: {
       digest: '3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b',
     },
+    r6: {
+      digest: '5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7',
+    },
   },
   legacyGoldenBytesSha256: '544dcae574bc19e19f934f96b2ad1dc104a2d7b1f668262a83ae09df72510f09',
 } as const;
 
 export const PTX_POSTPROCESSOR_ADAPTER: PostprocessorAdapter<PtxResolvedCuttingJob> = {
   postprocessorAdapterId: 'granete-ptx',
-  adapterVersion: '1.4.0',
-  implementationDigest: '8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916',
+  adapterVersion: '1.5.0',
+  implementationDigest: '7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df',
   producedFormatFamily: 'ptx',
   requiredDimensions: PTX_REQUIRED_DIMENSIONS,
 
   canSerialize(job: PtxResolvedCuttingJob, profile: OutputCompatibilityProfile): AdapterReadiness {
-    const r5 = isCadmatic4R5(profile);
+    const r5 = isCadmatic4ProductiveRoute(profile);
     const reasons: AdapterBlockReason[] = [
       ...checkFormatFamily(profile, 'ptx'),
       ...checkRequiredDimensions(
         profile,
         profileUsesDocumentedPtxCompiler(profile)
           ? r5
-            ? [...PTX_COMPILER_REQUIRED_DIMENSIONS, ...PTX_COMPILER_R5_REQUIRED_DIMENSIONS]
+            ? documentedCompilerRequiredDimensions(profile)
             : PTX_COMPILER_REQUIRED_DIMENSIONS
           : PTX_REQUIRED_DIMENSIONS,
       ),

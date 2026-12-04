@@ -39,7 +39,9 @@ import {
   type ReleaseCuttingDemandView,
 } from '@granete/domain';
 
-export const R5_GATE_PROJECT_ID = 'ptx-793-field-gate';
+// #1769 F5: production JOBS.NAME is the project UUID (36 chars), so the
+// field pack exercises that exact shape (synthetic id, no real project).
+export const R5_GATE_PROJECT_ID = '1c0d7930-0000-4000-8000-0000000000a1';
 
 export const R5_GATE_RELEASE_ID = '1c0d7930-0000-4000-8000-0000000000f1';
 export const R5_GATE_DESIGN_REVISION_ID = '1c0d7930-0000-4000-8000-0000000000f2';
@@ -287,6 +289,8 @@ export const R5_GATE_PLAN_CONFIG: CutPlanConfig = {
   minRemnantWidthMm: 300,
   minRemnantLengthMm: 400,
   preferLongitudinalRips: true,
+  // #1769: the current CADmatic 4 output (r6) only accepts rip-first sheets.
+  requireLongitudinalRipFirst: true,
   heuristic: 'guillotine-hybrid',
 };
 
@@ -301,6 +305,7 @@ export interface R5GateFixture {
 /** Builds the full frozen release fixture through the REAL productive derivations. */
 export function buildR5GateFixture(
   demand: ReleaseCuttingDemandView = r5GateDemand(),
+  config: CutPlanConfig = R5_GATE_PLAN_CONFIG,
 ): R5GateFixture {
   const catalog = r5GateCatalog();
   const rows = releaseCutRowsFromDemand(demand, catalog);
@@ -308,7 +313,7 @@ export function buildR5GateFixture(
     R5_GATE_PROJECT_ID,
     rows,
     catalog.materials,
-    R5_GATE_PLAN_CONFIG,
+    config,
     'R793 Field Gate',
   );
   const planWithBase: CutPlan = {

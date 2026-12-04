@@ -1,5 +1,7 @@
 # PTX / CADmatic 4 — CADLink preflight, parser .RLT y field pack reproducible
 
+> **Nota 2026-12-03 (#1769):** r5 fue reemplazado por r6 antes de enviarse. El generador `r5ReviewFieldPack.generate.test.ts` pasó a `r6ReviewFieldPack.generate.test.ts` y el fixture del gate sirve a r6, así que los SHA r5 de este documento son registro histórico y ya no se pueden regenerar. Ver `14_candidato_r6.md` §6.
+
 > Addendum de implementación de #792 (fase R5-J del plan #787). Este documento
 > modela la fuente primaria CADLink, define el parser de resultados `.RLT`, el
 > catálogo versionado de errores, el diagnóstico Granete y el field pack

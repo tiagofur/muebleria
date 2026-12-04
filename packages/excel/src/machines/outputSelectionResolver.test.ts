@@ -18,6 +18,7 @@ import {
   MPR_WOODWOP_PROFILE,
   PTX_CADMATIC_4_PROFILE,
   PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   PTX_GENERIC_PROFILE,
 } from './profiles';
 import { PTX_ADAPTER_IMPLEMENTATION_DESCRIPTOR, PTX_POSTPROCESSOR_ADAPTER } from './ptxAdapter';
@@ -103,18 +104,18 @@ describe('resolveManufacturingOutputTarget', () => {
     expect(result.readiness.reasons).toEqual([]);
   });
 
-  it('CADmatic 4: la revisión candidata r5 resuelve lista; los pins históricos r1..r4 quedan stale sin fallback', () => {
+  it('CADmatic 4: la revisión candidata r6 resuelve lista; los pins históricos r1..r5 quedan stale sin fallback', () => {
     const current = resolveManufacturingOutputTarget(cuttingSelection('ptx-cadmatic-4'), 'cutting');
     expect(current.status).toBe('CONFIGURED');
     if (current.status !== 'CONFIGURED') return;
-    expect(current.profileLabel).toBe('ptx-cadmatic-4@r5');
+    expect(current.profileLabel).toBe('ptx-cadmatic-4@r6');
     expect(current.supportStatus).toBe('NOT_TESTED');
     // Catalog-level readiness: dimensions are evidenced. The job-level label
     // authority gate is evaluated against the real job (tests below).
     expect(current.readiness.ready).toBe(true);
     expect(current.readiness.reasons).toEqual([]);
 
-    for (const staleRevision of ['r1', 'r2', 'r3', 'r4']) {
+    for (const staleRevision of ['r1', 'r2', 'r3', 'r4', 'r5']) {
       const stale = {
         ...cuttingSelection('ptx-cadmatic-4'),
         outputCompatibilityProfileRevisionId: staleRevision,
@@ -207,7 +208,7 @@ describe('resolveManufacturingOutputTarget', () => {
     const result = resolveManufacturingOutputTarget(historical, 'cutting');
     expect(result.status).toBe('CONFIGURED');
     if (result.status !== 'CONFIGURED') return;
-    expect(result.profileLabel).toBe('ptx-cadmatic-4@r5');
+    expect(result.profileLabel).toBe('ptx-cadmatic-4@r6');
     expect(result.readiness.ready).toBe(false);
     expect(result.readiness.reasons[0]?.detail).toContain('sin digest histórico');
   });
@@ -224,7 +225,7 @@ describe('resolveManufacturingOutputTarget', () => {
 
   it('r5: readiness contra el CutPlan activo exige la autoridad de etiquetas; con ella ready=true genera sin otro fallo', async () => {
     const { plan, projection } = buildR5GateFixture();
-    const selection = r5GateSelection(PTX_POSTPROCESSOR_ADAPTER, PTX_CADMATIC_4_R5_PROFILE);
+    const selection = r5GateSelection(PTX_POSTPROCESSOR_ADAPTER, PTX_CADMATIC_4_R6_PROFILE);
     // Bare readiness (no label authority on the synthetic job) BLOCKS with
     // the specific r5 gate — never a silent generic fallback.
     const bare = evaluateSelectedCuttingOutputReadiness(plan, selection);
@@ -250,7 +251,7 @@ describe('resolveManufacturingOutputTarget', () => {
         index === 0 ? { ...sheet, cutProgram: undefined } : sheet,
       ),
     };
-    const selection = r5GateSelection(PTX_POSTPROCESSOR_ADAPTER, PTX_CADMATIC_4_R5_PROFILE);
+    const selection = r5GateSelection(PTX_POSTPROCESSOR_ADAPTER, PTX_CADMATIC_4_R6_PROFILE);
     // Bare readiness surfaces the label-authority gate first (fail-closed
     // ordering); with labels the compile preflight surfaces the exact cause.
     const bare = evaluateSelectedCuttingOutputReadiness(invalid, selection);

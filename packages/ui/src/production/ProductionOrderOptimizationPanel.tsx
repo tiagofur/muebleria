@@ -50,6 +50,16 @@ export interface CuttingOutputTargetView {
   readonly blockerMessage: string;
   readonly blockerCode?: string;
   readonly recoveryHint?: string;
+  /**
+   * #1769: the selected output only accepts sheets that open with a
+   * longitudinal rip; the plan generated here must respect it.
+   */
+  readonly requiresLongitudinalRipFirst?: boolean;
+  /**
+   * #1769: the selected output was never validated on the machine — the
+   * download must say so where it happens, not only in Settings.
+   */
+  readonly notMachineValidated?: boolean;
 }
 
 export type ProductionOrderOptimizationPanelProps = {
@@ -248,6 +258,11 @@ export function ProductionOrderOptimizationPanel({
     ).filter((s) => s.estimatedSheets > 0);
   }, [summary, catalog]);
 
+  // #1769 review: a demand the optimizer cannot represent (e.g. a piece as
+  // wide as the board under a rip-first output) shows its named reason here
+  // instead of escaping the click handler.
+  const [generateError, setGenerateError] = useState<string | null>(null);
+
   const handleGenerateCutPlan = () => {
     // #739 review — canonical generation REQUIRES the verified frozen base:
     // loading/error/absent demand never authorizes a plan from live rows.
@@ -266,18 +281,32 @@ export function ProductionOrderOptimizationPanel({
       minRemnantLengthMm: DEFAULT_CUT_PLAN_CONFIG.minRemnantLengthMm,
       minRemnantWidthMm: DEFAULT_CUT_PLAN_CONFIG.minRemnantWidthMm,
       preferLongitudinalRips: true,
+      ...(cuttingOutputTarget?.requiresLongitudinalRipFirst === true
+        ? { requireLongitudinalRipFirst: true }
+        : {}),
       heuristic: 'guillotine-hybrid',
       cutStrategy,
       ...(cutStrategy === 'cnc-nesting' ? { toolSpacingMm: Math.max(0, toolSpacingMm) } : {}),
     };
 
-    const generated = optimizeCutPlan(
-      project.id,
-      cutRows,
-      catalog?.materials ?? [],
-      config,
-      project.name,
-    );
+    let generated: ReturnType<typeof optimizeCutPlan>;
+    try {
+      generated = optimizeCutPlan(
+        project.id,
+        cutRows,
+        catalog?.materials ?? [],
+        config,
+        project.name,
+      );
+    } catch (error) {
+      setGenerateError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'No se pudo generar el plan de corte con esta demanda.',
+      );
+      return;
+    }
+    setGenerateError(null);
     // #739 — a plan generated from the frozen demand carries its exact
     // release pin: changing the liberation invalidates the plan, never
     // retargets it.
@@ -630,6 +659,15 @@ export function ProductionOrderOptimizationPanel({
           >
             {canonicalBlockedReason ?? 'El despiece congelado de la liberación no está verificado.'}{' '}
             No se puede generar ni exportar un plan para esta liberación hasta verificar su despiece exacto.
+          </p>
+        ) : null}
+        {generateError ? (
+          <p
+            role="alert"
+            data-testid="prod-opt-generate-error"
+            style={{ margin: '8px 0 0', fontSize: '0.9em', fontWeight: 500, color: 'var(--danger-700, #991b1b)' }}
+          >
+            {generateError}
           </p>
         ) : null}
         {saveState.kind === 'saving' ? (
@@ -1085,10 +1123,12 @@ export function ProductionOrderOptimizationPanel({
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                     <span style={{ fontSize: '1.2em' }}>⚡</span>
-                    <strong style={{ fontSize: '0.95em' }}>PTX Seccionadoras (SCM / Homag / Biesse)</strong>
+                    <strong style={{ fontSize: '0.95em' }}>Programa de corte para seccionadora (PTX)</strong>
                   </div>
+                  {/* #1769 F4: no brand list here — compatibility is whatever
+                      the configured output proves, never this header. */}
                   <p style={{ margin: '4px 0 8px', fontSize: '0.82em', color: 'var(--text-muted)', lineHeight: 1.35 }}>
-                    Patrón de corte pre-optimizado v1.14 para seccionadoras automáticas SCM (Maestro Cut / WinCut), Homag (Cut Rite), Biesse (Selco) y Giben.
+                    Patrón de corte pre-optimizado para la salida de máquina configurada.
                   </p>
                   {/* Salida configurada (#591): derivada del MachineOutputSelection
                       real — nunca compatibilidad inventada. */}
@@ -1108,6 +1148,23 @@ export function ProductionOrderOptimizationPanel({
                       <strong style={{ color: 'var(--text-primary)' }}>PTX genérico v1.14 (sin salida de máquina configurada)</strong>
                     )}
                   </p>
+                  {activeCuttingOutputTarget?.notMachineValidated ? (
+                    <p
+                      className="field-hint"
+                      style={{ margin: '0 0 8px', fontSize: '0.8em', color: 'var(--warning-700)' }}
+                      data-testid="prod-opt-cutting-output-candidate"
+                    >
+                      Candidato — no validado en máquina. Probá el archivo en la máquina antes de cortar.
+                    </p>
+                  ) : null}
+                  {activeCuttingOutputTarget?.requiresLongitudinalRipFirst ? (
+                    <p
+                      style={{ margin: '0 0 8px', fontSize: '0.8em', color: 'var(--text-muted)' }}
+                      data-testid="prod-opt-cutting-output-rip-first"
+                    >
+                      Esta salida exige que cada hoja empiece con un corte longitudinal; el plan se genera así.
+                    </p>
+                  ) : null}
                   {activeCuttingOutputTarget && !activeCuttingOutputTarget.ready ? (
                     <p
                       role="alert"

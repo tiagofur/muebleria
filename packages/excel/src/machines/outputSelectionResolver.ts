@@ -26,7 +26,7 @@ import {
   KDT_FLEXDRILL_1200_PROFILE,
   MPR_WOODWOP_PROFILE,
   PTX_CADMATIC_3_PROFILE,
-  PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   PTX_CADMATIC_5_PROFILE,
   PTX_GENERIC_PROFILE,
   SAW_HOMAG_PROFILE,
@@ -49,13 +49,12 @@ export const KNOWN_MACHINE_PROFILES: readonly ClientMachineProfileData[] = [
 export const KNOWN_OUTPUT_PROFILES: readonly OutputCompatibilityProfile[] = [
   PTX_GENERIC_PROFILE,
   PTX_CADMATIC_3_PROFILE,
-  // r5 (#793, productive final-gate candidate: strict spec preflight +
-  // frozen label authority + receiver policy) is the CURRENT selectable
-  // revision of the CADmatic 4 profile. r1..r4 keep existing as immutable
-  // historical constants (PTX_CADMATIC_4_R4_PROFILE stays exported for
-  // history/tests), and selections pinned to them surface an actionable
-  // stale-revision blocker — never an automatic retarget to r5.
-  PTX_CADMATIC_4_R5_PROFILE,
+  // r6 (#1769: r5 + rip-first patterns + customer-sample record shapes) is
+  // the CURRENT selectable revision of the CADmatic 4 profile. r1..r5 keep
+  // existing as immutable historical constants (exported for history/tests),
+  // and selections pinned to them surface an actionable stale-revision
+  // blocker — never an automatic retarget to r6.
+  PTX_CADMATIC_4_R6_PROFILE,
   PTX_CADMATIC_5_PROFILE,
   SAW_HOMAG_PROFILE,
   MPR_WOODWOP_PROFILE,
@@ -229,6 +228,7 @@ export function resolveManufacturingOutputTarget(
       ? `${adapterExact.postprocessorAdapterId} · ${adapterExact.adapterVersion}`
       : `${selection.postprocessorAdapterId} · ${selection.postprocessorAdapterVersion}`,
     supportStatus: profile?.supportStatus ?? 'NOT_TESTED',
+    requiresLongitudinalRipFirst: profile?.dimensions.patternTypePolicy === 'longitudinal-rip-only',
     readiness: { ready: reasons.length === 0, reasons },
   };
 }
@@ -368,12 +368,12 @@ export async function generateSelectedCuttingOutput(
   const adapter = adapterForFamily(profile.formatFamily)!;
   const kind = profile.formatFamily === 'ptx' ? ('ptx' as const) : ('saw' as const);
   const extension = String(profile.dimensions.fileExtension ?? 'pending');
-  // #781 r4 / #793 r5: the CADmatic 4 industrial lanes use the conservative
-  // short ASCII industrial file name; every other revision keeps the human
-  // name.
+  // #781 r4 / #793 r5 / #1769 r6: the CADmatic 4 industrial lanes use the
+  // conservative short ASCII industrial file name; every other revision
+  // keeps the human name.
   const useIndustrialNaming =
     profile.ref.outputCompatibilityProfileId === 'ptx-cadmatic-4' &&
-    (profile.ref.revisionId === 'r4' || profile.ref.revisionId === 'r5');
+    (profile.ref.revisionId === 'r4' || profile.ref.revisionId === 'r5' || profile.ref.revisionId === 'r6');
 
   // #793 — map the frozen neutral projection to the PTX label data ONCE (the
   // mapper is the only sanctioned producer; its fail-closed gates surface

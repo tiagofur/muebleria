@@ -4,6 +4,8 @@ import { buildFixtureCuttingJob } from './machineOutputFixtures';
 import {
   PTX_ADAPTER_1_3_0_HISTORICAL_IDENTITY,
   PTX_ADAPTER_INDUSTRIAL_CONTRACT,
+  PTX_ADAPTER_1_4_0_HISTORICAL_IDENTITY,
+  PTX_R6_FIELD_TEST_TITLE,
   PTX_ADAPTER_IMPLEMENTATION_DESCRIPTOR,
   PTX_POSTPROCESSOR_ADAPTER,
   PTX_R5_FIELD_TEST_TITLE,
@@ -16,6 +18,7 @@ import {
   PTX_CADMATIC_4_R3_PROFILE,
   PTX_CADMATIC_4_R4_PROFILE,
   PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   PTX_CADMATIC_5_PROFILE,
   PTX_GENERIC_PROFILE,
   SAW_HOMAG_PROFILE,
@@ -163,7 +166,7 @@ describe('PTX_POSTPROCESSOR_ADAPTER', () => {
     expect(r5.allowedFunctions).toEqual([0, 1, 2, 3, 92]);
     expect(PTX_R5_FIELD_TEST_TITLE.length).toBeLessThanOrEqual(25);
     expect(contract.behaviorMarkers).toEqual({
-      compilerRoutes: ['ptx-cadmatic-4@r2', 'ptx-cadmatic-4@r3', 'ptx-cadmatic-4@r4', 'ptx-cadmatic-4@r5'],
+      compilerRoutes: ['ptx-cadmatic-4@r2', 'ptx-cadmatic-4@r3', 'ptx-cadmatic-4@r4', 'ptx-cadmatic-4@r5', 'ptx-cadmatic-4@r6'],
       r3TrimProjection: 'fixed-frame-trim-type-1-vectors-off',
       r3ReleaseScheduling: 'phase-2-rest-remnant-function-92-before-dependent-recut',
       r4OffcutQuantity: 'ofc-qty-1-92-paired-offcuts-only',
@@ -179,10 +182,20 @@ describe('PTX_POSTPROCESSOR_ADAPTER', () => {
       r5LabelAuthority: 'neutral-frozen-release-projection-1-1-coverage-fail-closed',
       r5CncAuthority: 'drawing-barcode1-only-with-explicit-machining-frozen-scope',
       r5LegacyFallback: 'none-block-instead',
+      r6Title: 'granete-r6-field-test-21-chars-spec-limit-25',
+      r6PatternTypes: 'type-0-longitudinal-rip-only-crosscut-first-blocks',
+      r6RecordShapes: 'jobs-status-1-trailing-empty-cells-trimmed-udi-4-info-cells',
       readback: 'parser-plus-independent-cut-program-verifier',
       legacyRoute: 'ptx-generic@r1-only',
     });
     expect(contract.profiles.r5.digest).toBe(PTX_CADMATIC_4_R5_PROFILE.digest);
+    expect(contract.profiles.r6.digest).toBe(PTX_CADMATIC_4_R6_PROFILE.digest);
+    // #1769: r6 adds exactly its two customer-sample decisions on r5.
+    const r6 = resolvePtxCompilerRoute(PTX_CADMATIC_4_R6_PROFILE).config!;
+    expect(r6.compileOptions.patternTypePolicy).toBe('longitudinal-rip-only');
+    expect(r6.compileOptions.fieldSampleShape).toBe('hpp250-samples-v1');
+    expect(r6.rowShape).toBe('field-sample-v1');
+    expect(r6.compileOptions.title).toBe(PTX_R6_FIELD_TEST_TITLE);
     // #793 §18: the 1.3.0 identity stays recorded as immutable evidence and
     // a persisted r4/1.3.0 selection surfaces stale blockers, never a
     // silent retarget.
@@ -191,7 +204,12 @@ describe('PTX_POSTPROCESSOR_ADAPTER', () => {
       adapterVersion: '1.3.0',
       implementationDigest: 'e856f8e88ba4deb7077ba24f4182378a8d706591bd8831affa0b45370d56584c',
     });
-    expect(PTX_POSTPROCESSOR_ADAPTER.adapterVersion).toBe('1.4.0');
+    expect(PTX_ADAPTER_1_4_0_HISTORICAL_IDENTITY).toEqual({
+      postprocessorAdapterId: 'granete-ptx',
+      adapterVersion: '1.4.0',
+      implementationDigest: '8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916',
+    });
+    expect(PTX_POSTPROCESSOR_ADAPTER.adapterVersion).toBe('1.5.0');
   });
 
   it('requires exactly the dimensions the serializer consumes', () => {

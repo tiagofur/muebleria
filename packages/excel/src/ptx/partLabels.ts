@@ -236,11 +236,16 @@ function auxiliaryText(value: string | undefined, field: string, code: string): 
   return filtered === '' ? undefined : filtered;
 }
 
-/** Auxiliary label text: printable-ASCII filter; empty result stays undefined (empty cell). */
+/**
+ * Auxiliary label text: printable ASCII. Accented Latin letters are
+ * transliterated first (#1769: «Cajón» → «Cajon», «Baño» → «Bano»), then any
+ * remaining non-printable character is dropped; an empty result stays
+ * undefined (empty cell). Identity fields never pass through here.
+ */
 function requireAsciiFilter(value: string, field: string, code: string): string {
   if (isPrintableAscii(value)) return value;
   let out = '';
-  for (const ch of value) {
+  for (const ch of value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')) {
     const c = ch.charCodeAt(0);
     if (c >= 32 && c <= 126) out += ch;
   }

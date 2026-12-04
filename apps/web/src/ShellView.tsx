@@ -1004,6 +1004,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     componentSideAssignments,
     editingComponentId,
     engManufacturingLabels,
+    engManufacturingLabelsError,
     engPartLabels,
     engineeringCommandBusy,
     engineeringCommandError,
@@ -1782,7 +1783,27 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                   }
                 : undefined
             }
-            resolveCuttingOutputTarget={resolveCuttingOutputTarget}
+            resolveCuttingOutputTarget={
+              resolveCuttingOutputTarget && engManufacturingLabelsError
+                ? (plan, ...rest: unknown[]) => {
+                    // The panel forwards its labels as a second argument.
+                    const target = (
+                      resolveCuttingOutputTarget as (
+                        ...args: unknown[]
+                      ) => ReturnType<NonNullable<typeof resolveCuttingOutputTarget>>
+                    )(plan, ...rest);
+                    // #1769 F6: name the real cause of the missing label authority.
+                    return target && target.blockerCode === 'ptx_compile.label_authority_missing'
+                      ? {
+                          ...target,
+                          // Keep every reason the resolver gave; add the real cause.
+                          blockerMessage: `${target.blockerMessage} Causa: ${engManufacturingLabelsError}`,
+                          recoveryHint: 'Volvé a liberar la producción para congelar los códigos de las piezas.',
+                        }
+                      : target;
+                  }
+                : resolveCuttingOutputTarget
+            }
             canImportNesting={canMarkProduced || canExportProductionUnion}
             onImportNesting={(result) => { importNestingResult(engProject.id, result); }}
             exportBusy={exportBusy}

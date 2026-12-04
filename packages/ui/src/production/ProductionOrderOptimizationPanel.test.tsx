@@ -474,6 +474,113 @@ describe('ProductionOrderOptimizationPanel — export PTX: salida configurada, m
     );
   });
 
+  it('#1769: una salida no validada en máquina lo dice junto a la descarga, y avisa el corte longitudinal primero', () => {
+    render(
+      <ProductionOrderOptimizationPanel
+        project={{ ...project(), cutPlan: cutPlanFixture('saw-guillotine') }}
+        catalog={null}
+        cutRows={[]}
+        cuttingOutputTarget={{
+          status: 'configured-ready',
+          machineLabel: 'HOLZMA (HOMAG) HPP 250',
+          formatLabel: 'PTX',
+          profileLabel: 'ptx-cadmatic-4@r6',
+          ready: true,
+          blockerMessage: '',
+          notMachineValidated: true,
+          requiresLongitudinalRipFirst: true,
+        }}
+      />,
+    );
+    expect(screen.getByTestId('prod-opt-cutting-output-candidate').textContent).toContain(
+      'Candidato — no validado en máquina',
+    );
+    expect(screen.getByTestId('prod-opt-cutting-output-rip-first')).toBeTruthy();
+  });
+
+  it('#1769: una salida validada no muestra el aviso de candidato', () => {
+    render(
+      <ProductionOrderOptimizationPanel
+        project={{ ...project(), cutPlan: cutPlanFixture('saw-guillotine') }}
+        catalog={null}
+        cutRows={[]}
+        cuttingOutputTarget={{
+          status: 'configured-ready',
+          machineLabel: 'HOLZMA (HOMAG) HPP 250',
+          formatLabel: 'PTX',
+          profileLabel: 'ptx-cadmatic-4@r6',
+          ready: true,
+          blockerMessage: '',
+          notMachineValidated: false,
+        }}
+      />,
+    );
+    expect(screen.queryByTestId('prod-opt-cutting-output-candidate')).toBeNull();
+    expect(screen.queryByTestId('prod-opt-cutting-output-rip-first')).toBeNull();
+  });
+
+  const ripFirstTarget = {
+    status: 'configured-ready' as const,
+    machineLabel: 'HOLZMA (HOMAG) HPP 250',
+    formatLabel: 'PTX',
+    profileLabel: 'ptx-cadmatic-4@r6',
+    ready: true,
+    blockerMessage: '',
+    notMachineValidated: true,
+    requiresLongitudinalRipFirst: true,
+  };
+
+  it('#1769: con salida de corte longitudinal primero, el plan generado abre cada hoja con un corte en Y', () => {
+    const saved: CutPlan[] = [];
+    render(
+      <ProductionOrderOptimizationPanel
+        project={project()}
+        catalog={fixtureCatalog()}
+        cutRows={[720, 560, 400, 300, 1800, 950].map((lengthMm, i): ProductionCutRow => ({
+          description: `P${i}`, partCode: `P${i}`, partName: 'Pieza', moduleCode: 'M01',
+          materialName: 'MDF Blanco 18mm', lengthMm, widthMm: 300 + i * 70,
+          quantity: 2, grain: 0, L1: 0, L2: 0, W1: 0, W2: 0,
+        }))}
+        cuttingOutputTarget={ripFirstTarget}
+        onSaveCutPlan={(plan) => {
+          saved.push(plan);
+          return { ok: true } as never;
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('prod-opt-generate'));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar Plan/i }));
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.config.requireLongitudinalRipFirst).toBe(true);
+    const axes = saved[0]!.sheets.map(
+      (sheet) => sheet.cutProgram!.divisions.find((division) => division.trim !== true)?.axis,
+    );
+    expect(axes.length).toBeGreaterThan(0);
+    expect(axes.every((axis) => axis === 'y')).toBe(true);
+  });
+
+  it('#1769: una pieza con veta que ocupa todo el ancho útil bloquea con su nombre, sin romper el panel', () => {
+    render(
+      <ProductionOrderOptimizationPanel
+        project={project()}
+        catalog={fixtureCatalog()}
+        cutRows={[
+          {
+            description: 'COST-1 · Costado', partCode: 'COST-1', partName: 'Costado', moduleCode: 'M01',
+            materialName: 'MDF Blanco 18mm', lengthMm: 800, widthMm: 1810,
+            quantity: 1, grain: 1, L1: 0, L2: 0, W1: 0, W2: 0,
+          },
+        ]}
+        cuttingOutputTarget={ripFirstTarget}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('prod-opt-generate'));
+    const error = screen.getByTestId('prod-opt-generate-error');
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(error.textContent).toContain('COST-1');
+    expect(error.textContent).toContain('todo el ancho útil');
+  });
+
   it('salida configurada bloqueada: muestra la razón ANTES de descargar y deshabilita el botón', () => {
     render(
       <ProductionOrderOptimizationPanel

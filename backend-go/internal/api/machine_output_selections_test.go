@@ -43,8 +43,8 @@ func validCuttingSelectionAPI() domain.MachineOutputSelection {
 			return &value
 		}(),
 		AdapterID:                   "granete-ptx",
-		AdapterVersion:              "1.4.0",
-		AdapterImplementationDigest: "8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916",
+		AdapterVersion:              "1.5.0",
+		AdapterImplementationDigest: "7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df",
 	}
 }
 

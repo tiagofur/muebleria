@@ -165,6 +165,32 @@ describe('buildProductionPackExport (Issue #134)', () => {
     expect(Object.keys(zip.files)).not.toContain('seccionadora_Demo_plantilla.ptx');
     expect(selected).toHaveBeenCalledWith(project.cutPlan, cadmatic4Selection, 'unified');
     expect(legacy).not.toHaveBeenCalled();
+    // #1769: a manifest without VALIDATED status marks the pack as carrying a candidate.
+    expect(result.includesMachineCandidate).toBe(true);
+  });
+
+  it('#1769: a field-validated selected output is not flagged as candidate', async () => {
+    const { seed, project } = projectWithCutPlan();
+    const selected = vi.fn(async () => [
+      {
+        artifact: {
+          artifactId: 'cad4-validated',
+          kind: 'ptx' as const,
+          schemaVersion: 'granete.ptx.v1',
+          fileName: 'corte-validado.ptx',
+          bytes: new TextEncoder().encode('VALIDATED'),
+          sha256: 'validated',
+        },
+        manifest: { validationStatus: 'VALIDATED' },
+        manifestJson: '{}\n',
+      },
+    ] as never);
+    const result = await buildProductionPackExport(project, seed.catalog, undefined, {
+      cuttingOutputState: { status: 'configured', scopeKey: 'org-a', selection: cadmatic4Selection },
+      generateSelected: selected,
+      generateLegacy: vi.fn(),
+    });
+    expect(result.ok && result.includesMachineCandidate).toBe(false);
   });
 
   it('blocked selection blocks the Production Pack without invoking legacy', async () => {
@@ -209,6 +235,7 @@ describe('buildProductionPackExport (Issue #134)', () => {
     );
     expect(legacy).toHaveBeenCalledTimes(1);
     expect(selected).not.toHaveBeenCalled();
+    expect(result.includesMachineCandidate).toBe(false);
   });
 });
 

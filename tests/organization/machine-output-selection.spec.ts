@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { optimizeCutPlan, type CutPlan } from '@granete/domain';
 import {
   PTX_CADMATIC_4_R3_PROFILE,
-  PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   resolvePtxCompilerRoute,
 } from '@granete/excel';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
@@ -15,7 +15,7 @@ import { TotpProvider, secretFromProvisioningUri } from './support/totp';
  * the factory pins the EXACT machine/profile/adapter tuple per operation,
  * it survives reload, the resolver read model returns only that target, a
  * blocked CADmatic 3 selection produces blockers (never a silent fallback to
- * ptx-generic), the CADmatic 4 r5 candidate pins fail closed without label
+ * ptx-generic), the CADmatic 4 r6 candidate pins fail closed without label
  * authority (verifiable r5 bytes come from the release flow spec), stale
  * writes conflict, and org B never sees org A's config.
  */
@@ -28,15 +28,15 @@ const CUTTING_GENERIC = {
   outputProfileRevisionId: 'r1',
   outputProfileDigest: 'd05d279e6c1e40ccb1fc9995d5e5d6c1b54112af5b62e91ba2275912872d4595',
   adapterId: 'granete-ptx',
-  adapterVersion: '1.4.0',
-  adapterImplementationDigest: '8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916',
+  adapterVersion: '1.5.0',
+  adapterImplementationDigest: '7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df',
 } as const;
 
 const CUTTING_CADMATIC4_CANDIDATE = {
   ...CUTTING_GENERIC,
   outputProfileId: 'ptx-cadmatic-4',
-  outputProfileRevisionId: 'r5',
-  outputProfileDigest: '3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b',
+  outputProfileRevisionId: 'r6',
+  outputProfileDigest: '5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7',
 } as const;
 const EXPORT_PROJECT_ID = '77777777-6910-4691-8691-777777777777';
 const EXPORT_PROJECT_B_ID = '77777777-6911-4691-8691-777777777777';
@@ -149,7 +149,7 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     await page.getByText('Detalle técnico').click();
     const tech = page.getByTestId('machine-output-cutting');
     await expect(tech.getByText('profile: ptx-generic@r1')).toBeVisible();
-    await expect(tech.getByText('adapter: granete-ptx@1.4.0')).toBeVisible();
+    await expect(tech.getByText('adapter: granete-ptx@1.5.0')).toBeVisible();
 
     // Server read model: exactly ONE configured target, no blockers.
     const readModel = await repository.getMachineOutputSelections();
@@ -235,14 +235,14 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     expect(machining!.selection.selection.outputCompatibilityProfileRevisionId).toBe('r2');
   });
 
-  test('CADmatic 4 r5 candidate: settings pin + candidate copy + fail-closed export without label authority', async ({ page }) => {
+  test('CADmatic 4 r6 candidate: settings pin + candidate copy + fail-closed export without label authority', async ({ page }) => {
     test.setTimeout(90_000);
 
     const { repository } = await api();
     await loginToA(page);
     await openEngineeringSettings(page);
     // Switching is an explicit user action — never an automatic fallback.
-    await saveCuttingSelection(page, repository, 'HOLZMA (HOMAG) HPP 250', 'PTX · CADmatic 4 · r5', 'ptx-cadmatic-4');
+    await saveCuttingSelection(page, repository, 'HOLZMA (HOMAG) HPP 250', 'PTX · CADmatic 4 · r6', 'ptx-cadmatic-4');
     await page.reload();
     await page.getByTestId('settings-tab-tab-produccion').click();
 
@@ -256,7 +256,7 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     const readModel = await repository.getMachineOutputSelections();
     const cutting = readModel.selections.find((s) => s.selection.selection.operation === 'cutting');
     expect(cutting!.selection.selection.outputCompatibilityProfileId).toBe('ptx-cadmatic-4');
-    expect(cutting!.selection.selection.outputCompatibilityProfileRevisionId).toBe('r5');
+    expect(cutting!.selection.selection.outputCompatibilityProfileRevisionId).toBe('r6');
     expect(cutting!.blockers).toEqual([]);
     expect(cutting!.supportStatus).toBe('NOT_TESTED');
 
@@ -274,10 +274,10 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     await expect(page.getByTestId('prod-opt-export-ptx')).toBeDisabled();
     // The r5 route config itself stays healthy (dimensions evidenced): the
     // blocker is the missing frozen label authority, not the profile.
-    const route = resolvePtxCompilerRoute(PTX_CADMATIC_4_R5_PROFILE);
+    const route = resolvePtxCompilerRoute(PTX_CADMATIC_4_R6_PROFILE);
     expect(route.reasons).toEqual([]);
     expect(route.config).toBeDefined();
-    expect(route.config!.compileOptions.title).toBe('GRANETE-R5-FIELD-TEST');
+    expect(route.config!.compileOptions.title).toBe('GRANETE-R6-FIELD-TEST');
   });
 
   test('CADmatic 4 blocks an invalid active CutPlan before download', async ({ page }) => {
@@ -285,7 +285,7 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     const { repository } = await api();
     await loginToA(page);
     await openEngineeringSettings(page);
-    await saveCuttingSelection(page, repository, 'HOLZMA (HOMAG) HPP 250', 'PTX · CADmatic 4 · r5', 'ptx-cadmatic-4');
+    await saveCuttingSelection(page, repository, 'HOLZMA (HOMAG) HPP 250', 'PTX · CADmatic 4 · r6', 'ptx-cadmatic-4');
     const valid = await seedCuttingProject(repository, BLOCKED_PROJECT_ID);
     await repository.saveProject({
       id: BLOCKED_PROJECT_ID,
@@ -416,13 +416,13 @@ test.describe.serial('Machine output selection readiness/provenance (#692) brows
     const bRead = await bRepository.getMachineOutputSelections();
     const bCutting = bRead.selections.find((s) => s.selection.selection.operation === 'cutting');
     expect(bCutting?.selection.selection.outputCompatibilityProfileId).toBe('ptx-cadmatic-4');
-    expect(bCutting?.selection.selection.outputCompatibilityProfileRevisionId).toBe('r5');
+    expect(bCutting?.selection.selection.outputCompatibilityProfileRevisionId).toBe('r6');
     // Org B's own settings UI still shows ITS exact pinned selection (the
     // org A late response never substituted it).
     await page.goto('/settings');
     await page.getByTestId('settings-tab-tab-produccion').click();
     await expect(page.getByTestId('machine-output-cutting-profile')).toHaveValue(
-      `ptx-cadmatic-4@r5#${CUTTING_CADMATIC4_CANDIDATE.outputProfileDigest}`,
+      `ptx-cadmatic-4@r6#${CUTTING_CADMATIC4_CANDIDATE.outputProfileDigest}`,
     );
   });
 

@@ -972,6 +972,24 @@ El plano sigue dibujando el muro del diseño: el aviso no cambia nada por sí
 solo ni frena la liberación. Corregí el diseño en SketchUp y publicalo de
 nuevo, o volvé a medir.
 
+### 9.2 Programa para la seccionadora (PTX)
+
+Si en **Configuración → Producción** elegiste una salida de corte para la
+seccionadora, el plan de corte se genera y se descarga para esa máquina.
+
+1. En **Ingeniería → Optimización**, el recuadro **Programa de corte para
+   seccionadora (PTX)** muestra la máquina y la salida elegidas.
+2. Algunas salidas (por ejemplo **PTX · CADmatic 4**) exigen que cada tablero
+   empiece con un **corte longitudinal**. El recuadro lo avisa y
+   **Generar Plan de Corte 2D** arma el plan así, sin que tengas que tocar
+   nada.
+3. Si una pieza ocupa **todo el ancho útil** del tablero, ese plan no se
+   puede cortar con corte longitudinal primero. Granete lo dice con el nombre
+   de la pieza: reducí su ancho o el refilado, o usá un tablero más ancho.
+4. Mientras la salida no esté probada en tu máquina, el recuadro dice
+   **Candidato — no validado en máquina**. La descarga del PTX y la del pack de
+   producción lo repiten. Probá el archivo en la máquina antes de cortar.
+
 ## 10. Vitrina y clientes
 
 - **Vitrina:** catálogo comercial por fotos, sin costos, para mostrar al

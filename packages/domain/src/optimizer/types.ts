@@ -66,6 +66,13 @@ export interface CutPlanConfig {
   /** When true, prefers longitudinal strip cuts first (rip cuts along length) */
   readonly preferLongitudinalRips: boolean;
   /**
+   * When true, every sheet must START with a longitudinal rip: only the
+   * rip-first strategies compete (best-fit with Y-first splits and strip).
+   * Set from the selected cutting output when its receiver only accepts
+   * rip-first patterns (PTX CADmatic 4 r6, #1769). Absent keeps all three.
+   */
+  readonly requireLongitudinalRipFirst?: boolean;
+  /**
    * Cutting strategy dispatch (default 'saw-guillotine'). 'cnc-nesting' packs
    * pieces with the MaxRects engine using tool spacing instead of saw kerf.
    */

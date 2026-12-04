@@ -128,14 +128,14 @@ const MachineOutputCatalogJSON = `{
   "outputProfiles": [
     {"outputCompatibilityProfileId": "ptx-generic", "revisionId": "r1", "formatFamily": "ptx", "supportStatus": "NOT_TESTED", "digest": "d05d279e6c1e40ccb1fc9995d5e5d6c1b54112af5b62e91ba2275912872d4595"},
     {"outputCompatibilityProfileId": "ptx-cadmatic-3", "revisionId": "r1", "formatFamily": "ptx", "supportStatus": "NOT_TESTED", "digest": "c4ef85133a395b051da68a8411917217eba167a47950482270b202b160b9b7d1"},
-    {"outputCompatibilityProfileId": "ptx-cadmatic-4", "revisionId": "r5", "formatFamily": "ptx", "supportStatus": "NOT_TESTED", "digest": "3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b"},
+    {"outputCompatibilityProfileId": "ptx-cadmatic-4", "revisionId": "r6", "formatFamily": "ptx", "supportStatus": "NOT_TESTED", "digest": "5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7"},
     {"outputCompatibilityProfileId": "ptx-cadmatic-5", "revisionId": "r1", "formatFamily": "ptx", "supportStatus": "NOT_TESTED", "digest": "0679fada5b4d97ee5f2ec173d5c7ddebbf14cd8b226bf1ebe12ff95da9288bc1"},
     {"outputCompatibilityProfileId": "saw-homag", "revisionId": "r1", "formatFamily": "saw", "supportStatus": "NOT_TESTED", "digest": "2cccceea22fbba8ec7c7df948473b8cb713223f0de1c3d07216e5614c7c3e112"},
     {"outputCompatibilityProfileId": "mpr-woodwop", "revisionId": "r2", "formatFamily": "mpr", "supportStatus": "NOT_TESTED", "digest": "0f6cd2d5817994871b97abcdef9ee693cf257315d51e73157b225b3042842c96"},
     {"outputCompatibilityProfileId": "kdt-flexdrill-1200", "revisionId": "r2", "formatFamily": "kdt", "supportStatus": "NOT_TESTED", "digest": "d11d92c35fb481e158cebc336a6c7c419c39b89366e5939dea39787b1bc8b77e"}
   ],
   "adapters": [
-    {"postprocessorAdapterId": "granete-ptx", "adapterVersion": "1.4.0", "implementationDigest": "8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916", "producedFormatFamily": "ptx", "serializerImplemented": true},
+    {"postprocessorAdapterId": "granete-ptx", "adapterVersion": "1.5.0", "implementationDigest": "7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df", "producedFormatFamily": "ptx", "serializerImplemented": true},
     {"postprocessorAdapterId": "homag-saw", "adapterVersion": "0.1.0", "implementationDigest": "c6278fffdde1296eb508772d7a240c06695bba8b4bcac2e59b64761b38a74e9e", "producedFormatFamily": "saw", "serializerImplemented": false},
     {"postprocessorAdapterId": "woodwop-mpr", "adapterVersion": "0.2.0", "implementationDigest": "78a7948d08580054b594d7387a4d49dacf89510f3f623bdc824fa30cf527d3a1", "producedFormatFamily": "mpr", "serializerImplemented": true},
     {"postprocessorAdapterId": "granete-kdt", "adapterVersion": "0.2.0", "implementationDigest": "b9b824c7f86b16603f4d90e278d5920d26b816fdcff9007804ae64e3f0a5d17f", "producedFormatFamily": "kdt", "serializerImplemented": true}
