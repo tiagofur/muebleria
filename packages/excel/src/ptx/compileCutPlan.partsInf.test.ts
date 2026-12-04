@@ -266,8 +266,10 @@ describe('#789 escenario dorado: 2 muebles, 3 ocurrencias, trampa antisimétrica
       const baseCode = row.barcode2!.replace(/-C\d+$/, '');
       const engineering = engineeringByBaseCode.get(baseCode)!;
       const band = engineering.edgeBandThicknessMm ?? 0;
-      const lDeduct = (engineering.L1 ? band : 0) + (engineering.L2 ? band : 0);
-      const wDeduct = (engineering.W1 ? band : 0) + (engineering.W2 ? band : 0);
+      // #1768: L1/L2 (long edges) are deducted from the WIDTH, W1/W2 from
+      // the LENGTH.
+      const lDeduct = (engineering.W1 ? band : 0) + (engineering.W2 ? band : 0);
+      const wDeduct = (engineering.L1 ? band : 0) + (engineering.L2 ? band : 0);
       // PARTS_INF.FIN_* = the engineering FINISHED measure, verbatim.
       expect(Number(row.finishedLength)).toBe(engineering.lengthMm);
       expect(Number(row.finishedWidth)).toBe(engineering.widthMm);

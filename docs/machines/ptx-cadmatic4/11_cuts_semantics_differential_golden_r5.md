@@ -118,6 +118,13 @@ pipeline y actualizar manifest/tests en el mismo cambio.
 | PARTS_UDI | `10` |
 | CNC drawings | `9` |
 
+> **2026-12-03 — #1768.** El descuento de canto pasó al eje correcto (L1/L2
+> descuentan del ancho). El golden corre el optimizador, así que su entrada
+> cambió y sus bytes también: SHA-256 vigente
+> `d2f1e6c61ca17638d65c8317eceb0a984d49073213ad66deceebeffa1e9cf2b5`
+> (3276 bytes, 59 registros). El compiler r5 y su identidad no cambiaron; el
+> valor de la tabla queda como registro histórico.
+
 ### Limitaciones
 
 - LAB/TEST only: no es perfil/adaptador productivo r5 publicado.
