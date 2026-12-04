@@ -402,6 +402,10 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
     const PAT_PROJECT_720 = '67777777-3737-4737-8777-373737373737';
     const PAT_PROJECT_2100 = '67777777-3838-4738-8777-383838383838';
     const PAT_PROJECT_CUSTOM = '67777777-3f3f-473f-8777-3f3f3f3f3f3f';
+    // hardware-group-quote siembra BISAGRA con su propio id en el mismo shard
+    // (el reparto se re-balancea al añadir specs): reutilizar el id existente.
+    const existingBisagra = (catalog.optionGroups ?? []).find((g) => g.code === 'BISAGRA');
+    const bisagraGroupId = existingBisagra?.id ?? HWG_GROUP;
 
     await repository.saveCatalog({
       ...catalog,
@@ -438,7 +442,7 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
           (g) => g.code !== 'BISAGRA' && g.id !== '77777777-0000-4777-8777-000000000002',
         ) as (typeof catalog.optionGroups)[number][]),
         {
-          id: HWG_GROUP,
+          id: bisagraGroupId,
           code: 'BISAGRA',
           name: 'Bisagras',
           kind: 'hardware' as const,
