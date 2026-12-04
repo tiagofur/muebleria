@@ -5,7 +5,8 @@ import {
   expandHingeCountRulePositions,
   resolveAgregadoInstance,
 } from './agregados';
-import { expandAgregadoCountRulePlacements } from './projectDrilling';
+import { countRuleAvoidForPart, expandAgregadoCountRulePlacements } from './projectDrilling';
+import { hingeAvoidObstaclesForDoor, hingeNoticeMessage } from './hingeAvoidZones';
 import type {
   Agregado,
   HardwarePlacement,
@@ -454,5 +455,120 @@ describe('expandAgregadoCountRulePlacements — perforado = comprado (juicio PR2
     });
     // La fija queda + la jaladera fija (otro herraje); el patrón no taladra.
     expect(out).toEqual([fixed, placements[1]]);
+  });
+});
+
+// #1714 — las intermedias del patrón esquivan entrepaños y cajones internos.
+// Mismo escenario que el layout Go (hinge_avoid_zones_layout_test.go):
+// puerta 2094 en z=2, nominal 90 / 568.5 / 1047 / 1525.5 / 2004.
+describe('#1714 — el patrón esquiva entrepaños y cajones internos (paridad con el layout Go)', () => {
+  const shelfComponent: Component = {
+    id: 'comp-shelf', code: 'ENT', name: 'Entrepaño', placement: 'interno',
+    geometry: { kind: 'rectangular_board', lengthMm: 540, widthMm: 564, thicknessMm: 18, lengthFormula: 'PD - 20', widthFormula: 'PW - 36' },
+    defaultEdges: NO_EDGES, optionRoles: ['FRENTES'], active: true,
+  };
+
+  function withShelf(zFormula: string) {
+    const fixture = doorFixture(2100);
+    const catalog: Catalog = {
+      ...fixture.catalog,
+      components: [...(fixture.catalog.components ?? []), shelfComponent],
+      structures: [{ ...fixture.catalog.structures![0]!, components: [{ componentId: 'comp-shelf', quantity: 1, overrides: { zFormula } }] }],
+    };
+    return { ...fixture, catalog };
+  }
+
+  function withInteriorDrawer() {
+    const fixture = doorFixture(2100);
+    const drawer: Agregado = {
+      id: 'agr-cajon-int', code: 'AGR-CAJ-INT', name: 'Cajón interno', active: true,
+      drawerSystem: { brand: 'Blum', line: 'TANDEMBOX' },
+      components: [
+        { componentId: 'comp-shelf', quantity: 1, overrides: { zFormula: '0' } },
+        { componentId: 'comp-shelf', quantity: 1, overrides: { zFormula: '180' } },
+      ],
+      hardwareLines: [],
+    };
+    const module: Module = {
+      ...fixture.module,
+      agregados: [
+        ...(fixture.module.agregados ?? []),
+        { id: 'inst-cajon', agregadoId: 'agr-cajon-int', quantity: 1, dimensions: { heightFormula: '200' }, position: { zFormula: '400' } },
+      ],
+    };
+    const catalog: Catalog = {
+      ...fixture.catalog,
+      components: [...(fixture.catalog.components ?? []), shelfComponent],
+      agregados: [...fixture.catalog.agregados!, drawer],
+      modules: [module],
+    };
+    return { ...fixture, module, catalog };
+  }
+
+  const DOOR_ID = 'agr-agr-pue-u0-comp-door-copy-0';
+
+  function patternYs(catalog: Catalog, moduleParts: ReturnType<typeof resolveBom>['boardParts'], choices: OptionChoices): number[] {
+    const door = moduleParts.find((p) => p.id === DOOR_ID)!;
+    const pattern = catalog.agregados![0]!.components![0]!.overrides!.hardwarePlacements!;
+    return expandAgregadoCountRulePlacements(pattern, {
+      countRule: {
+        rule: pattern[0]!.countRule!,
+        hardwareId: 'hw-standard',
+        componentId: 'comp-door',
+      },
+      catalog,
+      choices,
+      partLengthMm: door.lengthMm,
+      partWidthMm: door.widthMm,
+      ...countRuleAvoidForPart(DOOR_ID, moduleParts, catalog),
+    })
+      .filter((p) => p.countRule)
+      .map((p) => p.relativePosition.yMm)
+      .sort((a, b) => a - b);
+  }
+
+  it('sin obstáculos: el reparto parejo queda igual (byte-idéntico)', () => {
+    const { module, catalog, choices } = doorFixture(2100);
+    const parts = resolveBom(module, choices, catalog).boardParts;
+    expect(hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!)).toEqual([]);
+    expect(patternYs(catalog, parts, choices)).toEqual([90, 568.5, 1047, 1525.5, 2004]);
+  });
+
+  it('el entrepaño en 1040 corre la del medio a 998 (perforación = layout Go)', () => {
+    const { module, catalog, choices } = withShelf('1040');
+    const parts = resolveBom(module, choices, catalog).boardParts;
+    expect(hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!)).toEqual([[1038, 1056]]);
+    expect(patternYs(catalog, parts, choices)).toEqual([90, 568.5, 998, 1525.5, 2004]);
+  });
+
+  it('la holgura de fábrica viaja en el catálogo (0 → el borde del entrepaño)', () => {
+    const fixture = withShelf('1040');
+    const catalog: Catalog = { ...fixture.catalog, constructionPolicy: { doorHingeAvoidClearanceMm: 0 } };
+    const parts = resolveBom(fixture.module, fixture.choices, catalog).boardParts;
+    expect(patternYs(catalog, parts, fixture.choices)).toEqual([90, 568.5, 1038, 1525.5, 2004]);
+  });
+
+  it('el cajón interno es UN obstáculo (unión de sus tableros), no dos finos', () => {
+    const { module, catalog, choices } = withInteriorDrawer();
+    const parts = resolveBom(module, choices, catalog).boardParts;
+    const obstacles = hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!);
+    // Mismos números que el layout Go (TestHingeAvoidZones_InteriorDrawerIsOneObstacle_1714):
+    // caja 400..598 → 398..596 local, ±40 → (358, 636): 568.5 va a 636.
+    expect(obstacles).toEqual([[398, 596]]);
+    expect(patternYs(catalog, parts, choices)).toEqual([90, 636, 1047, 1525.5, 2004]);
+  });
+
+  it('la compra no cambia: la línea de banda sigue en 5', () => {
+    const { module, catalog, choices } = withShelf('1040');
+    expect(hingeLines(resolveBom(module, choices, catalog).hardwareLines)).toEqual(['hingeband-agr-inst-door-u0-hw-standard×5']);
+  });
+});
+
+describe('#1714 — copy del aviso (paridad con Go hingeNoticeMessage)', () => {
+  it('mismo texto y redondeo a un decimal', () => {
+    expect(hingeNoticeMessage(90, ' Puerta ')).toBe(
+      'La bisagra a 90 mm del borde inferior de la puerta «Puerta» cae sobre un entrepaño o cajón interno y no tiene hueco libre: se conserva su posición nominal.',
+    );
+    expect(hingeNoticeMessage(92.25, 'P')).toContain('a 92.3 mm');
   });
 });

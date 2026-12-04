@@ -1952,6 +1952,8 @@ export interface Catalog {
     readonly componentOverrides?: Readonly<
       Record<string, { readonly hingeDemand?: HingeDemandPolicy }>
     >;
+    /** #1714: factory hinge clearance (mm); absent = default 40. */
+    readonly doorHingeAvoidClearanceMm?: number;
   };
   /**
    * #1130: the grip profile catalog (gola L/C, REACH…) — datasheet-backed,

@@ -230,6 +230,24 @@ export function Project3DModal({
             </div>
           ) : null}
 
+          {preview.hingeNotices.length > 0 ? (
+            <div
+              className="catalog-form__warning"
+              role="status"
+              data-testid="project-3d-hinge-notices"
+            >
+              <p>
+                Bisagras que <strong>no encontraron hueco libre</strong> frente a
+                entrepaños o cajones internos:
+              </p>
+              <ul>
+                {preview.hingeNotices.map((notice) => (
+                  <li key={notice}>{notice}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {preview.empty ? (
             <p className="catalog-empty" data-testid="project-3d-empty">
               Sin piezas para mostrar. Revisá que los muebles tengan estructura

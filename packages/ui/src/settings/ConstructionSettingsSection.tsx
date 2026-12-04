@@ -17,6 +17,8 @@ import {
   type JoinerySystemId,
   type JointFamilyRule,
   type BackPanelFamilyRule,
+  DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM,
+  MAX_DOOR_HINGE_AVOID_CLEARANCE_MM,
   restoreInheritance,
   validateConstructionPolicy,
 } from '@granete/domain';
@@ -221,6 +223,36 @@ export function ConstructionSettingsSection({
   }, [policy.doorHingeDemand]);
   const hingeIssues = hingeBandsDraftIssues(hingeRows, hingeSurge);
 
+  // #1714 — holgura de las bisagras del patrón frente a entrepaños y cajones
+  // internos. Texto en el borrador (vacío = hereda el default de 40 mm); el
+  // re-sync sólo corre cuando el valor llega de afuera, para no pisar el
+  // tecleo con la normalización numérica.
+  const [clearanceDraft, setClearanceDraft] = useState<string>(() =>
+    policy.doorHingeAvoidClearanceMm === undefined ? '' : String(policy.doorHingeAvoidClearanceMm),
+  );
+  useEffect(() => {
+    const value = policy.doorHingeAvoidClearanceMm;
+    setClearanceDraft((current) => {
+      const trimmed = current.trim();
+      if (value === undefined) return trimmed === '' ? current : '';
+      return trimmed !== '' && Number(trimmed) === value ? current : String(value);
+    });
+  }, [policy.doorHingeAvoidClearanceMm]);
+  const clearanceValue = clearanceDraft.trim() === '' ? undefined : Number(clearanceDraft.trim());
+  const clearanceError =
+    clearanceValue !== undefined &&
+    (!Number.isFinite(clearanceValue) || clearanceValue < 0 || clearanceValue > MAX_DOOR_HINGE_AVOID_CLEARANCE_MM)
+      ? `La holgura va de 0 a ${MAX_DOOR_HINGE_AVOID_CLEARANCE_MM} mm.`
+      : null;
+  const updateClearance = (value: string) => {
+    setClearanceDraft(value);
+    const trimmed = value.trim();
+    onChange({
+      ...policy,
+      doorHingeAvoidClearanceMm: trimmed === '' ? undefined : Number(trimmed),
+    });
+  };
+
   const updateHingeDemand = (rows: readonly HingeBandsDraftRow[], surge: string) => {
     setHingeRows([...rows]);
     setHingeSurge(surge);
@@ -286,6 +318,7 @@ export function ConstructionSettingsSection({
     next = restoreInheritance(next, 'shelfToSide');
     next = restoreInheritance(next, 'backPanel');
     next = restoreInheritance(next, 'doorHingeDemand');
+    next = restoreInheritance(next, 'doorHingeAvoidClearanceMm');
     onChange(next);
   };
 
@@ -1030,6 +1063,42 @@ export function ConstructionSettingsSection({
           errors={hingeIssues}
           surgeTestId="construction-hinge-width-surge"
         />
+
+        <div className="catalog-form__field">
+          <label htmlFor="settings-hinge-avoid-clearance">
+            Holgura de bisagras frente a entrepaños y cajones internos (mm)
+          </label>
+          <input
+            id="settings-hinge-avoid-clearance"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={MAX_DOOR_HINGE_AVOID_CLEARANCE_MM}
+            step={1}
+            placeholder={`${DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM} (estándar)`}
+            value={clearanceDraft}
+            onChange={(e) => updateClearance(e.target.value)}
+            disabled={disabled || saving}
+            aria-invalid={clearanceError ? true : undefined}
+            aria-describedby={
+              clearanceError
+                ? 'settings-hinge-avoid-clearance-hint settings-hinge-avoid-clearance-error'
+                : 'settings-hinge-avoid-clearance-hint'
+            }
+            data-testid="construction-hinge-avoid-clearance"
+          />
+          <p id="settings-hinge-avoid-clearance-hint" className="settings-hint" style={{ margin: 0 }}>
+            Las bisagras intermedias se corren al hueco libre más cercano para no caer sobre un
+            entrepaño o un cajón interno; esta holgura se deja a cada lado del obstáculo. La primera
+            y la última bisagra no se mueven y la cantidad comprada no cambia. Vacío usa el
+            estándar de {DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM} mm.
+          </p>
+          {clearanceError ? (
+            <p id="settings-hinge-avoid-clearance-error" data-testid="construction-hinge-avoid-clearance-error" className="settings-hint" style={{ margin: 0, color: 'var(--color-danger-800, #9b1c1c)' }}>
+              {clearanceError}
+            </p>
+          ) : null}
+        </div>
       </div>
 
       {/* Historial de Versiones Oficiales de Biblioteca (#944) */}

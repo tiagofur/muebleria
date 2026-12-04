@@ -18,7 +18,7 @@ import type {
   Structure,
   VisualAssetLookup,
 } from '@granete/domain';
-import { eulerXyzMatrix, hasHingeCountRuleDoor, parseKitPartDoorPlacementLabel } from '@granete/domain';
+import { doorHingeAvoidClearanceMm, eulerXyzMatrix, hasHingeCountRuleDoor, hingeAvoidObstaclesForDoor, hingeNoticeMessage, hingeYFromDoorBottom, parseKitPartDoorPlacementLabel } from '@granete/domain';
 import {
   defaultMeasurePresetId,
   evaluatePartFormula,
@@ -116,6 +116,11 @@ export type Project3DPreviewResult = {
   readonly walls: readonly ResolvedWallFrame[];
   /** #1493 slice 2: rechazos de ensamble agregados de todos los módulos. */
   readonly assemblyRejections: readonly ModuleAssemblyRejection[];
+  /**
+   * #1714: bisagras del patrón que siguen sobre un entrepaño o cajón interno
+   * (extremos fijos, o intermedias sin hueco libre) — aviso visible.
+   */
+  readonly hingeNotices: readonly string[];
 };
 
 function dimsForModule(
@@ -159,6 +164,8 @@ function resolveItemBom(
   assemblies?: readonly ProjectedAssembly[];
   /** #1493 slice 2: bahías que NO emitieron ensamble — la UI muestra el aviso. */
   assemblyRejections?: readonly ModuleAssemblyRejection[];
+  /** #1714: bisagras que siguen sobre un obstáculo (aviso visible). */
+  hingeNotices?: readonly string[];
   width: number;
   height: number;
   depth: number;
@@ -247,19 +254,25 @@ function resolveItemBom(
 
   try {
     const bom = resolveBom(module, choices, catalog, measurePresetId, undefined, baseContext, item.customDims);
+    const hingeNotices = new Set<string>();
+    const resolvedHardwarePlacements = resolveModuleHardwarePlacements(
+      module,
+      bom.boardParts,
+      catalogInput.hardware,
+      {
+        structures: catalogInput.structures,
+        agregados: catalogInput.agregados,
+        optionChoices: choices,
+        constructionPolicy: catalogInput.constructionPolicy,
+        // El aviso nombra el mueble: dos ítems con la misma puerta no se
+        // funden en una sola línea.
+        onHingeAvoidConflict: (notice) => hingeNotices.add(`${module.code} — ${module.name}: ${notice}`),
+      },
+    );
     return {
       parts: bom.boardParts,
-      resolvedHardwarePlacements: resolveModuleHardwarePlacements(
-        module,
-        bom.boardParts,
-        catalogInput.hardware,
-        {
-          structures: catalogInput.structures,
-          agregados: catalogInput.agregados,
-          optionChoices: choices,
-          constructionPolicy: catalogInput.constructionPolicy,
-        },
-      ),
+      resolvedHardwarePlacements,
+      ...(hingeNotices.size > 0 ? { hingeNotices: [...hingeNotices] } : {}),
       resolvedAssemblies,
       assemblies,
       // #1493 slice 2: rechazos explícitos por bahía — el preview nunca
@@ -600,6 +613,11 @@ export function resolveModuleHardwarePlacements(
     readonly optionChoices?: OptionChoices;
     /** #1579 PR2: la política del catálogo para el conteo del patrón. */
     readonly constructionPolicy?: import('@granete/domain').Catalog['constructionPolicy'];
+    /**
+     * #1714: recibe el aviso (copy en español) de cada bisagra del patrón que
+     * sigue sobre un entrepaño o cajón interno tras correr las intermedias.
+     */
+    readonly onHingeAvoidConflict?: (notice: string) => void;
   } = {},
 ): ResolvedHardwarePlacement[] {
   // AH-03: part ids are collision-free. Structure + module components expand
@@ -676,11 +694,24 @@ export function resolveModuleHardwarePlacements(
             p.componentPlacement === 'puerta',
         );
         if (doorPart) {
+          // #1714: las intermedias esquivan lo que hay detrás de ESTA puerta
+          // (mismas zonas que el layout Go y la perforación).
+          const onConflict = options.onHingeAvoidConflict;
           countRuleContext = {
             doorDims: { heightMm: doorPart.lengthMm, widthMm: doorPart.widthMm },
             effectiveChoices: options.optionChoices,
             catalogHardware: hardwareCatalog,
             policySource: options.constructionPolicy,
+            avoid: {
+              obstacles: hingeAvoidObstaclesForDoor(doorPart, boardParts, agregadosCatalog),
+              clearanceMm: doorHingeAvoidClearanceMm(options.constructionPolicy),
+              ...(onConflict
+                ? {
+                    onConflict: (y: number) =>
+                      onConflict(hingeNoticeMessage(hingeYFromDoorBottom(doorPart, y), doorPart.description)),
+                  }
+                : {}),
+            },
           };
         }
       }
@@ -973,6 +1004,7 @@ export function resolveProject3DPreview(
     resolvedAssemblies?: readonly ResolvedModuleAssembly[];
     assemblies?: readonly ProjectedAssembly[];
     assemblyRejections?: readonly ModuleAssemblyRejection[];
+    hingeNotices?: readonly string[];
     width: number;
     height: number;
     depth: number;
@@ -1015,6 +1047,7 @@ export function resolveProject3DPreview(
       resolvedAssemblies: resolved.resolvedAssemblies,
       assemblies: resolved.assemblies,
       assemblyRejections: resolved.assemblyRejections,
+      hingeNotices: resolved.hingeNotices,
       width: resolved.width,
       height: resolved.height,
       depth: resolved.depth,
@@ -1310,6 +1343,7 @@ export function resolveProject3DPreview(
     unplacedCount,
     walls,
     assemblyRejections: rows.flatMap((row) => row.assemblyRejections ?? []),
+    hingeNotices: [...new Set(rows.flatMap((row) => row.hingeNotices ?? []))],
     empty,
     errors,
   };

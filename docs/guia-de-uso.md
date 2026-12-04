@@ -408,6 +408,37 @@ de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
 de bisagras refleja la política activada — la cotización del servidor cotiza
 lo mismo.
 
+### Bisagras que esquivan entrepaños y cajones internos
+
+**Para qué sirve:** que una bisagra intermedia no caiga encima de un
+entrepaño o de un cajón interno (los que van detrás de la puerta) y choque al
+abrir. Granete mira lo que hay detrás de cada puerta y corre esas bisagras al
+hueco libre más cercano. No hace falta cargar nada: lo toma de la geometría
+del mueble.
+
+**Qué cambia y qué no:**
+
+- Sólo se mueven las bisagras **intermedias** de las puertas con patrón de
+  bisagras por altura. La primera y la última quedan siempre a su distancia
+  del borde.
+- La **cantidad comprada no cambia**: sigue saliendo de la tabla por alto.
+- Lo ven igual el preview 3D, SketchUp y las perforaciones.
+
+**La holgura:** en esta misma pantalla, el campo **«Holgura de bisagras frente
+a entrepaños y cajones internos (mm)»** fija cuánto lugar se deja a cada lado
+del entrepaño o del cajón. Vacío usa el estándar de **40 mm**; acepta de 0 a
+300. Se guarda y activa con la política («Guardar borrador» → «Activar
+política»), y «Restaurar todo» la devuelve al estándar.
+
+**Cuando no hay hueco:** si una bisagra no encuentra lugar libre (o es la
+primera o la última y cae sobre un obstáculo), se queda donde estaba y aparece
+un aviso: en el preview 3D del proyecto, «Bisagras que no encontraron hueco
+libre…» con el mueble y la puerta; en SketchUp, como advertencia de la
+revisión (no bloquea). En ese caso mové el entrepaño o el cajón, o ajustá la
+holgura.
+
+Los entrepaños con muesca para el brazo de la bisagra no se modelan.
+
 ### Excepciones por componente
 
 En el editor de componente, la pestaña Construcción permite fijar valores

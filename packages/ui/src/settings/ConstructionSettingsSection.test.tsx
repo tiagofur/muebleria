@@ -532,3 +532,60 @@ describe('ConstructionSettingsSection — resync con padre controlado (revisión
     expect((screen.getByTestId('construction-hinge-width-surge') as HTMLInputElement).value).toBe('0');
   });
 });
+
+describe('ConstructionSettingsSection — holgura de bisagras (#1714)', () => {
+  function ControlledHarness({ onChange }: { readonly onChange: (p: FactoryConstructionPolicy) => void }): ReactNode {
+    const [policy, setPolicy] = useState<FactoryConstructionPolicy>(DEFAULT_FACTORY_CONSTRUCTION_POLICY);
+    return (
+      <ConstructionSettingsSection
+        policy={policy}
+        activeOverlay={null}
+        onChange={(next) => {
+          setPolicy(next);
+          onChange(next);
+        }}
+      />
+    );
+  }
+
+  it('vacío hereda el estándar; escribir fija la decisión de fábrica; limpiar vuelve a heredar', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ControlledHarness onChange={onChange} />);
+    const input = screen.getByLabelText(/Holgura de bisagras/) as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(input.placeholder).toContain('40');
+
+    await user.type(input, '25');
+    expect(input.value).toBe('25');
+    let last = onChange.mock.calls[onChange.mock.calls.length - 1]![0] as FactoryConstructionPolicy;
+    expect(last.doorHingeAvoidClearanceMm).toBe(25);
+
+    await user.clear(input);
+    expect(input.value).toBe('');
+    last = onChange.mock.calls[onChange.mock.calls.length - 1]![0] as FactoryConstructionPolicy;
+    expect(last.doorHingeAvoidClearanceMm).toBeUndefined();
+  });
+
+  it('un valor fuera de 0..300 se avisa en línea', async () => {
+    const user = userEvent.setup();
+    render(<ControlledHarness onChange={vi.fn()} />);
+    const input = screen.getByLabelText(/Holgura de bisagras/);
+    await user.type(input, '400');
+    expect(screen.getByTestId('construction-hinge-avoid-clearance-error').textContent).toContain('de 0 a 300 mm');
+    // La validación de la sección también lo marca (bloquea guardar el borrador).
+    expect(screen.getByTestId('construction-validation-alert').textContent).toContain('doorHingeAvoidClearanceMm');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('«Restaurar todo» también devuelve la holgura al estándar', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<ControlledHarness onChange={onChange} />);
+    await user.type(screen.getByLabelText(/Holgura de bisagras/), '0');
+    expect((onChange.mock.calls.at(-1)![0] as FactoryConstructionPolicy).doorHingeAvoidClearanceMm).toBe(0);
+    await user.click(screen.getByTestId('restore-all-construction-inheritance'));
+    expect((onChange.mock.calls.at(-1)![0] as FactoryConstructionPolicy).doorHingeAvoidClearanceMm).toBeUndefined();
+    expect((screen.getByLabelText(/Holgura de bisagras/) as HTMLInputElement).value).toBe('');
+  });
+});

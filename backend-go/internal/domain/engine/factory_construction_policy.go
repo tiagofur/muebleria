@@ -117,7 +117,11 @@ func ParseFactoryConstructionPolicy(overrides json.RawMessage) (*FactoryConstruc
 			if err != nil {
 				return nil, err
 			}
-			return &FactoryConstructionPolicy{FloorToSide: floor, ShelfToSide: shelf, BackPanel: back, DoorHingeDemand: hingeDemand, ComponentOverrides: overrides}, nil
+			clearance, err := parseFactoryHingeAvoidClearance(structured["doorHingeAvoidClearanceMm"])
+			if err != nil {
+				return nil, err
+			}
+			return &FactoryConstructionPolicy{FloorToSide: floor, ShelfToSide: shelf, BackPanel: back, DoorHingeDemand: hingeDemand, ComponentOverrides: overrides, DoorHingeAvoidClearanceMm: clearance}, nil
 		}
 	}
 
@@ -219,6 +223,21 @@ func parseFactoryHingeDemand(raw any) (*domain.HingeDemandPolicy, error) {
 		}
 	}
 	return policy, nil
+}
+
+// parseFactoryHingeAvoidClearance decodes the factory hinge clearance
+// (#1714): absent/null inherits the library default (nil), otherwise a
+// number in [0, MaxDoorHingeAvoidClearanceMm]. An unusable explicit value
+// fails closed, like every other factory decision.
+func parseFactoryHingeAvoidClearance(raw any) (*float64, error) {
+	if raw == nil {
+		return nil, nil
+	}
+	value, ok := raw.(float64)
+	if !ok || math.IsNaN(value) || math.IsInf(value, 0) || value < 0 || value > domain.MaxDoorHingeAvoidClearanceMm {
+		return nil, fmt.Errorf("joint.constructionPolicy.doorHingeAvoidClearanceMm must be a number between 0 and %v", domain.MaxDoorHingeAvoidClearanceMm)
+	}
+	return &value, nil
 }
 
 // parseHingeDemandOverride is the component-scoped form of

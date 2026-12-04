@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "description": "#1714 — las bisagras intermedias del patrón countRule (#1579) esquivan los entrepaños y cajones internos detrás de la puerta. Entradas en coordenadas locales de la puerta (mm desde el borde inferior): posiciones nominales del patrón (la primera y la última son los offsets de extremo), tramos de obstáculo [bajo, alto] y la holgura de fábrica (default 40 mm a cada lado). Una bisagra estrictamente dentro de un tramo ensanchado colisiona; sobre el borde está libre. La intermedia que colisiona va al borde libre más cercano entre los extremos que quede a ≥ 2×holgura (mínimo 1 mm) de las demás bisagras; empate → la posición más baja. Sin hueco: conserva su posición nominal y se reporta (conflicts). Los extremos nunca se mueven; si colisionan, se reportan. La CANTIDAD nunca cambia. Una sola autoridad para Go (avoidHingeZoneYs) y TS (avoidHingeZoneYs).",
+  "defaultClearanceMm": 40,
+  "cases": [
+    {
+      "name": "sin obstáculos: el reparto parejo queda igual",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [],
+      "clearanceMm": 40,
+      "expectedYs": [90, 500, 910, 1320, 1730],
+      "expectedConflicts": []
+    },
+    {
+      "name": "torre 1820 con 5 bisagras: el entrepaño central empuja la del medio al borde libre más bajo (empate)",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [[901, 919]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 500, 861, 1320, 1730],
+      "expectedConflicts": []
+    },
+    {
+      "name": "una bisagra justo sobre el borde de la zona está libre",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [[520, 538]],
+      "clearanceMm": 20,
+      "expectedYs": [90, 500, 910, 1320, 1730],
+      "expectedConflicts": []
+    },
+    {
+      "name": "el extremo inferior nunca se mueve: colisiona y se avisa",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [[80, 98]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 500, 910, 1320, 1730],
+      "expectedConflicts": [90]
+    },
+    {
+      "name": "cajón interno alto: dos intermedias salen por abajo y por arriba sin pisarse",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [[300, 1100]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 260, 1140, 1320, 1730],
+      "expectedConflicts": []
+    },
+    {
+      "name": "sin hueco libre: la intermedia conserva su posición nominal y se avisa",
+      "ys": [90, 450, 810],
+      "obstacles": [[150, 750]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 450, 810],
+      "expectedConflicts": [450]
+    },
+    {
+      "name": "dos entrepaños cercanos se funden en una sola zona: el borde no cae dentro de la vecina",
+      "ys": [90, 530, 970, 1410],
+      "obstacles": [[480, 498], [540, 558]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 598, 970, 1410],
+      "expectedConflicts": []
+    },
+    {
+      "name": "holgura 0 (decisión de fábrica): sólo se esquiva el entrepaño",
+      "ys": [90, 500, 910, 1320, 1730],
+      "obstacles": [[901, 919]],
+      "clearanceMm": 0,
+      "expectedYs": [90, 500, 901, 1320, 1730],
+      "expectedConflicts": []
+    },
+    {
+      "name": "obstáculo fuera de la puerta no afecta",
+      "ys": [90, 450, 810],
+      "obstacles": [[1000, 1018]],
+      "clearanceMm": 40,
+      "expectedYs": [90, 450, 810],
+      "expectedConflicts": []
+    }
+  ],
+  "policyCases": [
+    { "name": "ausente hereda el default", "overrides": { "joint.constructionPolicy": { "version": 1 } }, "expectedClearanceMm": 40 },
+    { "name": "valor de fábrica", "overrides": { "joint.constructionPolicy": { "version": 1, "doorHingeAvoidClearanceMm": 25 } }, "expectedClearanceMm": 25 },
+    { "name": "cero es una decisión explícita", "overrides": { "joint.constructionPolicy": { "version": 1, "doorHingeAvoidClearanceMm": 0 } }, "expectedClearanceMm": 0 },
+    { "name": "negativo se rechaza", "overrides": { "joint.constructionPolicy": { "version": 1, "doorHingeAvoidClearanceMm": -5 } }, "expectedError": true },
+    { "name": "por encima del máximo se rechaza", "overrides": { "joint.constructionPolicy": { "version": 1, "doorHingeAvoidClearanceMm": 301 } }, "expectedError": true },
+    { "name": "texto se rechaza", "overrides": { "joint.constructionPolicy": { "version": 1, "doorHingeAvoidClearanceMm": "40" } }, "expectedError": true }
+  ]
+}

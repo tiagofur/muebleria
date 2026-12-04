@@ -4140,6 +4140,7 @@ type FurnitureDefinitionLayout struct {
 	Hardware              []LayoutHardware  `json:"hardware"`
 	Assemblies            []map[string]any  `json:"assemblies,omitempty"`
 	AssemblyRejections    []map[string]any  `json:"assemblyRejections,omitempty"`
+	HingeNotices          []map[string]any  `json:"hingeNotices,omitempty"`
 }
 
 type LayoutTransform struct {

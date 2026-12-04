@@ -187,6 +187,10 @@ export const AUTHORING_RESOLVE_ISSUE_CODES = [
   // accesorios obligatorio sin elección (authoring_resolve.go vía
   // accessoryChoiceContractIssues; rejection accessory_choice_required).
   'ACCESSORY_CHOICE_REQUIRED',
+  // #1714 bisagras que esquivan entrepaños y cajones internos: una bisagra
+  // del patrón sigue sobre un obstáculo (aviso, no bloquea; authoring_resolve
+  // vía hingeNoticeContractIssues).
+  'HINGE_ON_OBSTACLE',
 ] as const;
 
 export type AuthoringResolveIssueCode = (typeof AUTHORING_RESOLVE_ISSUE_CODES)[number];
