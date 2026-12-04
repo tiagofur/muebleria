@@ -401,6 +401,7 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
     const PAT_DOOR_COMP = '67777777-3636-4736-8777-363636363636';
     const PAT_PROJECT_720 = '67777777-3737-4737-8777-373737373737';
     const PAT_PROJECT_2100 = '67777777-3838-4738-8777-383838383838';
+    const PAT_PROJECT_CUSTOM = '67777777-3f3f-473f-8777-3f3f3f3f3f3f';
 
     await repository.saveCatalog({
       ...catalog,
@@ -560,12 +561,16 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
       });
 
       const now = new Date().toISOString();
-      // Un módulo POR alto (sin customDims): la cotización de ítems con
-      // instancia de mueble resuelve desde la instancia sembrada al crear la
-      // obra (envolvente del módulo) — el interplay customDims→cotización es
-      // otra superficie, fuera de #1579. La RECETA es la misma; lo que
-      // cambia el conteo es la envolvente de la bahía.
-      const projectFor = (id: string, name: string, moduleId: string, itemId: string) => ({
+      // Un módulo POR alto, y (#1704) el módulo de 720 con medidas a medida
+      // de 2100: la RECETA es la misma; lo que cambia el conteo es el alto
+      // real de la bahía, venga de la envolvente o del customDims del ítem.
+      const projectFor = (
+        id: string,
+        name: string,
+        moduleId: string,
+        itemId: string,
+        customDims?: { widthMm: number; heightMm: number; depthMm: number },
+      ) => ({
         id,
         name,
         customerId: HWG_CUSTOMER,
@@ -581,6 +586,7 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
             moduleId,
             quantity: 1,
             optionChoices: { FRENTES: frenteMaterialId, BISAGRA: HWG_ECO },
+            ...(customDims ? { customDims } : {}),
           },
         ],
       });
@@ -590,6 +596,19 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
       await repository.saveProject(
         projectFor(PAT_PROJECT_2100, 'Patrón 1579 (2100)', PAT_MODULE_2100, '67777777-3a3a-473a-8777-3a3a3a3a3a3a') as Parameters<typeof repository.saveProject>[0],
       );
+      const customDims2100 = { widthMm: 600, heightMm: 2100, depthMm: 560 };
+      await repository.saveProject(
+        projectFor(
+          PAT_PROJECT_CUSTOM,
+          'Patrón 1704 (720 a medida 2100)',
+          PAT_MODULE_720,
+          '67777777-4040-4740-8777-404040404040',
+          customDims2100,
+        ) as Parameters<typeof repository.saveProject>[0],
+      );
+      // #1704: la medida a medida viaja al servidor y vuelve al releer la obra.
+      const rereadCustom = (await repository.getProjects()).find((p) => p.id === PAT_PROJECT_CUSTOM);
+      expect(rereadCustom?.items[0]?.customDims).toEqual(customDims2100);
 
       // La MISMA receta en dos bahías: 717 mm (PH-3) compra 2; 2097 mm cae en
       // la banda ≤2000 de la económica → 4. Congelado en Q1 de cada obra.
@@ -605,13 +624,17 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
       expect(q720.revisionNumber).toBe(1);
       const q2100 = await quoteOrThrow(PAT_PROJECT_2100, '1579 PR2 — patrón 2100', 'e2e1579-pr2-create-2100');
       expect(q2100.revisionNumber).toBe(1);
-
-      expect(q2100.revisionNumber).toBe(1);
+      const qCustom = await quoteOrThrow(PAT_PROJECT_CUSTOM, '1704 — 720 a medida 2100', 'e2e1704-create-custom');
+      expect(qCustom.revisionNumber).toBe(1);
 
       await loginToA(page);
       await page.goto(`/quotes/${PAT_PROJECT_720}`);
       await expect(page.locator('.project-totals')).toContainText('Herrajes$24.00 MXN', { timeout: 20_000 });
       await page.goto(`/quotes/${PAT_PROJECT_2100}`);
+      await expect(page.locator('.project-totals')).toContainText('Herrajes$48.00 MXN', { timeout: 20_000 });
+      // #1704: el módulo de 720 con medidas a medida de 2100 cotiza como la
+      // puerta de 2100 (4 bisagras), no con su envolvente (2).
+      await page.goto(`/quotes/${PAT_PROJECT_CUSTOM}`);
       await expect(page.locator('.project-totals')).toContainText('Herrajes$48.00 MXN', { timeout: 20_000 });
     } finally {
       // La bisagra vuelve a quedar sin tabla para el resto del shard.

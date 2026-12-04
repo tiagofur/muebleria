@@ -2210,6 +2210,29 @@ function priceSnapshotFromApi(
   };
 }
 
+/**
+ * #1704 — project_items.custom_dims → ItemCustomDims. Only a complete triple
+ * of positive finite measures is an item measure; null/absent means the item
+ * uses its preset/module envelope. A malformed value fails loudly instead of
+ * silently pricing the envelope.
+ */
+function customDimsFromApi(raw: unknown): { customDims?: ProjectItem['customDims'] } {
+  if (raw === null || raw === undefined) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('custom_dims inválido en el ítem del proyecto');
+  }
+  const dims = raw as Record<string, unknown>;
+  // The server stores whole millimetres (Go int); a fraction is malformed.
+  const read = (key: string): number => {
+    const value = dims[key];
+    if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+      throw new Error(`custom_dims inválido en el ítem del proyecto: ${key}`);
+    }
+    return value;
+  };
+  return { customDims: { widthMm: read('widthMm'), heightMm: read('heightMm'), depthMm: read('depthMm') } };
+}
+
 export function projectToApi(p: Project): Record<string, unknown> {
   return {
     id: p.id,
@@ -2280,6 +2303,16 @@ export function projectToApi(p: Project): Record<string, unknown> {
       structure_revision_pin: item.structureRevisionPin ?? null,
       // PROD-3.1 — shop-floor status (omit when pending/undefined)
       floor_status: item.floorStatus ?? null,
+      // #1704 — the item's own measures (project_items.custom_dims). The
+      // server prices and freezes quotes from them; null clears them so the
+      // item goes back to its preset/module envelope.
+      custom_dims: item.customDims
+        ? {
+            widthMm: item.customDims.widthMm,
+            heightMm: item.customDims.heightMm,
+            depthMm: item.customDims.depthMm,
+          }
+        : null,
     })),
     // PROD-3.2 — factory OP revision tracking
     production: p.production
@@ -2535,6 +2568,7 @@ export function projectFromApi(raw: Record<string, unknown>): Project {
         // survive; that's what `resolveStructureRevision` expects.
         structureRevisionPin,
         floorStatus: floorStatus === 'pending' ? undefined : floorStatus,
+        ...customDimsFromApi(row.custom_dims ?? row.customDims),
       };
     }),
     // F092 — shop-floor transition log (server serves it embedded; optional)
@@ -3644,6 +3678,14 @@ export function projectTemplateToApi(
       option_choices: { ...item.optionChoices },
       measure_preset_id: item.measurePresetId ?? '',
       base_mode: item.baseMode ?? '',
+      // #1704 review: a template keeps its items' own measures.
+      custom_dims: item.customDims
+        ? {
+            widthMm: item.customDims.widthMm,
+            heightMm: item.customDims.heightMm,
+            depthMm: item.customDims.depthMm,
+          }
+        : null,
     })),
   };
 }
@@ -3705,6 +3747,7 @@ export function projectTemplateFromApi(
         measurePresetId:
           str(r.measure_preset_id ?? r.measurePresetId) || undefined,
         ...(baseModeTpl ? { baseMode: baseModeTpl } : {}),
+        ...customDimsFromApi(r.custom_dims ?? r.customDims),
       };
     }),
     createdAt: str(raw.created_at ?? raw.createdAt, ''),

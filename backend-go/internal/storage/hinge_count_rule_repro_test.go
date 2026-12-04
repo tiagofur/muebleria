@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
 // #1579 PR2 regression: creating a PROJECT whose catalog carries a
@@ -141,4 +142,44 @@ func TestHingeCountRuleProjectCreateWithPatternCatalog(t *testing.T) {
 		}
 		return nil
 	})
+
+	// #1704: the frozen quote prices the item's OWN measure (custom_dims 2100
+	// → door 2097 → band ≤2000 → 4 hinges × $12), never the module's 720
+	// envelope (which would buy 2). A twin line without custom_dims proves the
+	// envelope path still prices 2.
+	freezeHardware := func(p *domain.Project) float64 {
+		t.Helper()
+		var hardware float64
+		withinConnectStoreTenant(t, store, actor, func(txCtx context.Context) error {
+			if p != project {
+				p.CustomerID = customer.ID
+				if err := store.CreateProject(txCtx, p); err != nil {
+					return fmt.Errorf("create twin project: %w", err)
+				}
+			}
+			result, err := store.CreateInitialQuoteRevision(txCtx, storage.CreateInitialQuoteRevisionCommand{
+				ProjectID: p.ID, ActorUserID: actor.UserID, RequestID: "repro-1704",
+			})
+			if err != nil {
+				return fmt.Errorf("quote revision: %w", err)
+			}
+			if result.Revision.CommercialSnapshot == nil {
+				return fmt.Errorf("quote revision without commercial snapshot")
+			}
+			hardware = result.Revision.CommercialSnapshot.Breakdown.HardwareTotal
+			return nil
+		})
+		return hardware
+	}
+	if got := freezeHardware(project); got != 48 {
+		t.Fatalf("custom_dims 2100 must freeze 4 hinges ($48), got $%v", got)
+	}
+	envelope := *project
+	envelope.ID = fmt.Sprintf("67777777-3838-4738-8777-%012d", now.UnixNano()%1e12)
+	envelope.Items = []domain.ProjectItem{project.Items[0]}
+	envelope.Items[0].ID = fmt.Sprintf("67777777-3a3a-473a-8777-%012d", now.UnixNano()%1e12)
+	envelope.Items[0].CustomDims = nil
+	if got := freezeHardware(&envelope); got != 24 {
+		t.Fatalf("the module envelope (720) must freeze 2 hinges ($24), got $%v", got)
+	}
 }

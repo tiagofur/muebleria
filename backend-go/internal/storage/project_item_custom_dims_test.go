@@ -46,4 +46,14 @@ func TestProjectItem_CustomDimsRoundTrip(t *testing.T) {
 	if final.Items[0].MeasurePresetID == "" {
 		t.Fatalf("measurePresetId se perdió: %+v", final.Items[0])
 	}
+
+	// #1704 review: a stored empty/zero measure (written before the API guard)
+	// loads as "no measure" — never served as a 0×0×0 box that the web would
+	// reject when loading the whole project list.
+	final.Items[0].CustomDims = &domain.ItemCustomDims{}
+	withinConnectStoreTenant(t, store, actor, func(txCtx context.Context) error { return store.UpdateProject(txCtx, id, final) })
+	empty := withinConnectStoreTenantValue(t, store, actor, func(txCtx context.Context) (*domain.Project, error) { return store.GetProjectByID(txCtx, id) })
+	if empty.Items[0].CustomDims != nil {
+		t.Fatalf("un custom_dims vacío debía leerse como sin medida, quedó %+v", empty.Items[0].CustomDims)
+	}
 }
