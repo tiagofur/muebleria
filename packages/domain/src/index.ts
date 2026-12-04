@@ -1800,6 +1800,7 @@ export * from "./glbRepresentation";
 
 // Factory Construction Policy (#875)
 export * from "./factoryConstructionPolicy";
+export * from "./hingeAvoidZones";
 export * from "./hardwareProfile";
 export * from "./drawerFamily";
 

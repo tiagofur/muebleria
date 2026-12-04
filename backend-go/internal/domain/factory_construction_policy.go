@@ -60,6 +60,30 @@ type FactoryConstructionPolicy struct {
 	BackPanel          *FactoryJointRule                         `json:"backPanel,omitempty"`
 	DoorHingeDemand    *HingeDemandPolicy                        `json:"doorHingeDemand,omitempty"`
 	ComponentOverrides map[string]*ComponentConstructionOverride `json:"componentOverrides,omitempty"`
+	// DoorHingeAvoidClearanceMm (#1714) is the clearance a count-rule hinge
+	// keeps from a shelf or an interior drawer behind its door, on each side
+	// of the obstacle. nil = the library default
+	// (DefaultDoorHingeAvoidClearanceMm); 0 is an explicit factory decision
+	// (only the obstacle itself is avoided).
+	DoorHingeAvoidClearanceMm *float64 `json:"doorHingeAvoidClearanceMm,omitempty"`
+}
+
+// DefaultDoorHingeAvoidClearanceMm (#1714 owner decision): 40 mm on each side
+// of a shelf or interior drawer — covers the hinge's mounting plate and arm.
+// TS parity: DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM (factoryConstructionPolicy.ts).
+const DefaultDoorHingeAvoidClearanceMm = 40.0
+
+// MaxDoorHingeAvoidClearanceMm bounds the factory clearance: a larger value
+// would swallow every gap of a normal door and is a typo, not a decision.
+const MaxDoorHingeAvoidClearanceMm = 300.0
+
+// HingeAvoidClearanceMm returns the effective clearance (#1714): the factory
+// decision when present, the library default otherwise.
+func (p *FactoryConstructionPolicy) HingeAvoidClearanceMm() float64 {
+	if p == nil || p.DoorHingeAvoidClearanceMm == nil {
+		return DefaultDoorHingeAvoidClearanceMm
+	}
+	return *p.DoorHingeAvoidClearanceMm
 }
 
 // Relationship kinds the engine resolves today, mapped to their policy family.

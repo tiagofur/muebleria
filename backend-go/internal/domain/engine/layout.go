@@ -263,6 +263,10 @@ type FurnitureLayout struct {
 	// exacta — el layout nunca vuelve a omitir un cajón en silencio. Consumidores
 	// nuevos (web) muestran el aviso; el plugin ignora campos desconocidos.
 	AssemblyRejections []LayoutAssemblyRejection `json:"assemblyRejections,omitempty"`
+	// #1714: hinges of a count-rule pattern that still sit on a shelf or an
+	// interior drawer (end offsets always win; an intermediate with no free
+	// gap keeps its nominal position). Clients must surface them.
+	HingeNotices []LayoutHingeNotice `json:"hingeNotices,omitempty"`
 }
 
 // LayoutAssembly describes a resolved Agregado sub-assembly in furniture space (#670 / #1435).
@@ -370,6 +374,13 @@ type layoutBoard struct {
 	// marker lets that pass re-distribute the pattern over the final length.
 	// nil = the board carries no expanded pattern.
 	hingePattern *hingePatternExpansion
+	// drawerSystemMember (#1714): the board belongs to a drawer-family
+	// agregado (DrawerSystem marker, #1633) — an obstacle a door's hinges
+	// avoid when it sits behind that door.
+	drawerSystemMember bool
+	// hingeNotices (#1714): hinges of this door's pattern that still sit on
+	// an obstacle after the avoidance pass (kept at their position).
+	hingeNotices []LayoutHingeNotice
 	// catalogComponentID is the catalog Component.ID behind the template
 	// (#477: occurrence↔template mapping and the normalized snapshot echo).
 	catalogComponentID string
@@ -649,6 +660,10 @@ func resolveFurnitureLayoutOpts(module domain.Module, catalog domain.Catalog, di
 
 	// #670 / #1435: Emit resolved assemblies and their rigid members for SketchUp layout consumption.
 	layout.Assemblies, layout.AssemblyRejections = resolveLayoutAssemblies(module, catalog, dims, baseClearanceForLayout(module, module.BaseMode), optionChoices)
+	// #1714: hinges still on an obstacle after the avoidance pass.
+	for i := range boards {
+		layout.HingeNotices = append(layout.HingeNotices, boards[i].hingeNotices...)
+	}
 
 	return layout, boards, nil
 }
@@ -1495,6 +1510,9 @@ func resolveLayoutBoards(module domain.Module, catalog domain.Catalog, dims Layo
 			boards[i].x, boards[i].y, boards[i].z = t[0], t[1], t[2]
 		}
 	}
+	// #1714: on FINAL poses, the count-rule hinges move out of the shelves
+	// and interior drawers behind their door.
+	applyHingeAvoidZonesToBoards(boards, catalog.ConstructionPolicy.HingeAvoidClearanceMm())
 	return boards, nil
 }
 
@@ -2014,6 +2032,7 @@ func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.
 			unitBoards[i].y += unit.y
 			unitBoards[i].z += unit.z
 			unitBoards[i].assemblyInstanceID = assemblyInstanceID
+			unitBoards[i].drawerSystemMember = agr.DrawerSystem != nil
 		}
 		boards = append(boards, unitBoards...)
 	}

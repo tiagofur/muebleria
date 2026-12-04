@@ -4038,10 +4038,16 @@ function constructionPolicyFromApi(raw: unknown): Catalog['constructionPolicy'] 
           .filter(([, entry]) => entry.hingeDemand !== undefined),
       )
     : undefined;
-  if (doorHingeDemand === undefined && !componentOverrides) return undefined;
+  // #1714: the Go parser already validated the factory clearance (0..300);
+  // a value outside that range never reached the catalog.
+  const clearance = r.doorHingeAvoidClearanceMm;
+  const doorHingeAvoidClearanceMm =
+    typeof clearance === 'number' && Number.isFinite(clearance) && clearance >= 0 ? clearance : undefined;
+  if (doorHingeDemand === undefined && !componentOverrides && doorHingeAvoidClearanceMm === undefined) return undefined;
   return {
     doorHingeDemand,
     componentOverrides,
+    ...(doorHingeAvoidClearanceMm !== undefined ? { doorHingeAvoidClearanceMm } : {}),
   };
 }
 

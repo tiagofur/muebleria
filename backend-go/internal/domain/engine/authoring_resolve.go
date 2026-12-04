@@ -323,6 +323,9 @@ func ResolveAuthoringLayout(input AuthoringResolveInput) (*AuthoringResolveResul
 	// con el código del contrato cerrado (status blocked, layout presente:
 	// el usuario ve la bahía y elige el accesorio).
 	manufacturing = append(manufacturing, accessoryChoiceContractIssues(layout.AssemblyRejections)...)
+	// #1714: una bisagra del patrón que sigue sobre un entrepaño o cajón
+	// interno es un AVISO visible (no bloquea: la posición se conserva).
+	manufacturing = append(manufacturing, hingeNoticeContractIssues(layout.HingeNotices)...)
 
 	// 3b. Position range authority (#467): an authored translation must stay
 	// inside the furniture envelope the layout itself resolved. Deeper

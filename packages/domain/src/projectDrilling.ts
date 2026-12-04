@@ -13,6 +13,8 @@ import { componentIdFromComposedPartId, resolveBom } from './engine/bom';
 import { hingePolicyForDoor } from './engine/hingeBandDemand';
 import { hingeDemandRole, resolveHingeCount } from './hingeDemand';
 import { expandHingeCountRulePositions } from './agregados';
+import { avoidHingeZoneYs, hingeAvoidObstaclesForDoor } from './hingeAvoidZones';
+import { doorHingeAvoidClearanceMm } from './factoryConstructionPolicy';
 import { placementsForCopy, resolvePlacementHardwareId, rowCopyOfPart } from './hardwarePlacement';
 import { resolveModuleMeasurePreset } from './measurePresets';
 import {
@@ -313,6 +315,15 @@ export function expandAgregadoCountRulePlacements(
     readonly choices: OptionChoices | undefined;
     readonly partLengthMm: number;
     readonly partWidthMm: number;
+    /**
+     * #1714: door-local obstacles behind this door + factory clearance — the
+     * cups drill where the hinges moved (the SAME positions the preview and
+     * the Go layout use). Absent ⇒ the even spread.
+     */
+    readonly avoid?: {
+      readonly obstacles: readonly (readonly [number, number])[];
+      readonly clearanceMm: number;
+    };
   },
 ): readonly HardwarePlacement[] {
   const pattern = params.countRule;
@@ -345,11 +356,14 @@ export function expandAgregadoCountRulePlacements(
       '';
     return resolved === hinge.id;
   });
-  const positions = expandHingeCountRulePositions(
+  const nominal = expandHingeCountRulePositions(
     pattern.rule,
     params.partLengthMm,
     count.hinges,
   );
+  const positions = params.avoid
+    ? avoidHingeZoneYs(nominal, params.avoid.obstacles, params.avoid.clearanceMm).ys
+    : nominal;
   return placements.flatMap((p) => {
     if (!p.countRule) return [p];
     if (fixedSameHardware || positions.length === 0) return []; // perforado = comprado: el fijo gana, el patrón no taladra
@@ -358,6 +372,27 @@ export function expandAgregadoCountRulePlacements(
       relativePosition: { ...p.relativePosition, yMm: y, yFormula: undefined },
     }));
   });
+}
+
+/**
+ * #1714: the avoidance context of one door piece for drilling — the
+ * obstacles behind it in its module's resolved parts plus the factory
+ * clearance. Empty when the piece is not among the parts (nothing to avoid
+ * is ever invented).
+ */
+export function countRuleAvoidForPart(
+  partId: string,
+  moduleParts: readonly ResolvedBoardPart[],
+  catalog: Pick<Catalog, 'agregados' | 'constructionPolicy'>,
+): { avoid?: { obstacles: [number, number][]; clearanceMm: number } } {
+  const doorPart = moduleParts.find((p) => p.id === partId);
+  if (!doorPart) return {};
+  return {
+    avoid: {
+      obstacles: hingeAvoidObstaclesForDoor(doorPart, moduleParts, catalog.agregados ?? []),
+      clearanceMm: doorHingeAvoidClearanceMm(catalog.constructionPolicy),
+    },
+  };
 }
 
 /**
@@ -600,6 +635,9 @@ export function resolveProjectDrilling(
         choices: cacheKey ? choicesByKey.get(cacheKey) : undefined,
         partLengthMm: link.part.lengthMm,
         partWidthMm: link.part.widthMm,
+        ...(agregadoForPart?.countRule && cacheKey
+          ? countRuleAvoidForPart(link.partId, partsByKey.get(cacheKey) ?? [], catalog)
+          : {}),
       },
     );
     const derivedForPart = (cacheKey ? derivedByKey.get(cacheKey) ?? [] : []).filter(

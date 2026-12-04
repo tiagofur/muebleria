@@ -24511,6 +24511,29 @@
                 }
               }
             }
+          },
+          "hingeNotices": {
+            "type": "array",
+            "description": "#1714: hinges of a count-rule pattern that still sit on a shelf or interior drawer after the avoidance pass (end offsets always win; an intermediate with no free gap keeps its nominal position). Clients must surface these to the user.",
+            "items": {
+              "type": "object",
+              "required": [
+                "componentId",
+                "hingeYMm",
+                "message"
+              ],
+              "properties": {
+                "componentId": {
+                  "type": "string"
+                },
+                "hingeYMm": {
+                  "type": "number"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
           }
         }
       },

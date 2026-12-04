@@ -373,7 +373,8 @@
             "OPENING_STACKED_FRONTS_UNSUPPORTED",
             "OPENING_SYSTEM_UNAVAILABLE",
             "OPENING_SYSTEM_UNKNOWN",
-            "ACCESSORY_CHOICE_REQUIRED"
+            "ACCESSORY_CHOICE_REQUIRED",
+            "HINGE_ON_OBSTACLE"
           ]
         },
         "message": {

@@ -7,6 +7,7 @@
  * left-opening door into a right-opening door).
  */
 
+import { avoidHingeZoneYs } from './hingeAvoidZones';
 import {
   HINGE_DEMAND_DESCRIPTION,
   HINGE_DEMAND_LINE_PREFIX,
@@ -129,6 +130,18 @@ export interface HingeCountRuleContext {
   readonly effectiveChoices?: OptionChoices;
   readonly catalogHardware?: readonly Hardware[];
   readonly policySource?: CatalogHingePolicySource;
+  /**
+   * #1714: what sits behind THIS door (door-local spans from
+   * hingeAvoidObstaclesForDoor) and the factory clearance. Present ⇒ the
+   * intermediate hinges move out of the obstacles (avoidHingeZoneYs);
+   * onConflict receives every hinge that still sits on one. Absent ⇒ the
+   * even spread, byte-identical.
+   */
+  readonly avoid?: {
+    readonly obstacles: readonly (readonly [number, number])[];
+    readonly clearanceMm: number;
+    readonly onConflict?: (hingeYMm: number) => void;
+  };
 }
 
 /**
@@ -261,7 +274,11 @@ export function resolveAgregadoInstance(
           );
           const count = resolveHingeCount(doorHeight, doorWidth, policy);
           if (count.hinges <= 0) continue;
-          const positions = expandHingeCountRulePositions(p.countRule, doorHeight, count.hinges);
+          const nominal = expandHingeCountRulePositions(p.countRule, doorHeight, count.hinges);
+          const avoid = countRuleContext.avoid;
+          const avoided = avoid ? avoidHingeZoneYs(nominal, avoid.obstacles, avoid.clearanceMm) : undefined;
+          avoided?.conflicts.forEach((y) => avoid?.onConflict?.(y));
+          const positions = avoided?.ys ?? nominal;
           for (const y of positions) {
             expanded.push({
               ...p,

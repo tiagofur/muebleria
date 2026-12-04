@@ -96,7 +96,24 @@ export interface FactoryConstructionPolicy {
    * the Go parser rejects the overlay outright).
    */
   readonly doorHingeDemand?: HingeDemandPolicy;
+  /**
+   * #1714: clearance (mm, each side) a count-rule hinge keeps from a shelf or
+   * an interior drawer behind its door. Absent = the library default
+   * (DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM); 0 is an explicit factory
+   * decision. Go parity: FactoryConstructionPolicy.DoorHingeAvoidClearanceMm.
+   */
+  readonly doorHingeAvoidClearanceMm?: number;
   readonly componentOverrides?: Readonly<Record<string, ComponentConstructionOverride>>;
+}
+
+/** #1714 owner decision: 40 mm each side (mounting plate + arm). */
+export const DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM = 40;
+/** #1714: upper bound — a larger clearance swallows every gap of a door. */
+export const MAX_DOOR_HINGE_AVOID_CLEARANCE_MM = 300;
+
+/** #1714: the effective hinge clearance (factory decision or default). */
+export function doorHingeAvoidClearanceMm(policy: Pick<FactoryConstructionPolicy, 'doorHingeAvoidClearanceMm'> | undefined): number {
+  return policy?.doorHingeAvoidClearanceMm ?? DEFAULT_DOOR_HINGE_AVOID_CLEARANCE_MM;
 }
 
 export const DEFAULT_FACTORY_CONSTRUCTION_POLICY: FactoryConstructionPolicy = {
@@ -211,6 +228,7 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     shelfToSide?: ProjectedJointFamilyRule;
     backPanel?: BackPanelFamilyRule;
     doorHingeDemand?: HingeDemandPolicy;
+    doorHingeAvoidClearanceMm?: number;
     componentOverrides?: Readonly<Record<string, ComponentConstructionOverride>>;
   } = {
     version: policy.version,
@@ -256,6 +274,12 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     structuredPolicy.doorHingeDemand = policy.doorHingeDemand;
   }
 
+  // #1714 — the hinge clearance is a factory decision only when set;
+  // absent inherits the library default (the key is omitted).
+  if (policy.doorHingeAvoidClearanceMm !== undefined) {
+    structuredPolicy.doorHingeAvoidClearanceMm = policy.doorHingeAvoidClearanceMm;
+  }
+
   if (policy.componentOverrides && Object.keys(policy.componentOverrides).length > 0) {
     structuredPolicy.componentOverrides = policy.componentOverrides;
   }
@@ -266,6 +290,7 @@ export function policyToOverlayOverrides(policy: FactoryConstructionPolicy): Rec
     structuredPolicy.shelfToSide ||
     structuredPolicy.backPanel ||
     structuredPolicy.doorHingeDemand ||
+    structuredPolicy.doorHingeAvoidClearanceMm !== undefined ||
     structuredPolicy.componentOverrides
   ) {
     overrides['joint.constructionPolicy'] = structuredPolicy;
@@ -306,6 +331,11 @@ export function overlayOverridesToPolicy(overrides: Record<string, unknown> | nu
       // same class as the stripped component exceptions). Deep usability is
       // the server parser's job; the editor surfaces it as validation.
       doorHingeDemand: storedHingeDemandPolicy(structured.doorHingeDemand),
+      // #1714: keep the stored clearance verbatim (a save must not drop it);
+      // the Go parser is the usability authority, the editor validates.
+      ...(structured.doorHingeAvoidClearanceMm !== undefined && structured.doorHingeAvoidClearanceMm !== null
+        ? { doorHingeAvoidClearanceMm: structured.doorHingeAvoidClearanceMm }
+        : {}),
       componentOverrides: pickStoredComponentOverrides(structured.componentOverrides),
     };
   }
@@ -417,7 +447,7 @@ function storedHingeDemandPolicy(raw: unknown): HingeDemandPolicy | undefined {
  */
 export function restoreInheritance(
   policy: FactoryConstructionPolicy,
-  target: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel' | 'doorHingeDemand' | string
+  target: 'floorToSide' | 'topToSide' | 'shelfToSide' | 'backPanel' | 'doorHingeDemand' | 'doorHingeAvoidClearanceMm' | string
 ): FactoryConstructionPolicy {
   if (target === 'floorToSide') {
     return { ...policy, floorToSide: DEFAULT_FACTORY_CONSTRUCTION_POLICY.floorToSide };
@@ -430,6 +460,11 @@ export function restoreInheritance(
   }
   if (target === 'backPanel') {
     return { ...policy, backPanel: DEFAULT_FACTORY_CONSTRUCTION_POLICY.backPanel };
+  }
+  if (target === 'doorHingeAvoidClearanceMm') {
+    // #1714: vuelve al estándar de librería (40 mm).
+    const { doorHingeAvoidClearanceMm: _dropped, ...rest } = policy;
+    return rest;
   }
   if (target === 'doorHingeDemand') {
     // #1699: no hidden copy — the family falls back to the library ladder.
@@ -574,6 +609,15 @@ export function validateConstructionPolicy(policy: FactoryConstructionPolicy): {
   const hingeDemand = policy.doorHingeDemand;
   if (hingeDemand) {
     pushHingeDemandIssues(hingeDemand, 'doorHingeDemand', issues);
+  }
+
+  // #1714 — same bound the Go parser enforces.
+  const clearance = policy.doorHingeAvoidClearanceMm;
+  if (
+    clearance !== undefined &&
+    (typeof clearance !== 'number' || !Number.isFinite(clearance) || clearance < 0 || clearance > MAX_DOOR_HINGE_AVOID_CLEARANCE_MM)
+  ) {
+    issues.push(`doorHingeAvoidClearanceMm must be between 0mm and ${MAX_DOOR_HINGE_AVOID_CLEARANCE_MM}mm`);
   }
 
   for (const [componentId, entry] of Object.entries(policy.componentOverrides ?? {})) {

@@ -320,6 +320,7 @@ module Granete
           OPENING_STACKED_FRONTS_UNSUPPORTED
           OPENING_SYSTEM_UNAVAILABLE OPENING_SYSTEM_UNKNOWN
           ACCESSORY_CHOICE_REQUIRED
+          HINGE_ON_OBSTACLE
         ].freeze
         ISSUE_SEVERITIES = %w[error warning info].freeze
         ISSUE_KEYS = %w[code message severity entityId path remediation details].freeze
