@@ -300,8 +300,11 @@ test.describe.serial('#989 — verdad comercial con demanda gobernada y preview 
       expect(put.ok, `assignment ${side}: ${put.status}`).toBe(true);
     }
 
-    // 5. Proyecto con demanda (dims explícitas: el contrato de skip del
-    // resolve las exige) + proyecto de regresión sin joinery.
+    // 5. Proyecto sobre el catálogo gobernado SIN medidas explícitas (nada
+    // colocado: cotiza con la envolvente del módulo) + proyecto de regresión
+    // sin joinery. #1704: un customDims del ítem SÍ es una medida explícita —
+    // llega al servidor y el contrato de unidad deriva la demanda gobernada
+    // con ella —, así que este caso de no-invención no lo declara.
     const now = new Date().toISOString();
     await repository.saveProject({
       id: PD_PROJECT,
@@ -318,7 +321,6 @@ test.describe.serial('#989 — verdad comercial con demanda gobernada y preview 
         moduleId: PD_MODULE,
         quantity: 1,
         optionChoices: { 'BODY-PD': PD_MATERIAL },
-        customDims: { widthMm: 600, heightMm: 720, depthMm: 560 },
       }],
     });
     await repository.saveProject({

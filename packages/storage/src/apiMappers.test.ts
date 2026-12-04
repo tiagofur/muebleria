@@ -444,6 +444,42 @@ describe('apiMappers', () => {
     expect(projectFromApi(apiProyectar as Record<string, unknown>).authoringSurface).toBe('proyectar');
   });
 
+  it('#1704: the item\'s own measures travel to the server and back', () => {
+    const base = { id: 'pr-dims', name: 'A medida', customer_id: 'c1', currency: 'MXN', status: 'draft' };
+    const item = { id: 'i1', module_id: 'm1', quantity: 1, option_choices: {} };
+    const p = projectFromApi({
+      ...base,
+      items: [{ ...item, custom_dims: { widthMm: 600, heightMm: 2100, depthMm: 560 } }, { ...item, id: 'i2' }],
+    });
+    expect(p.items[0]!.customDims).toEqual({ widthMm: 600, heightMm: 2100, depthMm: 560 });
+    expect(p.items[1]!).not.toHaveProperty('customDims');
+
+    const out = projectToApi(p).items as Record<string, unknown>[];
+    expect(out[0]!.custom_dims).toEqual({ widthMm: 600, heightMm: 2100, depthMm: 560 });
+    // null clears the measure: the item goes back to its preset/module envelope.
+    expect(out[1]!.custom_dims).toBeNull();
+
+    // A malformed stored measure fails loudly instead of pricing the envelope.
+    expect(() =>
+      projectFromApi({ ...base, items: [{ ...item, custom_dims: { widthMm: 600, heightMm: 0, depthMm: 560 } }] }),
+    ).toThrow(/custom_dims inválido/);
+    // Whole millimetres only, as the server stores them.
+    expect(() =>
+      projectFromApi({ ...base, items: [{ ...item, custom_dims: { widthMm: 600.5, heightMm: 2100, depthMm: 560 } }] }),
+    ).toThrow(/custom_dims inválido/);
+  });
+
+  it('#1704 review: a template keeps its items\' own measures', () => {
+    const template = projectTemplateFromApi({
+      id: 't1',
+      name: 'Despensa a medida',
+      items: [{ id: 'i1', module_id: 'm1', quantity: 1, custom_dims: { widthMm: 600, heightMm: 2100, depthMm: 560 } }],
+    });
+    expect(template.items[0]!.customDims).toEqual({ widthMm: 600, heightMm: 2100, depthMm: 560 });
+    const out = projectTemplateToApi(template).items as Record<string, unknown>[];
+    expect(out[0]!.custom_dims).toEqual({ widthMm: 600, heightMm: 2100, depthMm: 560 });
+  });
+
   it('#1599: reads the server-stamped dev-mode mark and never writes it back', () => {
     const base = { id: 'pr-dev', name: 'Dev', customer_id: 'c1', currency: 'MXN', status: 'draft', items: [] };
     const marked = projectFromApi({ ...base, dev_mode_marked_at: '2026-11-03T15:00:00Z' });

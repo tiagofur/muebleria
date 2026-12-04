@@ -191,6 +191,12 @@ func validateProjectPayloadRequiredIDs(w http.ResponseWriter, p *domain.Project,
 			respondWithError(w, http.StatusBadRequest, "hay una línea de la cotización sin mueble válido")
 			return false
 		}
+		// #1704: an item measure is a complete triple of positive millimetres;
+		// a partial or zero value would silently price a degenerate box.
+		if d := p.Items[i].CustomDims; d != nil && (d.WidthMm <= 0 || d.HeightMm <= 0 || d.DepthMm <= 0) {
+			respondWithError(w, http.StatusBadRequest, "las medidas a medida de una línea deben ser ancho, alto y profundidad mayores a 0 mm")
+			return false
+		}
 		for role, choice := range p.Items[i].OptionChoices {
 			// #1627: «Sin inserto» explícito ("none"); el motor, el gate de
 			// liberación y el congelado exigen que sea un selector opcional.

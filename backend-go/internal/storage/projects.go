@@ -358,7 +358,11 @@ func (s *PostgresStore) loadProjectItems(ctx context.Context, projectID string) 
 				rows.Close()
 				return nil, fmt.Errorf("invalid custom_dims for item %s: %w", item.ID, err)
 			}
-			item.CustomDims = &dims
+			// #1704 review: `{}` (or an all-zero triple) is "no measure", as
+			// the comment above promises — never served as a 0×0×0 box.
+			if dims != (domain.ItemCustomDims{}) {
+				item.CustomDims = &dims
+			}
 		}
 		if measurePresetID != nil {
 			item.MeasurePresetID = *measurePresetID
