@@ -1,4 +1,4 @@
-# PTX / CADmatic 4 — estado operativo: r4 rechazado en campo, r5 en preparación
+# PTX / CADmatic 4 — estado operativo: r4 rechazado en campo, r6 candidato listo para prueba
 
 Issue base técnica: [#650](https://github.com/tiagofur/muebleria/issues/650).
 Incrementos integrados: #661, #665, #691, #692. Hardening de cierre interno: #693.
@@ -13,7 +13,8 @@ machine: client-a-machine-b-hpp250@r1
 latest field-tested profile: ptx-cadmatic-4@r4
 latest field-tested adapter: granete-ptx@1.3.0
 r4 field result: REJECTED
-next candidate: r5 PLANNED, not implemented yet
+next candidate: ptx-cadmatic-4@r6 + granete-ptx@1.5.0 (#1769), NOT_TESTED
+superseded candidate: r5 (never sent; replaced after independent review)
 supportStatus: NOT_TESTED
 compatibility claim: notClaimed
 physical cut: prohibited until later gate
@@ -96,8 +97,9 @@ se conserva explícitamente; no se elimina por heurística ni por edad.
 11. [CUTS semantics/differential/golden r5](11_cuts_semantics_differential_golden_r5.md): addendum #791 que separa `FUNCTION` de `PART_INDEX`, acota `92 + Xn`, resume R2201/R7301 por propiedades y documenta el golden LAB/TEST con SHA/conteos.
 12. [CADLink .RLT y field pack](12_cadlink_rlt_field_pack.md): parser fail-closed del `.RLT` de tres enteros, catálogo versionado de errores CADLink, diagnóstico Granete (field/line verbatim) y field pack determinista con identity pins obligatorios y README `/CAD4 /RESULT /UDI /INF` (#792, fase R5-J). Offline/LAB: no ejecuta CADLink ni publica identidades r5.
 13. [Candidato final r5 y gate pre-campo](13_final_r5_candidate_gate.md): #793 — publica `ptx-cadmatic-4@r5` + `granete-ptx@1.4.0` + receiver `HPP250-CAD4-R5-CANDIDATE`, conecta la autoridad de labels frozen a la ruta productiva (hard gates sin fallback), spec-checked bytes, catálogo r5 y el field pack final de revisión (NOT_TESTED/notClaimed).
-14. `packages/excel/src/ptx/`: compiler, validator, serializer, parser y verifier.
-15. `contracts/machineOutputCatalog.contract.json`: catálogo compartido con paridad
+14. [Candidato r6](14_candidato_r6.md): #1769 — corte longitudinal primero (sólo `TYPE 0`), forma de registros de las muestras del cliente (JOBS/CUTS/PARTS_UDI), avisos de candidato en el panel de corte y pack de campo r6 con SHA.
+15. `packages/excel/src/ptx/`: compiler, validator, serializer, parser y verifier.
+16. `contracts/machineOutputCatalog.contract.json`: catálogo compartido con paridad
     directa TS↔contrato↔Go.
 
 Los documentos `01`–`05` preservan investigación/decisiones históricas y no se reescriben para simular que conocían los resultados posteriores. `06` y `07` gobiernan el discovery y el plan de r5.
@@ -111,6 +113,8 @@ promueve `NOT_TESTED`, no afirma compatibilidad y no sustituye #348 ni la eviden
 de campo pendiente. #693 no cierra #650 automáticamente.
 
 ## Próximo gate externo
+
+**Actualización 2026-12-03 (#1769):** la revisión independiente del pack r5 encontró patrones `TYPE 4`, formas de registro distintas de las muestras y el bug de eje de canto (#1768). r5 no se envía; el candidato de la próxima prueba es r6 (`14_candidato_r6.md`), con su pack en `artifacts-local/ptx-r6-review/` (no versionado). El texto siguiente se conserva como registro de r5.
 
 **No enviar otro PTX al cliente todavía.** Plan r5 completo: strict spec preflight (#788 ✓), PARTS_INF/UDI/etiquetas/identidad CNC (#789 ✓), receiver profile HPP250/CAD4 (#790 ✓), CUTS diferencial (#791 ✓), field pack con `/RESULT` (#792 ✓) e integración final (#793 ✓ — ver `13_final_r5_candidate_gate.md`). El field pack de revisión quedó generado localmente (`artifacts-local/ptx-r5-final-review/`, no versionado) y PENDIENTE DE REVISIÓN INDEPENDIENTE antes de cualquier envío. La siguiente prueba debe pedir el `.RLT` — el pack ya lo exige en su README — y no otra ronda manual de interpretación de popups.
 

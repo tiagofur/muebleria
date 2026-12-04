@@ -1,5 +1,7 @@
 # 13 — Candidato final r5 y gate pre-campo (#793)
 
+> **Nota 2026-12-03 (#1769):** r5 fue reemplazado por r6 antes de enviarse. El generador `r5ReviewFieldPack.generate.test.ts` pasó a `r6ReviewFieldPack.generate.test.ts` y el fixture del gate sirve a r6, así que los SHA r5 de este documento son registro histórico y ya no se pueden regenerar. Ver `14_candidato_r6.md` §6.
+
 Estado: **NOT_TESTED / notClaimed**. Este documento describe el candidato
 productivo `ptx-cadmatic-4@r5` / `granete-ptx@1.4.0` listo para UNA prueba
 controlada de importación CADLink/CADmatic 4. NO declara compatibilidad; el

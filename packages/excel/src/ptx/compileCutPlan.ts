@@ -261,6 +261,22 @@ export interface CompileCutPlanToPtxOptions {
    * receiverPolicy.ts.
    */
   readonly receiverPolicy?: PtxReceiverPolicy;
+  /**
+   * r6 (#1769): only longitudinal-rip-first sheets (PATTERNS.TYPE 0), the
+   * shape of every crosscut-free pattern in the customer's samples. A sheet
+   * whose first productive division is a crosscut fails closed — the plan
+   * must be re-optimized with the output selected (the optimizer then keeps
+   * only rip-first strategies). TYPE 4 is never emitted.
+   */
+  readonly patternTypePolicy?: 'longitudinal-rip-only';
+  /**
+   * r6 (#1769): record shapes of the sanitized customer samples —
+   * JOBS.STATUS = 1 (the job carries its optimised patterns) and CUTS rows
+   * without a part leave QTY_PARTS absent. The matching serializer row shape
+   * (`rowShape: 'field-sample-v1'`) trims trailing empty cells and keeps the
+   * four PARTS_UDI INFO cells the samples carry.
+   */
+  readonly fieldSampleShape?: 'hpp250-samples-v1';
 }
 
 /** Per-sheet slice of the inverse table linking durable identities to local PTX indexes. */
@@ -314,6 +330,7 @@ export type PtxCompilationErrorCode =
   | 'ptx_compile.nesting_not_representable'
   | 'ptx_compile.program_invalid'
   | 'ptx_compile.phase_unsupported'
+  | 'ptx_compile.pattern_crosscut_first_unsupported'
   | 'ptx_compile.trim_unsupported'
   | 'ptx_compile.trim_frame_unsupported'
   | 'ptx_compile.trim_structure_invalid'
@@ -1695,6 +1712,9 @@ export function compileCutPlanToPtxDocument(
       jobIndex: 1,
       name: ptxAscii(cutPlan.projectId) || 'GRANETE-JOB',
       description: 'GRANETE NON-PRODUCTION PTX CANDIDATE',
+      // r6 (#1769): STATUS 1 = optimised, as both customer samples carry —
+      // the file does contain the optimised patterns.
+      ...(options.fieldSampleShape === 'hpp250-samples-v1' ? { status: 1 } : {}),
       // ORD_DATE/OPT_PARAM/SAW_PARAM/CUT_TIME/WASTE_PCNT deliberately empty:
       // no clock and no receiver-unknown values are invented (fragment 02
       // prefix style is NOT copied).
@@ -1933,6 +1953,16 @@ export function compileCutPlanToPtxDocument(
     const patternIndex = sheetPosition + 1;
     const materialIndex = materials.get(materialCodeOf(sheet))!.index;
     const patternType = ptxPatternTypeForSheet(trace);
+    if (
+      options.patternTypePolicy === 'longitudinal-rip-only' &&
+      patternType !== PTX_PATTERN_TYPE.longitudinalRip
+    ) {
+      throw new PtxCompilationError(
+        'ptx_compile.pattern_crosscut_first_unsupported',
+        `La hoja ${sheet.sheetIndex + 1} empieza con un corte transversal; esta salida sólo admite corte longitudinal primero. Volvé a optimizar el plan con esta salida seleccionada.`,
+        { sheetIndex: sheet.sheetIndex, patternType },
+      );
+    }
     sheetIndexByPatternIndex.push(sheet.sheetIndex);
 
     sheetRecords.push({
@@ -1984,7 +2014,14 @@ export function compileCutPlanToPtxDocument(
         dimension: q(division.keptExtentMm, `CUTS ${patternIndex}/${cutIndex} (${division.cutId}) DIMENSION`),
         repeatQuantity: 1,
         partReference,
-        producedQuantity: plan.keptPieceRef !== undefined ? 1 : 0,
+        // r6 (#1769): a cut without a part leaves QTY_PARTS absent, as the
+        // customer samples do; earlier revisions keep their explicit 0.
+        producedQuantity:
+          plan.keptPieceRef !== undefined
+            ? 1
+            : options.fieldSampleShape === 'hpp250-samples-v1'
+              ? undefined
+              : 0,
         comment:
           options.receiverPolicy !== undefined && options.receiverPolicy.recordShape.emitCutComments === false
             ? undefined

@@ -753,6 +753,10 @@ export function verifyCutPlanPtxReadback(
     if (jobRows[0]!.name !== expectedName) {
       push('jobs.name', `JOBS NAME='${jobRows[0]!.name}' ≠ '${expectedName}' (projectId estable, sin reloj)`);
     }
+    // #1769 r6: the customer samples carry STATUS=1 on JOBS.
+    if (options.fieldSampleShape === 'hpp250-samples-v1' && jobRows[0]!.status !== 1) {
+      push('jobs.status', `JOBS STATUS=${jobRows[0]!.status ?? '(vacío)'} ≠ 1 (forma de las muestras HPP250)`);
+    }
   }
 
   // 4. Materials: kerf must equal the plan kerf, thickness the industrial
@@ -1101,7 +1105,11 @@ export function verifyCutPlanPtxReadback(
           if (udi === undefined) {
             push('parts_udi.row_missing', `PART_INDEX=${partIndex} sin fila PARTS_UDI estructural`);
           } else if (
-            udi.info.length > 1 ||
+            // r6 (#1769): the customer-sample shape carries exactly four
+            // INFO cells; beyond INFO1 they must stay empty.
+            (options.fieldSampleShape === 'hpp250-samples-v1'
+              ? udi.info.length !== 4 || udi.info.slice(1).some((cell) => cell !== undefined)
+              : udi.info.length > 1) ||
             (udi.info[0] ?? undefined) !== expectCell(label.udiPictureRef)
           ) {
             push(
@@ -1342,6 +1350,10 @@ function verifySheetReadback(ctx: SheetVerificationContext): void {
     if (patternRow.patternType !== expectedType || patternRow.patternType !== sheetMapping.patternType) {
       push('patterns.type', `PATTERNS TYPE=${patternRow.patternType} ≠ política documentada (${expectedType})`);
     }
+    // #1769 r6: independent of the trace — the receiver only accepts rip first.
+    if (options.patternTypePolicy === 'longitudinal-rip-only' && patternRow.patternType !== 0) {
+      push('patterns.type_policy', `PATTERNS TYPE=${patternRow.patternType} ≠ 0 (la salida sólo admite corte longitudinal primero)`);
+    }
     if (patternRow.boardIndex !== sheetMapping.boardIndex) {
       push('patterns.board', `PATTERNS BRD_INDEX=${patternRow.boardIndex} ≠ ${sheetMapping.boardIndex}`);
     }
@@ -1430,7 +1442,13 @@ function verifySheetReadback(ctx: SheetVerificationContext): void {
     ) {
       push('cuts.part_ref', `${label}: PART_INDEX no corresponde a la hoja de pieza esperada (${expectation.keptPieceRef ?? 'sin pieza'})`);
     }
-    const expectedProduced = expectation.keptPieceRef !== undefined ? 1 : 0;
+    // r6 (#1769): a cut without a part leaves QTY_PARTS absent.
+    const expectedProduced =
+      expectation.keptPieceRef !== undefined
+        ? 1
+        : options.fieldSampleShape === 'hpp250-samples-v1'
+          ? undefined
+          : 0;
     if (row.producedQuantity !== expectedProduced) {
       push('cuts.produced', `${label}: QTY_PARTS=${row.producedQuantity} ≠ ${expectedProduced}`);
     }

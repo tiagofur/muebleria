@@ -56,6 +56,11 @@ export type ExportProductionPackResult =
       readonly bytes: Uint8Array;
       /** Optional annexes that failed to generate — surfaced, never silent. */
       readonly omissions: readonly string[];
+      /**
+       * #1769: true when the pack carries a machine file whose output profile
+       * is not field-validated (manifest validationStatus !== 'VALIDATED').
+       */
+      readonly includesMachineCandidate: boolean;
     }
   | { readonly ok: false; readonly issues: readonly ExportIssue[] };
 
@@ -336,6 +341,7 @@ export async function buildProductionPackExport(
     // by the caller from the release-pinned scene. Absent or failed → listed
     // as omitted, never redrawn from the live project.
     const omissions: string[] = [];
+    let includesMachineCandidate = false;
     let elevationsBuffer: Uint8Array | null = null;
     if (plan && 'bytes' in plan) {
       elevationsBuffer = plan.bytes;
@@ -468,6 +474,9 @@ export async function buildProductionPackExport(
             if (bundles.length === 0) {
               throw new Error('La salida de corte configurada no generó archivos.');
             }
+            if (bundles.some((bundle) => bundle.manifest.validationStatus !== 'VALIDATED')) {
+              includesMachineCandidate = true;
+            }
             return bundles.flatMap((bundle) => [
               {
                 fileName: bundle.artifact.fileName,
@@ -511,6 +520,7 @@ export async function buildProductionPackExport(
       fileName: productionPackFileName(project.name),
       bytes: zipContent,
       omissions,
+      includesMachineCandidate,
     };
   } catch (error) {
     if (error instanceof DomainError) {

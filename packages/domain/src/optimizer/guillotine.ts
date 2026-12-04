@@ -124,6 +124,13 @@ export function packSingleSheetGuillotineBestFit(
   const usableRegion = registerTrimDivisions(program, trim, kerf);
 
   const freeRects: RegisteredRegion[] = [usableRegion];
+  // #1769: with rip-first required, a piece that spans the whole usable width
+  // of the untouched sheet would make the first productive pass a crosscut
+  // (the Y split is an exact fit and registers no pass). Such an orientation
+  // is never chosen on the root region.
+  const ripFirst = config.requireLongitudinalRipFirst === true;
+  const opensWithCrosscut = (rect: RegisteredRegion, placedWidth: number): boolean =>
+    ripFirst && rect.regionId === usableRegion.regionId && placedWidth >= rect.width;
 
   const placedPieces: CutPlanPlacedPiece[] = [];
   const notPlaced: PieceToPlace[] = [];
@@ -140,7 +147,7 @@ export function packSingleSheetGuillotineBestFit(
       const rect = freeRects[r]!;
 
       // Normal orientation
-      if (piece.length <= rect.length && piece.width <= rect.width) {
+      if (piece.length <= rect.length && piece.width <= rect.width && !opensWithCrosscut(rect, piece.width)) {
         const remainingArea = rect.length * rect.width - piece.length * piece.width;
         if (remainingArea < bestFitScore) {
           bestFitScore = remainingArea;
@@ -156,7 +163,8 @@ export function packSingleSheetGuillotineBestFit(
         config.allowRotationNoGrain &&
         piece.grain === 0 &&
         piece.width <= rect.length &&
-        piece.length <= rect.width
+        piece.length <= rect.width &&
+        !opensWithCrosscut(rect, piece.length)
       ) {
         const remainingArea = rect.length * rect.width - piece.width * piece.length;
         if (remainingArea < bestFitScore) {
@@ -333,8 +341,14 @@ export function packSingleSheetStrip(
     let bestSeedRotated = false;
     let bestSeedWidth = 0;
 
+    // #1769: in rip-first mode the first strip must leave a real rip pass —
+    // a seed as wide as the whole usable width would open with a crosscut.
+    const seedFits = (seedWidth: number): boolean =>
+      config.requireLongitudinalRipFirst === true && stripIdx === 0
+        ? seedWidth < maxY - currentY
+        : seedWidth <= maxY - currentY;
     for (const p of unplaced) {
-      if (p.width <= maxY - currentY && p.length <= maxX - minX) {
+      if (seedFits(p.width) && p.length <= maxX - minX) {
         if (p.width > bestSeedWidth) {
           bestSeedWidth = p.width;
           bestSeedPiece = p;
@@ -344,7 +358,7 @@ export function packSingleSheetStrip(
       if (
         config.allowRotationNoGrain &&
         p.grain === 0 &&
-        p.length <= maxY - currentY &&
+        seedFits(p.length) &&
         p.width <= maxX - minX
       ) {
         if (p.length > bestSeedWidth) {
@@ -665,6 +679,7 @@ function rejectionFromError(error: unknown, strategy: StrategyCandidate['strateg
 function validateCandidatePrograms(
   candidate: StrategyCandidate,
   unrolled: readonly PieceToPlace[],
+  requireRipFirst = false,
 ): StrategyCandidateRejection | undefined {
   const placedTotal = candidate.sheets.reduce((sum, sheet) => sum + sheet.pieces.length, 0);
   if (placedTotal !== unrolled.length) {
@@ -682,6 +697,16 @@ function validateCandidatePrograms(
         message: 'Resultado guillotina aceptado sin programa de cortes',
         context: { strategy: candidate.strategy, sheetIndex: sheet.sheetIndex },
       };
+    }
+    if (requireRipFirst) {
+      const first = sheet.cutProgram.divisions.find((division) => division.trim !== true);
+      if (first && first.axis !== 'y') {
+        return {
+          code: 'cut_plan.rip_first_violated',
+          message: 'La hoja empieza con un corte transversal y la salida exige corte longitudinal primero',
+          context: { strategy: candidate.strategy, sheetIndex: sheet.sheetIndex },
+        };
+      }
     }
     try {
       const trace = executeCutProgram(sheet.cutProgram);
@@ -805,7 +830,11 @@ function runPackingStrategy(
     };
   }
 
-  const programRejection = validateCandidatePrograms({ strategy, sheets, remaining: remainingToPlace }, unrolled);
+  const programRejection = validateCandidatePrograms(
+    { strategy, sheets, remaining: remainingToPlace },
+    unrolled,
+    config.requireLongitudinalRipFirst === true,
+  );
   if (programRejection) {
     return { strategy, sheets, remaining: remainingToPlace, rejection: programRejection };
   }
@@ -853,6 +882,50 @@ export function pickWinningStrategyCandidate(candidates: StrategyCandidate[]): S
 }
 
 /**
+ * #1769: with rip-first required, a piece is only cuttable when some allowed
+ * orientation fits the usable board AND leaves a real longitudinal rip (its
+ * width strictly below the usable width). A piece that can only be placed
+ * across the whole usable width blocks here with an actionable reason naming
+ * it — never a generic "re-optimize" loop that cannot succeed.
+ */
+function assertRipFirstRepresentable(
+  unrolled: readonly PieceToPlace[],
+  sheetLengthMm: number,
+  sheetWidthMm: number,
+  materialName: string,
+  config: CutPlanConfig,
+): void {
+  const usableLength = sheetLengthMm - config.trim.leftMm - config.trim.rightMm;
+  const usableWidth = sheetWidthMm - config.trim.bottomMm - config.trim.topMm;
+  const fitsRipFirst = (length: number, width: number): boolean =>
+    length <= usableLength && width < usableWidth;
+  const fitsAtAll = (length: number, width: number): boolean =>
+    length <= usableLength && width <= usableWidth;
+  const blocked = new Map<string, PieceToPlace>();
+  for (const piece of unrolled) {
+    const rotatable = config.allowRotationNoGrain && piece.grain === 0;
+    const ripFirstOk =
+      fitsRipFirst(piece.length, piece.width) || (rotatable && fitsRipFirst(piece.width, piece.length));
+    const fitsSomehow =
+      fitsAtAll(piece.length, piece.width) || (rotatable && fitsAtAll(piece.width, piece.length));
+    if (!ripFirstOk && fitsSomehow) {
+      const name = piece.originalRow.partCode || piece.originalRow.partName || piece.originalRow.description || piece.id;
+      if (!blocked.has(name)) blocked.set(name, piece);
+    }
+  }
+  if (blocked.size === 0) return;
+  const names = [...blocked.keys()];
+  throw new ValidationError(
+    `${names.length === 1 ? 'La pieza' : 'Las piezas'} ${names.join(', ')} ocupa${names.length === 1 ? '' : 'n'} todo el ancho útil del tablero ${materialName} (${usableWidth} mm): con corte longitudinal primero no queda corte de franja. Reducí el ancho de la pieza, el refilado o usá un tablero más ancho.`,
+    {
+      code: 'cut_plan.rip_first_full_width_piece',
+      usableWidthMm: usableWidth,
+      pieces: [...blocked.values()].map(pieceToPlaceSummary),
+    },
+  );
+}
+
+/**
  * Optimizes a list of cut rows for a single material across multiple sheets.
  */
 function optimizeSingleMaterial(
@@ -883,11 +956,18 @@ function optimizeSingleMaterial(
   // Strategy A: Best Fit with vertical (X-first) splits; B: horizontal
   // (Y-first) splits; C: Strip / Shelf packing. Each candidate keeps its own
   // placements, program, terminals and remnants together.
-  const candidates = [
-    runPackingStrategy('best-fit-v', unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config),
-    runPackingStrategy('best-fit-h', unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config),
-    runPackingStrategy('strip', unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config),
-  ];
+  // #1769: a receiver that only accepts rip-first patterns drops the
+  // X-first variant — best-fit-h and strip both open every sheet with a Y
+  // division (a longitudinal rip).
+  if (config.requireLongitudinalRipFirst === true) {
+    assertRipFirstRepresentable(unrolled, sheetLengthMm, sheetWidthMm, materialName, config);
+  }
+  const strategies: StrategyCandidate['strategy'][] = config.requireLongitudinalRipFirst === true
+    ? ['best-fit-h', 'strip']
+    : ['best-fit-v', 'best-fit-h', 'strip'];
+  const candidates = strategies.map((strategy) =>
+    runPackingStrategy(strategy, unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config),
+  );
 
   // Empty demand is a valid, compatible case: no sheets, no programs.
   if (unrolled.length === 0) {

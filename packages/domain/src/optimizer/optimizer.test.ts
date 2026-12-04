@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import type { MaterialBoard, ProductionCutRow } from '../types';
 import { optimizeCutPlan } from './guillotine';
 import { DEFAULT_CUT_PLAN_CONFIG, type CutPlanConfig } from './types';
+import { ValidationError } from '../errors';
 
 describe('2D Guillotine Cut Plan Optimizer', () => {
   const catalogMaterials: MaterialBoard[] = [
@@ -304,5 +305,84 @@ describe('2D Guillotine Cut Plan Optimizer', () => {
     const piece = plan.sheets[0]?.pieces[0];
     const [cutLength, cutWidth] = piece?.rotated ? [piece.widthMm, piece.lengthMm] : [piece?.lengthMm, piece?.widthMm];
     expect([cutLength, cutWidth]).toEqual(cut);
+  });
+});
+
+// #1769 — a receiver that only accepts rip-first patterns: every sheet must
+// open with a longitudinal rip (a Y division), never with a crosscut.
+describe('requireLongitudinalRipFirst', () => {
+  const boards: MaterialBoard[] = [
+    {
+      id: 'mat-mdf-18', code: 'MDF18', name: 'MDF Blanco 18mm', costPerM2: 25, wastePercent: 10,
+      lengthMm: 2440, widthMm: 1830, thicknessMm: 18, grainDefault: true, boardPrice: 111.63, active: true,
+    },
+  ];
+  const rows: ProductionCutRow[] = [720, 560, 400, 300, 1800, 950].map((lengthMm, i): ProductionCutRow => ({
+    quantity: 2,
+    lengthMm,
+    widthMm: 300 + i * 70,
+    description: `Pieza ${i + 1}`,
+    materialName: 'MDF Blanco 18mm',
+    materialCode: 'MDF18',
+    grain: 0,
+    L1: 0,
+    L2: 0,
+    W1: 0,
+    W2: 0,
+  }));
+  const firstProductiveAxes = (config: CutPlanConfig) =>
+    optimizeCutPlan('proj-rip', rows, boards, config).sheets.map((sheet) => {
+      const program = sheet.cutProgram!;
+      // Array order is execution order (CutProgramDivision).
+      return program.divisions.find((division) => division.trim !== true)?.axis;
+    });
+
+  it('opens every sheet with a Y division when required', () => {
+    const axes = firstProductiveAxes({ ...DEFAULT_CUT_PLAN_CONFIG, requireLongitudinalRipFirst: true });
+    expect(axes.length).toBeGreaterThan(0);
+    expect(axes.every((axis) => axis === 'y')).toBe(true);
+  });
+
+  // Review of #1769: a piece as wide as the usable board made both Y-first
+  // strategies open with a crosscut (exact Y fit registers no pass).
+  const trim10 = { topMm: 10, bottomMm: 10, leftMm: 10, rightMm: 10 };
+  const piece = (lengthMm: number, widthMm: number, grain: 0 | 1, quantity = 1, partCode?: string): ProductionCutRow => ({
+    quantity, lengthMm, widthMm, description: 'P', materialName: 'MDF Blanco 18mm', materialCode: 'MDF18',
+    grain, L1: 0, L2: 0, W1: 0, W2: 0, ...(partCode ? { partCode } : {}),
+  });
+  const ripConfig: CutPlanConfig = { ...DEFAULT_CUT_PLAN_CONFIG, requireLongitudinalRipFirst: true, trim: trim10 };
+  const axesOf = (demand: ProductionCutRow[]) =>
+    optimizeCutPlan('proj-rip', demand, boards, ripConfig).sheets.map(
+      (sheet) => sheet.cutProgram!.divisions.find((division) => division.trim !== true)?.axis,
+    );
+
+  it.each([
+    ['no-grain piece rotated to full width', [piece(1810, 700, 0)]],
+    ['no-grain full-width piece mixed with others', [piece(800, 1810, 0), piece(400, 300, 1, 4)]],
+  ])('keeps rip first for %s', (_name, demand) => {
+    const axes = axesOf(demand);
+    expect(axes.length).toBeGreaterThan(0);
+    expect(axes.every((axis) => axis === 'y')).toBe(true);
+  });
+
+  it.each([
+    ['alone', [piece(800, 1810, 1, 1, 'COST-1')]],
+    ['mixed with others', [piece(800, 1810, 1, 1, 'COST-1'), piece(400, 300, 1, 4)]],
+  ])('blocks a grained full-width piece %s with a reason naming it', (_name, demand) => {
+    let error: unknown;
+    try {
+      optimizeCutPlan('proj-rip', demand, boards, ripConfig);
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ValidationError);
+    expect((error as ValidationError).context?.code).toBe('cut_plan.rip_first_full_width_piece');
+    expect((error as ValidationError).message).toContain('COST-1');
+    expect((error as ValidationError).message).toContain('1810 mm');
+  });
+
+  it('still allows the full-width piece without the rip-first requirement', () => {
+    const plan = optimizeCutPlan('proj-rip', [piece(800, 1810, 1)], boards, { ...DEFAULT_CUT_PLAN_CONFIG, trim: trim10 });
+    expect(plan.sheets).toHaveLength(1);
   });
 });

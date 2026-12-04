@@ -70,6 +70,22 @@ export interface PtxSerializationOptions {
   readonly decimalPlaces?: number;
   /** Line ending. Default CRLF (conservative first-candidate choice). */
   readonly lineEnding?: '\r\n' | '\n';
+  /**
+   * Row width policy. Default 'documented-width' keeps every documented
+   * optional cell (the frozen r2–r5 bytes). 'field-sample-v1' (#1769, r6)
+   * mirrors the sanitized customer samples: JOBS and CUTS end at their last
+   * non-empty cell, and PARTS_UDI always carries four INFO cells.
+   */
+  readonly rowShape?: 'documented-width' | 'field-sample-v1';
+}
+
+/** PARTS_UDI INFO cells in every customer sample row (#1769). */
+export const PTX_FIELD_SAMPLE_UDI_INFO_CELLS = 4;
+
+function trimTrailingEmptyCells(cells: string[]): string[] {
+  let end = cells.length;
+  while (end > 0 && cells[end - 1] === '') end--;
+  return cells.slice(0, end);
 }
 
 const DEFAULT_DECIMAL_PLACES = 1;
@@ -184,8 +200,8 @@ function headerLine(doc: PtxDocument): string {
   ].join(',');
 }
 
-function jobLine(r: PtxJobRecord, f: Fmt): string {
-  return [
+function jobLine(r: PtxJobRecord, f: Fmt, fieldSample: boolean): string {
+  const cells = [
     'JOBS',
     f.int(r.jobIndex, 'JOBS.JOB_INDEX'),
     f.text(r.name, 'JOBS.NAME'),
@@ -201,7 +217,8 @@ function jobLine(r: PtxJobRecord, f: Fmt): string {
     // which is what the frozen r2/r3/r4 goldens carry).
     f.optInt(r.cutTime, 'JOBS.CUT_TIME'),
     f.optNum(r.wastePercent, 'JOBS.WASTE_PCNT', f.real),
-  ].join(',');
+  ];
+  return (fieldSample ? trimTrailingEmptyCells(cells) : cells).join(',');
 }
 
 function partsReqLine(r: PtxPartsReqRecord, f: Fmt): string {
@@ -262,7 +279,7 @@ function partsInfLine(r: PtxPartsInfRecord, f: Fmt): string {
   ].join(',');
 }
 
-function partsUdiLine(r: PtxPartsUdiRecord, f: Fmt): string {
+function partsUdiLine(r: PtxPartsUdiRecord, f: Fmt, fieldSample: boolean): string {
   // #789: JOB/PART prefix + the DEFINED prefix of the homogeneous INFO
   // columns. Trailing undefined INFO entries are OMITTED cells (the row ends
   // after the last defined value — the field samples' short-row shape), the
@@ -284,7 +301,8 @@ function partsUdiLine(r: PtxPartsUdiRecord, f: Fmt): string {
   r.info.forEach((value, i) => {
     if (value !== undefined) lastDefined = i;
   });
-  for (let i = 0; i <= lastDefined; i++) {
+  const width = fieldSample ? Math.max(lastDefined + 1, PTX_FIELD_SAMPLE_UDI_INFO_CELLS) : lastDefined + 1;
+  for (let i = 0; i < width; i++) {
     cells.push(f.optText(r.info[i], `PARTS_UDI.INFO${i + 1}`));
   }
   return cells.join(',');
@@ -352,8 +370,8 @@ function patternLine(r: PtxPatternRecord, f: Fmt): string {
   ].join(',');
 }
 
-function cutLine(r: PtxCutRecord, f: Fmt): string {
-  return [
+function cutLine(r: PtxCutRecord, f: Fmt, fieldSample: boolean): string {
+  const cells = [
     'CUTS',
     f.int(r.jobIndex, 'CUTS.JOB_INDEX'),
     f.int(r.patternIndex, 'CUTS.PTN_INDEX'),
@@ -367,7 +385,8 @@ function cutLine(r: PtxCutRecord, f: Fmt): string {
     // never 0 — the pass produces an Xn offcut, not a PARTS_REQ part.
     f.optInt(r.producedQuantity, 'CUTS.QTY_PARTS'),
     f.optText(r.comment, 'CUTS.COMMENT'),
-  ].join(',');
+  ];
+  return (fieldSample ? trimTrailingEmptyCells(cells) : cells).join(',');
 }
 
 function offcutLine(r: PtxOffcutRecord, f: Fmt): string {
@@ -458,12 +477,13 @@ export function serializePtxDocumentUnchecked(
   const decimalPlaces = options.decimalPlaces ?? DEFAULT_DECIMAL_PLACES;
   const lineEnding = options.lineEnding ?? DEFAULT_LINE_ENDING;
   const f = makeFmt(decimalPlaces);
+  const fieldSample = options.rowShape === 'field-sample-v1';
 
   const lines: string[] = [headerLine(doc)];
   for (const record of doc.records) {
     switch (record.type) {
       case 'JOBS':
-        lines.push(jobLine(record, f));
+        lines.push(jobLine(record, f, fieldSample));
         break;
       case 'PARTS_REQ':
         lines.push(partsReqLine(record, f));
@@ -472,7 +492,7 @@ export function serializePtxDocumentUnchecked(
         lines.push(partsInfLine(record, f));
         break;
       case 'PARTS_UDI':
-        lines.push(partsUdiLine(record, f));
+        lines.push(partsUdiLine(record, f, fieldSample));
         break;
       case 'BOARDS':
         lines.push(boardLine(record, f));
@@ -484,7 +504,7 @@ export function serializePtxDocumentUnchecked(
         lines.push(patternLine(record, f));
         break;
       case 'CUTS':
-        lines.push(cutLine(record, f));
+        lines.push(cutLine(record, f, fieldSample));
         break;
       case 'OFFCUTS':
         lines.push(offcutLine(record, f));

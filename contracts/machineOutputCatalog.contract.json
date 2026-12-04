@@ -70,10 +70,10 @@
     },
     {
       "outputCompatibilityProfileId": "ptx-cadmatic-4",
-      "revisionId": "r5",
+      "revisionId": "r6",
       "formatFamily": "ptx",
       "supportStatus": "NOT_TESTED",
-      "digest": "3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b"
+      "digest": "5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7"
     },
     {
       "outputCompatibilityProfileId": "ptx-cadmatic-5",
@@ -107,8 +107,8 @@
   "adapters": [
     {
       "postprocessorAdapterId": "granete-ptx",
-      "adapterVersion": "1.4.0",
-      "implementationDigest": "8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916",
+      "adapterVersion": "1.5.0",
+      "implementationDigest": "7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df",
       "producedFormatFamily": "ptx",
       "serializerImplemented": true
     },

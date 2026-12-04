@@ -23,7 +23,7 @@ import type {
 import {
   generateSelectedCuttingOutput,
   PTX_CADMATIC_4_R3_PROFILE,
-  PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   PTX_POSTPROCESSOR_ADAPTER,
 } from '@granete/excel';
 import type { MachineArtifactBundle } from '@granete/excel';
@@ -239,7 +239,7 @@ describe('exportCutPlanPtx', () => {
   });
 });
 
-describe('descarga del candidato CADmatic 4 (ptx-cadmatic-4@r5, #793)', () => {
+describe('descarga del candidato CADmatic 4 (ptx-cadmatic-4@r6, #793/#1769)', () => {
   it('by-material: el PTX documentado del compilador llega dentro del ZIP, un archivo por material', async () => {
     const { fakeAnchor, deps, blobs } = captureDeps();
 
@@ -282,6 +282,8 @@ describe('descarga del candidato CADmatic 4 (ptx-cadmatic-4@r5, #793)', () => {
         ...DEFAULT_CUT_PLAN_CONFIG,
         sawKerfMm: 4.4,
         trim: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
+        // #1769: the current CADmatic 4 output only accepts rip-first sheets.
+        requireLongitudinalRipFirst: true,
       },
     );
     const plan: CutPlan = { ...basePlan, releaseBase: releaseBaseFromDemand(demand) };
@@ -304,7 +306,7 @@ describe('descarga del candidato CADmatic 4 (ptx-cadmatic-4@r5, #793)', () => {
       const content = await zip.file(name)!.async('string');
       expect(content.startsWith('HEADER,')).toBe(true);
       expect(content).not.toContain('[HEADER]');
-      expect(content).toContain('GRANETE-R5-FIELD-TEST');
+      expect(content).toContain('GRANETE-R6-FIELD-TEST');
       const manifest = JSON.parse(
         await zip.file(`${name}.manifest.json`)!.async('string'),
       ) as MachineArtifactBundle['manifest'];
@@ -315,29 +317,29 @@ describe('descarga del candidato CADmatic 4 (ptx-cadmatic-4@r5, #793)', () => {
       expect(manifest.artifacts[0]?.fileName).toBe(name);
       expect(manifest.artifacts[0]?.sha256).toBe(actualHash);
       expect(manifest.outputCompatibilityProfileDigest).toBe(
-        PTX_CADMATIC_4_R5_PROFILE.digest,
+        PTX_CADMATIC_4_R6_PROFILE.digest,
       );
       expect(manifest.delivery.mode).toBe('by-material');
       expect(manifest.delivery.material?.code).toBeTruthy();
     }
     // Manifest exacto por material dentro del propio bundle.
     for (const bundle of bundles) {
-      expect(bundle.manifest.outputCompatibilityProfile.revisionId).toBe('r5');
+      expect(bundle.manifest.outputCompatibilityProfile.revisionId).toBe('r6');
       expect(bundle.manifest.validationStatus).toBe('NOT_TESTED');
       expect(bundle.manifest.compatibilityEvidence.claim).toBe('notClaimed');
     }
   });
 });
 
-/** #793 — current CADmatic 4 selection: r5 + adapter 1.4.0 exact pins. */
+/** #1769 — current CADmatic 4 selection: r6 + adapter 1.5.0 exact pins. */
 function cad5Selection(): MachineOutputSelection {
   return {
     operation: 'cutting',
     machineProfileId: 'client-a-machine-b-hpp250',
     machineProfileRevisionId: 'r1',
     outputCompatibilityProfileId: 'ptx-cadmatic-4',
-    outputCompatibilityProfileRevisionId: 'r5',
-    outputCompatibilityProfileDigest: PTX_CADMATIC_4_R5_PROFILE.digest,
+    outputCompatibilityProfileRevisionId: 'r6',
+    outputCompatibilityProfileDigest: PTX_CADMATIC_4_R6_PROFILE.digest,
     postprocessorAdapterId: PTX_POSTPROCESSOR_ADAPTER.postprocessorAdapterId,
     postprocessorAdapterVersion: PTX_POSTPROCESSOR_ADAPTER.adapterVersion,
     postprocessorImplementationDigest: PTX_POSTPROCESSOR_ADAPTER.implementationDigest,
@@ -452,6 +454,7 @@ function buildCad5ReadyRelease(): { plan: CutPlan; demand: ReleaseCuttingDemandV
       ...DEFAULT_CUT_PLAN_CONFIG,
       sawKerfMm: 4.4,
       trim: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
+      requireLongitudinalRipFirst: true,
     },
   );
   return { plan: { ...basePlan, releaseBase: releaseBaseFromDemand(demand) }, demand, catalog };
@@ -538,7 +541,7 @@ describe('downloadCuttingArtifactBundles (#591 machine output)', () => {
     expect(manifest.artifacts[0]?.fileName).toBe(downloads[0]);
     expect(manifest.artifacts[0]?.sha256).toBe(actualHash);
     expect(manifest.outputCompatibilityProfileDigest).toBe(
-      PTX_CADMATIC_4_R5_PROFILE.digest,
+      PTX_CADMATIC_4_R6_PROFILE.digest,
     );
   });
 

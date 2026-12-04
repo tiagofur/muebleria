@@ -51,6 +51,11 @@ export type ResolvedManufacturingOutputTarget =
       readonly profileLabel: string;
       readonly adapterLabel: string;
       readonly supportStatus: MachineOutputSupportStatus;
+      /**
+       * #1769: the exact selected profile only accepts sheets that open with
+       * a longitudinal rip — the optimizer must run rip-first for it.
+       */
+      readonly requiresLongitudinalRipFirst?: boolean;
       readonly readiness: { readonly ready: boolean; readonly reasons: readonly AdapterBlockReason[] };
     };
 
@@ -66,6 +71,7 @@ export function machineOutputBlockerMessageEs(
     .map((reason) => {
       const ptxMessages: Readonly<Record<string, string>> = {
         'ptx_compile.missing_cut_program': 'el plan no tiene un programa de corte ejecutable; regenerá el plan',
+        'ptx_compile.pattern_crosscut_first_unsupported': 'una hoja del plan empieza con un corte transversal y esta salida sólo admite corte longitudinal primero; volvé a generar el plan',
         'ptx_compile.phase_unsupported': 'la secuencia de corte usa una fase que CADmatic 4 r3 todavía no representa; reorganizá o regenerá el plan',
         'ptx_compile.trim_unsupported': 'el plan usa refilados no admitidos por este perfil',
         'ptx_compile.trim_frame_unsupported': 'la orientación o el marco de refilado no está soportado por CADmatic 4 r3',

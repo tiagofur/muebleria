@@ -70,12 +70,13 @@ import {
   PTX_CADMATIC_4_CANDIDATE_PROFILE,
   PTX_CADMATIC_4_R3_PROFILE,
   PTX_CADMATIC_4_R4_PROFILE,
-  PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
 } from './profiles';
 import {
   PTX_CANDIDATE_TITLE,
   PTX_POSTPROCESSOR_ADAPTER,
   PTX_R5_FIELD_TEST_TITLE,
+  PTX_R6_FIELD_TEST_TITLE,
   profileUsesDocumentedPtxCompiler,
   resolvePtxCompilerRoute,
   type PtxResolvedCuttingJob,
@@ -85,7 +86,8 @@ import type { MachineOutputSelection } from '@granete/domain';
 /** Historical r4 revision: still routed by the adapter (frozen behavior). */
 const CANDIDATE = PTX_CADMATIC_4_R4_PROFILE;
 /** #793 current selectable revision: the productive final-gate candidate. */
-const CANDIDATE_R5 = PTX_CADMATIC_4_R5_PROFILE;
+// #1769: the productive route tests target the CURRENT revision (r6).
+const CANDIDATE_R5 = PTX_CADMATIC_4_R6_PROFILE;
 /** Historical r2/r3 candidates: kept immutable; their policies stay routed. */
 const CANDIDATE_R2 = PTX_CADMATIC_4_CANDIDATE_PROFILE;
 const CANDIDATE_R3 = PTX_CADMATIC_4_R3_PROFILE;
@@ -653,11 +655,11 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
 
     expect(bundle!.manifest.outputCompatibilityProfile).toEqual({
       outputCompatibilityProfileId: 'ptx-cadmatic-4',
-      revisionId: 'r5',
+      revisionId: 'r6',
     });
     expect(bundle!.manifest.postprocessorAdapter).toEqual({
       postprocessorAdapterId: 'granete-ptx',
-      adapterVersion: '1.4.0',
+      adapterVersion: '1.5.0',
       implementationDigest: PTX_POSTPROCESSOR_ADAPTER.implementationDigest,
     });
     // #781/#793: the CADmatic 4 lane delivers the conservative short ASCII
@@ -678,8 +680,8 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
     // con el título fijo r5 dentro del límite documentado de 25 caracteres.
     const text = new TextDecoder().decode(bundle!.artifact.bytes);
     expect(text.startsWith('HEADER,')).toBe(true);
-    expect(text).toContain(`HEADER,1,${PTX_R5_FIELD_TEST_TITLE},0,0,1`);
-    expect(PTX_R5_FIELD_TEST_TITLE.length).toBeLessThanOrEqual(25);
+    expect(text).toContain(`HEADER,1,${PTX_R6_FIELD_TEST_TITLE},0,0,1`);
+    expect(PTX_R6_FIELD_TEST_TITLE.length).toBeLessThanOrEqual(25);
     expect(await sha256Hex(bundle!.artifact.bytes)).toBe(bundle!.artifact.sha256);
 
     const again = await generateSelectedCuttingOutput(plan, candidateR5Selection(), 'unified', {
@@ -739,7 +741,7 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
     for (const [index, bundle] of bundles.entries()) {
       const text = new TextDecoder().decode(bundle.artifact.bytes);
       expect(text.startsWith('HEADER,')).toBe(true);
-      expect(bundle.manifest.outputCompatibilityProfile.revisionId).toBe('r5');
+      expect(bundle.manifest.outputCompatibilityProfile.revisionId).toBe('r6');
       // By-material keeps the industrial base token plus a 1-based group
       // index — compact, ASCII, collision-safe.
       expect(bundle.artifact.fileName).toMatch(new RegExp(`^G[0-9A-F]{12}-${index + 1}\\.ptx$`));
@@ -772,6 +774,7 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
       serializePtxDocumentBytesSpecChecked(compiled.document, {
         decimalPlaces: compileOptions.decimalPlaces,
         lineEnding: '\r\n',
+        rowShape: 'field-sample-v1',
       }),
     ).toEqual(bytes);
 
@@ -816,15 +819,15 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
     });
     expect(manifest.identity.outputCompatibilityProfile).toEqual({
       id: 'ptx-cadmatic-4',
-      revisionId: 'r5',
+      revisionId: 'r6',
       digest: CANDIDATE_R5.digest,
     });
     expect(manifest.identity.postprocessorAdapter).toEqual({
       id: 'granete-ptx',
-      version: '1.4.0',
+      version: '1.5.0',
       implementationDigest: PTX_POSTPROCESSOR_ADAPTER.implementationDigest,
     });
-    expect(manifest.candidate.title).toBe(PTX_R5_FIELD_TEST_TITLE);
+    expect(manifest.candidate.title).toBe(PTX_R6_FIELD_TEST_TITLE);
   });
 
   it('r5 usa la política de receiver productiva en los bytes (BOOK/KERF/RULE + TRIM geometry)', async () => {
@@ -876,7 +879,7 @@ describe('CADmatic 4 r5 productivo (#793) — descarga existente y manifest exac
     expect(r4.status === 'CONFIGURED' && r4.readiness.ready).toBe(false);
     expect(
       r4.status === 'CONFIGURED' ? r4.readiness.reasons.map((x) => x.detail).join('; ') : '',
-    ).toContain('r5');
+    ).toContain('r6');
 
     const oldAdapter = {
       ...candidateR5Selection(),
@@ -1235,5 +1238,86 @@ describe('CADmatic 4 r5 productivo (#793) — labels, CNC identity y hard gates'
     await expect(ptxPartLabelsFromManufacturingProjection(broken)).rejects.toThrow(
       /scope CNC\/release congelado/i,
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #1769 r6 — customer-sample shapes and rip-first patterns
+// ---------------------------------------------------------------------------
+
+describe('CADmatic 4 r6 (#1769) — formas de las muestras y corte longitudinal primero', () => {
+  it('los bytes llevan sólo patrones TYPE 0 y las formas de fila de las muestras', async () => {
+    const { plan, projection } = buildR5GateFixture();
+    const [bundle] = await generateSelectedCuttingOutput(plan, candidateR5Selection(), 'unified', {
+      manufacturingLabels: projection,
+    });
+    const lines = new TextDecoder().decode(bundle!.artifact.bytes).split('\r\n').filter(Boolean);
+    const rows = (family: string) => lines.filter((line) => line.startsWith(`${family},`)).map((line) => line.split(','));
+
+    const patterns = rows('PATTERNS');
+    expect(patterns.length).toBeGreaterThan(0);
+    expect(patterns.every((cells) => cells[4] === '0')).toBe(true);
+
+    const [jobs] = rows('JOBS');
+    expect(jobs).toHaveLength(8);
+    expect(jobs![2]).toBe(R5_GATE_PROJECT_ID);
+    expect(jobs![7]).toBe('1');
+
+    for (const cuts of rows('CUTS')) {
+      // A part adds QTY_PARTS (10 cells); no part (0) or an offcut release
+      // (Xn, FUNCTION 92) ends at PART_INDEX (9 cells), as in the samples.
+      expect(cuts.length).toBe(/^[1-9]\d*$/.test(cuts[8]!) ? 10 : 9);
+    }
+    for (const udi of rows('PARTS_UDI')) {
+      expect(udi).toHaveLength(7);
+    }
+  });
+
+  it('un plan que empieza una hoja con corte transversal bloquea con motivo accionable', async () => {
+    const { plan } = buildR5GateFixture(undefined, { ...R5_GATE_PLAN_CONFIG, requireLongitudinalRipFirst: false });
+    const firstAxes = plan.sheets.map((sheet) => sheet.cutProgram!.divisions.find((d) => d.trim !== true)?.axis);
+    // Precondition: without the requirement the optimizer picks a crosscut-first sheet here.
+    expect(firstAxes).toContain('x');
+    const { partLabels } = await r5GateJob();
+    const resolved = evaluateSelectedCuttingOutputReadiness(plan, candidateR5Selection(), {
+      manufacturingLabels: buildR5GateFixture().projection,
+      partLabels,
+    });
+    expect(resolved.status).toBe('CONFIGURED');
+    if (resolved.status !== 'CONFIGURED') return;
+    expect(resolved.readiness.ready).toBe(false);
+    expect(resolved.readiness.reasons.map((reason) => reason.code)).toEqual([
+      'ptx_compile.pattern_crosscut_first_unsupported',
+    ]);
+  });
+
+  it('el readback exige TYPE 0 y JOBS STATUS=1 por sí mismo, sin depender de la traza', async () => {
+    const { job } = await r5GateJob();
+    const options = await r5RouteCompileOptions();
+    const mapping = compileCutPlanToPtxDocument(job.cutPlan, options).mapping;
+    const good = new TextDecoder().decode(PTX_POSTPROCESSOR_ADAPTER.serialize(job, CANDIDATE_R5));
+    expect(verifyCutPlanPtxReadback(parsePtxDocumentBytes(new TextEncoder().encode(good)), job.cutPlan, mapping, options)).toEqual([]);
+
+    // Tamper the frozen bytes: one pattern becomes TYPE 4 and JOBS loses STATUS.
+    const tampered = good
+      .split('\r\n')
+      .map((line, index, all) => {
+        if (line.startsWith('JOBS,')) return line.replace(/,1$/, ',');
+        if (line.startsWith('PATTERNS,') && all.findIndex((l) => l.startsWith('PATTERNS,')) === index) {
+          const cells = line.split(',');
+          cells[4] = '4';
+          return cells.join(',');
+        }
+        return line;
+      })
+      .join('\r\n');
+    const codes = verifyCutPlanPtxReadback(
+      parsePtxDocumentBytes(new TextEncoder().encode(tampered)),
+      job.cutPlan,
+      mapping,
+      options,
+    ).map((issue) => issue.code);
+    expect(codes).toContain('patterns.type_policy');
+    expect(codes).toContain('jobs.status');
   });
 });

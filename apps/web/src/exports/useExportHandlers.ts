@@ -556,6 +556,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
         // of truth for bundling (unified vs per-material) — never a hidden
         // global preference.
         const selectedMode = mode ?? 'unified';
+        let notMachineValidated = false;
         // #591: when a machine output target is configured, normal generation
         // uses ONLY that tuple — blocked targets produce zero outputs (exact
         // reason surfaced) and never fall back to the legacy generic PTX. The
@@ -574,6 +575,9 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
                 selectedMode,
                 manufacturingLabels ? { manufacturingLabels } : undefined,
               );
+              notMachineValidated = bundles.some(
+                (bundle) => bundle.manifest.validationStatus !== 'VALIDATED',
+              );
               return downloadCuttingArtifactBundles(
                 bundles,
                 cutPlan.projectName || cutPlan.projectId,
@@ -590,11 +594,13 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           },
         );
         const kindLabel = result.kind.toUpperCase();
+        // #1769 F4: a candidate output says so at the moment of download.
+        const candidateNote = notMachineValidated ? ' — candidato, no validado en máquina' : '';
         toast({
           type: 'success',
           message: result.zipped
-            ? `✓ ${result.filesCount} ${result.filesCount === 1 ? 'archivo' : 'archivos'} ${kindLabel} ${result.filesCount === 1 ? 'generado' : 'generados'} para ${result.materialsCount} ${result.materialsCount === 1 ? 'material' : 'materiales'}`
-            : `✓ ${kindLabel} generado`,
+            ? `✓ ${result.filesCount} ${result.filesCount === 1 ? 'archivo' : 'archivos'} ${kindLabel} ${result.filesCount === 1 ? 'generado' : 'generados'} para ${result.materialsCount} ${result.materialsCount === 1 ? 'material' : 'materiales'}${candidateNote}`
+            : `✓ ${kindLabel} generado${candidateNote}`,
         });
       } catch (err) {
         toast({
@@ -774,6 +780,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       }
       // Optional annexes that failed are listed — never silently missing.
       let omissionNote = '';
+      let candidateNote = '';
       await runExport({
         build: async () => {
           // #995: when the project's canonical release governs, the drilling
@@ -814,6 +821,10 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           if (result.ok && result.omissions.length > 0) {
             omissionNote = ` (sin: ${result.omissions.join(', ')})`;
           }
+          // #1769 F4: the pack's machine file says it is a candidate at download.
+          if (result.ok && result.includesMachineCandidate) {
+            candidateNote = ' — incluye archivo de máquina candidato, no validado en máquina';
+          }
           return result;
         },
         onIssues: (issues) =>
@@ -831,8 +842,8 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
         },
         successMessage: (fileName, delivery) =>
           delivery === 'saved'
-            ? `✓ ${fileName} guardado${omissionNote}`
-            : `✓ ${fileName} descargado${omissionNote}`,
+            ? `✓ ${fileName} guardado${omissionNote}${candidateNote}`
+            : `✓ ${fileName} descargado${omissionNote}${candidateNote}`,
       });
     },
     [

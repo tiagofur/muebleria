@@ -176,14 +176,14 @@ export function manufacturingLabelProjectionFromDemand(
     const frozenModuleCode = entry.unit.frozenModuleCode?.trim();
     if (frozenModuleCode === undefined || frozenModuleCode === '') {
       throw new ResolutionError(
-        'La proyección de etiquetas r5 exige el código de módulo congelado en el snapshot de la liberación; los snapshots anteriores no definen identidad industrial congelada (re-liberar la obra)',
+        'La proyección de etiquetas para la seccionadora exige el código de módulo congelado en el snapshot de la liberación; los snapshots anteriores no definen identidad industrial congelada (re-liberar la obra)',
         { ...context, field: 'frozenModuleCode', furnitureDefinitionId: entry.unit.furnitureDefinitionId },
       );
     }
     const frozenMaterialCode = entry.piece.frozenMaterialCode?.trim();
     if (frozenMaterialCode === undefined || frozenMaterialCode === '') {
       throw new ResolutionError(
-        'La proyección de etiquetas r5 exige el código de material congelado en el snapshot de la liberación; los snapshots anteriores no definen identidad industrial congelada (re-liberar la obra)',
+        'La proyección de etiquetas para la seccionadora exige el código de material congelado en el snapshot de la liberación; los snapshots anteriores no definen identidad industrial congelada (re-liberar la obra)',
         { ...context, field: 'frozenMaterialCode', materialId: entry.piece.materialId },
       );
     }

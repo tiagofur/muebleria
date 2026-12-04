@@ -13,7 +13,7 @@ import {
   parsePtxDocumentBytes,
   ptxPartLabelsFromManufacturingProjection,
   PTX_CADMATIC_4_R3_PROFILE,
-  PTX_CADMATIC_4_R5_PROFILE,
+  PTX_CADMATIC_4_R6_PROFILE,
   resolvePtxCompilerRoute,
   validatePtxDocument,
   verifyCutPlanPtxReadback,
@@ -50,7 +50,7 @@ const MAT_NAME = 'MDF Prueba 739';
 const DEPTH_MM = 590;
 
 const CUTTING_CADMATIC4_DIGEST =
-  '3d3d215bf45859b6bf74ea931fc34e9d2b99e16ed346f67a33f68da482534c6b';
+  '5542c4a3b998c3f35cdf327fbbed2fd688950f5e0f44f12c3d436ac6a5d66cb7';
 
 interface Seeded {
   readonly projectId: string;
@@ -502,7 +502,7 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     await browserErrors.assertEmpty('PDF + PTX download journey');
   });
 
-  test('candidato CADmatic 4 r5 (#793): manifiesto con procedencia del release + bytes productivos con PARTS_INF', async ({ page }) => {
+  test('candidato CADmatic 4 r6 (#793, #1769): manifiesto con procedencia del release + bytes productivos con PARTS_INF', async ({ page }) => {
     test.setTimeout(150_000);
     const browserErrors = collectBrowserErrors(page, { allow: allowLoggedOutSessionProbe });
 
@@ -512,7 +512,7 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     await page.getByTestId('settings-tab-tab-produccion').click();
     await expect(page.getByTestId('machine-output-cutting')).toBeVisible();
     await page.getByTestId('machine-output-cutting-machine').selectOption({ label: 'HOLZMA (HOMAG) HPP 250' });
-    await page.getByTestId('machine-output-cutting-profile').selectOption({ label: 'PTX · CADmatic 4 · r5' });
+    await page.getByTestId('machine-output-cutting-profile').selectOption({ label: 'PTX · CADmatic 4 · r6' });
     await page.getByTestId('machine-output-cutting-save').click();
     await expect(page.getByTestId('machine-output-cutting-status')).toHaveText('Candidato — no validado en máquina');
 
@@ -531,7 +531,11 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
 
     await page.goto(`/engineering/${PROJECT_ID}?release=${seeded.releaseId}`);
     await page.getByTestId('eng-tab-optimizacion').click();
-    await expect(page.getByTestId('prod-opt-cutting-output')).toContainText('ptx-cadmatic-4@r5');
+    await expect(page.getByTestId('prod-opt-cutting-output')).toContainText('ptx-cadmatic-4@r6');
+    // #1769 F4: the candidate status and the rip-first rule are visible where
+    // the operator downloads, not only in Settings.
+    await expect(page.getByTestId('prod-opt-cutting-output-candidate')).toContainText('Candidato — no validado en máquina');
+    await expect(page.getByTestId('prod-opt-cutting-output-rip-first')).toBeVisible();
     // The r5 receiver policy (HPP250-CAD4-R5-CANDIDATE) pins the machine's
     // kerf (4.4) and the geometry trims it expects (fixed 10 mm bottom/left):
     // the workshop sets them on the plan before generating, and a plan built
@@ -556,6 +560,7 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     );
     const manifestFile = files.find((f) => f.name.endsWith('.manifest.json'))!;
     const ptxFile = files.find((f) => f.name.endsWith('.ptx'))!;
+    await expect(page.getByText(/candidato, no validado en máquina/).first()).toBeVisible();
     const manifest = JSON.parse(new TextDecoder().decode(manifestFile.bytes)) as ArtifactManifest;
 
     // Provenance: the exact liberation pins travel with the artifact.
@@ -572,7 +577,7 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     // correspond to the EXACT plan the browser generated from the frozen
     // demand (read back from its release-scoped persistence).
     const plan = await savedReleasePlan(page, seeded.releaseId);
-    const route = resolvePtxCompilerRoute(PTX_CADMATIC_4_R5_PROFILE);
+    const route = resolvePtxCompilerRoute(PTX_CADMATIC_4_R6_PROFILE);
     expect(route.reasons).toEqual([]);
     expect(route.config).toBeDefined();
     // #793: the productive bytes carry PARTS_INF/PARTS_UDI labels projected
@@ -588,6 +593,13 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     const parsed = parsePtxDocumentBytes(ptxFile.bytes);
     expect(validatePtxDocument(parsed)).toEqual([]);
     expect(verifyCutPlanPtxReadback(parsed, plan, mapping, compileOptions)).toEqual([]);
+    // #1769 r6: every downloaded pattern is rip first, JOBS carries STATUS=1.
+    const patternTypes = parsed.records
+      .filter((record) => record.type === 'PATTERNS')
+      .map((record) => (record as { patternType: number }).patternType);
+    expect(patternTypes.length).toBeGreaterThan(0);
+    expect(new Set(patternTypes)).toEqual(new Set([0]));
+    expect(parsed.records.find((record) => record.type === 'JOBS')).toMatchObject({ status: 1 });
 
     // Dimensions/quantities of the frozen demand are IN the machine program:
     // PARTS_REQ carries the required pieces with their exact sizes.
@@ -631,8 +643,8 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
         outputProfileRevisionId: 'r1',
         outputProfileDigest: 'd05d279e6c1e40ccb1fc9995d5e5d6c1b54112af5b62e91ba2275912872d4595',
         adapterId: 'granete-ptx',
-        adapterVersion: '1.4.0',
-        adapterImplementationDigest: '8c13f67bfc8f1354984b90bbea1a3719b91905b62d63af570eec3d83a52a7916',
+        adapterVersion: '1.5.0',
+        adapterImplementationDigest: '7354dd0ba0b6510bff8273c6ff1160b6fb92b5073a7290eb45a72b024a85b4df',
       },
       expectedVersion: cutting?.selection.version ?? 0,
     });

@@ -383,11 +383,13 @@ describe('#789 fail-closed de identidad de etiqueta', () => {
     ).rejects.toBeInstanceOf(PtxCompilationError);
   });
 
-  it('DESC no ASCII se filtra a ASCII de impresión (texto auxiliar, no identidad)', async () => {
+  it('DESC no ASCII se translitera a ASCII de impresión (texto auxiliar, no identidad, #1769)', async () => {
     const label = await buildPtxPartLabelData(
       { row: row({ partName: 'COSTADO ÑANDÚ' }), unit: UNIT },
       1,
     );
-    expect(label.description).toBe('COSTADO AND');
+    expect(label.description).toBe('COSTADO NANDU');
+    const cajon = await buildPtxPartLabelData({ row: row({ partName: 'Cajón' }), unit: UNIT }, 1);
+    expect(cajon.description).toBe('Cajon');
   });
 });
