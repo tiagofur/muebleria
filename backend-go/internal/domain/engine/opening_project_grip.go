@@ -262,7 +262,10 @@ func ResolveProjectGripModifiers(recipe *domain.GripSnapshotRecipe) ([]ResolvedO
 // depth_reduction declaration — the effect channel (explicit or the #1317
 // valueless form) with no notch or bevel fields mixed in. A mixed declaration
 // is a contradiction: the shared set (#1726) must not swallow it; it falls
-// through to the resolver, which rejects it fail-closed.
+// through to the resolver, which rejects it fail-closed. An EMPTY modifier
+// (only role, no channel) is not a declaration either (#1728): it falls
+// through so the resolver rejects it, exactly like the top copy and the pin
+// path («el modifier no declara ningún efecto»).
 func isCleanDepthReductionDeclaration(modifier OpeningContractBodyModifier) bool {
 	if modifier.Effect != "" && modifier.Effect != OpeningModifierEffectDepthReduction {
 		return false
@@ -273,7 +276,7 @@ func isCleanDepthReductionDeclaration(modifier OpeningContractBodyModifier) bool
 	if modifier.BevelAngleDeg != nil || modifier.BevelSizeMm != nil || modifier.BevelAt != "" {
 		return false
 	}
-	return true
+	return modifier.Effect == OpeningModifierEffectDepthReduction || modifier.DepthReductionMm != nil
 }
 
 // frozenProfileBodyData adapts a frozen profile onto the shared body-effect

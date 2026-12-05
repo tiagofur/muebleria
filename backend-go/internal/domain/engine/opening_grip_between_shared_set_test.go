@@ -171,3 +171,38 @@ func TestProjectGripBetweenOnlyCleanDepthReductionSkips(t *testing.T) {
 		}
 	}
 }
+
+// #1728: an EMPTY modifier (only role — no effect, no value, no fields) is
+// not a clean depth_reduction declaration. The between copy must not swallow
+// it in silence: the resolver rejects it fail-closed, the same verdict the
+// top copy and the pin path give.
+func TestProjectGripBetweenCopyEmptyModifierFailsClosed(t *testing.T) {
+	recipe := sharedSetItalianRecipe()
+	recipe.BetweenProfile = &domain.FrozenGripProfile{
+		ProfileID: "profile.gola-vacia", Code: "GOLA-VACIA", Name: "Fila sin efecto",
+		ProfileHeightMm: floatPtr60(70), ProfileDepthMm: floatPtr60(15),
+		FrontDiscountBetweenMm: intPtr60(36),
+		CompatiblePlacements:   []string{"between"},
+		BodyModifiers: []domain.OpeningBodyModifier{
+			{Role: "horizontal"},
+		},
+	}
+	_, modErr := ResolveProjectGripModifiers(recipe)
+	if modErr == nil {
+		t.Fatalf("an empty modifier (only role) must fail closed at between, not be skipped")
+	}
+	if modErr.Code != OpeningErrBodyModifierInvalid {
+		t.Fatalf("expected %s, got %s (%s)", OpeningErrBodyModifierInvalid, modErr.Code, modErr.Message)
+	}
+	if !strings.Contains(modErr.Message, "no declara ningún efecto") {
+		t.Fatalf("expected the same message as top/pin, got %q", modErr.Message)
+	}
+
+	// The explicit-value clean form keeps skipping (#1726/#1727 regression).
+	recipe.BetweenProfile.BodyModifiers = []domain.OpeningBodyModifier{
+		{Role: "horizontal", DepthReductionMm: intPtr60(10)},
+	}
+	if _, err := ResolveProjectGripModifiers(recipe); err != nil {
+		t.Fatalf("clean depth_reduction with a value must still skip at between, got %s (%s)", err.Code, err.Message)
+	}
+}
