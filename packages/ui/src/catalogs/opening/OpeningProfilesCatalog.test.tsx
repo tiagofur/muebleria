@@ -309,6 +309,31 @@ describe('OpeningProfilesCatalog — validación por material y posición (#1534
     expect(onCreate).not.toHaveBeenCalled();
   });
 
+  it('#1688 — un perfil sólo entre frentes no puede declarar la reducción de profundidad: se frena en el cliente junto a los efectos', async () => {
+    const user = userEvent.setup();
+    const onCreate = renderCatalog();
+    await openCreate(user);
+    await user.click(screen.getByTestId('gola-material-l'));
+    await user.type(screen.getByTestId('gola-profile-height'), '56.5');
+    await user.type(screen.getByTestId('gola-profile-depth'), '27.2');
+    await user.click(screen.getByTestId('gola-position-between'));
+    await user.click(screen.getByTestId('gola-position-top')); // sólo entre frentes
+    if (!(screen.getByTestId('gola-effect-depth') as HTMLInputElement).checked) {
+      await user.click(screen.getByTestId('gola-effect-depth'));
+    }
+    await user.click(screen.getByTestId('gola-profile-save'));
+    const formError = await screen.findByTestId('gola-profile-error');
+    expect(formError.textContent).toContain('sólo se aplica con el perfil arriba');
+    // The alert renders inside «Efectos sobre el cuerpo», next to the checkbox it names.
+    expect(formError.closest('fieldset')?.querySelector('legend')?.textContent).toBe('Efectos sobre el cuerpo');
+    expect(onCreate).not.toHaveBeenCalled();
+
+    // Quitar la reducción deja guardar el perfil sólo entre frentes.
+    await user.click(screen.getByTestId('gola-effect-depth'));
+    await user.click(screen.getByTestId('gola-profile-save'));
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+  });
+
   it('un descuento decimal se frena en el cliente con el mensaje en español (nunca el error inglés del cliente generado)', async () => {
     const user = userEvent.setup();
     const onCreate = renderCatalog();
