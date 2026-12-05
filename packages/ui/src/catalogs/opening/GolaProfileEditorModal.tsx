@@ -177,7 +177,8 @@ export function GolaSectionDrawing({
  * («el mensaje exacto de la API junto al campo que falla»). */
 function sectionForMessage(message: string): string | null {
   const lowered = message.toLowerCase();
-  if (lowered.includes('muesca') || lowered.includes('bisel')) return 'efectos';
+  if (lowered.includes('muesca') || lowered.includes('bisel') ||
+      lowered.includes('reducción de profundidad')) return 'efectos';
   if (lowered.includes('herraje') || lowered.includes('componente') || lowered.includes('tira') ||
       lowered.includes('soportes') || lowered.includes('rol') || lowered.includes('spacing')) return 'piezas';
   if (lowered.includes('descuento')) return 'descuento';

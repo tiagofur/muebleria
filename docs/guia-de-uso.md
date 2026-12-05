@@ -788,6 +788,12 @@ L. La cantidad de perfil y soportes de la cotización sale de ese reparto:
 se compra menos perfil que antes y las juntas sin gola quedan con su
 hueco normal.
 
+**Acortar el techo (#1688):** en el editor del perfil, el efecto
+**«Acortar el techo o mover el manguete frontal»** sólo tiene sentido con el
+perfil **Superior**: entre frentes no hay techo que acortar. Si el perfil
+está marcado sólo **Entre frentes**, el editor no deja guardar la reducción
+y te pide marcar «Superior» o quitarla.
+
 **Cómo saber que quedó bien:** la ficha del mueble nombra el estilo y su
 procedencia; el despiece y la cotización traen el agarre elegido; en el
 modelo 3D cada gola abre el par de frentes que le corresponde y ninguna

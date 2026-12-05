@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"strings"
 	"testing"
 )
@@ -290,5 +291,48 @@ func TestNormalizeOpeningProfileWriteDerivesPositionsFromCompatible(t *testing.T
 	}
 	if p.DoorReductionMm == nil || *p.DoorReductionMm != 40 {
 		t.Fatalf("door bridge drifted: %v", p.DoorReductionMm)
+	}
+}
+
+// #1688: a depth reduction only has a consumer under a TOP gola. A profile
+// that mounts only between (GOLA-C-8007) must not be able to declare one:
+// the write is rejected, so no resolve ever meets an effect without a
+// consumer. With «arriba» among the positions the same row is accepted.
+func TestGolaProfileV2DepthReductionRequiresTopPosition(t *testing.T) {
+	betweenOnly := func(modifier OpeningBodyModifier) OpeningProfile {
+		p := validV2Profile()
+		p.Code = "GOLA-C-8007"
+		p.CrossSectionShape = "C"
+		p.Positions = []string{GolaPositionBetween}
+		p.FrontDiscountTopMm = nil
+		p.FrontDiscountBetweenMm = v2IntPtr(36)
+		p.BodyModifiers = []OpeningBodyModifier{modifier}
+		return p
+	}
+	for name, modifier := range map[string]OpeningBodyModifier{
+		"valueless effect": {Role: "horizontal", Effect: "depth_reduction"},
+		"explicit value":   {Role: "horizontal", DepthReductionMm: v2IntPtr(27)},
+	} {
+		err := normalizedValidate(betweenOnly(modifier))
+		if err == nil || !strings.Contains(err.Error(), "sólo se aplica con el perfil arriba") {
+			t.Fatalf("%s: between-only depth_reduction must be rejected, got %v", name, err)
+		}
+		var validation *OpeningProfileValidationError
+		if !errors.As(err, &validation) {
+			t.Fatalf("%s: the rejection must be a 422 validation error, got %T", name, err)
+		}
+	}
+
+	withTop := betweenOnly(OpeningBodyModifier{Role: "horizontal", Effect: "depth_reduction"})
+	withTop.Positions = []string{GolaPositionTop, GolaPositionBetween}
+	withTop.FrontDiscountTopMm = v2IntPtr(40)
+	if err := normalizedValidate(withTop); err != nil {
+		t.Fatalf("top+between profile may declare the depth reduction, got %v", err)
+	}
+	// A between-only profile without the reduction stays valid.
+	plain := betweenOnly(OpeningBodyModifier{})
+	plain.BodyModifiers = nil
+	if err := normalizedValidate(plain); err != nil {
+		t.Fatalf("between-only profile without reduction must stay valid, got %v", err)
 	}
 }

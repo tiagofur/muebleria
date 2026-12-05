@@ -410,6 +410,15 @@ func validateGolaParts(p OpeningProfile) error {
 func validateGolaBodyEffects(p OpeningProfile) error {
 	_, hasStrip := p.BOMMembers[GolaRoleStrip]
 	for _, modifier := range p.BodyModifiers {
+		// #1688: the depth reduction trims the horizontal panel under a TOP
+		// gola — between has no consumer by definition (#1726 skips it). A
+		// profile that only mounts between would carry an effect no
+		// furniture ever applies, so the declaration is rejected at write.
+		declaresDepthReduction := modifier.Effect == "depth_reduction" ||
+			modifier.DepthReductionMm != nil
+		if declaresDepthReduction && !containsString(p.Positions, GolaPositionTop) {
+			return invalidOpeningProfile("la reducción de profundidad sólo se aplica con el perfil arriba: marca la posición «Superior» o quita la reducción")
+		}
 		switch modifier.NotchDepthSource {
 		case "":
 		case NotchDepthFromStripThickness:

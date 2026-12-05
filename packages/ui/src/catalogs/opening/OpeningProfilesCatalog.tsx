@@ -269,6 +269,12 @@ export function OpeningProfilesCatalog({
     if (!current.top && !current.between) {
       return 'Marcá al menos una posición: superior o entre frentes.';
     }
+    // #1688 — mirror of the server rule: the depth reduction only has a
+    // consumer under a TOP gola (between never applies it), so a profile
+    // without «Superior» cannot declare it.
+    if (current.depthReductionEnabled && !current.top) {
+      return 'La reducción de profundidad sólo se aplica con el perfil arriba: marcá «Superior» o quitá «Acortar el techo».';
+    }
     // #1534 r1 — a declared position's discount is OPTIONAL (disponible ≠
     // válido: the preview and the Uso column report it honestly), and so
     // are the dims — an in-progress profile saves and the Uso column shows
