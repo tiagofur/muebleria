@@ -228,7 +228,7 @@ func resolveBomCommon(
 	// #1317: the depth reduction annotates the full-depth panels the
 	// profile's front band touches — the finished WIDTH carries the exact
 	// declared discount (552.8 stays 552.8), never a rounded surrogate.
-	depthReductions, err := openingDepthReductionAnnotations(rawParts, openingModifiers, depthMm)
+	depthReductions, err := openingDepthReductionAnnotations(rawParts, openingModifiers, depthMm, catalog.Components)
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}

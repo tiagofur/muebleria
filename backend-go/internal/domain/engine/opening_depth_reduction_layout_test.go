@@ -371,3 +371,54 @@ func TestReleaseBOMCarriesExactDepthReduction(t *testing.T) {
 		}
 	}
 }
+
+// #1725: the BOM twin filters by the profile's declared ConstructiveRole
+// exactly like the layout pass. A full-depth superior panel whose role is
+// NOT the declared one is a no-op on BOTH sides — the layout leaves it at
+// full depth and the cut line keeps 580 — never a layout no-op paired with
+// a trimmed cut line.
+func TestDepthReductionOtherRoleFullDepthPanelIsANoOpOnLayoutAndBom(t *testing.T) {
+	module, catalog := depthReductionGolaModule()
+	for i := range catalog.Components {
+		if catalog.Components[i].ID == "comp-techo" {
+			catalog.Components[i].Construction = &domain.ComponentConstruction{ConstructiveRole: "shelf"}
+		}
+	}
+	layoutDims := &LayoutDims{WidthMm: 600, HeightMm: 720, DepthMm: 580}
+	layout, _, err := resolveFurnitureLayoutOpts(module, catalog, layoutDims, nil, resolveOptions{
+		fronts:               openingPassFront("top", 40),
+		openingBodyModifiers: depthReductionModifiers(),
+	})
+	if err != nil {
+		t.Fatalf("layout with an other-role techo: %v", err)
+	}
+	techo := componentByName(layout, "Techo")
+	if techo == nil || techo.DimensionsMm[1] != 580 {
+		t.Fatalf("other-role techo must stay full depth in the layout, got %+v", techo)
+	}
+
+	catalog.Modules = append(catalog.Modules, module)
+	catalog.Materials = append(catalog.Materials, domain.MaterialBoard{
+		ID: "mat-opening", Code: "MAT-OPENING", Name: "Tablero Opening",
+		WidthMm: 2750, LengthMm: 1850, ThicknessMm: 18, Active: true,
+	})
+	choices := map[string]string{"LATERAL": "mat-opening", "INTERIOR": "mat-opening"}
+	dims := &domain.ItemCustomDims{WidthMm: 600, HeightMm: 720, DepthMm: 580}
+	bom, err := ResolveBomForReleaseWithOpening(module, choices, catalog, dims, nil,
+		openingPassFront("top", 40), depthReductionModifiers(), nil)
+	if err != nil {
+		t.Fatalf("release BOM with an other-role techo: %v", err)
+	}
+	found := false
+	for _, part := range bom.BoardParts {
+		if part.Description == "Techo" {
+			found = true
+			if part.WidthMm != 580 {
+				t.Fatalf("other-role techo cut line must stay 580 (same verdict as the layout), got %g", part.WidthMm)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("fixture lost the techo part: %+v", bom.BoardParts)
+	}
+}
