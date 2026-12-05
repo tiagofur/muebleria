@@ -401,12 +401,20 @@ func bomPartIsOpeningFront(part *domain.BoardPart) bool {
 // so the annotation keys on the managed placement vocabulary plus the
 // full-depth signature — the same criterion as the layout pass over
 // canonical structures.
+//
+// #1725: the layout pass only touches wood whose ConstructiveRole is the
+// role the profile declares; the twin applies the SAME role filter (read
+// from the catalog component each part was expanded from), so a full-depth
+// panel of another role is a no-op on both sides — never a layout no-op
+// with a trimmed cut line.
 func openingDepthReductionAnnotations(
 	parts []domain.BoardPart,
 	modifiers []ResolvedOpeningBodyModifier,
 	depthMm int,
+	components []domain.Component,
 ) (map[string]float64, error) {
 	var annotations map[string]float64
+	var roleByComponent map[string]string
 	for _, modifier := range modifiers {
 		if modifier.Effect != OpeningModifierEffectDepthReduction {
 			continue
@@ -421,9 +429,18 @@ func openingDepthReductionAnnotations(
 		if kind == "bottom" {
 			wantedPlacement = string(domain.PlacementBase)
 		}
+		if roleByComponent == nil {
+			roleByComponent = make(map[string]string, len(components))
+			for _, comp := range components {
+				roleByComponent[comp.ID] = constructionConstructiveRole(comp)
+			}
+		}
 		for i := range parts {
 			part := &parts[i]
 			if part.Placement != wantedPlacement || part.WidthMm != depthMm {
+				continue
+			}
+			if roleByComponent[part.CatalogComponentID] != modifier.Role {
 				continue
 			}
 			if previous, seen := annotations[part.ID]; seen && previous != modifier.DepthReductionMm {
