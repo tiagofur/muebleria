@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AcceptInvitationScreen } from './AcceptInvitationScreen';
 
@@ -150,7 +150,9 @@ describe('AcceptInvitationScreen lifecycle', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('reemplazado por uno más reciente');
-    expect(document.activeElement).toBe(alert);
+    // The alert takes focus in a passive effect after it renders (#1604):
+    // under full-suite load findByRole can resolve before that effect runs.
+    await waitFor(() => expect(document.activeElement).toBe(alert));
   });
 
   it('offers retry when the preview cannot reach the server', async () => {
