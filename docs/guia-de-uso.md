@@ -971,6 +971,38 @@ muebles insertados sin tocar lo siguen.
 > desarrollo de biblioteca, que es de ingeniería — ver su propia entrada
 > cuando esté disponible).
 
+### 8d.6 Volver al valor del diseño los muebles «Personalizados»
+
+**Para qué sirve:** que los muebles que quedaron con un valor propio vuelvan a
+seguir el default del diseño de una sola vez, rol por rol. Pasa, por ejemplo,
+con los muebles insertados antes de la corrección de #1577: nacieron
+«Personalizados» con el primer herraje del grupo aunque nadie lo eligió.
+
+**Pasos:**
+
+1. En SketchUp, con el modelo conectado y nada seleccionado, el panel muestra
+   el **Diseño**.
+2. En la fila del rol (una bisagra en **Herrajes del diseño**, o un acabado en
+   **Acabados del diseño**), si hay muebles personalizados aparece **Volver N
+   muebles al valor del diseño…** con el conteo del servidor.
+3. Se abre la revisión de impacto con **Reemplazar también personalizados**
+   ya marcado: muestra cuántos muebles cambian y cuántos no admiten el rol.
+   Podés volver a **Conservar personalizados** si sólo querías actualizar los
+   que ya siguen al diseño.
+4. Pulsá **Aplicar a N**. Antes de escribir, Granete vuelve a leer el diseño:
+   si entre tanto cambió algún mueble o el valor del diseño (otra sesión, la
+   web, el Inspector), no aplica nada, muestra el conteo y el valor nuevos y
+   te pide confirmar de nuevo.
+
+Todos los muebles cambian en una sola operación y se deshacen juntos con
+**Deshacer** de SketchUp. La acción no distingue un valor elegido a propósito
+de uno que quedó por error: por eso es por rol, con conteo y con
+confirmación. Si hay cambios del diseño sin aplicar, el botón queda
+deshabilitado hasta que los apliques o descartes.
+
+**Cómo saber que quedó bien:** el botón desaparece de la fila y, al
+seleccionar uno de esos muebles, el Inspector muestra el rol como **Diseño**.
+
 ## 9. Producción y Taller
 
 Con la cotización **aceptada**:

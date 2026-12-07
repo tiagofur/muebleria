@@ -83,6 +83,9 @@
     // chosenHardwareId, consumedBy}]} — the ONLY source of the
     // "Herrajes del diseño" card. Null = no ready payload (card hidden).
     hardwareGroups: null,
+    // #1587: the impact review on screen {role, materialId, scope,
+    // signature, verifying, requestId}; null when the modal is closed.
+    rolloutReview: null,
     // #784 R2 final review: one user Apply = exactly one apply request.
     // True from applyDraft() until its correlated answer (or the no-bridge
     // fallback) lands; a binding switch invalidates the in-flight request.
@@ -518,13 +521,43 @@
       rolloutBtn.textContent = "Aplicar a muebles existentes…";
       if (pendingCount() > 0) {
         rolloutBtn.disabled = true;
-        rolloutBtn.title = "Aplica o descarta los cambios pendientes del diseño primero";
+        rolloutBtn.title = "Aplicá o descartá los cambios pendientes del diseño primero";
       } else {
         rolloutBtn.addEventListener("click", function () {
           openImpactReviewModal(role);
         });
       }
       row.appendChild(rolloutBtn);
+
+      // #1587: furniture left «Personalizado» (e.g. by the #1577 seeding
+      // bug) goes back to the design value from here, per role, with the
+      // server's count. Same impact review as above, opened on the replace
+      // scope: the user sees every count and confirms explicitly.
+      // The label promises the replace batch the review will show (inherit +
+      // definition + custom, all from the server projection), so the count
+      // on the button and «Aplicar a N» in the review always agree.
+      var overridden = summary.overridden || 0;
+      var restoreCount = overridden > 0 ? rolloutPlan(role, findRoleInObject(state.defaults, role)).replace.length : 0;
+      if (restoreCount > 0) {
+        var restoreBtn = document.createElement("button");
+        restoreBtn.id = "design-inspector-restore-" + role;
+        restoreBtn.className = "btn btn-ghost btn-sm design-insp-restore";
+        restoreBtn.style.width = "100%";
+        restoreBtn.style.marginTop = "var(--space-1)";
+        restoreBtn.style.fontSize = "var(--text-xs)";
+        restoreBtn.style.padding = "var(--space-2) var(--space-3)";
+        restoreBtn.textContent = "Volver " + restoreCount + (restoreCount === 1 ? " mueble" : " muebles") +
+          " al valor del diseño…";
+        if (pendingCount() > 0) {
+          restoreBtn.disabled = true;
+          restoreBtn.title = "Aplicá o descartá los cambios pendientes del diseño primero";
+        } else {
+          restoreBtn.addEventListener("click", function () {
+            openImpactReviewModal(role, { scope: "replace" });
+          });
+        }
+        row.appendChild(restoreBtn);
+      }
     }
     return row;
   }
@@ -560,6 +593,7 @@
     cancelBtn.id = "btn-design-rollout-cancel";
     var applyBtn = document.getElementById("btn-design-rollout-apply") || document.createElement("button");
     applyBtn.id = "btn-design-rollout-apply";
+    var status = document.getElementById("design-rollout-status");
 
     return {
       modal: modal,
@@ -569,151 +603,259 @@
       scopePreserve: scopePreserve,
       scopeReplace: scopeReplace,
       cancelBtn: cancelBtn,
-      applyBtn: applyBtn
+      applyBtn: applyBtn,
+      status: status
     };
   }
 
   function hideRolloutModal() {
+    state.rolloutReview = null;
     var modal = document.getElementById("design-rollout-modal");
     if (modal) modal.style.display = "none";
   }
 
-  function openImpactReviewModal(role) {
-    var els = ensureRolloutElements();
-    var materialId = findRoleInObject(state.defaults, role);
-    var matName = materialName(materialId) || materialId;
-    var label = (typeof deps.getRoleLabel === "function" && deps.getRoleLabel(role)) || role;
-    var summary = findRoleInObject(state.inheritanceSummary, role) || { items: 0 };
+  // #1587: the impact review names the member with the catalog it belongs
+  // to — finishes, hardware or agregados (drawer systems). A hardware row
+  // used to show the raw id because only the finishes catalog was asked.
+  function rolloutMemberName(id) {
+    if (!id) return null;
+    return materialName(id) || hardwareName(id) || agregadoName(id) || null;
+  }
+
+  function hardwareGroupRow(role) {
+    var groups = (state.hardwareGroups && state.hardwareGroups.groups) || [];
+    for (var i = 0; i < groups.length; i++) {
+      if (matchRole(groups[i].code, role)) return groups[i];
+    }
+    return null;
+  }
+
+  function rolloutBatchEntry(item, role, materialId) {
+    var actualRoleKey = role;
+    if (item.roles) {
+      for (var k in item.roles) {
+        if (matchRole(k, role)) { actualRoleKey = k; break; }
+      }
+    }
+    var choices = {};
+    choices[actualRoleKey] = materialId;
+    var modes = {};
+    modes[actualRoleKey] = "design";
+    return {
+      instanceId: item.furnitureInstanceId,
+      definitionId: item.furnitureDefinitionId,
+      materialChoices: choices,
+      materialChoiceModes: modes
+    };
+  }
+
+  // #784 R5: counts and the batch selection derive from the SAME per-item
+  // server projection (explicit modes; equality only decides whether a value
+  // still differs, mirroring the server's own needsRollout rule), so the
+  // modal can never promise a count the dispatch then misses.
+  // Preserve scope: everything that is NOT an explicit user exception —
+  // design-lineage items behind the default AND definition-fallback items
+  // still carrying a different value both adopt the design default. Replace
+  // scope additionally forces explicit overrides.
+  // #1587: the signature captures the role state of EVERY compatible item,
+  // so a confirmation can prove the set did not change since it was shown.
+  function rolloutPlan(role, materialId) {
+    var plan = { inheritCount: 0, definitionCount: 0, customCount: 0, preserve: [], replace: [], signature: "" };
+    var parts = [];
+    (state.inheritanceItems || []).forEach(function (item) {
+      var r = item.roles && findRoleInObject(item.roles, role);
+      if (!r) return;
+      parts.push([item.furnitureInstanceId, r.mode, r.applied || "", r.needsRollout === true ? "1" : "0"].join(":"));
+      var inherits = r.mode === "design" && r.needsRollout === true;
+      var adopts = r.mode === "definition" && r.applied !== materialId;
+      var custom = r.mode === "override";
+      if (inherits) plan.inheritCount += 1;
+      else if (adopts) plan.definitionCount += 1;
+      else if (custom) plan.customCount += 1;
+      if (!inherits && !adopts && !custom) return;
+      var entry = rolloutBatchEntry(item, role, materialId);
+      if (inherits || adopts) plan.preserve.push(entry);
+      plan.replace.push(entry);
+    });
+    parts.sort();
+    plan.signature = (materialId || "") + "|" + parts.join(",");
+    return plan;
+  }
+
+  // kind "error": nothing was verified; otherwise a warning (the set moved).
+  function setRolloutStatus(els, text, kind) {
+    if (!els.status) return;
+    els.status.textContent = text || "";
+    els.status.style.display = text ? "block" : "none";
+    els.status.style.color = kind === "error" ? "var(--danger-600)" : "var(--warning-700)";
+  }
+
+  // #1587: the confirmation read is the FULL authoritative design read
+  // (defaults → inheritance + hardware groups), so it never orphans a
+  // pending refresh and it also sees a design default changed elsewhere.
+  // Any answer correlated at or after the confirmation's requestId is
+  // fresh: a later bump (a re-render of the no-selection lane) re-issues
+  // the same chain under a newer id, which still completes the review.
+  function verifyingReview(payloadRequestId) {
+    var review = state.rolloutReview;
+    if (!review || !review.verifying || review.requestId === null) return null;
+    return payloadRequestId >= review.requestId ? review : null;
+  }
+
+  function addRolloutStat(container, id, text) {
+    var stat = document.createElement("div");
+    stat.id = id;
+    stat.className = "rollout-stat";
+    stat.textContent = text;
+    container.appendChild(stat);
+  }
+
+  // Paints the counts of the CURRENT projection and keeps the chosen scope.
+  // Returns the plan the counts came from.
+  function fillRolloutReview(els, review) {
+    var plan = rolloutPlan(review.role, review.materialId);
+    var summary = findRoleInObject(state.inheritanceSummary, review.role) || { items: 0 };
     var compatible = summary.items || 0;
     var total = state.totalDesignItems || compatible;
     var unsupported = Math.max(0, total - compatible);
 
-    // Counts and the batch selection derive from the SAME per-item server
-    // projection (explicit modes; equality only decides whether a value
-    // still differs, mirroring the server's own needsRollout rule), so the
-    // modal can never promise a count the dispatch then misses.
-    var inheritCount = 0;
-    var definitionCount = 0;
-    var customCount = 0;
-    (state.inheritanceItems || []).forEach(function (item) {
-      var r = item.roles && findRoleInObject(item.roles, role);
-      if (!r) return;
-      if (r.mode === "design" && r.needsRollout === true) inheritCount += 1;
-      else if (r.mode === "definition" && r.applied !== materialId) definitionCount += 1;
-      else if (r.mode === "override") customCount += 1;
-    });
-
-    els.title.textContent = "Aplicar " + matName + " a " + label;
-
     els.statsContainer.innerHTML = "";
-    var stat1 = document.createElement("div");
-    stat1.id = "rollout-stat-compatible";
-    stat1.className = "rollout-stat";
-    stat1.textContent = compatible + (compatible === 1 ? " mueble compatible" : " muebles compatibles");
-    els.statsContainer.appendChild(stat1);
-
-    var stat2 = document.createElement("div");
-    stat2.id = "rollout-stat-inherit";
-    stat2.className = "rollout-stat";
-    stat2.textContent = inheritCount + (inheritCount === 1 ? " heredará/cambiará" : " heredarán/cambiarán");
-    els.statsContainer.appendChild(stat2);
-
+    addRolloutStat(els.statsContainer, "rollout-stat-compatible",
+      compatible + (compatible === 1 ? " mueble compatible" : " muebles compatibles"));
+    addRolloutStat(els.statsContainer, "rollout-stat-inherit",
+      plan.inheritCount + (plan.inheritCount === 1 ? " heredará/cambiará" : " heredarán/cambiarán"));
     // #784 R5: definition-backed furniture materialized the curated
     // fallback at insertion (nobody chose it); the rollout adopts the
     // design default for them and the impact review says so explicitly.
-    var statDefinition = document.createElement("div");
-    statDefinition.id = "rollout-stat-definition";
-    statDefinition.className = "rollout-stat";
-    statDefinition.textContent = definitionCount +
-      (definitionCount === 1 ? " usará el default del diseño (fallback de definición)" : " usarán el default del diseño (fallback de definición)");
-    els.statsContainer.appendChild(statDefinition);
+    addRolloutStat(els.statsContainer, "rollout-stat-definition",
+      plan.definitionCount + (plan.definitionCount === 1
+        ? " usará el default del diseño (fallback de definición)"
+        : " usarán el default del diseño (fallback de definición)"));
+    addRolloutStat(els.statsContainer, "rollout-stat-custom",
+      plan.customCount + (plan.customCount === 1 ? " tiene personalización" : " tienen personalización"));
+    addRolloutStat(els.statsContainer, "rollout-stat-unsupported",
+      unsupported + (unsupported === 1 ? " no admite este rol" : " no admiten este rol"));
 
-    var stat3 = document.createElement("div");
-    stat3.id = "rollout-stat-custom";
-    stat3.className = "rollout-stat";
-    stat3.textContent = customCount + (customCount === 1 ? " tiene personalización" : " tienen personalización");
-    els.statsContainer.appendChild(stat3);
+    var count = els.scopeReplace.checked ? plan.replace.length : plan.preserve.length;
+    els.applyBtn.textContent = "Aplicar a " + count;
+    els.applyBtn.disabled = (count === 0);
+    return plan;
+  }
 
-    var stat4 = document.createElement("div");
-    stat4.id = "rollout-stat-unsupported";
-    stat4.className = "rollout-stat";
-    stat4.textContent = unsupported + (unsupported === 1 ? " no admite este rol" : " no admiten este rol");
-    els.statsContainer.appendChild(stat4);
-
-    els.scopePreserve.checked = true;
-    els.scopeReplace.checked = false;
-
-    function updateApplyButton() {
-      var isPreserve = els.scopePreserve.checked;
-      var count = isPreserve ? (inheritCount + definitionCount) : (inheritCount + definitionCount + customCount);
-      els.applyBtn.textContent = "Aplicar a " + count;
-      els.applyBtn.disabled = (count === 0);
+  function dispatchRollout(els, items) {
+    if (items.length === 0) {
+      hideRolloutModal();
+      return;
     }
+    if (window.GraneteMutation && typeof window.GraneteMutation.submitBatchUpdate === "function") {
+      var result = window.GraneteMutation.submitBatchUpdate(items);
+      if (result === "busy") {
+        if (typeof deps.showToast === "function") deps.showToast("error", "Ya hay una mutación en curso.");
+        return;
+      }
+      if (result === "unavailable") {
+        if (typeof deps.showToast === "function") {
+          deps.showToast("error", "La edición por lote no está disponible fuera de SketchUp.");
+        }
+        return;
+      }
+    }
+    hideRolloutModal();
+  }
 
-    updateApplyButton();
+  // #1587: the fresh projection answered the confirmation. Same set as the
+  // one the user reviewed → dispatch exactly that batch. Anything changed in
+  // between (another session, the web, an Inspector edit) → nothing is
+  // written: the review repaints the new counts and asks to confirm again.
+  function completeRolloutVerification() {
+    var review = state.rolloutReview;
+    if (!review) return;
+    review.verifying = false;
+    review.requestId = null;
+    var els = ensureRolloutElements();
+    els.applyBtn.removeAttribute && els.applyBtn.removeAttribute("aria-busy");
+    var reviewedSignature = review.signature;
+    // The fresh read may carry another design default for the role.
+    review.materialId = findRoleInObject(state.defaults, review.role);
+    paintRolloutTitle(els, review);
+    var plan = fillRolloutReview(els, review);
+    if (plan.signature !== reviewedSignature) {
+      setRolloutStatus(els, "Los muebles o el valor del diseño cambiaron desde que abriste esta revisión. Revisá el nuevo conteo y confirmá de nuevo.");
+      return;
+    }
+    setRolloutStatus(els, "");
+    dispatchRollout(els, review.scope === "replace" ? plan.replace : plan.preserve);
+  }
 
-    els.scopePreserve.onchange = updateApplyButton;
-    els.scopeReplace.onchange = updateApplyButton;
+  function failRolloutVerification() {
+    var review = state.rolloutReview;
+    if (!review) return;
+    review.verifying = false;
+    review.requestId = null;
+    var els = ensureRolloutElements();
+    els.applyBtn.removeAttribute && els.applyBtn.removeAttribute("aria-busy");
+    fillRolloutReview(els, review);
+    setRolloutStatus(els, "No se pudo verificar el conteo con el servidor. No se aplicó nada; probá de nuevo.", "error");
+  }
+
+  // opts.scope === "replace" opens the review with the replace scope chosen
+  // (#1587 shortcut «Volver N muebles al valor del diseño»); the user still
+  // sees every count and confirms explicitly.
+  function paintRolloutTitle(els, review) {
+    var group = hardwareGroupRow(review.role);
+    var label = (group && group.name) ||
+      (typeof deps.getRoleLabel === "function" && deps.getRoleLabel(review.role)) || review.role;
+    els.title.textContent = "Aplicar " + (rolloutMemberName(review.materialId) || review.materialId) + " a " + label;
+  }
+
+  function openImpactReviewModal(role, opts) {
+    var els = ensureRolloutElements();
+    var materialId = findRoleInObject(state.defaults, role);
+    var review = { role: role, materialId: materialId, verifying: false, requestId: null, scope: null, signature: null };
+    state.rolloutReview = review;
+
+    paintRolloutTitle(els, review);
+    var replace = !!(opts && opts.scope === "replace");
+    els.scopePreserve.checked = !replace;
+    els.scopeReplace.checked = replace;
+    setRolloutStatus(els, "");
+    fillRolloutReview(els, review);
+
+    function onScopeChange() {
+      if (review.verifying) return;
+      fillRolloutReview(els, review);
+    }
+    els.scopePreserve.onchange = onScopeChange;
+    els.scopeReplace.onchange = onScopeChange;
 
     els.closeBtn.onclick = hideRolloutModal;
     els.cancelBtn.onclick = hideRolloutModal;
 
+    // #1587: confirming re-reads the server projection first. The batch is
+    // dispatched only when the fresh answer still shows the exact set the
+    // user reviewed (completeRolloutVerification).
     els.applyBtn.onclick = function () {
-      if (els.applyBtn.disabled) return;
-      var isPreserve = els.scopePreserve.checked;
-      var targetItems = [];
-      (state.inheritanceItems || []).forEach(function (item) {
-        var r = item.roles && findRoleInObject(item.roles, role);
-        if (!r) return;
-        // Preserve scope: everything that is NOT an explicit user exception —
-        // design-lineage items behind the default AND definition-fallback
-        // items still carrying a different value both adopt the design
-        // default. Replace scope additionally forces explicit overrides.
-        var shouldInclude = isPreserve
-          ? ((r.mode === "design" && r.needsRollout === true) ||
-             (r.mode === "definition" && r.applied !== materialId))
-          : ((r.mode === "design" && r.needsRollout === true) ||
-             (r.mode === "definition" && r.applied !== materialId) ||
-             r.mode === "override");
-        if (shouldInclude) {
-          var actualRoleKey = role;
-          if (item.roles) {
-            for (var k in item.roles) {
-              if (matchRole(k, role)) { actualRoleKey = k; break; }
-            }
-          }
-          var choices = {};
-          choices[actualRoleKey] = materialId;
-          var modes = {};
-          modes[actualRoleKey] = "design";
-          targetItems.push({
-            instanceId: item.furnitureInstanceId,
-            definitionId: item.furnitureDefinitionId,
-            materialChoices: choices,
-            materialChoiceModes: modes
-          });
-        }
-      });
-
-      if (targetItems.length === 0) {
-        hideRolloutModal();
+      if (els.applyBtn.disabled || review.verifying || state.rolloutReview !== review) return;
+      review.scope = els.scopeReplace.checked ? "replace" : "preserve";
+      review.signature = rolloutPlan(role, review.materialId).signature;
+      // A design Apply in flight owns the current requestId: a new read
+      // would orphan its answer (same guard as refreshDefaults).
+      if (state.applyInFlight || pendingCount() > 0) {
+        setRolloutStatus(els, "Hay un cambio del diseño sin terminar. Esperá a que se aplique y confirmá de nuevo.");
         return;
       }
-
-      if (window.GraneteMutation && typeof window.GraneteMutation.submitBatchUpdate === "function") {
-        var result = window.GraneteMutation.submitBatchUpdate(targetItems);
-        if (result === "busy") {
-          if (typeof deps.showToast === "function") deps.showToast("error", "Ya hay una mutación en curso.");
-          return;
-        }
-        if (result === "unavailable") {
-          if (typeof deps.showToast === "function") {
-            deps.showToast("error", "La edición por lote no está disponible fuera de SketchUp.");
-          }
-          return;
-        }
+      if (!(window.sketchup && typeof window.sketchup.get_design_defaults === "function" &&
+            typeof window.sketchup.get_design_inheritance === "function")) {
+        setRolloutStatus(els, "No se pudo verificar el conteo con el servidor. No se aplicó nada; probá de nuevo.", "error");
+        return;
       }
-      hideRolloutModal();
+      review.verifying = true;
+      setRolloutStatus(els, "");
+      els.applyBtn.disabled = true;
+      els.applyBtn.textContent = "Verificando…";
+      if (els.applyBtn.setAttribute) els.applyBtn.setAttribute("aria-busy", "true");
+      requestDefaults(false);
+      review.requestId = state.requestId;
     };
 
     els.modal.style.display = "flex";
@@ -1095,8 +1237,12 @@
     // overwrite the switch target.
     onDesignDefaults: function (payload) {
       if (!payload || payload.requestId !== state.requestId) return;
+      var verifying = !!verifyingReview(payload.requestId);
       if (payload.status === "ready") {
-        if (!state.connected || payload.designId !== state.designId) return;
+        if (!state.connected || payload.designId !== state.designId) {
+          if (verifying) failRolloutVerification();
+          return;
+        }
         var choices = (payload.authoringDefaults && payload.authoringDefaults.materialChoices) || {};
         if (state.draftBase && payload.workingVersion !== state.draftBase.version) {
           // A pinned draft exists and the server moved on: the draft is
@@ -1105,6 +1251,7 @@
           state.draftStale = true;
           render();
           notifyDefaultsSettled();
+          if (verifying) failRolloutVerification();
           return;
         }
         state.defaults = choices;
@@ -1125,7 +1272,10 @@
         state.status = "error";
         render();
         notifyDefaultsSettled();
+        if (verifying) failRolloutVerification();
       } else if (payload.status === "unbound" || payload.status === "stale_binding") {
+        // #1587: no binding, no review — a pending confirmation writes nothing.
+        hideRolloutModal();
         // The model is no longer bound to the requested design. FAIL CLOSED
         // immediately: the rendered values of the previous design can never
         // stay on screen. Clear the cached identity AND defaults (the
@@ -1220,7 +1370,11 @@
     // #784 R3: the projection answer. Correlated; only the current design.
     onDesignInheritance: function (payload) {
       if (!payload || payload.requestId !== state.requestId) return;
-      if (payload.status !== "ready" || !state.connected || payload.designId !== state.designId) return;
+      var verifying = !!verifyingReview(payload.requestId);
+      if (payload.status !== "ready" || !state.connected || payload.designId !== state.designId) {
+        if (verifying) failRolloutVerification();
+        return;
+      }
       var map = {};
       var itemsList = [];
       (payload.items || []).forEach(function (item) {
@@ -1262,6 +1416,7 @@
         deps.rerenderInspector();
       }
       if (state.laneActive) render();
+      if (verifying) completeRolloutVerification();
     },
 
     // #1252: consumed hardware option groups answer. Correlated like every
