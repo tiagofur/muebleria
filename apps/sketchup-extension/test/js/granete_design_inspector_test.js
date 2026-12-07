@@ -1170,10 +1170,54 @@ function run() {
     assert.strictEqual(applyBtn.textContent, 'Aplicar a 1');
   });
 
+  // #1587: confirming the impact review runs the full authoritative design
+  // read (defaults → inheritance + hardware groups) and dispatches only when
+  // the fresh answers show the reviewed set and default. The harness records
+  // every defaults/projection the test feeds and answers the confirmation
+  // chain with the same (or changed) payloads.
+  function trackInheritance(ctx, mod) {
+    ctx.sandbox.sketchup.get_design_inheritance = (payload) => {
+      ctx.sketchupCalls.push(['get_design_inheritance', JSON.parse(payload)]);
+    };
+    const originalInheritance = mod.onDesignInheritance;
+    const originalDefaults = mod.onDesignDefaults;
+    let lastBody = null;
+    let lastDefaults = null;
+    let answeredDefaultsId = -1;
+    mod.onDesignInheritance = (payload) => { lastBody = payload; originalInheritance(payload); };
+    mod.onDesignDefaults = (payload) => {
+      if (payload && payload.status === 'ready') lastDefaults = payload;
+      if (payload) answeredDefaultsId = Math.max(answeredDefaultsId, payload.requestId);
+      originalDefaults(payload);
+    };
+    const lastRequest = (bridge = 'get_design_inheritance') => {
+      const calls = ctx.sketchupCalls.filter((c) => c[0] === bridge);
+      return calls.length ? calls[calls.length - 1][1] : null;
+    };
+    return {
+      lastRequest,
+      // Answers the pending defaults read (if any) and then the inheritance
+      // read it chains. defaultsOverride replaces the defaults answer;
+      // override replaces fields of the inheritance answer.
+      reanswer: (override = {}, defaultsOverride = null) => {
+        const pending = lastRequest('get_design_defaults');
+        if (pending && pending.requestId > answeredDefaultsId) {
+          answeredDefaultsId = pending.requestId;
+          const body = Object.assign({}, lastDefaults, { requestId: pending.requestId }, defaultsOverride || {});
+          if (body.status === 'ready') lastDefaults = body;
+          originalDefaults(body);
+          if (body.status !== 'ready') return;
+        }
+        originalInheritance(Object.assign({}, lastBody, { requestId: lastRequest().requestId }, override));
+      },
+    };
+  }
+
   test('R5: clicking Apply dispatches GraneteMutation.submitBatchUpdate with exact items and modes', () => {
     const ctx = createSandbox();
     const mod = ctx.sandbox.window.GraneteUI.designInspector;
     initModule(ctx.sandbox);
+    const projection = trackInheritance(ctx, mod);
 
     const batchCalls = [];
     ctx.sandbox.window.GraneteMutation = {
@@ -1206,6 +1250,9 @@ function run() {
     mod.openImpactReviewModal('INTERIOR');
     const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
     applyBtn.click();
+    assert.strictEqual(batchCalls.length, 0, 'nothing is written before the fresh projection answers');
+    assert.strictEqual(applyBtn.textContent, 'Verificando…');
+    projection.reanswer();
 
     assert.strictEqual(batchCalls.length, 1);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])), [
@@ -1228,6 +1275,9 @@ function run() {
     scopeReplace.checked = true;
     scopeReplace.dispatchEvent({ type: 'change' });
     applyBtn.click();
+    assert.strictEqual(batchCalls.length, 0, 'nothing is written before the fresh projection answers');
+    assert.strictEqual(applyBtn.textContent, 'Verificando…');
+    projection.reanswer();
 
     assert.strictEqual(batchCalls.length, 1);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])), [
@@ -1282,6 +1332,7 @@ function run() {
     const ctx = createSandbox();
     const mod = ctx.sandbox.window.GraneteUI.designInspector;
     initModule(ctx.sandbox);
+    const projection = trackInheritance(ctx, mod);
     mod.onBindingStatus(CONNECTED_A);
     mod.handleNoSelection();
     const request = ctx.sketchupCalls[0][1];
@@ -1325,6 +1376,7 @@ function run() {
       submitBatchUpdate: (items) => { batchCalls.push(items); return 'sent'; }
     };
     applyBtn.click();
+    projection.reanswer();
     assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])).map((i) => i.instanceId),
       ['fi-1', 'fi-2'], 'preserve adopts the differing definition item, skips the no-op one');
 
@@ -1338,6 +1390,7 @@ function run() {
     scopeReplace.dispatchEvent({ type: 'change' });
     assert.strictEqual(ctx.document.getElementById('btn-design-rollout-apply').textContent, 'Aplicar a 3');
     ctx.document.getElementById('btn-design-rollout-apply').click();
+    projection.reanswer();
     assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])).map((i) => i.instanceId),
       ['fi-1', 'fi-2', 'fi-4']);
   });
@@ -1367,6 +1420,210 @@ function run() {
     // Disconnect clears rollout state and hides modal
     mod.onBindingStatus({ state: 'disconnected' });
     assert.strictEqual(modal.style.display, 'none');
+  });
+
+  // --- #1587: «Volver N muebles al valor del diseño» ------------------------
+  // Furniture left «Personalizado» by the #1577 seeding bug goes back to the
+  // design value per role: a shortcut on the row opens the R5 impact review
+  // on the replace scope, and the confirmation re-reads the projection so a
+  // set that changed in between is never written.
+  function restoreFixture() {
+    const ctx = createSandbox();
+    const mod = ctx.sandbox.window.GraneteUI.designInspector;
+    const HARDWARE = { 'hw-blum': { id: 'hw-blum', name: 'Bisagra Blum CLIP top' }, 'hw-eco': { id: 'hw-eco', name: 'Bisagra económica' } };
+    initModule(ctx.sandbox, {
+      hardwareById: (id) => HARDWARE[id],
+      getHardwareGroupCodes: () => ['BISAGRA'],
+      getHardwareGroup: () => ({ optionIds: ['hw-blum', 'hw-eco'] })
+    });
+    const projection = trackInheritance(ctx, mod);
+    const batchCalls = [];
+    ctx.sandbox.window.GraneteMutation = { submitBatchUpdate: (items) => { batchCalls.push(items); return 'sent'; } };
+    mod.onBindingStatus(CONNECTED_A);
+    mod.handleNoSelection();
+    const requestId = ctx.sketchupCalls[0][1].requestId;
+    mod.onDesignDefaults({
+      requestId, designId: 'd-a', status: 'ready', workingVersion: 'v1',
+      authoringDefaults: { materialChoices: { INTERIOR: 'mat-white', BISAGRA: 'hw-blum' } }
+    });
+    mod.onHardwareGroups({
+      requestId, designId: 'd-a', status: 'ready', scope: 'design',
+      groups: [{ code: 'BISAGRA', name: 'Bisagras', optionIds: ['hw-blum', 'hw-eco'], consumedBy: 3 }]
+    });
+    const items = [
+      // seeded override of the first member (#1577) — nobody chose it
+      { furnitureInstanceId: 'fi-1', furnitureDefinitionId: 'def-1', roles: [{ role: 'BISAGRA', mode: 'override', appliedMaterialId: 'hw-eco', needsRollout: false }] },
+      { furnitureInstanceId: 'fi-2', furnitureDefinitionId: 'def-1', roles: [{ role: 'BISAGRA', mode: 'override', appliedMaterialId: 'hw-eco', needsRollout: false }] },
+      // already following the design
+      { furnitureInstanceId: 'fi-3', furnitureDefinitionId: 'def-2', roles: [{ role: 'BISAGRA', mode: 'design', appliedMaterialId: 'hw-blum', needsRollout: false }] }
+    ];
+    mod.onDesignInheritance({
+      requestId: ctx.sketchupCalls[0][1].requestId, status: 'ready', designId: 'd-a', items,
+      inheritanceSummary: [{ role: 'BISAGRA', items: 3, designBacked: 1, needsRollout: 0, designCurrent: 1, overridden: 2 }]
+    });
+    mod.render();
+    return { ctx, mod, projection, batchCalls, items };
+  }
+
+  test('#1587: hardware row offers «Volver N muebles al valor del diseño…» with the server count and opens the review on replace', () => {
+    const { ctx, projection, batchCalls } = restoreFixture();
+    const restoreBtn = ctx.registry['design-inspector-restore-BISAGRA'];
+    assert.ok(restoreBtn, 'shortcut renders on the hardware row');
+    assert.strictEqual(restoreBtn.textContent, 'Volver 2 muebles al valor del diseño…');
+    assert.strictEqual(restoreBtn.disabled, false);
+
+    restoreBtn.click();
+    const modal = ctx.document.getElementById('design-rollout-modal');
+    assert.strictEqual(modal.style.display, 'flex');
+    assert.strictEqual(ctx.document.getElementById('design-rollout-modal-title').textContent,
+      'Aplicar Bisagra Blum CLIP top a Bisagras', 'hardware member and group are named, never raw ids');
+    assert.strictEqual(ctx.document.getElementById('rollout-scope-replace').checked, true);
+    assert.strictEqual(ctx.document.getElementById('rollout-scope-preserve').checked, false);
+    assert.strictEqual(ctx.document.getElementById('rollout-stat-custom').textContent, '2 tienen personalización');
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    assert.strictEqual(applyBtn.textContent, 'Aplicar a 2');
+
+    applyBtn.click();
+    assert.strictEqual(batchCalls.length, 0, 'nothing is written before the fresh read answers');
+    assert.strictEqual(projection.lastRequest().designId, 'd-a');
+    projection.reanswer();
+    assert.strictEqual(batchCalls.length, 1, 'exactly one batch intention');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])), [
+      { instanceId: 'fi-1', definitionId: 'def-1', materialChoices: { BISAGRA: 'hw-blum' }, materialChoiceModes: { BISAGRA: 'design' } },
+      { instanceId: 'fi-2', definitionId: 'def-1', materialChoices: { BISAGRA: 'hw-blum' }, materialChoiceModes: { BISAGRA: 'design' } }
+    ]);
+    assert.strictEqual(modal.style.display, 'none');
+  });
+
+  test('#1587: singular copy, no shortcut without overrides, disabled while a design draft is pending', () => {
+    const { ctx, mod } = restoreFixture();
+    mod.onDesignInheritance({
+      requestId: ctx.sketchupCalls[0][1].requestId, status: 'ready', designId: 'd-a',
+      items: [
+        { furnitureInstanceId: 'fi-1', furnitureDefinitionId: 'def-1', roles: [
+          { role: 'BISAGRA', mode: 'override', appliedMaterialId: 'hw-eco', needsRollout: false },
+          { role: 'INTERIOR', mode: 'design', appliedMaterialId: 'mat-white', needsRollout: false }] }
+      ],
+      inheritanceSummary: [
+        { role: 'BISAGRA', items: 1, designBacked: 0, needsRollout: 0, designCurrent: 0, overridden: 1 },
+        { role: 'INTERIOR', items: 1, designBacked: 1, needsRollout: 0, designCurrent: 1, overridden: 0 }
+      ]
+    });
+    mod.render();
+    assert.strictEqual(ctx.registry['design-inspector-restore-BISAGRA'].textContent, 'Volver 1 mueble al valor del diseño…');
+    assert.strictEqual(ctx.registry['design-inspector-restore-INTERIOR'], undefined, 'no shortcut when nothing is personalized');
+
+    mod.applyMaterialPick('INTERIOR', 'mat-oak');
+    assert.strictEqual(ctx.registry['design-inspector-restore-BISAGRA'].disabled, true, 'pending draft blocks the batch');
+  });
+
+  test('#1587: a set that changed between review and confirmation is never written; the review repaints and asks again', () => {
+    const { ctx, projection, batchCalls, items } = restoreFixture();
+    ctx.registry['design-inspector-restore-BISAGRA'].click();
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    applyBtn.click();
+
+    // Meanwhile somebody personalized fi-3 too.
+    const changed = JSON.parse(JSON.stringify(items));
+    changed[2].roles[0] = { role: 'BISAGRA', mode: 'override', appliedMaterialId: 'hw-eco', needsRollout: false };
+    projection.reanswer({ items: changed,
+      inheritanceSummary: [{ role: 'BISAGRA', items: 3, designBacked: 0, needsRollout: 0, designCurrent: 0, overridden: 3 }] });
+
+    assert.strictEqual(batchCalls.length, 0, 'changed set → nothing dispatched');
+    const status = ctx.document.getElementById('design-rollout-status');
+    assert.strictEqual(status.style.display, 'block');
+    assert.strictEqual(status.textContent,
+      'Los muebles o el valor del diseño cambiaron desde que abriste esta revisión. Revisá el nuevo conteo y confirmá de nuevo.');
+    assert.strictEqual(ctx.document.getElementById('rollout-stat-custom').textContent, '3 tienen personalización');
+    assert.strictEqual(applyBtn.textContent, 'Aplicar a 3', 'the count follows the fresh projection');
+    assert.strictEqual(ctx.document.getElementById('design-rollout-modal').style.display, 'flex');
+
+    // Confirming again against the same fresh set writes exactly it.
+    applyBtn.click();
+    projection.reanswer({ items: changed,
+      inheritanceSummary: [{ role: 'BISAGRA', items: 3, designBacked: 0, needsRollout: 0, designCurrent: 0, overridden: 3 }] });
+    assert.strictEqual(batchCalls.length, 1);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])).map((i) => i.instanceId), ['fi-1', 'fi-2', 'fi-3']);
+  });
+
+  test('#1587: a failed confirmation read writes nothing and says so; a closed review ignores the late answer', () => {
+    const { ctx, projection, batchCalls } = restoreFixture();
+    ctx.registry['design-inspector-restore-BISAGRA'].click();
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    applyBtn.click();
+    projection.reanswer({ status: 'error' });
+    assert.strictEqual(batchCalls.length, 0);
+    assert.strictEqual(ctx.document.getElementById('design-rollout-status').textContent,
+      'No se pudo verificar el conteo con el servidor. No se aplicó nada; probá de nuevo.');
+    assert.strictEqual(applyBtn.disabled, false, 'the user can retry');
+    assert.strictEqual(applyBtn.textContent, 'Aplicar a 2');
+
+    // Confirm, then cancel before the answer lands: the late answer is inert.
+    applyBtn.click();
+    ctx.document.getElementById('btn-design-rollout-cancel').click();
+    projection.reanswer();
+    assert.strictEqual(batchCalls.length, 0, 'closing the review cancels the pending confirmation');
+  });
+
+  test('#1587: a lane re-render that bumps the requestId mid-verification still completes the review (never stuck)', () => {
+    const { ctx, mod, projection, batchCalls } = restoreFixture();
+    ctx.registry['design-inspector-restore-BISAGRA'].click();
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    applyBtn.click();
+    const verifyId = projection.lastRequest('get_design_defaults').requestId;
+    // The no-selection lane re-renders (binding fan-out / viewport click):
+    // a new defaults read under a newer id orphans the first answer.
+    mod.handleNoSelection();
+    assert.ok(projection.lastRequest('get_design_defaults').requestId > verifyId, 'a newer read was issued');
+    projection.reanswer();
+    assert.strictEqual(batchCalls.length, 1, 'the newer, still-fresh answer completes the confirmation');
+    assert.strictEqual(ctx.document.getElementById('design-rollout-modal').style.display, 'none');
+  });
+
+  test('#1587: a design default changed elsewhere while every item is an override is never written blindly', () => {
+    const { ctx, projection, batchCalls } = restoreFixture();
+    ctx.registry['design-inspector-restore-BISAGRA'].click();
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    applyBtn.click();
+    // The web moved the default to the economic hinge; the furniture rows
+    // (overrides) look identical, so only the default reveals the change.
+    projection.reanswer({}, { authoringDefaults: { materialChoices: { INTERIOR: 'mat-white', BISAGRA: 'hw-eco' } }, workingVersion: 'v2' });
+    assert.strictEqual(batchCalls.length, 0, 'the old default is never written in design mode');
+    assert.strictEqual(ctx.document.getElementById('design-rollout-modal-title').textContent,
+      'Aplicar Bisagra económica a Bisagras', 'the review names the fresh default');
+    assert.ok(/cambiaron/.test(ctx.document.getElementById('design-rollout-status').textContent));
+
+    applyBtn.click();
+    projection.reanswer();
+    assert.strictEqual(batchCalls.length, 1);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(batchCalls[0])).map((i) => i.materialChoices.BISAGRA),
+      ['hw-eco', 'hw-eco'], 'the confirmed batch carries the fresh default');
+  });
+
+  test('#1587: a failed defaults read or a design Apply in flight writes nothing', () => {
+    const { ctx, mod, projection, batchCalls } = restoreFixture();
+    ctx.registry['design-inspector-restore-BISAGRA'].click();
+    const applyBtn = ctx.document.getElementById('btn-design-rollout-apply');
+    applyBtn.click();
+    projection.reanswer({}, { status: 'error' });
+    assert.strictEqual(batchCalls.length, 0);
+    const status = ctx.document.getElementById('design-rollout-status');
+    assert.strictEqual(status.textContent, 'No se pudo verificar el conteo con el servidor. No se aplicó nada; probá de nuevo.');
+    assert.strictEqual(status.style.color, 'var(--danger-600)', 'a failure reads as an error, not a warning');
+    assert.strictEqual(applyBtn.disabled, false, 'the user can retry');
+
+    // A design Apply in flight owns the requestId: the confirmation refuses
+    // to issue a read that would orphan its answer.
+    mod.applyMaterialPick('INTERIOR', 'mat-oak');
+    ctx.document.getElementById('design-inspector-apply').click();
+    assert.ok(ctx.sketchupCalls.some((c) => c[0] === 'apply_design_defaults'), 'a design Apply is in flight');
+    const readsBefore = ctx.sketchupCalls.filter((c) => c[0] === 'get_design_defaults').length;
+    mod.openImpactReviewModal('BISAGRA', { scope: 'replace' });
+    ctx.document.getElementById('btn-design-rollout-apply').click();
+    assert.strictEqual(ctx.sketchupCalls.filter((c) => c[0] === 'get_design_defaults').length, readsBefore,
+      'no read is issued under an in-flight design Apply');
+    assert.strictEqual(batchCalls.length, 0);
+    assert.ok(/sin terminar/.test(ctx.document.getElementById('design-rollout-status').textContent));
   });
 
   // --- role autodiscovery and empty defaults -----------------------------
