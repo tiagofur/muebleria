@@ -941,23 +941,32 @@ desaparece sola al instante.
 **Para qué sirve:** que el mueble conserve su inserto (por ejemplo, galería)
 y que un cajón concreto lleve otro (por ejemplo, BOXCOVER), o ninguno.
 
-**Pasos:**
+**Pasos desde el mueble (lo normal):**
 
-1. En SketchUp, entrá al mueble (doble clic) y seleccioná una pieza del cajón:
-   la caja, una corredera o el inserto.
-2. En el Inspector aparece la tarjeta **Inserto de este cajón**, con los
-   insertos que ofrece el sistema de ese cajón.
-3. Elegí el inserto. **Igual que el mueble** vuelve a usar el inserto del
-   mueble; **Sin inserto** deja ese cajón sin inserto (sólo si el inserto no es
-   obligatorio).
+1. En SketchUp, seleccioná el mueble.
+2. En el Inspector, debajo de **Herrajes del Mueble**, está la tarjeta
+   **Inserto por cajón**: una fila por cajón que admite inserto, ordenadas
+   como en el mueble (el de arriba primero). Con **Abrir** ves cuál es cada uno.
+3. Elegí el inserto del cajón y pulsá **Aplicar**, junto con el resto de los
+   cambios. **Igual que el mueble** vuelve al inserto del mueble; **Sin
+   inserto** deja ese cajón sin inserto (sólo si no es obligatorio).
 
-El cambio se aplica al mueble y lo reconstruye: sólo ese cajón cambia, y la
-cotización cobra el inserto de cada cajón. Si cambiás el inserto del mueble
-desde **Herrajes del mueble**, los cajones con su propio inserto lo conservan.
+La tarjeta aparece cuando el mueble tiene dos o más cajones que admiten
+inserto (con uno solo alcanza con el inserto del mueble), o cuando un cajón ya
+tiene el suyo.
 
-**Cómo saber que quedó bien:** al volver a seleccionar la pieza del cajón, la
-tarjeta muestra su inserto y dice «Este cajón lleva su propio inserto»; los
-demás cajones dicen «Este cajón usa el inserto del mueble».
+**También desde una pieza:** entrando al mueble (doble clic) y seleccionando
+la caja, una corredera o el inserto, aparece **Inserto de este cajón**; ese
+cambio se aplica al instante.
+
+Sólo cambia el cajón elegido, y la cotización cobra el inserto de cada cajón.
+Si cambiás el inserto del mueble, los cajones con inserto propio lo conservan.
+Si cambiás el **sistema de cajón**, los insertos propios se quitan. Si un
+cajón cambió de altura y su inserto propio ya no corresponde, la tarjeta lo
+avisa y ofrece **Quitar**; quitalo antes de liberar a producción.
+
+**Cómo saber que quedó bien:** al volver a seleccionar el mueble, la fila del
+cajón muestra su inserto con la marca **Propio**.
 
 ### 8d.5 Sistema de cajón e inserto por defecto del diseño
 

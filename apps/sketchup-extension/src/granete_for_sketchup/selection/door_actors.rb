@@ -43,7 +43,7 @@ module Granete
         end
 
         DrawerActorData = Struct.new(
-          :id, :slot_index, :name, :components, :hardware, :distance_mm, :min_z,
+          :id, :slot_index, :name, :components, :hardware, :distance_mm, :min_z, :bay_key,
           keyword_init: true
         )
 
@@ -262,7 +262,8 @@ module Granete
             components: components.compact.uniq,
             hardware: hardware.compact.uniq,
             distance_mm: 400.0,
-            min_z: min_z
+            min_z: min_z,
+            bay_key: group_info && group_info[:assembly_id].to_s
           )
         end
 

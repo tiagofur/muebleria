@@ -768,6 +768,13 @@
                 <div id="inspector-hardware-groups-container" style="margin-top: var(--space-2);"></div>
               </div>
 
+              <!-- #1583: excepción de inserto por cajón desde el mueble; viaja
+                   en el mismo borrador #784 que el resto. -->
+              <div class="card" id="inspector-drawer-inserts-card" style="display: none;" data-testid="inspector-drawer-inserts-card">
+                <div class="card-title">Inserto por cajón</div>
+                <div id="inspector-drawer-inserts-body" style="margin-top: var(--space-2);"></div>
+              </div>
+
               <!-- Dock dentro del fieldset: la mutación sigue sometida al
                    switch fail-closed nativo de #476. #1178-inspector: el
                    Aplicar vive en el dock (sticky, siempre alcanzable en
@@ -1311,6 +1318,7 @@
     <script src="js/granete-inspector-child.js"></script>
     <!-- #1583: «Inserto de este cajón» (excepción de inserto por bahía). -->
     <script src="js/granete-bay-insert.js"></script>
+    <script src="js/granete-drawer-inserts.js"></script>
     <!-- #1584 fase 3: «Cortar la gola» (corrida de gola del mueble). -->
     <script src="js/granete-grip-run-break.js"></script>
 

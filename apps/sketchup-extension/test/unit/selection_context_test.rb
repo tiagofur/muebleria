@@ -115,6 +115,29 @@ class SelectionContextTest < Minitest::Test
                  payload['doorActors']
   end
 
+  # #1583: the furniture Inspector lists «Inserto por cajón» from the actors,
+  # so a drawer whose bay offers inserts names that bay and its groups — and
+  # a bay without inserts publishes neither.
+  def test_drawer_actor_names_its_insert_bay_only_when_the_bay_offers_inserts
+    result = @builder.insert_furniture(@model, @provider.find_definition('kitchen-base-standard'),
+                                       { 'widthMm' => 700 })
+    furniture = @model.active_entities.instances.first
+    add_opening_child(furniture, result['instance_id'], 'front-1',
+                      'role' => 'frente_cajon', 'placement' => 'frente_cajon')
+    add_opening_child(furniture, result['instance_id'], 'rail-1',
+                      'entityClass' => 'hardware', 'actorMembership' => 'actor:drawer',
+                      'assemblyInstanceId' => 'asm-u1')
+    drawer = -> { @resolver.resolve(furniture).to_payload['doorActors'].find { |a| a['kind'] == 'drawer' } }
+
+    refute drawer.call.key?('bayKey')
+
+    Granete::SketchUpExtension::Metadata::AssemblyAccessoryGroups.write(furniture.definition,
+                                                                        { 'asm-u1' => ['INSERTO_E'] })
+
+    assert_equal 'asm-u1', drawer.call['bayKey']
+    assert_equal ['INSERTO_E'], drawer.call['insertGroupCodes']
+  end
+
   # #1717: every published actor carries the pose it REALLY has — the record
   # the motion adapter keeps on the entity — so the Apertura button is right
   # for each furniture and after saving and reopening the model. It is read
