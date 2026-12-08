@@ -840,6 +840,35 @@ class PlacementPreviewControllerTest < Minitest::Test
     assert_nil active_preview_session
   end
 
+  # Picking another furniture in the library ends the live catalog gesture
+  # so the new one can start.
+  def test_catalog_cancel_callback_ends_the_live_catalog_gesture
+    @dialog.callbacks.fetch('begin_catalog_placement_preview').call(
+      nil, JSON.generate('definitionId' => DEFINITION_ID, 'parameters' => {},
+                         'materialChoices' => {}, 'idempotencyKey' => 'idem-9')
+    )
+    tool = active_tool
+
+    @dialog.callbacks.fetch('cancel_catalog_placement_preview').call(nil)
+
+    assert tool.cancelled?
+    assert_nil active_preview_session
+    cancelled = bridge_scripts('onPlacementPreviewCancelled').last
+    assert_includes cancelled, '"reason":"definition_changed"', cancelled
+    assert_includes cancelled, DEFINITION_ID
+    assert_empty @transport.requests_for('POST', %r{/furniture-instances})
+  end
+
+  def test_catalog_cancel_callback_leaves_a_project_gesture_alone
+    begin_preview(FI_1)
+    tool = active_tool
+
+    @dialog.callbacks.fetch('cancel_catalog_placement_preview').call(nil)
+
+    assert tool.active?
+    refute_nil active_preview_session
+  end
+
   def test_catalog_composition_change_between_preview_and_click_fails_closed
     stub_create_instance
     @dialog.callbacks.fetch('begin_catalog_placement_preview').call(

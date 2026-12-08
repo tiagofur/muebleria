@@ -328,6 +328,16 @@
         margin-bottom: var(--space-3);
       }
 
+      /* Follow-up buttons stay reachable wherever the list is scrolled. */
+      .toast.has-actions {
+        position: sticky;
+        top: var(--space-2);
+        z-index: 5;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+
       .toast.success {
         display: flex;
         background: var(--success-50);

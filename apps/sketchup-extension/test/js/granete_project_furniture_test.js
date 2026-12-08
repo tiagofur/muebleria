@@ -99,8 +99,6 @@ function buildSandbox() {
       },
       GraneteUI: {
         configurator: {
-          isRepeatPreviewActive: () => { configuratorCalls.push('isRepeatPreviewActive'); return false; },
-          cancelRepeatPreview: () => configuratorCalls.push('cancelRepeatPreview'),
           rearmInsertButton: () => configuratorCalls.push('rearmInsertButton')
         }
       },
@@ -617,6 +615,14 @@ test('manual placement cancelled: manual label re-arm, missing-state copy, no pa
     'cancel never re-requests the panel — the unit keeps its missing state');
 });
 
+test('catalog placement ended by picking another furniture says so', () => {
+  const sandbox = buildSandbox();
+  const pf = runModule(sandbox);
+  pf.handlePlacementPreviewCancelled({ definitionId: 'def-x', reason: 'definition_changed' });
+  assert.equal(sandbox.__toasts[sandbox.__toasts.length - 1].message,
+    'Terminó la colocación del mueble anterior.');
+});
+
 test('manual placement preview refused: re-arm keeps the manual label and writes the diagnostic', () => {
   const sandbox = buildSandbox();
   const pf = runModule(sandbox);
@@ -750,22 +756,12 @@ test('handleRestoreFurnitureResult: success reloads the panel, restored=false ke
 // Shared #469 placement-preview handlers (Project lane + catalog callouts)
 // ---------------------------------------------------------------------
 
-test('handlePlacementPreviewStarted: ok toast picks the catalog copy through the call-time configurator API', () => {
+test('handlePlacementPreviewStarted: ok toast explains click-to-place / Esc', () => {
   const sandbox = buildSandbox();
   const pf = runModule(sandbox);
   pf.handlePlacementPreviewStarted({ ok: true });
   assert.equal(sandbox.__toasts[sandbox.__toasts.length - 1].message,
     'Vista previa activa: hacé clic en el modelo para colocar · Esc para cancelar.');
-  assert.deepStrictEqual(sandbox.__configuratorCalls, ['isRepeatPreviewActive']);
-
-  // With the repeat preview active the catalog-lane copy wins.
-  sandbox.window.GraneteUI.configurator.isRepeatPreviewActive = () => {
-    sandbox.__configuratorCalls.push('isRepeatPreviewActive');
-    return true;
-  };
-  pf.handlePlacementPreviewStarted({ ok: true });
-  assert.equal(sandbox.__toasts[sandbox.__toasts.length - 1].message,
-    'Vista previa activa: hacé clic para colocar otro · Esc para terminar.');
 });
 
 test('handlePlacementPreviewStarted: refusal re-arms the unit + catalog entry point and writes the diagnostic', () => {
@@ -777,14 +773,14 @@ test('handlePlacementPreviewStarted: refusal re-arms the unit + catalog entry po
   pf.handlePlacementPreviewStarted({ ok: false, code: 'preview_busy', instanceId: FI_1 });
   assert.equal(button.textContent, 'Colocar');
   assert.ok(el(sandbox, 'pf-placement-error').textContent.includes('preview_busy'));
-  assert.deepStrictEqual(sandbox.__configuratorCalls, ['cancelRepeatPreview'],
-    'the failed project-lane preview still cancels any catalog repeat');
+  assert.deepStrictEqual(sandbox.__configuratorCalls, [],
+    'the failed project-lane preview leaves the catalog entry point alone');
   assert.equal(sandbox.__toasts[sandbox.__toasts.length - 1].type, 'error');
 
   // Catalog lane (definitionId only): re-arm the library insert button.
   sandbox.__configuratorCalls.length = 0;
   pf.handlePlacementPreviewStarted({ ok: false, code: 'preview_unavailable', definitionId: 'def-9' });
-  assert.deepStrictEqual(sandbox.__configuratorCalls, ['cancelRepeatPreview', 'rearmInsertButton']);
+  assert.deepStrictEqual(sandbox.__configuratorCalls, ['rearmInsertButton']);
 });
 
 test('handlePlacementPreviewCancelled: unit stays pending / catalog lane re-arms the insert button', () => {
@@ -802,7 +798,7 @@ test('handlePlacementPreviewCancelled: unit stays pending / catalog lane re-arms
   pf.handlePlacementPreviewCancelled({ definitionId: 'def-9' });
   assert.equal(sandbox.__toasts[sandbox.__toasts.length - 1].message,
     'Colocación cancelada: no se insertó nada en el modelo.');
-  assert.deepStrictEqual(sandbox.__configuratorCalls, ['cancelRepeatPreview', 'rearmInsertButton']);
+  assert.deepStrictEqual(sandbox.__configuratorCalls, ['rearmInsertButton']);
 });
 
 // ---------------------------------------------------------------------

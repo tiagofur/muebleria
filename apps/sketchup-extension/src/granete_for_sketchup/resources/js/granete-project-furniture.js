@@ -34,7 +34,7 @@
 // restore_furniture_instance, remove_project_furniture,
 // select_project_furniture,
 // synchronize_design); window.GraneteUI.configurator
-// (isRepeatPreviewActive / cancelRepeatPreview / rearmInsertButton — the
+// (rearmInsertButton — the
 // catalog entry point of the shared #469 handlers);
 // window.GraneteCommercialProjection.refresh() after a successful design
 // sync (lazy, window-qualified exactly as before).
@@ -802,12 +802,9 @@
   function handlePlacementPreviewStarted(result) {
     result = result || {};
     if (result.ok) {
-      deps.showToast("info", window.GraneteUI.configurator.isRepeatPreviewActive()
-        ? "Vista previa activa: hacé clic para colocar otro · Esc para terminar."
-        : "Vista previa activa: hacé clic en el modelo para colocar · Esc para cancelar.");
+      deps.showToast("info", "Vista previa activa: hacé clic en el modelo para colocar · Esc para cancelar.");
       return;
     }
-    window.GraneteUI.configurator.cancelRepeatPreview();
     var key = result.instanceId || result.definitionId;
     rearmPlaceButton(key);
     if (!result.instanceId) {
@@ -827,7 +824,6 @@
   // manual recovery lane #870 — no automatic restore, no fallback).
   function handlePlacementPreviewCancelled(result) {
     result = result || {};
-    window.GraneteUI.configurator.cancelRepeatPreview();
     var key = result.instanceId || result.definitionId;
     var lane = placeEntryLane(key);
     rearmPlaceButton(key);
@@ -835,7 +831,8 @@
       // Catalog lane: re-arm the library insert entry point.
       window.GraneteUI.configurator.rearmInsertButton();
     }
-    deps.showToast("info", !result.instanceId ? "Colocación cancelada: no se insertó nada en el modelo."
+    deps.showToast("info", result.reason === "definition_changed" ? "Terminó la colocación del mueble anterior."
+      : !result.instanceId ? "Colocación cancelada: no se insertó nada en el modelo."
       : lane === "missing"
         ? "Colocación cancelada: el mueble sigue faltando en este archivo."
         : "Colocación cancelada: el mueble sigue pendiente.");

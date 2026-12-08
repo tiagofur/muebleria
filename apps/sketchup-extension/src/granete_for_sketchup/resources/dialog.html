@@ -1842,14 +1842,30 @@
 
         var toastTimer = null;
 
-        function showToast(type, message) {
-          toast.className = "toast " + type;
-          toast.textContent = message;
+        function hideToast() {
           if (toastTimer) clearTimeout(toastTimer);
-          toastTimer = setTimeout(function () {
-            toast.className = "toast";
-            toastTimer = null;
-          }, type === "error" ? 8000 : 4000);
+          toastTimer = null;
+          toast.className = "toast";
+        }
+
+        // `actions` ([{ label, run }]) adds follow-up buttons to the toast.
+        function showToast(type, message, actions) {
+          var withActions = !!(actions && actions.length);
+          hideToast();
+          toast.className = "toast " + type + (withActions ? " has-actions" : "");
+          toast.textContent = message;
+          (actions || []).forEach(function (action) {
+            var button = document.createElement("button");
+            button.type = "button";
+            button.className = "btn btn-secondary btn-sm";
+            button.textContent = action.label;
+            button.addEventListener("click", function () {
+              hideToast();
+              action.run();
+            });
+            toast.appendChild(button);
+          });
+          toastTimer = setTimeout(hideToast, withActions ? 12000 : type === "error" ? 8000 : 4000);
         }
 
         // Shared capability check (#476): legality comes exclusively
@@ -2241,6 +2257,9 @@
         window.GraneteUI.configurator.init({
           icon: icon,
           showToast: showToast,
+          dismissToast: function () {
+            if (toast.className.indexOf("has-actions") !== -1) hideToast();
+          },
           createFurniturePlaceholderSvg: createFurniturePlaceholderSvg,
           getDefaultParams: window.GraneteUI.paramForm.getDefaultParams,
           renderParamForm: window.GraneteUI.paramForm.renderParamForm,

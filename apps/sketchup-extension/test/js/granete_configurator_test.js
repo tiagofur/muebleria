@@ -147,7 +147,7 @@ function runModule(overrides) {
 
   const deps = {
     icon: (name) => '<svg-' + name + '>',
-    showToast: (type, message) => calls.toasts.push({ type, message }),
+    showToast: (type, message, actions) => calls.toasts.push({ type, message, actions }),
     createFurniturePlaceholderSvg: () => 'PLACEHOLDER-SVG',
     getDefaultParams: (def) => {
       calls.getDefaultParams.push(def);
@@ -202,6 +202,9 @@ function runModule(overrides) {
           if (state.failBegin) { state.failBegin = false; throw new Error('bridge refused'); }
           calls.bridge.push({ fn: 'begin_catalog_placement_preview', payload: JSON.parse(payload) });
         },
+        cancel_catalog_placement_preview: () => calls.bridge.push({ fn: 'cancel_catalog_placement_preview' }),
+        select_furniture: (payload) => calls.bridge.push({ fn: 'select_furniture', payload: JSON.parse(payload) }),
+        select_project_furniture: (payload) => calls.bridge.push({ fn: 'select_project_furniture', payload: JSON.parse(payload) }),
         create_project_furniture: (payload) => calls.bridge.push({ fn: 'create_project_furniture', payload: JSON.parse(payload) }),
         insert_furniture: (payload) => calls.bridge.push({ fn: 'insert_furniture', payload: JSON.parse(payload) }),
         // #1258: the Biblioteca hardware rows open the SAME floating catalog
@@ -261,8 +264,8 @@ test('registers window.GraneteUI.configurator with the expected public API', () 
   const configurator = window.GraneteUI.configurator;
   assert(configurator, 'window.GraneteUI.configurator must exist');
   ['init', 'open', 'close', 'getActiveDefinitionId', 'hasActiveDefinition', 'setPresets',
-    'refreshAfterCatalog', 'updateInsertButton', 'rearmInsertButton', 'isRepeatPreviewActive',
-    'cancelRepeatPreview', 'getIntentKey', 'onInsertionResult', 'onCreateProjectFurnitureResult',
+    'refreshAfterCatalog', 'updateInsertButton', 'rearmInsertButton',
+    'getIntentKey', 'onInsertionResult', 'onCreateProjectFurnitureResult',
     'applyMaterialChoice']
     .forEach((key) => assert.strictEqual(typeof configurator[key], 'function', key));
 });
@@ -523,31 +526,104 @@ test('retry within one gesture keeps the key; an invalidated gesture mints a fre
   assert.strictEqual(configurator.getIntentKey(), 'uuid-2');
 });
 
-test('a successful preview placement re-begins the SAME preset with a fresh key (#469 repeat)', () => {
+function lastToast(sandbox) {
+  return sandbox.__calls.toasts[sandbox.__calls.toasts.length - 1];
+}
+
+function runToastAction(sandbox, label) {
+  lastToast(sandbox).actions.find((action) => action.label === label).run();
+}
+
+function placeLocally(sandbox) {
+  const configurator = sandbox.window.GraneteUI.configurator;
+  configurator.open(definition());
+  el(sandbox, 'btn-insert').click();
+  sandbox.__calls.bridge.length = 0;
+  configurator.onInsertionResult({ success: true, name: 'Mueble X', placed_via_preview: true,
+    instance_id: 'local-1', component_count: 4, hardware_count: 2 });
+  return configurator;
+}
+
+test('one click places one furniture and returns to the Library list (#1782)', () => {
+  const sandbox = runModule();
+  const configurator = placeLocally(sandbox);
+  assert.strictEqual(sandbox.__calls.bridge.length, 0, 'no preview is re-begun');
+  assert.strictEqual(configurator.hasActiveDefinition(), false);
+  assert.strictEqual(el(sandbox, 'library-browser-view').style.display, 'block');
+  assert.strictEqual(sandbox.__calls.switchTab.length, 0);
+  const toast = lastToast(sandbox);
+  assert.ok(toast.message.includes('4 componente') && toast.message.includes('2 herrajes'));
+  assert.strictEqual(toast.actions.map((a) => a.label).join(' | '), 'Insertar otro igual | Ajustar');
+});
+
+test('«Insertar otro igual» previews the SAME preset with a fresh key', () => {
+  const sandbox = runModule();
+  placeLocally(sandbox);
+  runToastAction(sandbox, 'Insertar otro igual');
+  assert.deepStrictEqual(sandbox.__calls.bridge[0].payload, {
+    definitionId: 'def-x',
+    parameters: { widthMm: 800, heightMm: 720 },
+    materialChoices: { INTERIOR: 'mat-a', FRENTES: 'mat-b' },
+    idempotencyKey: 'uuid-2'
+  });
+  assert.strictEqual(el(sandbox, 'btn-insert').disabled, true);
+});
+
+test('«Ajustar» selects the placed furniture on each lane', () => {
+  const local = runModule();
+  placeLocally(local);
+  runToastAction(local, 'Ajustar');
+  assert.deepStrictEqual(local.__calls.bridge, [
+    { fn: 'select_furniture', payload: { furnitureInstanceRef: 'local-1' } }
+  ]);
+
+  const connected = runModule();
+  connected.__state.connected = true;
+  const configurator = connected.window.GraneteUI.configurator;
+  configurator.open(definition());
+  el(connected, 'btn-insert').click();
+  connected.__calls.bridge.length = 0;
+  configurator.onCreateProjectFurnitureResult({ ok: true, code: 'placed', instanceId: 'fi-1' });
+  assert.strictEqual(connected.__calls.switchTab.length, 0);
+  assert.strictEqual(configurator.hasActiveDefinition(), false);
+  assert.strictEqual(connected.__calls.bridge.length, 0);
+  runToastAction(connected, 'Ajustar');
+  assert.deepStrictEqual(connected.__calls.bridge, [
+    { fn: 'select_project_furniture', payload: { furnitureInstanceId: 'fi-1' } }
+  ]);
+  assert.deepStrictEqual(connected.__calls.switchTab, ['inspector']);
+});
+
+test('opening another furniture ends the live preview of the previous one', () => {
   const sandbox = runModule();
   const configurator = sandbox.window.GraneteUI.configurator;
   configurator.open(definition());
   const button = el(sandbox, 'btn-insert');
   button.click();
+  configurator.close();
   sandbox.__calls.bridge.length = 0;
-  configurator.onInsertionResult({ success: true, name: 'Mueble X', placed_via_preview: true, component_count: 4, hardware_count: 2 });
-  assert.strictEqual(button.disabled, true, 'the entry point stays held while repeating');
-  assert.strictEqual(sandbox.__calls.bridge.length, 1, 'repeat re-begins the preview');
-  const repeat = sandbox.__calls.bridge[0];
-  assert.strictEqual(repeat.fn, 'begin_catalog_placement_preview');
-  assert.deepStrictEqual(repeat.payload, {
-    definitionId: 'def-x',
-    parameters: { widthMm: 800, heightMm: 720 },
-    materialChoices: { INTERIOR: 'mat-a', FRENTES: 'mat-b' },
-    idempotencyKey: 'uuid-2'
-  }, 'same preset, FRESH idempotency identity');
-  assert.strictEqual(configurator.getIntentKey(), 'uuid-2');
-  assert.strictEqual(configurator.isRepeatPreviewActive(), true);
-  const toast = sandbox.__calls.toasts[sandbox.__calls.toasts.length - 1];
-  assert.ok(toast.message.includes('4 componente') && toast.message.includes('2 herrajes'));
+
+  configurator.open(definition());
+  assert.strictEqual(sandbox.__calls.bridge.length, 0, 'browsing back to the SAME furniture keeps its preview');
+
+  configurator.open(definition({ furniture_definition_id: 'def-y' }));
+  assert.deepStrictEqual(sandbox.__calls.bridge.map((c) => c.fn), ['cancel_catalog_placement_preview']);
+
+  configurator.rearmInsertButton(); // the host answers preview_cancelled
+  assert.strictEqual(button.disabled, false);
+  button.click();
+  assert.strictEqual(sandbox.__calls.bridge[1].payload.definitionId, 'def-y');
 });
 
-test('a successful legacy insert advertises the Move handoff instead of repeating', () => {
+test('opening another furniture with no live placement cancels nothing', () => {
+  const sandbox = runModule();
+  const configurator = sandbox.window.GraneteUI.configurator;
+  configurator.open(definition());
+  configurator.open(definition({ furniture_definition_id: 'def-y' }));
+  assert.strictEqual(sandbox.__calls.bridge.length, 0);
+});
+
+test('a successful legacy insert advertises the Move handoff', () => {
   const sandbox = runModule();
   const configurator = sandbox.window.GraneteUI.configurator;
   configurator.open(definition());
@@ -555,17 +631,15 @@ test('a successful legacy insert advertises the Move handoff instead of repeatin
   configurator.onInsertionResult({ success: true, name: 'Mueble X' });
   const toast = sandbox.__calls.toasts[sandbox.__calls.toasts.length - 1];
   assert.ok(toast.message.includes('tecla M'));
-  assert.strictEqual(configurator.isRepeatPreviewActive(), false);
   assert.strictEqual(el(sandbox, 'btn-insert').disabled, false);
 });
 
-test('a failed insert reports the shared parameter issue copy and kills the repeat', () => {
+test('a failed insert reports the shared parameter issue copy', () => {
   const sandbox = runModule();
   const configurator = sandbox.window.GraneteUI.configurator;
   configurator.open(definition());
   el(sandbox, 'btn-insert').click();
   configurator.onInsertionResult({ success: false, issues: [{ code: 'PARAMETER_OUT_OF_RANGE' }] });
-  assert.strictEqual(configurator.isRepeatPreviewActive(), false);
   assert.strictEqual(el(sandbox, 'btn-insert').disabled, false);
   const toast = sandbox.__calls.toasts[sandbox.__calls.toasts.length - 1];
   assert.strictEqual(toast.type, 'error');
@@ -573,18 +647,16 @@ test('a failed insert reports the shared parameter issue copy and kills the repe
   assert.strictEqual(sandbox.__calls.parameterIssueMessage.length, 1);
 });
 
-test('cancelRepeatPreview + rearmInsertButton restore the honest entry point', () => {
+test('rearmInsertButton restores the honest entry point', () => {
   const sandbox = runModule();
   const configurator = sandbox.window.GraneteUI.configurator;
   configurator.open(definition());
   el(sandbox, 'btn-insert').click();
-  configurator.cancelRepeatPreview();
   configurator.rearmInsertButton();
   const button = el(sandbox, 'btn-insert');
   assert.strictEqual(button.disabled, false);
   assert.ok(button.innerHTML.includes('Insertar en Modelo'),
     'the label follows the (disconnected) model state again');
-  assert.strictEqual(configurator.isRepeatPreviewActive(), false);
 });
 
 test('legacy connected fallback: create_project_furniture and its result flow', () => {
@@ -599,7 +671,7 @@ test('legacy connected fallback: create_project_furniture and its result flow', 
   assert.strictEqual(sandbox.__calls.bridge[0].payload.idempotencyKey, 'uuid-1');
   assert.ok(el(sandbox, 'btn-insert').innerHTML.includes('Agregando al diseño'));
 
-  // ok result of a PURE create gesture: no repeat payload was saved by the
+  // ok result of a PURE create gesture: no preview payload was saved by the
   // create path (original behavior) → navigate to the Project tab.
   configurator.onCreateProjectFurnitureResult({ ok: true });
   assert.deepStrictEqual(sandbox.__calls.switchTab, ['project']);
@@ -611,20 +683,19 @@ test('legacy connected fallback: create_project_furniture and its result flow', 
   assert.strictEqual(toast.type, 'warning');
   assert.ok(toast.message.includes('fi-1'));
 
-  // hard failure → shared failure copy, repeat killed
+  // hard failure → shared failure copy
   configurator.onCreateProjectFurnitureResult({ ok: false, code: 'unbound' });
   const error = sandbox.__calls.toasts[sandbox.__calls.toasts.length - 1];
   assert.strictEqual(error.type, 'error');
-  assert.strictEqual(configurator.isRepeatPreviewActive(), false);
 });
 
-test('create result repeats only from a prior preview gesture payload', () => {
+test('create result offers the follow-ups only from a prior preview gesture', () => {
   const sandbox = runModule();
   const configurator = sandbox.window.GraneteUI.configurator;
   sandbox.__state.connected = true;
   configurator.open(definition());
   const button = el(sandbox, 'btn-insert');
-  // Gesture 1: the preview path saves the repeat payload.
+  // Gesture 1: the preview path saves the payload.
   button.click();
   assert.strictEqual(sandbox.__calls.bridge[0].fn, 'begin_catalog_placement_preview');
   // Degraded runtime mid-gesture: the preview callback disappears, the
@@ -636,13 +707,14 @@ test('create result repeats only from a prior preview gesture payload', () => {
   assert.strictEqual(sandbox.__calls.bridge[1].payload.idempotencyKey, 'uuid-1',
     'same-gesture retry keeps the identity');
   // Host recovers the preview callback before the result lands: the ok
-  // result re-begins the loop (fresh key) and never hijacks the tab.
+  // result offers it again (fresh key, on request) and never hijacks the tab.
   sandbox.window.sketchup.begin_catalog_placement_preview = (payload) => {
     sandbox.__calls.bridge.push({ fn: 'begin_catalog_placement_preview', payload: JSON.parse(payload) });
   };
   sandbox.__calls.switchTab.length = 0;
   configurator.onCreateProjectFurnitureResult({ ok: true });
-  assert.strictEqual(sandbox.__calls.bridge.length, 3);
+  assert.strictEqual(sandbox.__calls.bridge.length, 2, 'nothing re-begins on its own');
+  runToastAction(sandbox, 'Insertar otro igual');
   assert.strictEqual(sandbox.__calls.bridge[2].fn, 'begin_catalog_placement_preview');
   assert.strictEqual(sandbox.__calls.bridge[2].payload.idempotencyKey, 'uuid-2');
   assert.deepStrictEqual(sandbox.__calls.switchTab, []);

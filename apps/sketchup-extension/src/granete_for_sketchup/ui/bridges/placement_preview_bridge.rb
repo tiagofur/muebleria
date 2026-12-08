@@ -22,6 +22,21 @@ module Granete
           dialog.add_action_callback('begin_catalog_placement_preview') do |_c, p|
             handle_begin_catalog_placement_preview(dialog, p)
           end
+          dialog.add_action_callback('cancel_catalog_placement_preview') do |_c|
+            handle_cancel_catalog_placement_preview
+          end
+        end
+
+        # The library moved on to another furniture: end the live CATALOG
+        # gesture through the tool's own cancel path. A Project-panel
+        # gesture is not the library's to end.
+        def handle_cancel_catalog_placement_preview
+          session = @active_placement_preview
+          return unless session && %w[catalog catalog_local].include?(session['kind'])
+
+          session['tool']&.cancel_preview(:definition_changed)
+        rescue StandardError => e
+          @logger.error('catalog_placement_preview_cancel_failed', error: e)
         end
 
         # #469 — Proyecto: activate the shared transient placement tool for a
