@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,13 +24,14 @@ import (
 // the grip surfaces (the API answers 404).
 var ErrProjectGripNotFound = errors.New("project not found")
 
-// ProjectGrip is the project's grip state: the chosen style, the frozen
-// snapshot and the If-Match version.
+// ProjectGrip is the project's grip state: the chosen style per zone (#1784),
+// the frozen snapshot and the If-Match version.
 type ProjectGrip struct {
-	ProjectID string               `json:"projectId"`
-	StyleID   string               `json:"styleId"`
-	Snapshot  *domain.GripSnapshot `json:"snapshot,omitempty"`
-	Version   int64                `json:"version"`
+	ProjectID    string               `json:"projectId"`
+	StyleID      string               `json:"styleId"`
+	UpperStyleID string               `json:"upperStyleId"`
+	Snapshot     *domain.GripSnapshot `json:"snapshot,omitempty"`
+	Version      int64                `json:"version"`
 	// Overrides mirrors the furniture instances that carry an override
 	// snapshot (read-only convenience for the API surface).
 	Overrides []FurnitureGripOverride `json:"overrides,omitempty"`
@@ -60,13 +62,17 @@ func scanProjectGrip(row pgx.Row) (*ProjectGrip, error) {
 	var (
 		grip     ProjectGrip
 		styleID  *string
+		upperID  *string
 		snapshot []byte
 	)
-	if err := row.Scan(&grip.ProjectID, &styleID, &snapshot, &grip.Version); err != nil {
+	if err := row.Scan(&grip.ProjectID, &styleID, &upperID, &snapshot, &grip.Version); err != nil {
 		return nil, err
 	}
 	if styleID != nil {
 		grip.StyleID = *styleID
+	}
+	if upperID != nil {
+		grip.UpperStyleID = *upperID
 	}
 	if len(snapshot) > 0 && string(snapshot) != "null" {
 		snap := &domain.GripSnapshot{}
@@ -78,7 +84,7 @@ func scanProjectGrip(row pgx.Row) (*ProjectGrip, error) {
 	return &grip, nil
 }
 
-const projectGripColumns = `id::text, grip_style_id, grip_snapshot, grip_version`
+const projectGripColumns = `id::text, grip_style_id, upper_grip_style_id, grip_snapshot, grip_version`
 
 // GetProjectGrip reads the project's grip state and its furniture overrides.
 func (s *PostgresStore) GetProjectGrip(ctx context.Context, projectID string) (*ProjectGrip, error) {
@@ -136,48 +142,59 @@ func (s *PostgresStore) projectGripProfileLookup(ctx context.Context) func(id st
 	}
 }
 
-// freezeStyleSnapshot loads the org's style and freezes its complete copy.
+// freezeStyleSnapshot loads the org's style and freezes its zone's copy.
 // requireOffered gates NEW choices only (§14.8: disabling «Ofrecer» hides
 // the style for new selections, never for the explicit refresh of a project
 // already using it — available ≠ valid).
-func (s *PostgresStore) freezeStyleSnapshot(ctx context.Context, styleID string, requireOffered bool) (*domain.GripSnapshot, error) {
+func (s *PostgresStore) freezeStyleSnapshot(ctx context.Context, styleID string, requireOffered bool) (*domain.GripSnapshot, string, error) {
 	style, err := s.GetGripStyle(ctx, styleID)
 	if err != nil {
 		if errors.Is(err, ErrGripStyleNotFound) {
-			return nil, &domain.GripSnapshotValidationError{
+			return nil, "", &domain.GripSnapshotValidationError{
 				Code: "GRIP_STYLE_UNKNOWN", Message: "el estilo de agarre no existe en el catálogo del taller"}
 		}
-		return nil, err
+		return nil, "", err
 	}
 	if requireOffered && !style.Offered {
-		return nil, &domain.GripSnapshotValidationError{
+		return nil, "", &domain.GripSnapshotValidationError{
 			Code: "GRIP_STYLE_NOT_OFFERED", Message: "el estilo de agarre «" + style.Name + "» no está ofrecido para nuevas elecciones"}
 	}
-	return domain.FreezeGripSnapshot(*style, s.projectGripProfileLookup(ctx), time.Now())
+	snapshot, err := domain.FreezeGripSnapshot(*style, s.projectGripProfileLookup(ctx), time.Now())
+	if err != nil {
+		return nil, "", err
+	}
+	return snapshot, style.Zone, nil
 }
 
-// SetProjectGrip applies a style to the project: ONE complete frozen snapshot
-// (A7), the If-Match version bumped, the audit committed with the mutation.
+// SetProjectGrip applies a style to ITS zone of the project (#1784 C2): that
+// zone's recipes are re-frozen (A7), the other zone stays byte for byte, the
+// If-Match version is bumped and the audit commits with the mutation.
 func (s *PostgresStore) SetProjectGrip(ctx context.Context, projectID, styleID string, expectedVersion int64, meta ProjectGripWriteMeta) (*ProjectGrip, error) {
 	var result *ProjectGrip
 	err := s.withinProjectGripTx(ctx, func(txCtx context.Context) error {
-		if _, err := scanProjectGrip(s.db(txCtx).QueryRow(txCtx,
-			`SELECT `+projectGripColumns+` FROM projects WHERE id::text = $1 FOR UPDATE`, projectID)); err != nil {
+		current, err := scanProjectGrip(s.db(txCtx).QueryRow(txCtx,
+			`SELECT `+projectGripColumns+` FROM projects WHERE id::text = $1 FOR UPDATE`, projectID))
+		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrProjectGripNotFound
 			}
 			return err
 		}
-		snapshot, err := s.freezeStyleSnapshot(txCtx, styleID, true)
+		zoneCopy, zone, err := s.freezeStyleSnapshot(txCtx, styleID, true)
 		if err != nil {
 			return err
 		}
+		snapshot := domain.ComposeGripSnapshot(current.Snapshot, zoneCopy, zone)
 		encoded, err := json.Marshal(snapshot)
 		if err != nil {
 			return err
 		}
+		column := "grip_style_id"
+		if zone == domain.GripZoneUpper {
+			column = "upper_grip_style_id"
+		}
 		updated, err := scanProjectGrip(s.db(txCtx).QueryRow(txCtx, `UPDATE projects SET
-			grip_style_id = $2, grip_snapshot = $3, grip_version = grip_version + 1
+			`+column+` = $2, grip_snapshot = $3, grip_version = grip_version + 1
 			WHERE id::text = $1 AND grip_version = $4
 			RETURNING `+projectGripColumns,
 			projectID, styleID, encoded, expectedVersion))
@@ -188,6 +205,10 @@ func (s *PostgresStore) SetProjectGrip(ctx context.Context, projectID, styleID s
 			return err
 		}
 		result = updated
+		styleName := zoneCopy.StyleName
+		if zone == domain.GripZoneUpper {
+			styleName = zoneCopy.UpperStyleName
+		}
 		return s.InsertSecurityAuditEvent(txCtx, SecurityAuditEvent{
 			EventType:      "project_grip_updated",
 			ActorUserID:    tenantActorUserID(txCtx),
@@ -196,8 +217,9 @@ func (s *PostgresStore) SetProjectGrip(ctx context.Context, projectID, styleID s
 			IP:             meta.IP,
 			Details: map[string]any{
 				"project_id":       projectID,
+				"grip_zone":        zone,
 				"grip_style_id":    styleID,
-				"grip_style_name":  snapshot.StyleName,
+				"grip_style_name":  styleName,
 				"grip_version":     updated.Version,
 				"previous_version": expectedVersion,
 			},
@@ -207,6 +229,50 @@ func (s *PostgresStore) SetProjectGrip(ctx context.Context, projectID, styleID s
 		return nil, err
 	}
 	return result, nil
+}
+
+// applyDefaultProjectGrip freezes both zone defaults onto a project being
+// created (#1784 C4). A default that cannot be frozen (a profile lost its
+// datasheet) leaves that zone unchosen and is logged: it never blocks the
+// project, and the Inspector shows the zone as pending.
+func (s *PostgresStore) applyDefaultProjectGrip(ctx context.Context, tx pgx.Tx, projectID string) error {
+	txCtx := context.WithValue(ctx, transactionContextKey{}, tx)
+	styles, err := s.ListGripStyles(txCtx)
+	if err != nil {
+		return err
+	}
+	var snapshot *domain.GripSnapshot
+	var lowerID, upperID *string
+	for i := range styles {
+		style := styles[i]
+		if !style.IsDefault {
+			continue
+		}
+		zoneCopy, err := domain.FreezeGripSnapshot(style, s.projectGripProfileLookup(txCtx), time.Now())
+		if err != nil {
+			if !domain.IsGripSnapshotValidationError(err) {
+				return err
+			}
+			slog.Warn("default grip style not applied to new project", "project_id", projectID, "grip_style_id", style.ID, "error", err)
+			continue
+		}
+		snapshot = domain.ComposeGripSnapshot(snapshot, zoneCopy, style.Zone)
+		if style.Zone == domain.GripZoneUpper {
+			upperID = &style.ID
+		} else {
+			lowerID = &style.ID
+		}
+	}
+	if snapshot == nil {
+		return nil
+	}
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE projects SET grip_style_id = $2, upper_grip_style_id = $3, grip_snapshot = $4
+		WHERE id::text = $1`, projectID, lowerID, upperID, encoded)
+	return err
 }
 
 // SetFurnitureGripOverrides sets or clears one or several furniture
@@ -242,9 +308,19 @@ func (s *PostgresStore) SetFurnitureGripOverrides(ctx context.Context, projectID
 				}
 				continue
 			}
-			snapshot, err := s.freezeStyleSnapshot(txCtx, *override.StyleID, true)
+			snapshot, zone, err := s.freezeStyleSnapshot(txCtx, *override.StyleID, true)
 			if err != nil {
 				return err
+			}
+			// #1784 C3: only a style of the furniture's own zone.
+			ftype, err := s.FurnitureTypeForInstance(txCtx, override.FurnitureInstanceID)
+			if err != nil {
+				return err
+			}
+			if domain.GripZoneFor(ftype) != zone {
+				return &domain.GripSnapshotValidationError{
+					Code:    "GRIP_STYLE_ZONE_MISMATCH",
+					Message: "ese estilo es de la otra zona: elige un agarre de la zona del mueble"}
 			}
 			encoded, err := json.Marshal(snapshot)
 			if err != nil {
@@ -304,13 +380,22 @@ func (s *PostgresStore) RefreshProjectGrip(ctx context.Context, projectID string
 			}
 			return err
 		}
-		if grip.StyleID == "" {
+		if grip.StyleID == "" && grip.UpperStyleID == "" {
 			return &domain.GripSnapshotValidationError{
 				Code: "GRIP_STYLE_NONE", Message: "el proyecto no tiene un estilo de agarre que actualizar"}
 		}
-		snapshot, err := s.freezeStyleSnapshot(txCtx, grip.StyleID, false)
-		if err != nil {
-			return err
+		// #1784: each chosen zone re-freezes; a zone without a style keeps
+		// the copy it has.
+		snapshot := grip.Snapshot
+		for _, styleID := range []string{grip.StyleID, grip.UpperStyleID} {
+			if styleID == "" {
+				continue
+			}
+			zoneCopy, zone, err := s.freezeStyleSnapshot(txCtx, styleID, false)
+			if err != nil {
+				return err
+			}
+			snapshot = domain.ComposeGripSnapshot(snapshot, zoneCopy, zone)
 		}
 		encoded, err := json.Marshal(snapshot)
 		if err != nil {
@@ -362,12 +447,25 @@ func (s *PostgresStore) RefreshProjectGrip(ctx context.Context, projectID string
 			}
 			rows.Close()
 			for _, override := range overrides {
-				if override.snapshot == nil || override.snapshot.StyleID == "" {
+				if override.snapshot == nil {
 					continue
 				}
-				fresh, err := s.freezeStyleSnapshot(txCtx, override.snapshot.StyleID, false)
+				// A style override names one zone; a pre-#1784 copy carries
+				// the lower identity and keeps its other recipes.
+				styleID := override.snapshot.StyleID
+				if override.snapshot.UpperStyleID != "" {
+					styleID = override.snapshot.UpperStyleID
+				}
+				if styleID == "" {
+					continue
+				}
+				zoneCopy, zone, err := s.freezeStyleSnapshot(txCtx, styleID, false)
 				if err != nil {
 					return err
+				}
+				fresh := zoneCopy
+				if len(override.snapshot.Recipes) == len(domain.GripStyleFurnitureTypes) {
+					fresh = domain.ComposeGripSnapshot(override.snapshot, zoneCopy, zone)
 				}
 				encoded, err := json.Marshal(fresh)
 				if err != nil {
@@ -390,6 +488,7 @@ func (s *PostgresStore) RefreshProjectGrip(ctx context.Context, projectID string
 			Details: map[string]any{
 				"project_id":          projectID,
 				"grip_style_id":       grip.StyleID,
+				"upper_grip_style_id": grip.UpperStyleID,
 				"grip_version":        expectedVersion + 1,
 				"previous_version":    expectedVersion,
 				"include_overrides":   includeOverrides,

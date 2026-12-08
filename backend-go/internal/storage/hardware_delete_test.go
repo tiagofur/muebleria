@@ -123,7 +123,7 @@ func TestHardwareDelete_GuardsCascadeAndMemberships(t *testing.T) {
 	expectInUse(hwGola, "perfil de apertura (gola)")
 	hwHandle := create("ZZ-HWDEL-HANDLE", nil)
 	exec(`INSERT INTO grip_styles (organization_id, name, by_furniture_type) VALUES ($1, $2, $3::jsonb)`,
-		org, "Estilo "+suffix, fmt.Sprintf(`{"inferior":{"kind":"handle","handleHardwareId":"%s"},"superior":{"kind":"none"},"alto":{"kind":"none"}}`, hwHandle.ID))
+		org, "Estilo "+suffix, fmt.Sprintf(`{"inferior":{"kind":"handle","handleHardwareId":"%s"},"alto":{"kind":"none"}}`, hwHandle.ID))
 	expectInUse(hwHandle, "estilo de agarre")
 
 	// 5d. Frozen grip snapshots of a project and of a furniture instance

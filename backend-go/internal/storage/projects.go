@@ -815,6 +815,10 @@ func (s *PostgresStore) CreateProject(ctx context.Context, p *domain.Project) er
 	if err := createProjectTx(ctx, tx, p); err != nil {
 		return err
 	}
+	// #1784 C4: a new project starts with both zone defaults.
+	if err := s.applyDefaultProjectGrip(ctx, tx, p.ID); err != nil {
+		return err
+	}
 
 	return tx.Commit(ctx)
 }
@@ -842,6 +846,10 @@ func (s *PostgresStore) CreateProjectWithInlineCustomer(ctx context.Context, p *
 	p.CustomerID = inline.ID
 
 	if err := createProjectTx(ctx, tx, p); err != nil {
+		return err
+	}
+	// #1784 C4: a new project starts with both zone defaults.
+	if err := s.applyDefaultProjectGrip(ctx, tx, p.ID); err != nil {
 		return err
 	}
 

@@ -3742,6 +3742,7 @@ type GripStyleRecipe struct {
 
 type GripStyleWrite struct {
 	Name            string         `json:"name"`
+	Zone            string         `json:"zone"`
 	Offered         bool           `json:"offered"`
 	IsDefault       bool           `json:"isDefault"`
 	ByFurnitureType map[string]any `json:"byFurnitureType"`
@@ -3768,10 +3769,12 @@ type GripStylePreviewResponse struct {
 }
 
 type GripSnapshot struct {
-	StyleId   string                        `json:"styleId"`
-	StyleName string                        `json:"styleName"`
-	Recipes   map[string]GripSnapshotRecipe `json:"recipes"`
-	FrozenAt  string                        `json:"frozenAt"`
+	StyleId        string                        `json:"styleId"`
+	StyleName      string                        `json:"styleName"`
+	UpperStyleId   *string                       `json:"upperStyleId,omitempty"`
+	UpperStyleName *string                       `json:"upperStyleName,omitempty"`
+	Recipes        map[string]GripSnapshotRecipe `json:"recipes"`
+	FrozenAt       string                        `json:"frozenAt"`
 }
 
 type GripSnapshotRecipe struct {
@@ -3800,12 +3803,13 @@ type FrozenGripProfile struct {
 }
 
 type ProjectGrip struct {
-	ProjectId   string           `json:"projectId"`
-	GripStyleId *string          `json:"gripStyleId"`
-	Snapshot    *GripSnapshot    `json:"snapshot,omitempty"`
-	GripVersion int64            `json:"gripVersion"`
-	Overrides   []map[string]any `json:"overrides"`
-	Report      map[string]any   `json:"report,omitempty"`
+	ProjectId        string           `json:"projectId"`
+	GripStyleId      *string          `json:"gripStyleId"`
+	UpperGripStyleId *string          `json:"upperGripStyleId"`
+	Snapshot         *GripSnapshot    `json:"snapshot,omitempty"`
+	GripVersion      int64            `json:"gripVersion"`
+	Overrides        []map[string]any `json:"overrides"`
+	Report           map[string]any   `json:"report,omitempty"`
 }
 
 type ProjectGripWrite struct {
@@ -3824,6 +3828,7 @@ type GripStyle struct {
 	ID              string          `json:"id"`
 	OrganizationId  string          `json:"organizationId"`
 	Name            string          `json:"name"`
+	Zone            string          `json:"zone"`
 	Offered         bool            `json:"offered"`
 	IsDefault       bool            `json:"isDefault"`
 	ByFurnitureType map[string]any  `json:"byFurnitureType"`

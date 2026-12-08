@@ -9,7 +9,8 @@
  *
  * Superficies:
  *  - sin selección: «Agarre del proyecto» (#design-grip-card) — un clic
- *    cambia el estilo y es deshacible (re-PUT de la intención previa).
+ *    cambia el estilo de UNA zona (#1784: inferiores o alacenas) y es
+ *    deshacible (re-PUT de la intención previa).
  *  - un mueble: tarjeta «Agarre» (#inspector-grip-card) — hereda o excepción.
  *  - varios: bloque del lote (#inspector-batch-grip) — N excepciones en UNA
  *    operación.
@@ -47,6 +48,7 @@
     GRIP_STYLE_INVALID: 'El estilo tiene datos inválidos: revisalo en Granete Web › Ajustes › Agarres.',
     GRIP_STYLE_NOT_OFFERED: 'El taller dejó de ofrecer ese estilo: elegí otro en Granete Web › Ajustes › Agarres.',
     GRIP_STYLE_NONE: 'El proyecto no tiene estilo de agarre: elegilo en la sección Agarre del proyecto.',
+    GRIP_STYLE_ZONE_MISMATCH: 'Ese agarre es de otra zona: elegí uno de la zona del mueble (inferiores o alacenas).',
     GRIP_MODE_UNKNOWN: 'El estilo declara un tipo de agarre desconocido: revisalo en Granete Web › Ajustes › Agarres.',
     GRIP_OVERHANG_INVALID: 'El rebase necesita milímetros mayores a 0: corregilo en Granete Web › Ajustes › Agarres.',
     GRIP_RECIPE_CONFLICT: 'La receta del estilo tiene datos en conflicto: revisala en Granete Web › Ajustes › Agarres.',
@@ -273,14 +275,45 @@
     notify();
   }
 
+  // ————— zonas (#1784): inferiores y alacenas se eligen por separado —————
+
+  var ZONES = ['lower', 'upper'];
+  var ZONE_TITLE = { lower: 'Inferiores y muebles altos', upper: 'Alacenas' };
+
+  function zoneOfType(furnitureType) {
+    return furnitureType === 'superior' ? 'upper' : 'lower';
+  }
+
+  function projectStyleId(grip, zone) {
+    return (grip && (zone === 'upper' ? grip.upperGripStyleId : grip.gripStyleId)) || '';
+  }
+
+  /** El nombre de la zona en una copia congelada; una copia anterior a las
+   * zonas sólo trae el nombre único. */
+  function snapshotName(snapshot, zone) {
+    if (!snapshot) return '';
+    if (zone === 'upper') return snapshot.upperStyleName || snapshot.styleName || '';
+    return snapshot.styleName || '';
+  }
+
+  function snapshotStyleId(snapshot, zone) {
+    if (!snapshot) return '';
+    if (zone === 'upper') return snapshot.upperStyleId || snapshot.styleId || '';
+    return snapshot.styleId || '';
+  }
+
+  function zoneHeading(zone) {
+    return '<p style="margin: var(--space-2) 0 var(--space-1); font-size: var(--text-xs); font-weight: 600;">' + ZONE_TITLE[zone] + '</p>';
+  }
+
   // ————— filas de opción (mundo visual compartido) —————
 
-  function styleRows(record, selectedStyleId, onPickAttr) {
-    var styles = (record.styles || []).filter(function (style) { return style.offered !== false; });
+  function styleRows(record, zone, selectedStyleId, onPickAttr) {
+    var styles = (record.styles || []).filter(function (style) { return style.offered !== false && style.zone === zone; });
     if (styles.length === 0) {
-      return '<p class="subhead" style="font-size: var(--text-xs);">El taller aún no ofrece estilos de agarre: crealos en Granete Web › Ajustes › Agarres.</p>';
+      return '<p class="subhead" style="font-size: var(--text-xs);">El taller aún no ofrece estilos de agarre para esta zona: crealos en Granete Web › Ajustes › Agarres.</p>';
     }
-    var html = '<div role="radiogroup" aria-label="Estilos de agarre">';
+    var html = '<div role="radiogroup" aria-label="Estilos de agarre: ' + ZONE_TITLE[zone] + '">';
     for (var i = 0; i < styles.length; i++) {
       var style = styles[i];
       var selected = selectedStyleId === style.id;
@@ -343,14 +376,18 @@
     var html = errorLine(record) + staleBanner(record);
     if (record.grip) {
       var snapshot = record.grip.snapshot || {};
-      var current = record.grip.gripStyleId || '';
-      if (current) {
-        html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Estilo en uso: <strong>' +
-          esc((snapshot && snapshot.styleName) || current) + '</strong></p>';
-      } else {
-        html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Elegí el estilo del proyecto.</p>';
+      for (var z = 0; z < ZONES.length; z++) {
+        var zone = ZONES[z];
+        var current = projectStyleId(record.grip, zone);
+        html += zoneHeading(zone);
+        if (current) {
+          html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Estilo en uso: <strong>' +
+            esc((zone === 'upper' ? snapshot.upperStyleName : snapshot.styleName) || current) + '</strong></p>';
+        } else {
+          html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Sin elegir: el proyecto conserva lo que tenía hasta que elijas.</p>';
+        }
+        html += styleRows(record, zone, current, 'project');
       }
-      html += styleRows(record, current, 'project');
     }
     body.innerHTML = html;
     bindCommonActions(body, projectId);
@@ -431,11 +468,11 @@
     }
     var snapshot = record.grip && record.grip.snapshot ? record.grip.snapshot : {};
     var overrideSnapshot = overrideSnapshotFor(record, instanceId);
-    var selectedStyleId = (overrideSnapshot && overrideSnapshot.styleId) ||
-      (record.grip && record.grip.gripStyleId) || '';
+    var zone = item ? zoneOfType(item.furnitureType) : null;
+    var selectedStyleId = snapshotStyleId(overrideSnapshot, zone) || projectStyleId(record.grip, zone);
     var headline = isOverride
-      ? 'Excepción de este mueble: <strong>' + esc((overrideSnapshot && overrideSnapshot.styleName) || snapshot.styleName || '—') + '</strong>'
-      : 'Usa el estilo del proyecto: <strong>' + esc(snapshot.styleName || '—') + '</strong>';
+      ? 'Excepción de este mueble: <strong>' + esc(snapshotName(overrideSnapshot, zone) || '—') + '</strong>'
+      : 'Usa el estilo del proyecto: <strong>' + esc(snapshotName(snapshot, zone) || '—') + '</strong>';
     var sentence = sentenceFor(item);
     var html = errorLine(record) + staleBanner(record) +
       '<p style="margin: 0 0 var(--space-1); font-size: var(--text-xs);">' + headline + '</p>' +
@@ -449,7 +486,10 @@
     actions += '</div>';
     html += actions;
     if (expanded) {
-      html += '<div style="margin-top: var(--space-2);">' + styleRows(record, selectedStyleId, 'furniture') + '</div>';
+      // Sólo las opciones de la zona del mueble; sin reporte no se adivina.
+      html += '<div style="margin-top: var(--space-2);">' + (zone
+        ? styleRows(record, zone, selectedStyleId, 'furniture')
+        : '<p class="subhead" style="font-size: var(--text-xs);">Todavía no se sabe de qué zona es este mueble: recargá el inspector.</p>') + '</div>';
     }
     body.innerHTML = html;
     bindCommonActions(body, projectId);
@@ -529,8 +569,11 @@
     var scope = withId.length === 1 ? 'al mueble del lote' : 'a los ' + withId.length + ' muebles del lote';
     var excluded = leftOut === 0 ? '' : ' ' + leftOut + ' sin puertas ni cajones ' + (leftOut === 1 ? 'queda' : 'quedan') + ' fuera.';
     var html = errorLine(record) + staleBanner(record) +
-      '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">La excepción se aplica ' + scope + ' en una sola operación.' + excluded + '</p>' +
-      styleRows(record, null, 'batch');
+      '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">La excepción se aplica ' + scope + ' en una sola operación.' + excluded + '</p>';
+    ZONES.forEach(function (zone) {
+      if (membersOfZone(record, withId, zone).length === 0) return;
+      html += zoneHeading(zone) + styleRows(record, zone, null, 'batch');
+    });
     container.innerHTML = html;
     bindCommonActions(container, projectId);
     var picks = container.querySelectorAll('[data-grip-pick="batch"]');
@@ -542,6 +585,14 @@
       });
     }
     updateBatchGripFooter(projectId, withId);
+  }
+
+  /** Los muebles del lote a los que un agarre de esa zona puede aplicarse. */
+  function membersOfZone(record, members, zone) {
+    return members.filter(function (member) {
+      var item = reportItemFor(record, member.furnitureInstanceId);
+      return !!item && zoneOfType(item.furnitureType) === zone;
+    });
   }
 
   function updateBatchGripFooter(projectId, members) {
@@ -566,9 +617,11 @@
     // Same filter as the block sentence and the payload (r3 regressed this:
     // withId is renderBatchBlock-scoped — the footer must filter locally or
     // it throws a ReferenceError that kills «Aplicar a N muebles»).
-    var withId = (members || []).filter(function (member) {
+    var record = stateFor(projectId);
+    var pendingStyle = (record.styles || []).filter(function (style) { return style.id === pending; })[0];
+    var withId = membersOfZone(record, (members || []).filter(function (member) {
       return member && member.furnitureInstanceId && member.furnitureInstanceId !== '';
-    });
+    }), pendingStyle && pendingStyle.zone);
     footer.textContent = 'Aplicar a ' + withId.length + (withId.length === 1 ? ' mueble' : ' muebles');
     footer.onclick = function () {
       var overrides = withId.map(function (member) {
@@ -610,8 +663,10 @@
     for (var j = 0; j < picks.length; j++) {
       picks[j].addEventListener('click', function () {
         var record = stateFor(projectId);
-        var previous = record.grip && record.grip.gripStyleId ? record.grip.gripStyleId : '';
-        applyStyleIfChanged(projectId, this.getAttribute('data-grip-style'), previous);
+        var styleId = this.getAttribute('data-grip-style');
+        var picked = (record.styles || []).filter(function (style) { return style.id === styleId; })[0];
+        var previous = projectStyleId(record.grip, picked && picked.zone);
+        applyStyleIfChanged(projectId, styleId, previous);
       });
       bindRowKeyboard(picks[j], root);
     }

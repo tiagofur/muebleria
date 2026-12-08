@@ -22,8 +22,39 @@ const (
 )
 
 // GripStyleFurnitureTypes are the furniture types a style covers. Every
-// style declares all of them, so a furniture never resolves without a grip.
+// zone's style declares all of its types, so a furniture never resolves
+// without a grip.
 var GripStyleFurnitureTypes = []string{"inferior", "superior", "alto"}
+
+// Grip zones (#1784, ADR-0009 amendment 3 C1): a style belongs to one zone
+// and the project chooses one style per zone.
+const (
+	GripZoneLower = "lower"
+	GripZoneUpper = "upper"
+)
+
+// GripZones are the zones in presentation order.
+var GripZones = []string{GripZoneLower, GripZoneUpper}
+
+// GripZoneFurnitureTypes are the furniture types each zone covers.
+func GripZoneFurnitureTypes(zone string) []string {
+	switch zone {
+	case GripZoneLower:
+		return []string{"inferior", "alto"}
+	case GripZoneUpper:
+		return []string{"superior"}
+	}
+	return nil
+}
+
+// GripZoneFor is the zone of a furniture type; wall cabinets are the only
+// upper type.
+func GripZoneFor(ftype string) string {
+	if ftype == "superior" {
+		return GripZoneUpper
+	}
+	return GripZoneLower
+}
 
 // GripStyleRecipe is the grip of one furniture type.
 type GripStyleRecipe struct {
@@ -43,6 +74,7 @@ type GripStyle struct {
 	ID              string                     `json:"id"`
 	OrganizationID  string                     `json:"organizationId"`
 	Name            string                     `json:"name"`
+	Zone            string                     `json:"zone"`
 	Offered         bool                       `json:"offered"`
 	IsDefault       bool                       `json:"isDefault"`
 	ByFurnitureType map[string]GripStyleRecipe `json:"byFurnitureType"`
@@ -60,6 +92,11 @@ func (e *GripStyleValidationError) Error() string { return e.Message }
 
 func invalidGripStyle(format string, args ...any) error {
 	return &GripStyleValidationError{Message: fmt.Sprintf(format, args...)}
+}
+
+var gripZoneLabels = map[string]string{
+	GripZoneLower: "inferior",
+	GripZoneUpper: "superior",
 }
 
 var gripFurnitureTypeLabels = map[string]string{
@@ -93,6 +130,10 @@ func ValidateGripStyleShape(style GripStyle) error {
 	if len([]rune(style.Name)) > 120 {
 		return invalidGripStyle("el nombre del estilo debe tener como máximo 120 caracteres")
 	}
+	types := GripZoneFurnitureTypes(style.Zone)
+	if types == nil {
+		return invalidGripStyle("el estilo necesita su zona: inferior (lower) o superior (upper)")
+	}
 	if style.IsDefault && !style.Offered {
 		return invalidGripStyle("el estilo predeterminado tiene que estar ofrecido")
 	}
@@ -100,8 +141,11 @@ func ValidateGripStyleShape(style GripStyle) error {
 		if !containsString(GripStyleFurnitureTypes, ftype) {
 			return invalidGripStyle("el tipo de mueble %q no existe: usa inferior, superior o alto", ftype)
 		}
+		if GripZoneFor(ftype) != style.Zone {
+			return invalidGripStyle("el estilo %s no lleva agarre de %s", gripZoneLabels[style.Zone], gripFurnitureTypeLabels[ftype])
+		}
 	}
-	for _, ftype := range GripStyleFurnitureTypes {
+	for _, ftype := range types {
 		recipe, ok := style.ByFurnitureType[ftype]
 		label := gripFurnitureTypeLabels[ftype]
 		if !ok {
@@ -113,6 +157,9 @@ func ValidateGripStyleShape(style GripStyle) error {
 				return invalidGripStyle("el agarre con jaladera de %s no lleva perfiles ni rebase", label)
 			}
 		case GripModeGola:
+			if style.Zone == GripZoneUpper {
+				return invalidGripStyle("las alacenas no llevan la gola de los muebles bajos: usa jaladera o rebase")
+			}
 			if strings.TrimSpace(recipe.TopProfileID) == "" {
 				return invalidGripStyle("la gola de %s necesita el perfil de arriba", label)
 			}
@@ -141,7 +188,7 @@ func ValidateGripStyleShape(style GripStyle) error {
 // active and usable at its position (the #1530 use rule). lookup returns
 // nil when the profile does not exist in the organization.
 func ValidateGripStyleProfiles(style GripStyle, lookup func(id string) *OpeningProfile) error {
-	for _, ftype := range GripStyleFurnitureTypes {
+	for _, ftype := range GripZoneFurnitureTypes(style.Zone) {
 		recipe := style.ByFurnitureType[ftype]
 		if recipe.Mode != GripModeGola {
 			continue

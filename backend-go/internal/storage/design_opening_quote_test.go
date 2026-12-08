@@ -58,14 +58,13 @@ func seedOpeningQuoteContext(t *testing.T, fx *designQuoteFixture) {
 }
 
 // golaStyleForAllTypes builds an offered grip style whose three recipes mount
-// the given top profile: a style declares inferior, superior and alto, so a
-// furniture never resolves without a grip (#1531 A2.2).
+// the given top profile: the lower zone (#1784), which covers base and tall
+// furniture.
 func golaStyleForAllTypes(name, topProfileID string) *domain.GripStyle {
 	return &domain.GripStyle{
-		Name: name, Offered: true,
+		Name: name, Zone: domain.GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]domain.GripStyleRecipe{
 			"inferior": {Mode: domain.GripModeGola, TopProfileID: topProfileID},
-			"superior": {Mode: domain.GripModeGola, TopProfileID: topProfileID},
 			"alto":     {Mode: domain.GripModeGola, TopProfileID: topProfileID},
 		},
 	}
@@ -75,10 +74,9 @@ func golaStyleForAllTypes(name, topProfileID string) *domain.GripStyle {
 // that consumes nothing).
 func handleStyleForAllTypes(name string) *domain.GripStyle {
 	return &domain.GripStyle{
-		Name: name, Offered: true,
+		Name: name, Zone: domain.GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]domain.GripStyleRecipe{
 			"inferior": {Mode: domain.GripModeHandle},
-			"superior": {Mode: domain.GripModeHandle},
 			"alto":     {Mode: domain.GripModeHandle},
 		},
 	}
@@ -205,7 +203,11 @@ func TestCreateInitialDesignQuoteRevisionFreezesOpeningBOM(t *testing.T) {
 	if grip.Version != versionBefore+1 || grip.StyleID != style.ID {
 		t.Fatalf("grip after apply: version=%d style=%s, want version=%d style=%s", grip.Version, grip.StyleID, versionBefore+1, style.ID)
 	}
-	for _, ftype := range domain.GripStyleFurnitureTypes {
+	// #1784: a lower style freezes base and tall furniture only.
+	if upper := grip.Snapshot.Recipes["superior"]; upper.Mode != domain.GripModeHandle {
+		t.Fatalf("the upper zone must stay without grip: %+v", upper)
+	}
+	for _, ftype := range domain.GripZoneFurnitureTypes(domain.GripZoneLower) {
 		recipe, recipeErr := grip.Snapshot.GripRecipeFor(ftype)
 		if recipeErr != nil || recipe == nil || recipe.Mode != domain.GripModeGola || recipe.TopProfile == nil {
 			t.Fatalf("frozen recipe %s drifted: %+v (%v)", ftype, recipe, recipeErr)

@@ -3,8 +3,8 @@ import { GraneteApiClient } from '@granete/storage';
 import { putWorkingCopyCurrent, required } from './support/api';
 
 // #1533 — Ajustes › Agarres against the real backend: create «Gola negra»
-// (L arriba + C entre cajones en inferiores, rebase 20 en alacenas), mark it
-// default, see the summary + the SERVER-resolved preview, and prove that
+// (L arriba + C entre cajones en inferiores) and, apart (#1784), the upper
+// rebase for wall cabinets; mark the gola default, see the summary + the SERVER-resolved preview, and prove that
 // un-offering never touches an existing project's frozen values.
 
 const HW_PROFILE_8006 = '71830000-0000-4000-8000-000000000003';
@@ -122,15 +122,12 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
   await uiClick(page, 'settings-tab-tab-agarres');
   await expect(page.getByTestId('grip-styles-list')).toBeVisible({ timeout: 15_000 });
 
-  // Create «Gola negra»: gola L arriba + C entre cajones en inferiores,
-  // rebase 20 en alacenas.
+  // Create «Gola negra»: gola L arriba + C entre cajones en inferiores.
   await uiClick(page, 'grip-styles-create');
   await page.getByTestId('grip-style-name').fill('Gola negra');
   await page.getByTestId('grip-style-mode-inferior').selectOption('gola');
   await page.getByTestId('grip-style-top-profile-inferior').selectOption(PROFILE_L_ID);
   await page.getByTestId('grip-style-between-profile-inferior').selectOption(PROFILE_C_ID);
-  await page.getByTestId('grip-style-mode-superior').selectOption('bottom_overhang');
-  await expect(page.getByTestId('grip-style-overhang-superior')).toHaveValue(/^2\d$/);
 
   // The preview is the SERVER's sentence, rendered verbatim.
   await expect(page.getByTestId('grip-style-preview-inferior')).toContainText('Mueble de 720 → puerta de 680');
@@ -141,12 +138,26 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
   await expect(created).toBeVisible({ timeout: 15_000 });
   const createdId = (await created.getAttribute('data-testid'))!.replace('grip-style-card-', '');
   expect(await page.getByTestId(`grip-style-summary-${createdId}`).textContent()).toContain('gola GOLA-L-8006-1533 arriba');
-  expect(await page.getByTestId(`grip-style-summary-${createdId}`).textContent()).toContain('rebase 20 mm');
 
-  // Mark it the workshop default; exactly one badge remains.
+  // #1784: wall cabinets take their own style; the upper editor has no gola.
+  await uiClick(page, 'grip-styles-create');
+  await page.getByTestId('grip-style-zone').selectOption('upper');
+  await page.getByTestId('grip-style-name').fill('Rebase alacenas 1533');
+  await expect(page.getByTestId('grip-style-mode-superior').locator('option[value="gola"]')).toHaveCount(0);
+  await page.getByTestId('grip-style-mode-superior').selectOption('bottom_overhang');
+  await expect(page.getByTestId('grip-style-overhang-superior')).toHaveValue(/^2\d$/);
+  await uiClick(page, 'grip-style-editor-save');
+  const upper = page.getByTestId('grip-styles-zone-upper').locator('[data-testid^="grip-style-card-"]', { hasText: 'Rebase alacenas 1533' });
+  await expect(upper).toBeVisible({ timeout: 15_000 });
+  await expect(upper).toContainText('rebase 20 mm');
+  await page.getByTestId('grip-styles-zone-upper').screenshot({ path: 'docs/demo/evidence/1784/agarre-superior-alacenas.png', animations: 'disabled' });
+
+  // Mark it the workshop default; exactly one badge remains per zone.
   await uiClick(page, `grip-style-make-default-${createdId}`);
   await expect(page.getByTestId(`grip-style-default-${createdId}`)).toBeVisible({ timeout: 15_000 });
-  expect(await page.getByTestId('grip-styles-list').locator('[data-testid^="grip-style-default-"]').count()).toBe(1);
+  for (const zone of ['lower', 'upper']) {
+    await expect(page.getByTestId(`grip-styles-zone-${zone}`).locator('[data-testid^="grip-style-default-"]')).toHaveCount(1);
+  }
 
   // Visual evidence (## Visual Evidence in the PR): the list with the new
   // default and the editor's server preview.

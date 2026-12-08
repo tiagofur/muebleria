@@ -30,10 +30,9 @@ func TestFreezeGripSnapshotFreezesTheCompleteCopy(t *testing.T) {
 	profile := gripTestProfile("p-1", "GOLA-L-8006", &forty, &thirtySix)
 	profile.Positions = []string{GolaPositionTop, GolaPositionBetween}
 	style := GripStyle{
-		ID: "style-1", Name: "Gola taller", Offered: true, IsDefault: true,
+		ID: "style-1", Name: "Gola taller", Zone: GripZoneLower, Offered: true, IsDefault: true,
 		ByFurnitureType: map[string]GripStyleRecipe{
 			"inferior": {Mode: GripModeGola, TopProfileID: "p-1", BetweenProfileID: "p-1"},
-			"superior": {Mode: GripModeHandle},
 			"alto":     {Mode: GripModeBottomOverhang, OverhangMm: floatPtr(20)},
 		},
 	}
@@ -66,18 +65,17 @@ func TestFreezeGripSnapshotFreezesTheCompleteCopy(t *testing.T) {
 	if snapshot.Recipes["alto"].OverhangMm == nil || *snapshot.Recipes["alto"].OverhangMm != 20 {
 		t.Fatalf("overhang recipe drifted: %+v", snapshot.Recipes["alto"])
 	}
-	if snapshot.Recipes["superior"].Mode != GripModeHandle {
-		t.Fatalf("handle recipe drifted: %+v", snapshot.Recipes["superior"])
+	if _, covered := snapshot.Recipes["superior"]; covered {
+		t.Fatalf("a lower style must not freeze wall cabinets: %+v", snapshot.Recipes)
 	}
 }
 
 func TestFreezeGripSnapshotRefusesAnUnusableProfile(t *testing.T) {
 	broken := gripTestProfile("p-1", "GOLA-L-8006", nil, nil) // no top discount
 	style := GripStyle{
-		Name: "Gola rota", Offered: true,
+		Name: "Gola rota", Zone: GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]GripStyleRecipe{
 			"inferior": {Mode: GripModeGola, TopProfileID: "p-1"},
-			"superior": {Mode: GripModeHandle},
 			"alto":     {Mode: GripModeHandle},
 		},
 	}

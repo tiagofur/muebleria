@@ -29,14 +29,14 @@ type GripStyleWriteMeta struct {
 	IP        string
 }
 
-const gripStyleColumns = `id::text, organization_id::text, name, offered, is_default, by_furniture_type,
+const gripStyleColumns = `id::text, organization_id::text, name, zone, offered, is_default, by_furniture_type,
 	migration_report, version, created_at, updated_at`
 
 func scanGripStyle(row pgx.Row) (*domain.GripStyle, error) {
 	var style domain.GripStyle
 	var recipes []byte
 	var report []byte
-	if err := row.Scan(&style.ID, &style.OrganizationID, &style.Name, &style.Offered, &style.IsDefault,
+	if err := row.Scan(&style.ID, &style.OrganizationID, &style.Name, &style.Zone, &style.Offered, &style.IsDefault,
 		&recipes, &report, &style.Version, &style.CreatedAt, &style.UpdatedAt); err != nil {
 		return nil, err
 	}
@@ -53,7 +53,7 @@ func scanGripStyle(row pgx.Row) (*domain.GripStyle, error) {
 
 func (s *PostgresStore) ListGripStyles(ctx context.Context) ([]domain.GripStyle, error) {
 	rows, err := s.db(ctx).Query(ctx, `SELECT `+gripStyleColumns+` FROM grip_styles
-		WHERE organization_id = $1 ORDER BY is_default DESC, name ASC`, OrgFromCtx(ctx))
+		WHERE organization_id = $1 ORDER BY zone, is_default DESC, name ASC`, OrgFromCtx(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +92,7 @@ func (s *PostgresStore) validateGripStyleReferences(ctx context.Context, style d
 	if err := domain.ValidateGripStyleProfiles(style, func(id string) *domain.OpeningProfile { return byID[id] }); err != nil {
 		return err
 	}
-	for _, ftype := range domain.GripStyleFurnitureTypes {
+	for _, ftype := range domain.GripZoneFurnitureTypes(style.Zone) {
 		recipe := style.ByFurnitureType[ftype]
 		if recipe.HandleHardwareID == nil {
 			continue
@@ -156,9 +156,9 @@ func (s *PostgresStore) lockOrganizationGripStyles(ctx context.Context) error {
 	return err
 }
 
-func (s *PostgresStore) clearOtherGripStyleDefaults(ctx context.Context, keepID string) error {
+func (s *PostgresStore) clearOtherGripStyleDefaults(ctx context.Context, zone, keepID string) error {
 	_, err := s.db(ctx).Exec(ctx, `UPDATE grip_styles SET is_default = FALSE, version = version + 1, updated_at = NOW()
-		WHERE organization_id = $1 AND is_default AND id::text <> $2`, OrgFromCtx(ctx), keepID)
+		WHERE organization_id = $1 AND zone = $2 AND is_default AND id::text <> $3`, OrgFromCtx(ctx), zone, keepID)
 	return err
 }
 
@@ -166,6 +166,7 @@ func (s *PostgresStore) auditGripStyle(ctx context.Context, eventType string, st
 	details := map[string]any{
 		"grip_style_id": style.ID,
 		"name":          style.Name,
+		"zone":          style.Zone,
 		"offered":       style.Offered,
 		"is_default":    style.IsDefault,
 		"version":       style.Version,
@@ -190,9 +191,9 @@ func translateGripStyleWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		switch pgErr.ConstraintName {
-		case "grip_styles_org_name_unique":
+		case "grip_styles_org_zone_name_unique":
 			return &domain.GripStyleValidationError{Message: "ya existe un estilo con ese nombre"}
-		case "grip_styles_one_default_per_org":
+		case "grip_styles_one_default_per_org_zone":
 			return ErrVersionConflict
 		}
 	}
@@ -211,14 +212,14 @@ func (s *PostgresStore) CreateGripStyle(ctx context.Context, style *domain.GripS
 			if err := s.lockOrganizationGripStyles(txCtx); err != nil {
 				return err
 			}
-			if err := s.clearOtherGripStyleDefaults(txCtx, ""); err != nil {
+			if err := s.clearOtherGripStyleDefaults(txCtx, style.Zone, ""); err != nil {
 				return err
 			}
 		}
 		created, err := scanGripStyle(s.db(txCtx).QueryRow(txCtx, `INSERT INTO grip_styles
-			(organization_id, name, offered, is_default, by_furniture_type)
-			VALUES ($1, $2, $3, $4, $5) RETURNING `+gripStyleColumns,
-			OrgFromCtx(txCtx), style.Name, style.Offered, style.IsDefault, recipes))
+			(organization_id, name, zone, offered, is_default, by_furniture_type)
+			VALUES ($1, $2, $3, $4, $5, $6) RETURNING `+gripStyleColumns,
+			OrgFromCtx(txCtx), style.Name, style.Zone, style.Offered, style.IsDefault, recipes))
 		if err != nil {
 			return translateGripStyleWriteError(err)
 		}
@@ -231,14 +232,20 @@ func (s *PostgresStore) CreateGripStyle(ctx context.Context, style *domain.GripS
 // being the default by making another style the default.
 func (s *PostgresStore) UpdateGripStyle(ctx context.Context, id string, expectedVersion int64, style *domain.GripStyle, meta GripStyleWriteMeta) error {
 	return s.withinGripStyleTx(ctx, func(txCtx context.Context) error {
-		recipes, err := s.prepareGripStyleWrite(txCtx, style)
-		if err != nil {
-			return err
-		}
 		if err := s.lockOrganizationGripStyles(txCtx); err != nil {
 			return err
 		}
 		existing, err := s.GetGripStyle(txCtx, id)
+		if err != nil {
+			return err
+		}
+		if style.Zone == "" {
+			style.Zone = existing.Zone
+		}
+		if style.Zone != existing.Zone {
+			return &domain.GripStyleValidationError{Message: "la zona de un estilo no se cambia: crea otro estilo en la otra zona"}
+		}
+		recipes, err := s.prepareGripStyleWrite(txCtx, style)
 		if err != nil {
 			return err
 		}
@@ -249,7 +256,7 @@ func (s *PostgresStore) UpdateGripStyle(ctx context.Context, id string, expected
 			return &domain.GripStyleValidationError{Message: "el estilo predeterminado sigue siéndolo hasta que elijas otro como predeterminado"}
 		}
 		if style.IsDefault && !existing.IsDefault {
-			if err := s.clearOtherGripStyleDefaults(txCtx, id); err != nil {
+			if err := s.clearOtherGripStyleDefaults(txCtx, style.Zone, id); err != nil {
 				return err
 			}
 		}

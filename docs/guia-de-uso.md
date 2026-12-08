@@ -767,14 +767,24 @@ cotización.
 ### 8c.6 Agarres: estilos del taller y del proyecto
 
 **Para qué sirve:** definir cómo se agarran las puertas y frentes — el
-estilo (perfil, gola, jaladera) se define una vez y se aplica al proyecto.
+estilo (perfil, gola, jaladera, puerta rebasada) se define una vez y se
+aplica al proyecto. El **agarre inferior** (muebles bajos y altos) y el
+**agarre superior** (alacenas) se eligen por separado.
 
 **Pasos:**
 
-- **Estilos del taller:** Ajustes → pestaña **Agarres**. Creás o editás
-  cada estilo con su editor y su preview antes de usarlo.
-- **En el proyecto:** el estilo elegido baja a las puertas del ambiente;
-  cada mueble puede tener su excepción sin tocar el resto. La ficha del
+- **Estilos del taller:** Ajustes → pestaña **Agarres**. La lista tiene dos
+  grupos, cada uno con su predeterminado. Al crear un estilo elegís a qué
+  grupo pertenece (después no se cambia). Los de alacenas son **Jaladera** o
+  **Puerta rebasada**: la gola de los muebles bajos no se ofrece ahí. Cada
+  taller empieza con «Puerta rebasada» (20 mm) como predeterminado superior.
+- **En el proyecto:** una obra nueva toma los dos predeterminados. En
+  SketchUp, la tarjeta de agarre del proyecto tiene un selector para
+  **Inferiores y muebles altos** y otro para **Alacenas**; cambiar uno no
+  toca el otro. Cada mueble puede tener su excepción sin tocar el resto, y
+  solo se le ofrecen los estilos de su tipo.
+- **Obras anteriores:** conservan el agarre que tenían congelado. Si una
+  alacena quedó con gola, elegí un agarre superior para esa obra. La ficha del
   mueble muestra el **agarre efectivo y de dónde sale** (heredado del
   proyecto, excepción del mueble o valores congelados de la receta).
 

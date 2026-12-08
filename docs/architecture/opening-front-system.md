@@ -830,3 +830,14 @@ Acceptance of the engine slices (from #1584):
 - an L-shaped corner adds one corner piece to the BOM, and the two ends that meet take no end cap;
 - Go+TS parity fixtures, and the owner's live check.
 
+
+## 16. Amendment 3 — Lower and upper grip
+
+Decision: ADR-0009 amendment 3 (#1784). Where §14.3 says a style covers every furniture type, or a project has one style, this section replaces it.
+
+- `grip_styles.zone`: `lower` (`inferior`, `alto`) or `upper` (`superior`). `by_furniture_type` holds exactly the zone's types. `upper` admits `handle` and `bottom_overhang`. Zone is immutable. Name and default are unique per organization and zone.
+- `projects.grip_style_id` is the lower style; `projects.upper_grip_style_id` is the upper one. `grip_snapshot` keeps `recipes` per furniture type, with `styleId`/`styleName` (lower) and `upperStyleId`/`upperStyleName`.
+- `PUT /projects/{id}/grip` takes one style; its zone says which part it replaces. A zone never chosen on a project without a copy is filled with `handle` (same behaviour as no grip), never with another style.
+- An override whose style belongs to the other zone is refused with `GRIP_STYLE_ZONE_MISMATCH`.
+- «Actualizar a los valores actuales» re-freezes each zone that has a style and leaves the rest as it is.
+- Migration 000198 turns existing styles into `lower` ones, creates `upper` styles from their `handle`/`bottom_overhang` wall recipes, and records retired wall golas in `migration_report`. Project and furniture copies are not rewritten.

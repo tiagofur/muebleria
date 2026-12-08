@@ -162,10 +162,9 @@ func TestProductionRelease_BottomOverhangResolvesFromGripStyles(t *testing.T) {
 	fx := releaseFixtureWithOpeningHardware(t)
 	overhang := 40.0
 	style := &domain.GripStyle{
-		Name: "Rebase del taller", Offered: true,
+		Name: "Rebase del taller", Zone: domain.GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]domain.GripStyleRecipe{
 			"inferior": {Mode: domain.GripModeBottomOverhang, OverhangMm: &overhang},
-			"superior": {Mode: domain.GripModeHandle},
 			"alto":     {Mode: domain.GripModeHandle},
 		},
 	}

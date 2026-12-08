@@ -357,10 +357,9 @@ func TestProjectGripWritesRaceAuditRollback(t *testing.T) {
 	// RLS sees the organization context — a pool exec would violate it.
 	if err := isolationFamilyError(t, fixture, orgA, func(txCtx context.Context) error {
 		return store.CreateGripStyle(txCtx, &domain.GripStyle{
-			Name: "Gola carrera", Offered: true,
+			Name: "Gola carrera", Zone: domain.GripZoneLower, Offered: true,
 			ByFurnitureType: map[string]domain.GripStyleRecipe{
 				"inferior": {Mode: domain.GripModeHandle},
-				"superior": {Mode: domain.GripModeHandle},
 				"alto":     {Mode: domain.GripModeHandle},
 			},
 		}, storage.GripStyleWriteMeta{})

@@ -40,16 +40,13 @@ function overhangStyle(name: string, overhangMm: number, isDefault: boolean): Gr
     name,
     offered: true,
     isDefault,
-    byFurnitureType: {
-      inferior: { mode: 'handle' },
-      superior: { mode: 'bottom_overhang', overhangMm },
-      alto: { mode: 'handle' },
-    },
+    zone: 'upper',
+    byFurnitureType: { superior: { mode: 'bottom_overhang', overhangMm } },
   };
 }
 
 function asWrite(style: GripStyle, isDefault: boolean): GripStyleWrite {
-  return { name: style.name, offered: style.offered, isDefault, byFurnitureType: style.byFurnitureType };
+  return { name: style.name, zone: style.zone, offered: style.offered, isDefault, byFurnitureType: style.byFurnitureType };
 }
 
 test('1531: el rebase sale del estilo de agarre predeterminado y la pantalla vieja ya no existe', async ({ page }) => {
@@ -64,11 +61,11 @@ test('1531: el rebase sale del estilo de agarre predeterminado y la pantalla vie
   });
   const token = owner.token;
 
-  // Every organization has exactly one default style (seed «Jaladera»).
+  // #1784: one default per zone (seeds «Jaladera» and «Puerta rebasada»).
   const initial = await client.listGripStyles(token);
-  const previousDefault = initial.find((style) => style.isDefault);
-  expect(previousDefault, 'the organization must have a default grip style').toBeDefined();
-  expect(initial.filter((style) => style.isDefault)).toHaveLength(1);
+  const previousDefault = initial.find((style) => style.isDefault && style.zone === 'upper');
+  expect(previousDefault, 'the organization must have a default upper grip style').toBeDefined();
+  expect(initial.filter((style) => style.isDefault).map((style) => style.zone).sort()).toEqual(['lower', 'upper']);
 
   // The overhang rejects 0 and decimals with a Spanish 422.
   for (const bad of [0, 12.5]) {
@@ -84,7 +81,7 @@ test('1531: el rebase sale del estilo de agarre predeterminado y la pantalla vie
   const twenty = await client.updateGripStyle(token, created.id, created.version, overhangStyle(created.name, 20, false));
   const asDefault = await client.updateGripStyle(token, twenty.id, twenty.version, overhangStyle(twenty.name, 20, true));
   const afterSwitch = await client.listGripStyles(token);
-  expect(afterSwitch.filter((style) => style.isDefault).map((style) => style.id)).toEqual([asDefault.id]);
+  expect(afterSwitch.filter((style) => style.isDefault && style.zone === 'upper').map((style) => style.id)).toEqual([asDefault.id]);
 
   // The default cannot be deleted.
   const deleteDefault = await client.deleteGripStyle(token, asDefault.id, asDefault.version).then(

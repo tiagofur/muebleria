@@ -19,12 +19,12 @@ function styleFixture(overrides: Partial<GripStyle> = {}): GripStyle {
     id: 'style-1',
     organizationId: 'org-1',
     name: 'Jaladera del taller',
+    zone: 'lower',
     offered: true,
     isDefault: true,
     version: 3,
     byFurnitureType: {
       inferior: { mode: 'handle' },
-      superior: { mode: 'handle' },
       alto: { mode: 'handle' },
     },
     ...overrides,
@@ -73,36 +73,37 @@ function apiStub(styles: GripStyle[], calls: { method: string; args: unknown[] }
 afterEach(() => cleanup());
 
 describe('gripStyleSummaryLines', () => {
-  it('names the profile codes and positions per furniture type', () => {
+  it('names the profile codes and positions per furniture type of the zone', () => {
     const style = styleFixture({
       byFurnitureType: {
         inferior: { mode: 'gola', topProfileId: 'p-l', betweenProfileId: 'p-c' },
-        superior: { mode: 'bottom_overhang', overhangMm: 20 },
         alto: { mode: 'handle' },
       },
     } as Partial<GripStyle>);
     const codeById = (id: string) => (id === 'p-l' ? 'GOLA-L-8006' : 'GOLA-C-8007');
     const lines = gripStyleSummaryLines(style, codeById);
     expect(lines[0]).toBe('Inferiores: gola GOLA-L-8006 arriba, GOLA-C-8007 entre cajones');
-    expect(lines[1]).toBe('Alacenas: rebase 20 mm');
-    expect(lines[2]).toBe('Muebles altos: jaladera');
+    expect(lines[1]).toBe('Muebles altos: jaladera');
+    const upper = styleFixture({
+      zone: 'upper',
+      byFurnitureType: { superior: { mode: 'bottom_overhang', overhangMm: 20 } },
+    } as Partial<GripStyle>);
+    expect(gripStyleSummaryLines(upper, codeById)).toEqual(['Alacenas: rebase 20 mm']);
   });
 });
 
 describe('GripStylesSection — list', () => {
-  it('renders the default badge exactly once and the per-type summary', async () => {
+  it('splits the styles by zone, each with its own default', async () => {
     const second = styleFixture({
-      id: 'style-2', name: 'Gola negra', isDefault: false, version: 1,
-      byFurnitureType: {
-        inferior: { mode: 'gola', topProfileId: 'p-l' },
-        superior: { mode: 'bottom_overhang', overhangMm: 20 },
-        alto: { mode: 'handle' },
-      },
+      id: 'style-2', name: 'Puerta rebasada', zone: 'upper', version: 1,
+      byFurnitureType: { superior: { mode: 'bottom_overhang', overhangMm: 20 } },
     } as Partial<GripStyle>);
     const { api } = apiStub([styleFixture(), second]);
     render(<GripStylesSection api={api} token={TOKEN} />);
     await waitFor(() => expect(screen.getByTestId('grip-styles-list')).toBeDefined());
-    expect(screen.getAllByTestId(/^grip-style-default-/)).toHaveLength(1);
+    expect(screen.getAllByTestId(/^grip-style-default-/)).toHaveLength(2);
+    expect(screen.getByTestId('grip-styles-zone-upper').textContent).toContain('Puerta rebasada');
+    expect(screen.getByTestId('grip-styles-zone-lower').textContent).not.toContain('Puerta rebasada');
     expect(screen.getByTestId('grip-style-summary-style-1').textContent).toContain('Inferiores: jaladera');
     expect(screen.getByTestId('grip-style-summary-style-2').textContent).toContain('Alacenas: rebase 20 mm');
   });
@@ -147,9 +148,8 @@ describe('GripStylesSection — editor round-trip', () => {
     expect(unusable!.disabled).toBe(true);
     await user.selectOptions(screen.getByTestId('grip-style-top-profile-inferior'), 'p-l');
     await user.selectOptions(screen.getByTestId('grip-style-between-profile-inferior'), 'p-c');
-    // Superior: rebase 20.
-    await user.selectOptions(screen.getByTestId('grip-style-mode-superior'), 'bottom_overhang');
-    expect((screen.getByTestId('grip-style-overhang-superior') as HTMLInputElement).value).toBe('20');
+    // A lower style has no wall-cabinet row.
+    expect(screen.queryByTestId('grip-style-row-superior')).toBeNull();
 
     // Server-computed preview, rendered verbatim.
     await waitFor(() => expect(screen.getByTestId('grip-style-preview-inferior').textContent).toBe('Mueble de 720 → puerta de 680'));
@@ -161,7 +161,27 @@ describe('GripStylesSection — editor round-trip', () => {
     };
     expect(write.name).toBe('Gola negra');
     expect(write.byFurnitureType.inferior).toMatchObject({ mode: 'gola', topProfileId: 'p-l', betweenProfileId: 'p-c' });
-    expect(write.byFurnitureType.superior).toMatchObject({ mode: 'bottom_overhang', overhangMm: 20 });
+    expect(Object.keys(write.byFurnitureType).sort()).toEqual(['alto', 'inferior']);
+  });
+
+  it('an upper style offers no gola and sends only the wall recipe', async () => {
+    const user = userEvent.setup();
+    const calls: { method: string; args: unknown[] }[] = [];
+    const { api } = apiStub([styleFixture()], calls);
+    render(<GripStylesSection api={api} token={TOKEN} />);
+    await waitFor(() => expect(screen.getByTestId('grip-styles-create')).toBeDefined());
+    await user.click(screen.getByTestId('grip-styles-create'));
+    await user.type(screen.getByTestId('grip-style-name'), 'Rebase 25');
+    await user.selectOptions(screen.getByTestId('grip-style-zone'), 'upper');
+    const mode = screen.getByTestId('grip-style-mode-superior') as HTMLSelectElement;
+    expect(Array.from(mode.options).map((option) => option.value)).toEqual(['handle', 'bottom_overhang']);
+    await user.selectOptions(mode, 'bottom_overhang');
+    await user.click(screen.getByTestId('grip-style-editor-save'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'createGripStyle')).toBe(true));
+    expect(calls.find((c) => c.method === 'createGripStyle')!.args[0]).toMatchObject({
+      zone: 'upper',
+      byFurnitureType: { superior: { mode: 'bottom_overhang', overhangMm: 20 } },
+    });
   });
 
   it('surfaces the 412 conflict as a banner with Recargar, never a silent overwrite', async () => {
@@ -242,6 +262,7 @@ describe('GripStylesSection — judgment-day round-2 regressions', () => {
     await waitFor(() => expect(screen.getByTestId('grip-styles-create')).toBeDefined());
     await user.click(screen.getByTestId('grip-styles-create'));
     await user.type(screen.getByTestId('grip-style-name'), 'Rebase test');
+    await user.selectOptions(screen.getByTestId('grip-style-zone'), 'upper');
     await user.selectOptions(screen.getByTestId('grip-style-mode-superior'), 'bottom_overhang');
     await user.click(screen.getByTestId('grip-style-editor-save'));
     await waitFor(() => expect(screen.getByTestId('grip-style-save-error-superior')).toBeDefined());

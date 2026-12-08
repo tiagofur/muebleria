@@ -2650,7 +2650,7 @@
             "$ref": "#/components/parameters/IfMatch"
           }
         ],
-        "summary": "Apply a grip style to the project: one complete frozen snapshot (A7), audited; If-Match on the grip version",
+        "summary": "Apply a grip style to its zone of the project (#1784): that zone is re-frozen (A7), the other stays; audited; If-Match on the grip version",
         "requestBody": {
           "required": true,
           "content": {
@@ -22556,6 +22556,14 @@
             "type": "string",
             "maxLength": 120
           },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "lower",
+              "upper"
+            ],
+            "description": "#1784: lower covers inferior and alto; upper covers superior and admits no gola. Immutable."
+          },
           "offered": {
             "type": "boolean"
           },
@@ -22575,16 +22583,12 @@
               "alto": {
                 "$ref": "#/components/schemas/GripStyleRecipe"
               }
-            },
-            "required": [
-              "inferior",
-              "superior",
-              "alto"
-            ]
+            }
           }
         },
         "required": [
           "name",
+          "zone",
           "offered",
           "isDefault",
           "byFurnitureType"
@@ -22743,6 +22747,13 @@
           "styleName": {
             "type": "string"
           },
+          "upperStyleId": {
+            "type": "string",
+            "description": "#1784: the upper-zone style; styleId/styleName name the lower one."
+          },
+          "upperStyleName": {
+            "type": "string"
+          },
           "recipes": {
             "type": "object",
             "additionalProperties": {
@@ -22877,6 +22888,7 @@
         "required": [
           "projectId",
           "gripStyleId",
+          "upperGripStyleId",
           "gripVersion",
           "overrides"
         ],
@@ -22889,6 +22901,13 @@
               "string",
               "null"
             ]
+          },
+          "upperGripStyleId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "#1784: the wall-cabinet style; gripStyleId is the lower one."
           },
           "snapshot": {
             "$ref": "#/components/schemas/GripSnapshot"
@@ -23101,12 +23120,20 @@
           "name": {
             "type": "string"
           },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "lower",
+              "upper"
+            ],
+            "description": "#1784: lower covers inferior and alto; upper covers superior and admits no gola. Immutable."
+          },
           "offered": {
             "type": "boolean"
           },
           "isDefault": {
             "type": "boolean",
-            "description": "Exactly one default per organization (database-enforced)."
+            "description": "Exactly one default per organization and zone (database-enforced)."
           },
           "byFurnitureType": {
             "type": "object",
@@ -23121,12 +23148,7 @@
               "alto": {
                 "$ref": "#/components/schemas/GripStyleRecipe"
               }
-            },
-            "required": [
-              "inferior",
-              "superior",
-              "alto"
-            ]
+            }
           },
           "migrationReport": {
             "type": [
@@ -23152,6 +23174,7 @@
           "id",
           "organizationId",
           "name",
+          "zone",
           "offered",
           "isDefault",
           "byFurnitureType",
@@ -23159,7 +23182,7 @@
           "createdAt",
           "updatedAt"
         ],
-        "description": "#1531 (ADR-0009 A2.2) — a workshop's named grip recipe per furniture type."
+        "description": "#1531 (ADR-0009 A2.2) — a workshop's named grip recipe for the furniture types of its zone (#1784)."
       },
       "GripStyleDeleted": {
         "type": "object",

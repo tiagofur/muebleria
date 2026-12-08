@@ -127,8 +127,12 @@ func (s *PostgresStore) ApplyDesignOpeningFacade(ctx context.Context, designID s
 			`UPDATE furniture_instances fi
 			    SET grip_snapshot = $2
 			   FROM design_working_items dwi
-			  WHERE dwi.design_id = $1 AND fi.id = dwi.furniture_instance_id`,
-			designID, encoded)
+			  WHERE dwi.design_id = $1 AND fi.id = dwi.furniture_instance_id
+			    -- #1784: wall cabinets never take the base cabinets' gola.
+			    AND ($3 <> 'gola' OR NOT EXISTS (
+			          SELECT 1 FROM modules m
+			           WHERE m.id = fi.furniture_definition_id AND m.furniture_type = 'superior'))`,
+			designID, encoded, recipe.Mode)
 		if err != nil {
 			return err
 		}

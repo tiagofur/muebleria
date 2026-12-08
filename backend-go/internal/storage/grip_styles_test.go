@@ -23,14 +23,13 @@ import (
 func handleRecipes() map[string]domain.GripStyleRecipe {
 	return map[string]domain.GripStyleRecipe{
 		"inferior": {Mode: domain.GripModeHandle},
-		"superior": {Mode: domain.GripModeHandle},
 		"alto":     {Mode: domain.GripModeHandle},
 	}
 }
 
 func overhangRecipes(mm float64) map[string]domain.GripStyleRecipe {
 	recipes := handleRecipes()
-	recipes["superior"] = domain.GripStyleRecipe{Mode: domain.GripModeBottomOverhang, OverhangMm: &mm}
+	recipes["inferior"] = domain.GripStyleRecipe{Mode: domain.GripModeBottomOverhang, OverhangMm: &mm}
 	return recipes
 }
 
@@ -203,13 +202,13 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 		}
 		return count
 	}
-	if defaults(orgA) != 1 || defaults(orgB) != 1 {
-		t.Fatalf("every organization starts with one default: A=%d B=%d", defaults(orgA), defaults(orgB))
+	if defaults(orgA) != 2 || defaults(orgB) != 2 {
+		t.Fatalf("every organization starts with one default per zone: A=%d B=%d", defaults(orgA), defaults(orgB))
 	}
 
 	// Validation: overhang rules and unknown profiles answer validation errors.
 	for _, mm := range []float64{0, -5, 12.5} {
-		style := &domain.GripStyle{Name: "Malo", Offered: true, ByFurnitureType: overhangRecipes(mm)}
+		style := &domain.GripStyle{Name: "Malo", Zone: domain.GripZoneLower, Offered: true, ByFurnitureType: overhangRecipes(mm)}
 		err := isolationFamilyError(t, fixture, orgA, func(txCtx context.Context) error {
 			return store.CreateGripStyle(txCtx, style, storage.GripStyleWriteMeta{})
 		})
@@ -218,7 +217,7 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 			t.Fatalf("overhang %g must be rejected, got %v", mm, err)
 		}
 	}
-	unknown := &domain.GripStyle{Name: "Gola fantasma", Offered: true, ByFurnitureType: handleRecipes()}
+	unknown := &domain.GripStyle{Name: "Gola fantasma", Zone: domain.GripZoneLower, Offered: true, ByFurnitureType: handleRecipes()}
 	unknown.ByFurnitureType["inferior"] = domain.GripStyleRecipe{Mode: domain.GripModeGola, TopProfileID: "no-existe"}
 	if err := isolationFamilyError(t, fixture, orgA, func(txCtx context.Context) error {
 		return store.CreateGripStyle(txCtx, unknown, storage.GripStyleWriteMeta{})
@@ -227,14 +226,14 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 	}
 
 	// Create in A with the default 20 mm, audited in the same transaction.
-	style := &domain.GripStyle{Name: "Rebase 1531", Offered: true, ByFurnitureType: handleRecipes()}
-	style.ByFurnitureType["superior"] = domain.GripStyleRecipe{Mode: domain.GripModeBottomOverhang}
+	style := &domain.GripStyle{Name: "Rebase 1531", Zone: domain.GripZoneLower, Offered: true, ByFurnitureType: handleRecipes()}
+	style.ByFurnitureType["inferior"] = domain.GripStyleRecipe{Mode: domain.GripModeBottomOverhang}
 	if err := isolationFamilyError(t, fixture, orgA, func(txCtx context.Context) error {
 		return store.CreateGripStyle(txCtx, style, storage.GripStyleWriteMeta{RequestID: "req-1531"})
 	}); err != nil {
 		t.Fatalf("create: %v", err)
 	}
-	if got := style.OverhangMmFor("superior"); got == nil || *got != 20 {
+	if got := style.OverhangMmFor("inferior"); got == nil || *got != 20 {
 		t.Fatalf("the overhang defaults to 20 (A4): %v", got)
 	}
 	var audits int
@@ -246,7 +245,7 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 	}
 
 	// Rollback: a failure after the write leaves neither the row nor its audit.
-	rolledBack := &domain.GripStyle{Name: "Fantasma", Offered: true, ByFurnitureType: handleRecipes()}
+	rolledBack := &domain.GripStyle{Name: "Fantasma", Zone: domain.GripZoneLower, Offered: true, ByFurnitureType: handleRecipes()}
 	sentinel := errors.New("rollback 1531")
 	err := store.WithinTenantTx(storage.WithOrgCtx(ctx, orgA), fixture.actorA, func(txCtx context.Context) error {
 		if err := store.CreateGripStyle(txCtx, rolledBack, storage.GripStyleWriteMeta{}); err != nil {
@@ -317,7 +316,7 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 			t.Fatal("RLS breach: B updated A's style")
 		}
 		_, err = tx.Exec(ctx, `INSERT INTO grip_styles (organization_id, name, by_furniture_type)
-			VALUES ($1, 'Forjado', '{"inferior":{"mode":"handle"},"superior":{"mode":"handle"},"alto":{"mode":"handle"}}')`, orgA)
+			VALUES ($1, 'Forjado', '{"inferior":{"mode":"handle"},"alto":{"mode":"handle"}}')`, orgA)
 		if err == nil {
 			t.Fatal("RLS breach: B inserted a row for A")
 		}
@@ -328,7 +327,7 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 	if err := runConnectStoreSQL(t, store.Pool, fixture.actorA, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE grip_styles SET is_default = TRUE WHERE id::text = $1`, style.ID)
 		var pgErr *pgconn.PgError
-		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "grip_styles_one_default_per_org" {
+		if !errors.As(err, &pgErr) || pgErr.ConstraintName != "grip_styles_one_default_per_org_zone" {
 			t.Fatalf("a second default by direct SQL must hit the unique index: %v", err)
 		}
 		return nil
@@ -338,7 +337,7 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 
 	// Race: two writers make two different styles the default at the same
 	// time — both commit in order, and exactly one default remains.
-	second := &domain.GripStyle{Name: "Jaladera bis", Offered: true, ByFurnitureType: handleRecipes()}
+	second := &domain.GripStyle{Name: "Jaladera bis", Zone: domain.GripZoneLower, Offered: true, ByFurnitureType: handleRecipes()}
 	if err := isolationFamilyError(t, fixture, orgA, func(txCtx context.Context) error {
 		return store.CreateGripStyle(txCtx, second, storage.GripStyleWriteMeta{})
 	}); err != nil {
@@ -363,14 +362,14 @@ func TestGripStylesRuntimeRLSRaceAuditRollback(t *testing.T) {
 			t.Fatalf("writer %d: %v", i, err)
 		}
 	}
-	if defaults(orgA) != 1 {
-		t.Fatalf("exactly one default must remain after the race, got %d", defaults(orgA))
+	if defaults(orgA) != 2 {
+		t.Fatalf("one default per zone must remain after the race, got %d", defaults(orgA))
 	}
 
 	// The default cannot be deleted, nor stop being the default by itself.
 	var current domain.GripStyle
 	for _, candidate := range list(orgA) {
-		if candidate.IsDefault {
+		if candidate.IsDefault && candidate.Zone == domain.GripZoneLower {
 			current = candidate
 		}
 	}

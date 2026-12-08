@@ -139,8 +139,8 @@ function okGrip(styleId, overrides, items) {
 
 function stylesList() {
   return [
-    { id: STYLE_ID, name: 'Gola negra', offered: true, isDefault: true },
-    { id: STYLE_OTHER, name: 'Italiana 70', offered: true, isDefault: false }
+    { id: STYLE_ID, name: 'Gola negra', zone: 'lower', offered: true, isDefault: true },
+    { id: STYLE_OTHER, name: 'Italiana 70', zone: 'lower', offered: true, isDefault: false }
   ];
 }
 
@@ -154,6 +154,47 @@ function resolvedItem() {
     layout: { state: 'resolved', rows: [{ id: 'row-1', heightMm: 680 }, { id: 'row-2', heightMm: 680 }] }
   };
 }
+
+// #1784 — lower and upper grip are chosen separately.
+const UPPER_ID = '77777777-7777-4777-8777-777777777777';
+function zonedStyles() {
+  return stylesList().concat([{ id: UPPER_ID, name: 'Puerta rebasada', zone: 'upper', offered: true, isDefault: true }]);
+}
+
+test('zonas: el proyecto muestra un selector por zona, sin mezclar opciones', () => {
+  const { grip, registry, bridgeCalls } = buildSandbox();
+  grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });
+  answerGet(grip, bridgeCalls, { status: 'ok', grip: okGrip(STYLE_ID), styles: zonedStyles() });
+  grip.renderProjectSection();
+  const body = registry['design-grip-body'].innerHTML;
+  const upper = body.slice(body.indexOf('>Alacenas</p>'));
+  assert.ok(upper.includes('Puerta rebasada'), 'upper option under Alacenas');
+  assert.ok(!upper.includes('Gola negra') && !upper.includes('Italiana 70'), 'no base gola under Alacenas');
+  assert.ok(upper.includes('Sin elegir'), 'a project from before the zones says so');
+});
+
+test('zonas: una alacena sólo ofrece agarres de alacena', () => {
+  const { grip, registry, bridgeCalls, sandbox } = buildSandbox();
+  grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });
+  const item = Object.assign({}, resolvedItem(), { furnitureType: 'superior' });
+  const state = okGrip(STYLE_ID, [], [item]);
+  state.upperGripStyleId = UPPER_ID;
+  state.snapshot.upperStyleName = 'Puerta rebasada';
+  answerGet(grip, bridgeCalls, { status: 'ok', grip: state, styles: zonedStyles() });
+  // Expand the card the way «Cambiar sólo este mueble» does.
+  const toggle = mockNode('toggle');
+  let open = null;
+  toggle.addEventListener = (_event, fn) => { open = fn; };
+  sandbox.document.getElementById('inspector-grip-body').querySelector =
+    (selector) => (selector.includes('toggle-furniture') ? toggle : null);
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  open();
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const body = registry['inspector-grip-body'].innerHTML;
+  assert.ok(body.includes('Usa el estilo del proyecto: <strong>Puerta rebasada</strong>'), 'upper style name');
+  assert.ok(body.includes('data-grip-style="' + UPPER_ID + '"'), 'upper option offered');
+  assert.ok(!body.includes('data-grip-style="' + STYLE_OTHER + '"'), 'base gola not offered');
+});
 
 test('carga: el GET pinta el estilo en uso y las filas de opción servidas', () => {
   const { grip, registry, bridgeCalls } = buildSandbox();
