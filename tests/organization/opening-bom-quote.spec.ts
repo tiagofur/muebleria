@@ -17,6 +17,7 @@ const OPENING_PROFILE_ID = '71810000-0000-4000-8000-000000000006';
 const OPENING_MODULE_ID = '71810000-0000-4000-8000-000000000009';
 const LATERAL_MATERIAL_ID = '71810000-0000-4000-8000-000000000007';
 const LATERAL_GROUP_CODE = 'LATERAL_MAT';
+const DOOR_COMPONENT_ID = '71810000-0000-4000-8000-00000000000a';
 
 const PROJECT_NAME = 'Obra Gola BOM E2E';
 const CUSTOMER_NAME = 'Cliente Gola BOM E2E';
@@ -135,7 +136,20 @@ test('1263: gola selection resolves its BOM and the quote freezes it with exact 
       },
     ],
     components: [
-      ...(catalog.components ?? []).filter((component) => component.id !== LATERAL_COMPONENT_ID),
+      ...(catalog.components ?? []).filter(
+        (component) => component.id !== LATERAL_COMPONENT_ID && component.id !== DOOR_COMPONENT_ID,
+      ),
+      // #1723: only furniture with a door or drawer front takes the grip.
+      {
+        id: DOOR_COMPONENT_ID,
+        code: '1263-PUERTA',
+        name: 'Puerta gola',
+        placement: 'puerta' as const,
+        geometry: { kind: 'rectangular_board' as const, lengthMm: 716, widthMm: 596, thicknessMm: 18 },
+        defaultEdges: [],
+        optionRoles: [LATERAL_GROUP_CODE],
+        active: true,
+      },
       {
         id: LATERAL_COMPONENT_ID,
         code: '1263-LATERAL',
@@ -155,7 +169,10 @@ test('1263: gola selection resolves its BOM and the quote freezes it with exact 
         code: '1263-EST-GOLA',
         name: 'Cuerpo gola',
         externalDims: { width: 600, height: 720, depth: depthMm },
-        components: [{ componentId: LATERAL_COMPONENT_ID, quantity: 2 }],
+        components: [
+          { componentId: LATERAL_COMPONENT_ID, quantity: 2 },
+          { componentId: DOOR_COMPONENT_ID, quantity: 1 },
+        ],
         active: true,
       },
     ],
