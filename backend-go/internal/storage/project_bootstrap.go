@@ -113,6 +113,9 @@ func (s *PostgresStore) BootstrapProjectDesign(ctx context.Context, cmd Bootstra
 	if err := createProjectTx(ctx, tx, &project); err != nil {
 		return nil, err
 	}
+	if err := s.applyDefaultProjectGrip(ctx, tx, project.ID); err != nil {
+		return nil, err
+	}
 
 	design, err := s.CreateDesign(ctx, CreateDesignCommand{
 		ProjectID: project.ID, Name: cmd.DesignName, Status: domain.DesignStatusActive,

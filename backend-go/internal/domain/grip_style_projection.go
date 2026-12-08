@@ -164,6 +164,14 @@ func OpeningOverhangRuleFromGripStyles(styles []GripStyle) *OpeningOverhangRule 
 		}
 		return nil
 	}
+	// Both zones have a default: the wall cabinets' one speaks first.
+	for _, style := range styles {
+		if style.IsDefault {
+			if value := style.OverhangMmFor("superior"); value != nil {
+				return &OpeningOverhangRule{Version: 1, OverhangMm: *value}
+			}
+		}
+	}
 	for _, style := range styles {
 		if style.IsDefault {
 			if value := pick(style); value != nil {

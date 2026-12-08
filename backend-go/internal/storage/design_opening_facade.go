@@ -139,7 +139,7 @@ func (s *PostgresStore) ApplyDesignOpeningFacade(ctx context.Context, designID s
 		if tag.RowsAffected() == 0 {
 			return &domain.GripSnapshotValidationError{
 				Code:    "DESIGN_HAS_NO_FURNITURE",
-				Message: "el diseño no tiene muebles: no hay excepciones que escribir"}
+				Message: "el diseño no tiene muebles que puedan llevar esa apertura (las alacenas no llevan gola)"}
 		}
 		var gripVersion int64
 		if err := s.db(txCtx).QueryRow(txCtx,

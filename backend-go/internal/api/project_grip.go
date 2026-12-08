@@ -42,6 +42,14 @@ type projectGripReportPayload struct {
 	// #1723: furniture without door or drawer fronts takes no grip, so no
 	// surface offers it one. They carry no item.
 	NotApplicableFurnitureInstanceIDs []string `json:"notApplicableFurnitureInstanceIds,omitempty"`
+	// #1784: furniture with fronts but no grip yet. The type still decides
+	// which zone's styles its exception may offer.
+	WithoutGrip []projectGripReportFurniture `json:"withoutGrip,omitempty"`
+}
+
+type projectGripReportFurniture struct {
+	FurnitureInstanceID string `json:"furnitureInstanceId"`
+	FurnitureType       string `json:"furnitureType"`
 }
 
 type projectGripReportItem struct {
@@ -331,15 +339,16 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 			continue
 		}
 		snapshot := domain.EffectiveGripSnapshot(grip.OverrideFor(instance.ID), grip.Snapshot)
+		ftype := "inferior"
+		if module := catalogModuleByID(catalog, instance.FurnitureDefinitionID); module != nil && module.FurnitureType != "" {
+			ftype = module.FurnitureType
+		}
 		if snapshot == nil {
+			report.WithoutGrip = append(report.WithoutGrip, projectGripReportFurniture{FurnitureInstanceID: instance.ID, FurnitureType: ftype})
 			continue
 		}
 		if err := domain.ValidateGripSnapshotShape(snapshot); err != nil {
 			continue
-		}
-		ftype := "inferior"
-		if module := catalogModuleByID(catalog, instance.FurnitureDefinitionID); module != nil && module.FurnitureType != "" {
-			ftype = module.FurnitureType
 		}
 		recipe, recipeErr := snapshot.GripRecipeFor(ftype)
 		if recipeErr != nil || recipe == nil {

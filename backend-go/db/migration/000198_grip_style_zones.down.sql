@@ -14,7 +14,8 @@ UPDATE grip_styles
    SET by_furniture_type = COALESCE(
            migration_report #> '{zones000198,byFurnitureType}',
            by_furniture_type || jsonb_build_object('superior', by_furniture_type -> 'inferior')),
-       offered = COALESCE((migration_report #>> '{zones000198,offered}')::boolean, offered),
+       -- A style made default after the upgrade must stay offered.
+       offered = is_default OR COALESCE((migration_report #>> '{zones000198,offered}')::boolean, offered),
        migration_report = NULLIF(migration_report - 'zones000198', '{}'::jsonb);
 
 ALTER TABLE grip_styles DROP COLUMN IF EXISTS zone;

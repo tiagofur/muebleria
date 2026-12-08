@@ -486,8 +486,22 @@ func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringRes
 		}
 		snapshot = effective
 	}
-	if module != nil && strings.TrimSpace(module.FurnitureType) != "" {
-		ftype = module.FurnitureType
+	if module != nil {
+		if ftype = strings.TrimSpace(module.FurnitureType); ftype == "" {
+			ftype = "inferior"
+		}
+	}
+	// #1784: without an instance id the copy is the design's first furniture's.
+	// An exception of the other zone says nothing about this module, so the
+	// project's grip governs it.
+	if strings.TrimSpace(req.Furniture.FurnitureInstanceID) == "" && snapshot != nil {
+		if _, covered := snapshot.Recipes[ftype]; !covered {
+			grip, gripErr := s.Store.GetProjectGrip(r.Context(), facadeState.ProjectID)
+			if gripErr != nil {
+				return nil, nil, nil, &designOpeningResolveFailure{code: "DESIGN_UNKNOWN", message: "el agarre del proyecto no está disponible"}
+			}
+			snapshot = grip.Snapshot
+		}
 	}
 	if snapshot == nil {
 		return nil, nil, nil, nil

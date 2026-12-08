@@ -408,7 +408,7 @@
   function askIfUnknown(projectId, record, instanceIds) {
     if (!record.grip || record.loadStatus !== 'ready' || record.stale || inflight[projectId]) return;
     var unknown = instanceIds.filter(function (id) {
-      return !askedFor[projectId + '|' + id] && !reportItemFor(record, id) && !notApplicable(record, id);
+      return !askedFor[projectId + '|' + id] && !typeEntryFor(record, id) && !notApplicable(record, id);
     });
     if (unknown.length === 0) return;
     unknown.forEach(function (id) { askedFor[projectId + '|' + id] = true; });
@@ -422,7 +422,7 @@
     var record = projectId && state[projectId];
     if (!record || !record.grip) return false;
     if (notApplicable(record, instanceId)) return true;
-    return !!inflight[projectId] && !!askedFor[projectId + '|' + instanceId] && !reportItemFor(record, instanceId);
+    return !!inflight[projectId] && !!askedFor[projectId + '|' + instanceId] && !typeEntryFor(record, instanceId);
   }
 
   // ————— superficie 2: un mueble — tarjeta «Agarre» —————
@@ -432,6 +432,19 @@
     var items = grip && grip.report && grip.report.items ? grip.report.items : [];
     for (var i = 0; i < items.length; i++) {
       if (items[i].furnitureInstanceId === furnitureInstanceId) return items[i];
+    }
+    return null;
+  }
+
+  /** Lo que el reporte sabe del tipo de un mueble: su ítem, o la entrada de
+   * un mueble que todavía no tiene agarre. */
+  function typeEntryFor(record, furnitureInstanceId) {
+    var item = reportItemFor(record, furnitureInstanceId);
+    if (item) return item;
+    var grip = record && record.grip;
+    var list = (grip && grip.report && grip.report.withoutGrip) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].furnitureInstanceId === furnitureInstanceId) return list[i];
     }
     return null;
   }
@@ -468,7 +481,8 @@
     }
     var snapshot = record.grip && record.grip.snapshot ? record.grip.snapshot : {};
     var overrideSnapshot = overrideSnapshotFor(record, instanceId);
-    var zone = item ? zoneOfType(item.furnitureType) : null;
+    var typed = typeEntryFor(record, instanceId);
+    var zone = typed ? zoneOfType(typed.furnitureType) : null;
     var selectedStyleId = snapshotStyleId(overrideSnapshot, zone) || projectStyleId(record.grip, zone);
     var headline = isOverride
       ? 'Excepción de este mueble: <strong>' + esc(snapshotName(overrideSnapshot, zone) || '—') + '</strong>'
@@ -590,8 +604,8 @@
   /** Los muebles del lote a los que un agarre de esa zona puede aplicarse. */
   function membersOfZone(record, members, zone) {
     return members.filter(function (member) {
-      var item = reportItemFor(record, member.furnitureInstanceId);
-      return !!item && zoneOfType(item.furnitureType) === zone;
+      var typed = typeEntryFor(record, member.furnitureInstanceId);
+      return !!typed && zoneOfType(typed.furnitureType) === zone;
     });
   }
 
