@@ -589,9 +589,10 @@ test('«Ajustar» selects the placed furniture on each lane', () => {
   assert.strictEqual(connected.__calls.bridge.length, 0);
   runToastAction(connected, 'Ajustar');
   assert.deepStrictEqual(connected.__calls.bridge, [
-    { fn: 'select_project_furniture', payload: { furnitureInstanceId: 'fi-1' } }
+    { fn: 'select_project_furniture', payload: { furnitureInstanceId: 'fi-1', openInspector: true } }
   ]);
-  assert.deepStrictEqual(connected.__calls.switchTab, ['inspector']);
+  assert.deepStrictEqual(connected.__calls.switchTab, [],
+    'the host opens the Inspector, and only when it could select the furniture');
 });
 
 test('opening another furniture ends the live preview of the previous one', () => {

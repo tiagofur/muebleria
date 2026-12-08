@@ -20,8 +20,8 @@
 // recorded-position restore for unplaced cards (durable per-file position
 // journal — the same restore button and bridge command), the shared #469
 // placement-preview result
-// handlers for the Project lane (the catalog lane's repeat state + re-arm
-// live in js/granete-configurator.js and are consumed call-time), the
+// handlers for the Project lane (the catalog lane's re-arm
+// lives in js/granete-configurator.js and is consumed call-time), the
 // failure copy tables (PF_ERROR_COPY + pfPlaceFailureMessage), the host
 // save-awareness banner and the panel lifecycle (no pre-render: the panel
 // loads when the Proyecto tab first becomes visible; refresh/retry/sync
@@ -62,7 +62,7 @@
 //
 // Does NOT own: model binding / pairing / publish / validation state
 // (GraneteUI.modelBinding), Commercial Projection/Bootstrap state, the
-// catalog placement intent / #469 repeat state (GraneteUI.configurator),
+// catalog placement intent (GraneteUI.configurator),
 // handleCreateProjectFurnitureResult (js/granete-configurator.js — the
 // insert button's legacy connected fallback; GraneteDialog delegates),
 // Inspector selection, Library browsing, materials/finish selection,
@@ -797,8 +797,8 @@
   // #469 — the shared placement tool activated (or refused host-side).
   // While the preview follows the cursor the entry point stays honest:
   // nothing is placed until the viewport click. Serves BOTH lanes: the
-  // Project buttons above and the catalog entry point, whose repeat
-  // state + re-arm live in js/granete-configurator.js (#848 C4.4).
+  // Project buttons above and the catalog entry point, whose re-arm
+  // lives in js/granete-configurator.js (#848 C4.4).
   function handlePlacementPreviewStarted(result) {
     result = result || {};
     if (result.ok) {

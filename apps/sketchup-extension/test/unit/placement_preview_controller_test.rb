@@ -869,6 +869,23 @@ class PlacementPreviewControllerTest < Minitest::Test
     refute_nil active_preview_session
   end
 
+  # «Ajustar» opens the Inspector only over a furniture it could select.
+  def test_select_project_furniture_opens_the_inspector_only_when_selected
+    begin_preview(FI_1)
+    click(active_tool)
+    select = lambda do |fi_id|
+      @dialog.callbacks.fetch('select_project_furniture').call(
+        nil, JSON.generate('furnitureInstanceId' => fi_id, 'openInspector' => true)
+      )
+    end
+
+    select.call(FI_2)
+    assert_empty bridge_scripts('activateInspectorTab')
+
+    select.call(FI_1)
+    assert_equal 1, bridge_scripts('activateInspectorTab').length
+  end
+
   def test_catalog_composition_change_between_preview_and_click_fails_closed
     stub_create_instance
     @dialog.callbacks.fetch('begin_catalog_placement_preview').call(

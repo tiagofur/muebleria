@@ -407,6 +407,7 @@ tests.push(() => {
   el(sandbox, 'library-cards-grid').children[0].click();
   el(sandbox, 'btn-insert').click();
   sandbox.window.GraneteDialog.onPlacementPreviewStarted({ ok: true, definitionId: 'def-1' });
+  sandbox.setTimeout = () => 0; // keep the toast up (this mock runs timers at once)
   sandbox.window.GraneteDialog.onCreateProjectFurnitureResult(
     { ok: true, code: 'placed', instanceId: 'fi-1' });
 
@@ -415,6 +416,12 @@ tests.push(() => {
   assert.equal(el(sandbox, 'library-browser-view').style.display, 'block', 'back to the Library list');
   const buttons = el(sandbox, 'toast-message').children.slice(-2);
   assert.deepEqual(buttons.map((b) => b.textContent), ['Insertar otro igual', 'Ajustar']);
+
+  // Opening a furniture retires the offer: it belongs to the previous one.
+  const toastEl = el(sandbox, 'toast-message');
+  assert.ok(/has-actions/.test(toastEl.className));
+  el(sandbox, 'library-cards-grid').children[0].click();
+  assert.equal(toastEl.className, 'toast');
 
   buttons[0].click();
   assert.equal(begins().length, 2);

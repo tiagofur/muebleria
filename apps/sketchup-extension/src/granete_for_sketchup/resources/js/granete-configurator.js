@@ -9,7 +9,7 @@
 //   measures/pieces summary dock
 // - registered-measures display/restore
 // - the catalog placement intent: insert button state, idempotency key,
-//   #469 preview payload + repeat loop, and the insert result handlers
+//   #469 preview payload + single-placement follow-ups, and the insert result handlers
 //   (onInsertionResult; onCreateProjectFurnitureResult — the connected
 //   catalog-lane result used by BOTH the canonical #469 preview commit
 //   (PlacementPreviewBridge#handle_commit_catalog_preview) and the legacy
@@ -1137,8 +1137,8 @@
         var instanceId = result.instanceId;
         finishPlacement("✓ Mueble creado y agregado al proyecto.",
           instanceId && window.sketchup.select_project_furniture ? function () {
-            window.sketchup.select_project_furniture(JSON.stringify({ furnitureInstanceId: instanceId }));
-            deps.switchTab("inspector");
+            window.sketchup.select_project_furniture(
+              JSON.stringify({ furnitureInstanceId: instanceId, openInspector: true }));
           } : null);
         deps.requestProjectFurniture();
         return;

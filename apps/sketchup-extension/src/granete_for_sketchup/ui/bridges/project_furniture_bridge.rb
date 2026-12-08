@@ -24,7 +24,7 @@ module Granete
           dialog.add_action_callback('remove_project_furniture') do |_c, p|
             handle_remove_project_furniture(dialog, p)
           end
-          dialog.add_action_callback('select_project_furniture') { |_c, p| handle_select_project_furniture(p) }
+          dialog.add_action_callback('select_project_furniture') { |_c, p| handle_select_project_furniture(dialog, p) }
           dialog.add_action_callback('validate_managed_furniture_identity') do
             handle_validate_managed_furniture_identity(dialog)
           end
@@ -251,7 +251,9 @@ module Granete
         end
 
         # Focus an already-placed unit: pure viewport selection state.
-        def handle_select_project_furniture(raw_payload = nil)
+        # openInspector (the Library's «Ajustar») moves the panel there only
+        # once the unit is actually selected.
+        def handle_select_project_furniture(dialog, raw_payload = nil)
           payload = if raw_payload.is_a?(String) && !raw_payload.strip.empty?
                       JSON.parse(raw_payload)
                     else
@@ -267,6 +269,7 @@ module Granete
           if located['entity'] && model.respond_to?(:selection)
             model.selection.clear
             model.selection.add(located['entity'])
+            execute_bridge(dialog, 'activateInspectorTab', {}) if payload['openInspector']
             @logger.info('project_furniture_selected', furniture_instance_id: fi_id)
           else
             @logger.warn('project_furniture_select_rejected', furniture_instance_id: fi_id)
