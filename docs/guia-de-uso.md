@@ -833,6 +833,9 @@ entregar el diseño al taller desde ahí.
    sesión con tu cuenta.
 2. Abrí **Biblioteca** en el panel: trae los muebles de tu taller.
 3. Insertá el mueble: el motor dibuja tableros, herrajes y aperturas.
+   Cada clic en el modelo coloca **un** mueble y el panel vuelve a la lista
+   de la Biblioteca. El aviso ofrece **Insertar otro igual** y **Ajustar**
+   (selecciona el mueble y abre el Inspector). **Esc** cancela la vista previa.
 
 **Cómo saber que quedó bien:** el footer del panel muestra la versión de la
 extensión (`Granete para SketchUp · v…`) y la fila de sesión muestra la

@@ -9,7 +9,7 @@
 //   measures/pieces summary dock
 // - registered-measures display/restore
 // - the catalog placement intent: insert button state, idempotency key,
-//   #469 preview payload + repeat loop, and the insert result handlers
+//   #469 preview payload + single-placement follow-ups, and the insert result handlers
 //   (onInsertionResult; onCreateProjectFurnitureResult — the connected
 //   catalog-lane result used by BOTH the canonical #469 preview commit
 //   (PlacementPreviewBridge#handle_commit_catalog_preview) and the legacy
@@ -59,18 +59,14 @@
   var libUserCustomizedRoles = {};
   var catalogPresets = [];
   var catalogCreateIntentKey = null;
-  // #469 repeat placement: the last catalog intent (definition +
-  // parameters + material choices) that entered the preview flow.
-  // After a successful catalog placement the SAME preset re-begins
-  // the shared preview — each click is a FULL fresh gesture (new
-  // session, new preparation, new guards) with a FRESH idempotency
-  // key; Esc ends the loop.
+  // The last catalog intent (definition + parameters + material choices)
+  // that entered the preview flow: «Insertar otro igual» re-begins it as a
+  // FULL fresh gesture (new session, new guards, FRESH idempotency key).
   var lastCatalogPlacementPayload = null;
-  var repeatPreviewActive = false;
   // #1555 (P2 del review #1563): true while an insert/preview is dispatched
   // and its result has not arrived. The gate re-render (binding push,
   // catalog refresh, picker) must never RE-ENABLE Insert mid-flight — a
-  // second click would reset repeatPreviewActive and overwrite
+  // second click would overwrite
   // lastCatalogPlacementPayload (Ruby already refuses with preview_busy).
   var insertInFlight = false;
 
@@ -1047,19 +1043,15 @@
     return "idem-" + Date.now() + "-" + Math.random().toString(36).substring(2, 11);
   }
 
-  // #469 repeat placement — re-begins the shared preview for the SAME
-  // catalog preset after a successful placement. Every placement stays
-  // one complete fresh gesture through the same entry point: the
-  // bridge round trip guarantees the previous tool already unwound,
-  // and a FRESH idempotency key mints a distinct identity per click
-  // (retry within one gesture keeps that gesture's key). Returns
-  // false when repeat is not possible (no callback / no payload) —
-  // the caller then keeps the normal one-shot behavior.
-  function beginRepeatCatalogPreview() {
-    if (!lastCatalogPlacementPayload) return false;
-    if (!window.sketchup || !window.sketchup.begin_catalog_placement_preview) return false;
+  function canPreviewSameAgain() {
+    return !!(lastCatalogPlacementPayload && window.sketchup &&
+      window.sketchup.begin_catalog_placement_preview);
+  }
 
-    repeatPreviewActive = true;
+  // #469 repeat placement, on request only (#1782): the SAME preset as a
+  // fresh gesture. A retry within one gesture keeps that gesture's key.
+  function beginSameCatalogPreview() {
+    if (!canPreviewSameAgain()) return;
     insertInFlight = true;
     btnInsert.disabled = true;
     btnInsert.innerHTML = deps.icon("clock") + "<span>Vista previa en el modelo…</span>";
@@ -1067,7 +1059,29 @@
     var payload = Object.assign({}, lastCatalogPlacementPayload);
     payload.idempotencyKey = getOrCreateCatalogIntentKey();
     window.sketchup.begin_catalog_placement_preview(JSON.stringify(payload));
-    return true;
+  }
+
+  // One click places one furniture (#1782): the panel goes back to the
+  // Library list (search and category survive) and the success toast offers
+  // the explicit follow-ups.
+  function finishPlacement(message, adjust) {
+    var actions = [];
+    if (canPreviewSameAgain()) actions.push({ label: "Insertar otro igual", run: beginSameCatalogPreview });
+    if (adjust) actions.push({ label: "Ajustar", run: adjust });
+    activeLibDef = null;
+    showBrowserView();
+    deps.showToast("success", message, actions);
+  }
+
+  // A live preview belongs to one furniture: opening
+  // another ends it, or its Insert button would stay held. The host answers
+  // preview_cancelled, which re-arms the button.
+  function endPreviewOfAnotherDefinition(def) {
+    if (!insertInFlight || !lastCatalogPlacementPayload) return;
+    if (lastCatalogPlacementPayload.definitionId ===
+        (def.furniture_definition_id || def.furnitureDefinitionId)) return;
+    if (!window.sketchup || !window.sketchup.cancel_catalog_placement_preview) return;
+    window.sketchup.cancel_catalog_placement_preview();
   }
 
   function onInsertionResult(result) {
@@ -1084,18 +1098,18 @@
       }
       if (result.placed_via_preview) {
         // #469: the click already placed the furniture at its final
-        // position — no Move handoff exists to advertise. Repeat
-        // placement: the same preset previews again for the next
-        // click (each one its own fresh local unit); Esc ends it.
-        deps.showToast("success", "✓ Mueble " + (result.name || "") + " insertado" + detail + ".");
-        beginRepeatCatalogPreview();
+        // position — no Move handoff exists to advertise.
+        var ref = result.instance_id;
+        finishPlacement("✓ Mueble " + (result.name || "") + " insertado" + detail + ".",
+          ref && window.sketchup && window.sketchup.select_furniture ? function () {
+            window.sketchup.select_furniture(JSON.stringify({ furnitureInstanceRef: ref }));
+          } : null);
       } else {
         // Legacy origin-first fallback: the Move handoff is real.
         deps.showToast("success", "✓ Mueble " + (result.name || "") + " insertado" + detail +
           ". Quedó seleccionado: movelo a su lugar (tecla M).");
       }
     } else {
-      repeatPreviewActive = false;
       deps.showToast("error", deps.parameterIssueMessage(result, "No se pudo insertar el mueble."));
     }
   }
@@ -1119,11 +1133,13 @@
       }
       if (result.code === "pending_position") {
         deps.showToast("info", "✓ Mueble agregado al proyecto: ubicalo con la herramienta Mover y confirmá su posición final en la pestaña Proyecto.");
-      } else if (beginRepeatCatalogPreview()) {
-        // #469 repeat placement: the same preset previews again —
-        // each further click mints its own FurnitureInstance. Stay on
-        // the library for the loop; Esc ends it.
-        deps.showToast("success", "✓ Mueble creado y agregado al proyecto.");
+      } else if (canPreviewSameAgain()) {
+        var instanceId = result.instanceId;
+        finishPlacement("✓ Mueble creado y agregado al proyecto.",
+          instanceId && window.sketchup.select_project_furniture ? function () {
+            window.sketchup.select_project_furniture(
+              JSON.stringify({ furnitureInstanceId: instanceId, openInspector: true }));
+          } : null);
         deps.requestProjectFurniture();
         return;
       } else {
@@ -1137,7 +1153,6 @@
       deps.switchTab("project");
       deps.requestProjectFurniture();
     } else {
-      repeatPreviewActive = false;
       deps.showToast("error", deps.pfPlaceFailureMessage(result));
     }
   }
@@ -1178,7 +1193,6 @@
     if (!activeLibDef || designDefaultsPending) return;
     btnInsert.disabled = true;
     insertInFlight = true;
-    repeatPreviewActive = false; // a manual begin is never a repeat
 
     var isConnected = deps.isModelConnected();
 
@@ -1267,6 +1281,9 @@
     // hand-off (was the inline showConfiguratorView entry point).
     open: function (def) {
       requireDeps();
+      // A stale «Insertar otro igual» must not act over another furniture.
+      if (typeof deps.dismissToast === "function") deps.dismissToast();
+      endPreviewOfAnotherDefinition(def);
       showConfiguratorView(def);
     },
 
@@ -1332,14 +1349,6 @@
       insertInFlight = false;
       btnInsert.disabled = false;
       updateLibraryInsertButton();
-    },
-
-    isRepeatPreviewActive: function () {
-      return repeatPreviewActive;
-    },
-
-    cancelRepeatPreview: function () {
-      repeatPreviewActive = false;
     },
 
     getIntentKey: function () {

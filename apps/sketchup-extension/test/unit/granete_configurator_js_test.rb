@@ -31,8 +31,8 @@ class GraneteConfiguratorJsTest < Minitest::Test
                     'configurator harness must keep covering registration, open/close, ' \
                     'active definition identity, preview + fallback, default params and edits, ' \
                     'registered measures, presets, summary, material choices snapshot, ' \
-                    'insert labels, the catalog placement payload with idempotency, the #469 ' \
-                    'repeat loop, cancel/re-arm and the legacy fallbacks'
+                    'insert labels, the catalog placement payload with idempotency, the ' \
+                    'single placement follow-ups (#1782), cancel/re-arm and the legacy fallbacks'
   end
 
   def test_configurator_implementation_lives_in_granete_configurator_js_with_contract_header
@@ -45,7 +45,6 @@ class GraneteConfiguratorJsTest < Minitest::Test
     assert_includes source, 'var catalogPresets = [];'
     assert_includes source, 'var catalogCreateIntentKey = null;'
     assert_includes source, 'var lastCatalogPlacementPayload = null;'
-    assert_includes source, 'var repeatPreviewActive = false;'
     # Explicit injected dependencies — no duplicated inline helpers
     # (param/material forms and summaries stay shared with the Inspector).
     %w[icon showToast createFurniturePlaceholderSvg getDefaultParams renderParamForm
@@ -94,14 +93,14 @@ class GraneteConfiguratorJsTest < Minitest::Test
     # orchestration may remain inline.
     html = File.read(DIALOG_HTML, encoding: 'UTF-8')
     ['var activeLibDef', 'var libParams =', 'var libMaterialChoices', 'var catalogPresets',
-     'var catalogCreateIntentKey', 'var lastCatalogPlacementPayload', 'var repeatPreviewActive',
+     'var catalogCreateIntentKey', 'var lastCatalogPlacementPayload',
      'function showLibraryView(', 'function showConfiguratorView(',
      'function renderConfiguratorPreview(', 'function updateLibraryInsertButton(',
      'function bindLibraryParamForm(', 'function registeredMeasureParams(',
      'function renderRegisteredMeasuresButton(', 'function renderPresetChips(',
      'function updateLibrarySummary(', 'function getOrCreateCatalogIntentKey(',
      'function clearCatalogIntentKey(', 'function generateIdempotencyKey(',
-     'function beginRepeatCatalogPreview(', 'function handleCreateProjectFurnitureResult('].each do |symbol|
+     'function beginSameCatalogPreview(', 'function handleCreateProjectFurnitureResult('].each do |symbol|
       refute_includes html, symbol,
                       "configurator implementation symbol #{symbol} belongs in granete-configurator.js"
     end
@@ -131,8 +130,6 @@ class GraneteConfiguratorJsTest < Minitest::Test
     project_furniture_js = File.expand_path('../../src/granete_for_sketchup/resources/js/' \
                                             'granete-project-furniture.js', __dir__)
     pf_source = File.read(project_furniture_js, encoding: 'UTF-8')
-    assert_includes pf_source, 'window.GraneteUI.configurator.isRepeatPreviewActive()'
-    assert_includes pf_source, 'window.GraneteUI.configurator.cancelRepeatPreview()'
     assert_includes pf_source, 'window.GraneteUI.configurator.rearmInsertButton()'
     # Selection/material routing reads the module's exact presence
     # semantics, not a duplicated definition copy. Both reads moved into

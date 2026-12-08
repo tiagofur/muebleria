@@ -187,7 +187,7 @@ class ApplicationTest < Minitest::Test
     expected_callbacks = %w[
       adopt_binding_base apply_design_defaults apply_project_grip_furniture apply_project_grip_style authoring_mutation
       begin_catalog_placement_preview begin_placement_preview
-      bootstrap_project_design cancel_placement_instance clear_selection
+      bootstrap_project_design cancel_catalog_placement_preview cancel_placement_instance clear_selection
       close_all_doors close_dialog component_viewport_move
       confirm_placement_instance
       connect_model connect_with_code create_project_furniture delete_selected_furniture dialog_ready
