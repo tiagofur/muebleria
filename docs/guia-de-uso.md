@@ -792,7 +792,10 @@ hueco normal.
 aunque la obra use gola: no se dibuja, no se recorta y no se cotiza. Lo que
 cuenta es que el mueble tenga un componente de tipo **Puerta** o **Frente de
 cajón** (o con rol de material **FRENTE**), sin importar su código ni su
-nombre. Un nicho entre dos bajos con gola **corta la corrida**.
+nombre. Un nicho entre dos bajos con gola **corta la corrida**. Al
+seleccionarlo en SketchUp no aparecen las tarjetas **Agarre** ni **Cortar la
+gola** (si lo elegís junto a otros muebles, queda fuera del cambio en lote), y
+en la web su ficha dice **«No aplica: sin puertas ni cajones»**.
 
 **Acortar el techo (#1688):** en el editor del perfil, el efecto
 **«Acortar el techo o mover el manguete frontal»** sólo tiene sentido con el

@@ -72,6 +72,12 @@
       hide();
       return;
     }
+    // #1723: a furniture without fronts has no gola to cut.
+    var grip = window.GraneteUI.grip;
+    if (grip && grip.hiddenFor && grip.hiddenFor(context.furnitureInstanceId)) {
+      hide();
+      return;
+    }
     var editable = !deps.canEdit || deps.canEdit(context);
     var breaks = canonical(context.gripRunBreaks);
     body.innerHTML = "";

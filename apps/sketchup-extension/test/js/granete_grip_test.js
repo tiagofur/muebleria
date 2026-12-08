@@ -348,4 +348,47 @@ test('razones: el mapa del taller nombra la acción y el lugar (sin códigos cru
   assert.ok(!grip.reasonText('GRIP_PROFILE_UNUSABLE').includes('GRIP_'), 'no raw code in the copy');
 });
 
+// #1723 — a niche (no door or drawer front) is offered no grip.
+function connectedWith(report) {
+  const box = buildSandbox();
+  box.grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });
+  const served = okGrip(STYLE_ID, [], report.items);
+  served.report.notApplicableFurnitureInstanceIds = report.notApplicable;
+  answerGet(box.grip, box.bridgeCalls, { status: 'ok', grip: served, styles: stylesList() });
+  return box;
+}
+
+test('nicho: sin puertas ni cajones no hay tarjeta de Agarre ni corte de gola', () => {
+  const { grip, registry, bridgeCalls } = connectedWith({ items: [], notApplicable: [INSTANCE] });
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  assert.strictEqual(registry['inspector-grip-card'].style.display, 'none');
+  assert.strictEqual(grip.hiddenFor(INSTANCE), true);
+  assert.strictEqual(bridgeCalls.length, 1, 'a declared niche asks nothing more');
+});
+
+test('mueble nuevo para el reporte: se re-lee una vez y la tarjeta espera la respuesta', () => {
+  const { grip, registry, bridgeCalls } = connectedWith({ items: [resolvedItem()], notApplicable: [] });
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE_B });
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE_B });
+  assert.strictEqual(bridgeCalls.length, 2, 'exactly one re-read');
+  assert.strictEqual(registry['inspector-grip-card'].style.display, 'none', 'no flash while unknown');
+  const served = okGrip(STYLE_ID, [], [resolvedItem()]);
+  served.report.notApplicableFurnitureInstanceIds = [];
+  grip.onProjectGrip({ requestId: bridgeCalls[1].payload.requestId, projectId: PROJECT, status: 'ok', grip: served, styles: stylesList() });
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE_B });
+  assert.strictEqual(registry['inspector-grip-card'].style.display, 'block', 'still unknown after the re-read: offered as before');
+  assert.strictEqual(bridgeCalls.length, 2, 'never loops');
+});
+
+test('lote: los nichos quedan fuera y un lote sólo de nichos no muestra el bloque', () => {
+  const mixed = connectedWith({ items: [resolvedItem()], notApplicable: [INSTANCE_B] });
+  mixed.grip.renderBatchBlock([{ furnitureInstanceId: INSTANCE }, { furnitureInstanceId: INSTANCE_B }]);
+  const html = mixed.registry['inspector-batch-grip'].innerHTML;
+  assert.ok(html.includes('al mueble del lote'), 'only the fronted one counts');
+  assert.ok(html.includes('1 sin puertas ni cajones queda fuera'), 'says who is left out');
+  const niches = connectedWith({ items: [], notApplicable: [INSTANCE, INSTANCE_B] });
+  niches.grip.renderBatchBlock([{ furnitureInstanceId: INSTANCE }, { furnitureInstanceId: INSTANCE_B }]);
+  assert.strictEqual(niches.registry['inspector-batch-grip-card'].style.display, 'none');
+});
+
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-grip.js' }));

@@ -37,6 +37,9 @@ type projectGripOverridePayload struct {
 
 type projectGripReportPayload struct {
 	Items []projectGripReportItem `json:"items"`
+	// #1723: furniture without door or drawer fronts takes no grip, so no
+	// surface offers it one. They carry no item.
+	NotApplicableFurnitureInstanceIDs []string `json:"notApplicableFurnitureInstanceIds,omitempty"`
 }
 
 type projectGripReportItem struct {
@@ -320,6 +323,10 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 	report := &projectGripReportPayload{Items: make([]projectGripReportItem, 0, len(summaries))}
 	for _, summary := range summaries {
 		instance := summary.Instance
+		if !gripAppliesToSummary(catalog, summary, lineage[instance.ID], levelChoices) {
+			report.NotApplicableFurnitureInstanceIDs = append(report.NotApplicableFurnitureInstanceIDs, instance.ID)
+			continue
+		}
 		snapshot := domain.EffectiveGripSnapshot(grip.OverrideFor(instance.ID), grip.Snapshot)
 		if snapshot == nil {
 			continue
@@ -381,7 +388,6 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 			layout.State = "blocked"
 			layout.Reason = workshopBlockedReason(stackErr.Error())
 		} else if resolution == nil {
-			// #1723: no door or drawer front — the grip does not apply.
 			item.Applied = nil
 			layout.State = "resolved"
 			layout.Rows = []engine.OpeningEdgeStackResolvedRow{}
@@ -403,6 +409,26 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 		report.Items = append(report.Items, item)
 	}
 	return report
+}
+
+// gripAppliesToSummary is engine.OpeningGripApplies over one unit of the
+// report (#1723). What cannot be read stays applicable: the card is only
+// withheld when the server knows the furniture has no front.
+func gripAppliesToSummary(catalog domain.Catalog, summary storage.FurnitureInstanceSummary, lineage storage.GripLineageChoices, levelChoices map[string]string) bool {
+	module := catalogModuleByID(catalog, summary.Instance.FurnitureDefinitionID)
+	if module == nil {
+		return true
+	}
+	dims := engine.LayoutDims{WidthMm: module.WidthMm, HeightMm: module.HeightMm, DepthMm: module.DepthMm}
+	if d := summary.DisplayDims; d != nil {
+		dims = engine.LayoutDims{WidthMm: d.WidthMm, HeightMm: d.HeightMm, DepthMm: d.DepthMm}
+	}
+	choices := summary.DisplayMaterialChoices
+	if choices == nil {
+		choices = composeGripLineageChoices(*module, catalog, lineage, levelChoices)
+	}
+	applies, err := engine.OpeningGripApplies(*module, catalog, dims, choices, lineage.Parameters)
+	return err != nil || applies
 }
 
 // catalogModuleByID finds one catalog module (nil = unknown).

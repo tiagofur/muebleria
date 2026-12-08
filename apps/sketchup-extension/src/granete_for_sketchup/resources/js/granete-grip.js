@@ -23,6 +23,7 @@
   var state = {};
   var inflight = {};
   var appliedInflight = {};
+  var askedFor = {}; // projectId|instanceId ya re-leídos (una sola vez)
   var boundProjectId = '';
   var expandedFor = null; // 'project' | furnitureInstanceId con las filas abiertas
   var deps = {
@@ -355,6 +356,38 @@
     bindCommonActions(body, projectId);
   }
 
+  // ————— muebles sin agarre (#1723) —————
+
+  /** El servidor declara qué muebles no tienen puertas ni cajones; el plugin
+   * no mira nombres ni códigos. */
+  function notApplicable(record, instanceId) {
+    var grip = record && record.grip;
+    var ids = grip && grip.report && grip.report.notApplicableFurnitureInstanceIds;
+    return !!ids && ids.indexOf(instanceId) !== -1;
+  }
+
+  /** Un mueble que el reporte cargado no nombra (recién insertado) se re-lee
+   * UNA vez, conservando lo pintado. */
+  function askIfUnknown(projectId, record, instanceIds) {
+    if (!record.grip || record.loadStatus !== 'ready' || record.stale || inflight[projectId]) return;
+    var unknown = instanceIds.filter(function (id) {
+      return !askedFor[projectId + '|' + id] && !reportItemFor(record, id) && !notApplicable(record, id);
+    });
+    if (unknown.length === 0) return;
+    unknown.forEach(function (id) { askedFor[projectId + '|' + id] = true; });
+    inflight[projectId] = 'grip-get-' + projectId + '-' + String(Date.now()) + '-' + unknown[0];
+    callRuby('get_project_grip', { requestId: inflight[projectId], projectId: projectId });
+  }
+
+  /** Sin tarjetas de gola: el mueble no la lleva, o todavía no se sabe. */
+  function hiddenFor(instanceId) {
+    var projectId = boundProject();
+    var record = projectId && state[projectId];
+    if (!record || !record.grip) return false;
+    if (notApplicable(record, instanceId)) return true;
+    return !!inflight[projectId] && !!askedFor[projectId + '|' + instanceId] && !reportItemFor(record, instanceId);
+  }
+
   // ————— superficie 2: un mueble — tarjeta «Agarre» —————
 
   function reportItemFor(record, furnitureInstanceId) {
@@ -377,9 +410,14 @@
       card.style.display = 'none';
       return;
     }
-    card.style.display = 'block';
     var record = stateFor(projectId);
     ensureLoaded(projectId);
+    askIfUnknown(projectId, record, [instanceId]);
+    if (hiddenFor(instanceId)) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
     var item = reportItemFor(record, instanceId);
     var isOverride = !!(item && item.source === 'override');
     var isBlocked = !!(item && item.layout && item.layout.state === 'blocked');
@@ -466,9 +504,21 @@
       card.style.display = 'none';
       return;
     }
-    card.style.display = 'block';
     var record = stateFor(projectId);
     ensureLoaded(projectId);
+    var connected = members.filter(function (member) {
+      return member && member.furnitureInstanceId;
+    });
+    askIfUnknown(projectId, record, connected.map(function (member) { return member.furnitureInstanceId; }));
+    var withId = connected.filter(function (member) {
+      return !notApplicable(record, member.furnitureInstanceId);
+    });
+    var leftOut = connected.length - withId.length;
+    if (leftOut > 0 && withId.length === 0) {
+      card.style.display = 'none';
+      return;
+    }
+    card.style.display = 'block';
     if (record.loadStatus === 'loading' && !record.grip) {
       container.innerHTML = skeleton();
       return;
@@ -476,11 +526,10 @@
     // The pending pick never survives a re-render or a selection change
     // (r2 A-7/B-6: it leaked across both and even across projects).
     container.removeAttribute('data-grip-pending');
-    var withId = (members || []).filter(function (member) {
-      return member && member.furnitureInstanceId && member.furnitureInstanceId !== '';
-    });
+    var scope = withId.length === 1 ? 'al mueble del lote' : 'a los ' + withId.length + ' muebles del lote';
+    var excluded = leftOut === 0 ? '' : ' ' + leftOut + ' sin puertas ni cajones ' + (leftOut === 1 ? 'queda' : 'quedan') + ' fuera.';
     var html = errorLine(record) + staleBanner(record) +
-      '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">La excepción se aplica a los ' + withId.length + ' muebles del lote en una sola operación.</p>' +
+      '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">La excepción se aplica ' + scope + ' en una sola operación.' + excluded + '</p>' +
       styleRows(record, null, 'batch');
     container.innerHTML = html;
     bindCommonActions(container, projectId);
@@ -489,10 +538,10 @@
       bindRowKeyboard(picks[i], container);
       picks[i].addEventListener('click', function () {
         container.setAttribute('data-grip-pending', this.getAttribute('data-grip-style'));
-        updateBatchGripFooter(projectId, members);
+        updateBatchGripFooter(projectId, withId);
       });
     }
-    updateBatchGripFooter(projectId, members);
+    updateBatchGripFooter(projectId, withId);
   }
 
   function updateBatchGripFooter(projectId, members) {
@@ -520,7 +569,7 @@
     var withId = (members || []).filter(function (member) {
       return member && member.furnitureInstanceId && member.furnitureInstanceId !== '';
     });
-    footer.textContent = 'Aplicar a ' + withId.length + ' muebles';
+    footer.textContent = 'Aplicar a ' + withId.length + (withId.length === 1 ? ' mueble' : ' muebles');
     footer.onclick = function () {
       var overrides = withId.map(function (member) {
         return { furnitureInstanceId: member.furnitureInstanceId, gripStyleId: pending };
@@ -615,10 +664,11 @@
     undo: undo,
     redo: redo,
     reload: reload,
+    hiddenFor: hiddenFor,
     sentenceFor: sentenceFor,
     reasonText: reasonText,
     boundProjectId: boundProject,
     // prueba: reset del estado por proyecto entre casos
-    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; boundProjectId = ''; expandedFor = null; }
+    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; }
   };
 })();

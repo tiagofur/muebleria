@@ -13,6 +13,7 @@ import type {
 } from '@granete/storage';
 import {
   ProjectFurnitureScreen,
+  gripProvenanceLines,
   projectFurnitureQueryKeys,
   type ProjectFurnitureContextState,
 } from './ProjectFurnitureScreen';
@@ -914,5 +915,18 @@ describe('#1203 P1 — «Sin diseño» elegido se respeta, el default sólo llen
     for (const [call] of onContextChange.mock.calls) {
       expect((call as ProjectFurnitureContextState).designContextKind).toBe('none');
     }
+  });
+});
+
+// #1723: a furniture without door or drawer fronts takes no grip.
+describe('gripProvenanceLines sin frentes', () => {
+  const grip = {
+    snapshot: { styleId: 'st-1', styleName: 'Gola italiana', recipes: {} },
+    report: { items: [], notApplicableFurnitureInstanceIds: ['fi-niche'] },
+  };
+
+  it('dice que no aplica en vez de heredar el estilo del proyecto', () => {
+    expect(gripProvenanceLines(grip, 'fi-niche', false)).toEqual({ state: 'not_applicable' });
+    expect(gripProvenanceLines(grip, 'fi-door', false)).toMatchObject({ state: 'resolved' });
   });
 });
