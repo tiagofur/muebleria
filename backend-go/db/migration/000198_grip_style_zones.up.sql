@@ -61,7 +61,13 @@ BEGIN
             END IF;
         END LOOP;
 
-        -- Every organization offers both upper choices.
+        -- Every organization offers both upper choices. A hidden plain
+        -- handle has no numbers to revive, so it is offered again.
+        UPDATE grip_styles SET offered = TRUE
+         WHERE id = (SELECT id FROM grip_styles
+                      WHERE organization_id = org.id AND zone = 'upper'
+                        AND by_furniture_type #>> '{superior,mode}' = 'handle'
+                      ORDER BY offered DESC, created_at, name, id LIMIT 1);
         IF NOT EXISTS (SELECT 1 FROM grip_styles
                         WHERE organization_id = org.id AND zone = 'upper'
                           AND by_furniture_type #>> '{superior,mode}' = 'handle') THEN
@@ -69,23 +75,37 @@ BEGIN
             VALUES (org.id, 'Jaladera', 'upper', TRUE, FALSE, '{"superior":{"mode":"handle"}}'::jsonb,
                     '{"migration":"000198","issue":1784}'::jsonb);
         END IF;
+        -- An overhang the workshop had hidden stays hidden: only an offered
+        -- one counts, otherwise the 20 mm one is offered.
         IF NOT EXISTS (SELECT 1 FROM grip_styles
-                        WHERE organization_id = org.id AND zone = 'upper'
+                        WHERE organization_id = org.id AND zone = 'upper' AND offered
                           AND by_furniture_type #>> '{superior,mode}' = 'bottom_overhang') THEN
-            INSERT INTO grip_styles (organization_id, name, zone, offered, is_default, by_furniture_type, migration_report)
-            VALUES (org.id, 'Puerta rebasada', 'upper', TRUE, FALSE,
-                    '{"superior":{"mode":"bottom_overhang","overhangMm":20}}'::jsonb,
-                    '{"migration":"000198","issue":1784}'::jsonb);
+            UPDATE grip_styles SET offered = TRUE
+             WHERE organization_id = org.id AND zone = 'upper'
+               AND by_furniture_type = '{"superior":{"mode":"bottom_overhang","overhangMm":20}}'::jsonb;
+            IF NOT FOUND THEN
+                new_name := 'Puerta rebasada';
+                suffix := 1;
+                WHILE EXISTS (SELECT 1 FROM grip_styles
+                               WHERE organization_id = org.id AND zone = 'upper' AND name = new_name) LOOP
+                    suffix := suffix + 1;
+                    new_name := 'Puerta rebasada ' || suffix;
+                END LOOP;
+                INSERT INTO grip_styles (organization_id, name, zone, offered, is_default, by_furniture_type, migration_report)
+                VALUES (org.id, new_name, 'upper', TRUE, FALSE,
+                        '{"superior":{"mode":"bottom_overhang","overhangMm":20}}'::jsonb,
+                        '{"migration":"000198","issue":1784}'::jsonb);
+            END IF;
         END IF;
 
-        -- Upper default: the overhang style (the workshop's number when it
-        -- already had one, 20 mm otherwise).
+        -- Upper default: the offered overhang style (the workshop's number
+        -- when it offered one, 20 mm otherwise).
         SELECT id INTO default_id FROM grip_styles
-         WHERE organization_id = org.id AND zone = 'upper'
+         WHERE organization_id = org.id AND zone = 'upper' AND offered
            AND by_furniture_type #>> '{superior,mode}' = 'bottom_overhang'
-         ORDER BY offered DESC, created_at, name, id
+         ORDER BY created_at, name, id
          LIMIT 1;
-        UPDATE grip_styles SET is_default = TRUE, offered = TRUE WHERE id = default_id;
+        UPDATE grip_styles SET is_default = TRUE WHERE id = default_id;
     END LOOP;
 END $$;
 

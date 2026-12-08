@@ -22944,6 +22944,7 @@
               "items"
             ],
             "properties": {
+              "withoutGrip": {"type": "array", "description": "#1784: furniture with fronts but no grip yet; its type decides which zone it may take.", "items": {"type": "object", "additionalProperties": false, "required": ["furnitureInstanceId", "furnitureType"], "properties": {"furnitureInstanceId": {"type": "string"}, "furnitureType": {"type": "string"}}}},
               "notApplicableFurnitureInstanceIds": {
                 "type": "array",
                 "description": "Furniture without door or drawer fronts: it takes no grip, so no surface offers it one (#1723).",

@@ -170,3 +170,46 @@ func TestGripZonesAreIndependent(t *testing.T) {
 		t.Fatalf("override from the other zone: %v", err)
 	}
 }
+
+// Hidden styles: a hidden overhang number is not revived, both upper choices
+// end up offered, and the down survives a hidden style made default later.
+func TestGripZonesMigrationKeepsHiddenNumbersHidden(t *testing.T) {
+	ctx := context.Background()
+	pool := multiOrgFreshMigrationDB(t)
+	identityApplyThrough(t, pool, 197)
+	const org = "aaaaaaaa-0000-0000-0000-000000001786"
+	if _, err := pool.Exec(ctx, `INSERT INTO organizations (id, name, slug, status) VALUES ($1, 'Taller 1786', 'taller-1786', 'provisioning')`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE grip_styles SET offered = FALSE, is_default = FALSE WHERE organization_id = $1 AND name = 'Jaladera'`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO grip_styles (organization_id, name, offered, is_default, by_furniture_type) VALUES
+		($1, 'Gola', TRUE, TRUE, '{"inferior":{"mode":"gola","topProfileId":"p"},"superior":{"mode":"gola","topProfileId":"p"},"alto":{"mode":"handle"}}'),
+		($1, 'Rebase 55', FALSE, FALSE, '{"inferior":{"mode":"handle"},"superior":{"mode":"bottom_overhang","overhangMm":55},"alto":{"mode":"handle"}}')`, org); err != nil {
+		t.Fatal(err)
+	}
+
+	applyMigrationFile(t, pool, "000198_grip_style_zones.up.sql")
+
+	var handleOffered, hiddenOffered bool
+	var defaultOverhang string
+	if err := pool.QueryRow(ctx, `SELECT
+		bool_or(offered) FILTER (WHERE by_furniture_type #>> '{superior,mode}' = 'handle'),
+		bool_or(offered) FILTER (WHERE by_furniture_type #>> '{superior,overhangMm}' = '55'),
+		max(by_furniture_type #>> '{superior,overhangMm}') FILTER (WHERE is_default)
+		FROM grip_styles WHERE organization_id = $1 AND zone = 'upper'`, org).Scan(&handleOffered, &hiddenOffered, &defaultOverhang); err != nil {
+		t.Fatal(err)
+	}
+	if !handleOffered || hiddenOffered || defaultOverhang != "20" {
+		t.Fatalf("upper styles: handleOffered=%v hidden55Offered=%v default=%s", handleOffered, hiddenOffered, defaultOverhang)
+	}
+
+	if _, err := pool.Exec(ctx, `UPDATE grip_styles SET is_default = FALSE WHERE organization_id = $1 AND zone = 'lower'`, org); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE grip_styles SET offered = TRUE, is_default = TRUE WHERE organization_id = $1 AND zone = 'lower' AND name = 'Jaladera'`, org); err != nil {
+		t.Fatal(err)
+	}
+	applyMigrationFile(t, pool, "000198_grip_style_zones.down.sql")
+}

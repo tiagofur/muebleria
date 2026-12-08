@@ -36,3 +36,10 @@ Base `b22c10e9`, rama `feat/1784-grip-zones`. Alcance y aceptación: la issue.
 - Cotización: una alacena no compra la gola de los bajos (`TestDesignQuoteChargesNoGolaToWallCabinets`): PASS.
 - Release de ese caso mixto: sin prueba propia.
 - SketchUp real: NOT_RUN.
+
+## Revisión independiente (HEAD `3aa78757`): CHANGES_REQUESTED, dos jueces
+
+Corregido, con prueba: obras creadas desde SketchUp sin predeterminados; excepción de una zona que bloqueaba el resolve de la otra; excepciones imposibles en obras sin agarre (`report.withoutGrip`); estilos ocultos en la migración y su down.
+Corregido sin prueba propia: nombre de la alacena cuando no se eligió agarre superior; el rebase v1 toma el predeterminado superior; auditoría de los predeterminados al crear; mensaje de la fachada para diseños sólo de alacenas.
+
+Pendiente (P2, no bloquea): las capacidades v1 habilitan el rebase para todo el taller; actualizar una excepción anterior a las zonas no toca la alacena; el GET v1 mira el primer mueble del diseño; falta la prueba de release (caso mixto y alacena de obra nueva sin medidas explícitas).

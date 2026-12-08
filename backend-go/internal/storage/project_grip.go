@@ -270,9 +270,20 @@ func (s *PostgresStore) applyDefaultProjectGrip(ctx context.Context, tx pgx.Tx, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `UPDATE projects SET grip_style_id = $2, upper_grip_style_id = $3, grip_snapshot = $4
-		WHERE id::text = $1`, projectID, lowerID, upperID, encoded)
-	return err
+	if _, err := tx.Exec(ctx, `UPDATE projects SET grip_style_id = $2, upper_grip_style_id = $3, grip_snapshot = $4
+		WHERE id::text = $1`, projectID, lowerID, upperID, encoded); err != nil {
+		return err
+	}
+	return s.InsertSecurityAuditEvent(txCtx, SecurityAuditEvent{
+		EventType:      "project_grip_defaults_applied",
+		ActorUserID:    tenantActorUserID(txCtx),
+		OrganizationID: OrgFromCtx(txCtx),
+		Details: map[string]any{
+			"project_id":          projectID,
+			"grip_style_id":       lowerID,
+			"upper_grip_style_id": upperID,
+		},
+	})
 }
 
 // SetFurnitureGripOverrides sets or clears one or several furniture

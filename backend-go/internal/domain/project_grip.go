@@ -52,6 +52,14 @@ func ComposeGripSnapshot(base, zoneCopy *GripSnapshot, zone string) *GripSnapsho
 	for _, ftype := range GripZoneFurnitureTypes(zone) {
 		recipes[ftype] = zoneCopy.Recipes[ftype]
 	}
+	// #1784: wall cabinets must not be labelled with the lower style's name.
+	if zone != GripZoneUpper && composed.UpperStyleName == "" {
+		if _, covered := recipes["superior"]; covered && base != nil {
+			composed.UpperStyleName = base.StyleName
+		} else {
+			composed.UpperStyleName = "Sin elegir"
+		}
+	}
 	for _, ftype := range GripStyleFurnitureTypes {
 		if _, covered := recipes[ftype]; !covered {
 			recipes[ftype] = GripSnapshotRecipe{Mode: GripModeHandle}
