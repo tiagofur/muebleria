@@ -196,6 +196,27 @@ test('zonas: una alacena sólo ofrece agarres de alacena', () => {
   assert.ok(!body.includes('data-grip-style="' + STYLE_OTHER + '"'), 'base gola not offered');
 });
 
+test('zonas: sin agarre en el proyecto la excepción sigue disponible, por zona', () => {
+  const { grip, registry, bridgeCalls, sandbox } = buildSandbox();
+  grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });
+  const state = okGrip(STYLE_ID, [], []);
+  state.gripStyleId = null;
+  delete state.snapshot;
+  state.report = { items: [], withoutGrip: [{ furnitureInstanceId: INSTANCE, furnitureType: 'superior' }] };
+  answerGet(grip, bridgeCalls, { status: 'ok', grip: state, styles: zonedStyles() });
+  const toggle = mockNode('toggle');
+  let open = null;
+  toggle.addEventListener = (_event, fn) => { open = fn; };
+  sandbox.document.getElementById('inspector-grip-body').querySelector =
+    (selector) => (selector.includes('toggle-furniture') ? toggle : null);
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  open();
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const body = registry['inspector-grip-body'].innerHTML;
+  assert.ok(body.includes('data-grip-style="' + UPPER_ID + '"'), 'upper option offered');
+  assert.ok(!body.includes('data-grip-style="' + STYLE_OTHER + '"'), 'base gola not offered');
+});
+
 test('carga: el GET pinta el estilo en uso y las filas de opción servidas', () => {
   const { grip, registry, bridgeCalls } = buildSandbox();
   grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });

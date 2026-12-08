@@ -58,6 +58,13 @@ func TestBootstrapProjectDesignPostgres_AtomicCanonicalContextAndTenantIsolation
 	}); !errors.Is(err, domain.ErrDesignNotFound) {
 		t.Fatalf("cross-tenant binding err=%v", err)
 	}
+	// #1784: a project started from SketchUp takes both grip defaults too.
+	grip := isolationRuntimeValue(t, fixture, fixture.actorA, func(txCtx context.Context) (*storage.ProjectGrip, error) {
+		return store.GetProjectGrip(txCtx, created.Project.ID)
+	})
+	if grip.StyleID == "" || grip.UpperStyleID == "" || grip.Snapshot == nil {
+		t.Fatalf("bootstrapped project without grip defaults: %+v", grip)
+	}
 	var auditCount int
 	if err := runConnectStoreSQL(t, store.Pool, fixture.actorA, func(tx pgx.Tx) error {
 		return tx.QueryRow(context.Background(), `SELECT count(*) FROM security_audit_events WHERE event_type='sketchup_project_design_bootstrapped' AND organization_id=$1`, fixture.orgA).Scan(&auditCount)
