@@ -523,3 +523,33 @@ func TestDesignQuoteChargesNoGolaWithoutFronts(t *testing.T) {
 		t.Fatalf("a furniture without fronts bought gola: opening=%+v runs=%+v", snapshot.OpeningBOM, snapshot.GripRuns)
 	}
 }
+
+// #1784: the project's lower grip is a gola; wall cabinets take their own
+// upper grip (rebase), so they buy no profile, supports or caps and form no run.
+func TestDesignQuoteChargesNoGolaToWallCabinets(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	seedOpeningQuoteContext(t, fx)
+	multiOrgExec(t, fx.admin, `UPDATE modules SET furniture_type='superior' WHERE id='`+csModule+`';`)
+	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L en bajos", openingProfileID))
+	applyGripStyle(t, fx.store, csProject, &domain.GripStyle{
+		Name: "Rebase alacenas", Zone: domain.GripZoneUpper, Offered: true,
+		ByFurnitureType: map[string]domain.GripStyleRecipe{
+			"superior": {Mode: domain.GripModeBottomOverhang, OverhangMm: floatPtr(20)},
+		},
+	})
+	placeDesignItems(t, fx, 800)
+	var result *storage.CreateInitialQuoteRevisionResult
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		var err error
+		result, err = createDesignQuote(ctx, fx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("design-first Q1: %v", err)
+	}
+	snapshot := result.Revision.CommercialSnapshot
+	if len(snapshot.OpeningBOM) != 0 || len(snapshot.GripRuns) != 0 {
+		t.Fatalf("a wall cabinet bought the base gola: opening=%+v runs=%+v", snapshot.OpeningBOM, snapshot.GripRuns)
+	}
+}

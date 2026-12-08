@@ -18,7 +18,7 @@ Base `b22c10e9`, rama `feat/1784-grip-zones`. Alcance y aceptación: la issue.
 - [x] Web Ajustes › Agarres
 - [x] SketchUp (dos selectores, excepción por zona, versión)
 - [x] Guía de uso
-- [ ] Verificación (falta la corrida completa de `storage` y la comprobación en SketchUp real)
+- [ ] Verificación (falta la comprobación en SketchUp real)
 
 ## Decisiones tomadas al verificar
 
@@ -27,10 +27,12 @@ Base `b22c10e9`, rama `feat/1784-grip-zones`. Alcance y aceptación: la issue.
 
 ## Evidencia
 
-- `domain`, `engine`, `api`: PASS; `go build ./...` PASS.
+- `domain`, `engine`, `api`, `storage`, `tests/pilotreadiness`: PASS; `go build ./...` PASS.
 - `pnpm typecheck`, `pnpm test`, `pnpm openapi:check`: PASS.
 - `scripts/test_ci_*.py` (95) y `test_factory_*.py` (47): PASS.
 - Extensión: `bundle exec rake verify` PASS (1602 pruebas); harness JS de agarre 17 PASS.
 - Gate de navegador desechable, 7 specs de agarre: 6 PASS en la corrida conjunta; `opening-profile-members-picker` chocó ahí con un código de herraje sembrado por otro spec y pasa solo.
 - Capturas: `docs/demo/evidence/1784/`.
+- Cotización: una alacena no compra la gola de los bajos (`TestDesignQuoteChargesNoGolaToWallCabinets`): PASS.
+- Release de ese caso mixto: sin prueba propia.
 - SketchUp real: NOT_RUN.
