@@ -35,3 +35,17 @@ func TestProjectGripReportKeepsFrontedFurnitureApplicable(t *testing.T) {
 		t.Fatalf("a door furniture takes the grip: %v", report.NotApplicableFurnitureInstanceIDs)
 	}
 }
+
+// #1784: without any grip, a fronted furniture is still declared with its
+// type, so the Inspector can offer an exception of the right zone.
+func TestProjectGripReportDeclaresTypeOfUngrippedFurniture(t *testing.T) {
+	store := gripReportStore(t, gripDoorCatalog(), nil)
+	store.projectGrip.Snapshot = nil
+	srv := &Server{Store: store}
+	r := httptest.NewRequest(http.MethodGet, "/api/projects/proj-grip/grip", nil)
+	report := srv.projectGripReport(r, "proj-grip", store.projectGrip)
+	want := []projectGripReportFurniture{{FurnitureInstanceID: "fi-door-1", FurnitureType: "inferior"}}
+	if len(report.Items) != 0 || !reflect.DeepEqual(report.WithoutGrip, want) {
+		t.Fatalf("items = %+v, without grip = %+v, want %+v", report.Items, report.WithoutGrip, want)
+	}
+}
