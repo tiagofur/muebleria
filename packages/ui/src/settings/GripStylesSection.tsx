@@ -1,14 +1,15 @@
 /**
  * Ajustes › Agarres (#1533, ADR-0009 Amendment 1 §14.3/§14.7): the workshop's
- * grip styles — one recipe per furniture type (inferior/superior/alto), one
- * default. The list renders each style's summary; the editor modal holds one
- * row per furniture type (jaladera / gola / rebase) and the SERVER-computed
+ * grip styles, split in two zones (#1784): lower (inferiores and muebles
+ * altos) and upper (alacenas, no gola), each with its own default. The list
+ * renders each style's summary; the editor modal holds one row per furniture
+ * type of the style's zone (jaladera / gola / rebase) and the SERVER-computed
  * preview sentences («Mueble de 720 → puerta de 680») — React never computes
  * a formula. Every write carries If-Match; a stale version is an honest
  * conflict banner, never a silent overwrite.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Plus,
   Pencil,
@@ -37,9 +38,26 @@ const MODE_LABELS: Readonly<Record<string, string>> = {
   bottom_overhang: 'Rebase',
 };
 
-const FURNITURE_TYPES: readonly GripFurnitureTypeId[] = ['inferior', 'superior', 'alto'];
-
 const DEFAULT_OVERHANG_MM = 20;
+
+export type GripZoneId = 'lower' | 'upper';
+
+const ZONES: readonly GripZoneId[] = ['lower', 'upper'];
+
+const ZONE_LABELS: Readonly<Record<GripZoneId, string>> = {
+  lower: 'Agarre inferior (muebles bajos y altos)',
+  upper: 'Agarre superior (alacenas)',
+};
+
+const ZONE_TYPES: Readonly<Record<GripZoneId, readonly GripFurnitureTypeId[]>> = {
+  lower: ['inferior', 'alto'],
+  upper: ['superior'],
+};
+
+/** Wall cabinets never take the base cabinets' gola (the server refuses it). */
+function modesFor(zone: GripZoneId): readonly (readonly [string, string])[] {
+  return Object.entries(MODE_LABELS).filter(([mode]) => zone === 'lower' || mode !== 'gola');
+}
 
 /** One furniture type's in-editor recipe (round-trips with GripStyleRecipe). */
 interface GripEditorRow {
@@ -54,6 +72,7 @@ interface GripEditorDraft {
   id: string | null; // null = creating
   version: number; // 0 when creating
   name: string;
+  zone: GripZoneId;
   offered: boolean;
   isDefault: boolean;
   rows: Record<GripFurnitureTypeId, GripEditorRow>;
@@ -80,7 +99,7 @@ function recipeOf(style: GripStyle, ftype: string): GripStyleRecipe | undefined 
 
 function rowsOfStyle(style: GripStyle): Record<GripFurnitureTypeId, GripEditorRow> {
   const rows = {} as Record<GripFurnitureTypeId, GripEditorRow>;
-  for (const ftype of FURNITURE_TYPES) {
+  for (const ftype of ['inferior', 'superior', 'alto'] as const) {
     const recipe = recipeOf(style, ftype);
     rows[ftype] = {
       mode: recipe?.mode ?? 'handle',
@@ -121,7 +140,7 @@ export function gripStyleSummaryLines(
   style: GripStyle,
   profileCodeById: (id: string) => string,
 ): readonly string[] {
-  return FURNITURE_TYPES.map((ftype) => {
+  return ZONE_TYPES[style.zone].map((ftype) => {
     const label = FURNITURE_TYPE_LABELS[ftype];
     return `${label}: ${recipeSummary(recipeOf(style, ftype), profileCodeById)}`;
   });
@@ -130,6 +149,22 @@ export function gripStyleSummaryLines(
 export interface GripStylesSectionProps {
   readonly api: GraneteApiClient;
   readonly token: string | null;
+}
+
+/** The write body's recipes: only the types of the draft's zone. */
+function recipesOfDraft(draft: GripEditorDraft): Record<string, GripStyleRecipe> {
+  const byFurnitureType: Record<string, GripStyleRecipe> = {};
+  for (const ftype of ZONE_TYPES[draft.zone]) {
+    const row = draft.rows[ftype];
+    byFurnitureType[ftype] = {
+      mode: row.mode,
+      ...(row.mode === 'handle' && row.handleHardwareId ? { handleHardwareId: row.handleHardwareId } : {}),
+      ...(row.mode === 'gola' && row.topProfileId ? { topProfileId: row.topProfileId } : {}),
+      ...(row.mode === 'gola' && row.betweenProfileId ? { betweenProfileId: row.betweenProfileId } : {}),
+      ...(row.mode === 'bottom_overhang' ? { overhangMm: row.overhangMm } : {}),
+    };
+  }
+  return byFurnitureType;
 }
 
 /** #1533 (C4): the API names the failing family in its message — anchor the
@@ -213,24 +248,11 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
   );
 
   const refreshPreview = useCallback(
-    async (draft: GripEditorDraft, payload?: Record<string, GripStyleRecipe>) => {
+    async (draft: GripEditorDraft) => {
       if (!token) return;
       setPreviewLoading(true);
       try {
-        const byFurnitureType = payload ?? {};
-        if (!payload) {
-          for (const ftype of FURNITURE_TYPES) {
-            const row = draft.rows[ftype];
-            byFurnitureType[ftype] = {
-              mode: row.mode,
-              ...(row.mode === 'handle' && row.handleHardwareId ? { handleHardwareId: row.handleHardwareId } : {}),
-              ...(row.mode === 'gola' && row.topProfileId ? { topProfileId: row.topProfileId } : {}),
-              ...(row.mode === 'gola' && row.betweenProfileId ? { betweenProfileId: row.betweenProfileId } : {}),
-              ...(row.mode === 'bottom_overhang' ? { overhangMm: row.overhangMm } : {}),
-            };
-          }
-        }
-        const response = await api.previewGripStyles(token, { heightMm: 720, byFurnitureType });
+        const response = await api.previewGripStyles(token, { heightMm: 720, byFurnitureType: recipesOfDraft(draft) });
         const next: Record<string, string> = {};
         for (const preview of response.previews ?? []) {
           next[String(preview.furnitureType)] = String(preview.preview);
@@ -248,49 +270,26 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
     [api, token],
   );
 
-  // #1533: the preview re-resolves when a DISCRETE choice changes (mode or
-  // profile selects) — never on each keystroke of the overhang input.
+  // #1533: the preview re-resolves when a DISCRETE choice changes (zone, mode
+  // or profile selects) — never on each keystroke of the overhang input.
   const previewFingerprint = editor
-    ? JSON.stringify(
-        FURNITURE_TYPES.map((ftype) => {
+    ? JSON.stringify([
+        editor.zone,
+        ...ZONE_TYPES[editor.zone].map((ftype) => {
           const row = editor.rows[ftype];
           return [row.mode, row.topProfileId, row.betweenProfileId];
         }),
-      )
+      ])
     : null;
+  const editorRef = useRef(editor);
+  editorRef.current = editor;
   useEffect(() => {
-    if (!editor || previewFingerprint === null) return;
-    const byFurnitureType: Record<string, GripStyleRecipe> = {};
-    const fingerprints = JSON.parse(previewFingerprint) as readonly [string, string, string][];
-    FURNITURE_TYPES.forEach((ftype, index) => {
-      const [mode, topProfileId, betweenProfileId] = fingerprints[index] ?? [];
-      const row = editor.rows[ftype];
-      byFurnitureType[ftype] = {
-        mode: (mode ?? 'handle') as GripStyleRecipe['mode'],
-        ...(mode === 'handle' && row.handleHardwareId ? { handleHardwareId: row.handleHardwareId } : {}),
-        ...(mode === 'gola' && topProfileId ? { topProfileId } : {}),
-        ...(mode === 'gola' && betweenProfileId ? { betweenProfileId } : {}),
-        ...(mode === 'bottom_overhang' ? { overhangMm: row.overhangMm } : {}),
-      };
-    });
+    if (previewFingerprint === null) return;
     const timer = window.setTimeout(() => {
-      setPreviewLoading(true);
-      api
-        .previewGripStyles(token ?? '', { heightMm: 720, byFurnitureType })
-        .then((response) => {
-          const next: Record<string, string> = {};
-          for (const preview of response.previews ?? []) {
-            next[String(preview.furnitureType)] = String(preview.preview);
-          }
-          setPreviewByType(next);
-        })
-        .catch((err: unknown) => {
-          setPreviewByType({ __error: err instanceof Error ? err.message : 'La vista previa no pudo resolverse.' });
-        })
-        .finally(() => setPreviewLoading(false));
+      if (editorRef.current) void refreshPreview(editorRef.current);
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [api, previewFingerprint, token, editor]);
+  }, [previewFingerprint, refreshPreview]);
 
   const openEditor = useCallback(
     (style: GripStyle | null) => {
@@ -302,6 +301,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
             id: style.id,
             version: style.version,
             name: style.name,
+            zone: style.zone,
             offered: style.offered,
             isDefault: style.isDefault,
             rows: rowsOfStyle(style),
@@ -310,8 +310,9 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
             id: null,
             version: 0,
             name: '',
+            zone: 'lower',
             offered: true,
-            isDefault: styles.length === 0,
+            isDefault: false,
             rows: { inferior: emptyRow('handle'), superior: emptyRow('handle'), alto: emptyRow('handle') },
           };
       setEditor(draft);
@@ -324,7 +325,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
         }).catch(() => setHardwareOptions([]));
       }
     },
-    [api, styles.length, refreshPreview, token],
+    [api, refreshPreview, token],
   );
 
   const saveEditor = useCallback(async () => {
@@ -336,22 +337,12 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
     setSaving(true);
     setSaveError(null);
     setConflict(false);
-    const byFurnitureType: Record<string, GripStyleRecipe> = {};
-    for (const ftype of FURNITURE_TYPES) {
-      const row = editor.rows[ftype];
-      byFurnitureType[ftype] = {
-        mode: row.mode,
-        ...(row.mode === 'handle' && row.handleHardwareId ? { handleHardwareId: row.handleHardwareId } : {}),
-        ...(row.mode === 'gola' && row.topProfileId ? { topProfileId: row.topProfileId } : {}),
-        ...(row.mode === 'gola' && row.betweenProfileId ? { betweenProfileId: row.betweenProfileId } : {}),
-        ...(row.mode === 'bottom_overhang' ? { overhangMm: row.overhangMm } : {}),
-      };
-    }
     const write = {
       name: editor.name.trim(),
+      zone: editor.zone,
       offered: editor.offered,
       isDefault: editor.isDefault,
-      byFurnitureType,
+      byFurnitureType: recipesOfDraft(editor),
     };
     try {
       if (editor.id) {
@@ -381,6 +372,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
       try {
         await api.updateGripStyle(token, style.id, style.version, {
           name: style.name,
+          zone: style.zone,
           offered: true,
           isDefault: true,
           byFurnitureType: style.byFurnitureType,
@@ -404,6 +396,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
       try {
         await api.updateGripStyle(token, style.id, style.version, {
           name: style.name,
+          zone: style.zone,
           offered,
           isDefault: style.isDefault,
           byFurnitureType: style.byFurnitureType,
@@ -445,7 +438,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
     return (
       <div data-testid="grip-styles-loading" aria-busy="true" aria-label="Cargando estilos de agarre">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <p className="settings-lead settings-lead--inline" aria-hidden>Una receta por tipo de mueble, con un estilo predeterminado.</p>
+          <p className="settings-lead settings-lead--inline" aria-hidden>Un estilo predeterminado para muebles inferiores y otro para alacenas.</p>
         </div>
         {[0, 1, 2].map((index) => (
           <div
@@ -477,8 +470,8 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
     <div data-testid="grip-styles-section">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
         <p className="settings-lead settings-lead--inline">
-          Una receta por tipo de mueble, con un estilo predeterminado. Los muebles nuevos heredan el predeterminado; un
-          cambio aquí nunca altera un proyecto existente hasta que lo actualices.
+          El agarre inferior y el superior se eligen por separado. Los proyectos nuevos toman el predeterminado de cada
+          uno; un cambio aquí nunca altera un proyecto existente hasta que lo actualices.
         </p>
         <button type="button" className="btn btn--primary" data-testid="grip-styles-create" onClick={() => openEditor(null)}>
           <Plus size={14} aria-hidden style={{ marginRight: 6 }} />
@@ -495,8 +488,12 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
           onAction={() => openEditor(null)}
         />
       ) : (
-        <ul className="catalog-list" data-testid="grip-styles-list" style={{ listStyle: 'none', padding: 0 }}>
-          {styles.map((style) => (
+        <div data-testid="grip-styles-list">
+        {ZONES.map((zone) => (
+        <section key={zone} data-testid={`grip-styles-zone-${zone}`} aria-label={ZONE_LABELS[zone]}>
+        <h4 style={{ margin: '16px 0 8px' }}>{ZONE_LABELS[zone]}</h4>
+        <ul className="catalog-list" style={{ listStyle: 'none', padding: 0 }}>
+          {styles.filter((style) => style.zone === zone).map((style) => (
             <li
               key={style.id}
               className="catalog-card"
@@ -573,6 +570,9 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
             </li>
           ))}
         </ul>
+        </section>
+        ))}
+        </div>
       )}
 
       {editor ? (
@@ -632,6 +632,27 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
               />
             </label>
 
+            <label style={{ display: 'block', marginBottom: 12 }}>
+              Zona
+              <select
+                value={editor.zone}
+                disabled={saving || editor.id !== null}
+                data-testid="grip-style-zone"
+                style={{ display: 'block', width: '100%', marginTop: 4 }}
+                onChange={(event) =>
+                  setEditor({
+                    ...editor,
+                    zone: event.target.value as GripZoneId,
+                    rows: { inferior: emptyRow('handle'), superior: emptyRow('handle'), alto: emptyRow('handle') },
+                  })
+                }
+              >
+                {ZONES.map((zone) => (
+                  <option key={zone} value={zone}>{ZONE_LABELS[zone]}</option>
+                ))}
+              </select>
+            </label>
+
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
               <input
                 type="checkbox"
@@ -655,7 +676,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
               Predeterminado del taller
             </label>
 
-            {FURNITURE_TYPES.map((ftype) => {
+            {ZONE_TYPES[editor.zone].map((ftype) => {
               const row = editor.rows[ftype];
               const setRow = (next: Partial<GripEditorRow>) =>
                 setEditor({ ...editor, rows: { ...editor.rows, [ftype]: { ...row, ...next } } });
@@ -678,7 +699,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                         setRow({ ...emptyRow(mode), mode });
                       }}
                     >
-                      {Object.entries(MODE_LABELS).map(([value, label]) => (
+                      {modesFor(editor.zone).map(([value, label]) => (
                         <option key={value} value={value}>{label}</option>
                       ))}
                     </select>

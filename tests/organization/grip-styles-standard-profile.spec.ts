@@ -21,7 +21,7 @@ interface CapabilitiesPayload {
 }
 
 function asWrite(style: GripStyle, isDefault: boolean): GripStyleWrite {
-  return { name: style.name, offered: style.offered, isDefault, byFurnitureType: style.byFurnitureType };
+  return { name: style.name, zone: style.zone, offered: style.offered, isDefault, byFurnitureType: style.byFurnitureType };
 }
 
 test('1531: el estándar L sale del estilo de agarre predeterminado', async () => {
@@ -60,16 +60,16 @@ test('1531: el estándar L sale del estilo de agarre predeterminado', async () =
   await seedProfile(idScilm, `GOLA-L-SCILM-${RUN}`, 'Gola L SCILM 8006', 'SCILM');
   await seedProfile(idMarcaB, `GOLA-L-MARCA-B-${RUN}`, 'Gola L Marca B', 'Marca B');
 
-  const previousDefault = (await client.listGripStyles(token)).find((style) => style.isDefault);
+  const previousDefault = (await client.listGripStyles(token)).find((style) => style.isDefault && style.zone === 'lower');
   expect(previousDefault).toBeDefined();
 
   const gola = await client.createGripStyle(token, {
     name: `Gola SCILM ${RUN}`,
     offered: true,
     isDefault: true,
+    zone: 'lower',
     byFurnitureType: {
       inferior: { mode: 'gola', topProfileId: idScilm },
-      superior: { mode: 'handle' },
       alto: { mode: 'gola', topProfileId: idScilm },
     },
   });
@@ -86,9 +86,9 @@ test('1531: el estándar L sale del estilo de agarre predeterminado', async () =
     name: `Gola entre mala ${RUN}`,
     offered: true,
     isDefault: false,
+    zone: 'lower',
     byFurnitureType: {
       inferior: { mode: 'gola', topProfileId: idScilm, betweenProfileId: idMarcaB },
-      superior: { mode: 'handle' },
       alto: { mode: 'handle' },
     },
   }).then(() => null, (err: unknown) => err as { status?: number });

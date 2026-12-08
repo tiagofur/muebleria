@@ -13,7 +13,7 @@ import (
 // role and If-Match, validation answers 422 in Spanish, version conflicts 412.
 func TestGripStylesHandlers(t *testing.T) {
 	srv := &Server{Store: &stubStore{}}
-	body := `{"name":"Rebase","offered":true,"isDefault":false,"byFurnitureType":{"inferior":{"mode":"handle"},"superior":{"mode":"bottom_overhang"},"alto":{"mode":"handle"}}}`
+	body := `{"name":"Rebase","zone":"upper","offered":true,"isDefault":false,"byFurnitureType":{"superior":{"mode":"bottom_overhang"}}}`
 
 	post := func(role, payload string) *httptest.ResponseRecorder {
 		req := withClaims(httptest.NewRequest(http.MethodPost, "/api/catalog/grip-styles", strings.NewReader(payload)), "u", role)
@@ -34,8 +34,13 @@ func TestGripStylesHandlers(t *testing.T) {
 			t.Fatalf("overhang %s = %d %s, want 422", bad, rr.Code, rr.Body.String())
 		}
 	}
-	if rr := post(string(domain.RoleIngeniero), strings.Replace(body, `"inferior":{"mode":"handle"}`, `"inferior":{"mode":"wood"}`, 1)); rr.Code != http.StatusUnprocessableEntity {
+	if rr := post(string(domain.RoleIngeniero), strings.Replace(body, `{"mode":"bottom_overhang"}`, `{"mode":"wood"}`, 1)); rr.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("unknown mode = %d, want 422", rr.Code)
+	}
+
+	// #1784: wall cabinets never take the base cabinets' gola.
+	if rr := post(string(domain.RoleIngeniero), strings.Replace(body, `{"mode":"bottom_overhang"}`, `{"mode":"gola","topProfileId":"p"}`, 1)); rr.Code != http.StatusUnprocessableEntity || !strings.Contains(rr.Body.String(), "no llevan la gola") {
+		t.Fatalf("upper gola = %d %s, want 422", rr.Code, rr.Body.String())
 	}
 
 	// Read is open to any member.

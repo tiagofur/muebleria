@@ -199,11 +199,11 @@ test('1534: el editor v2 crea Gola L (una puerta = 680), la Italiana 70 con bise
     token,
     body: {
       name: 'Estilo 1534',
+      zone: 'lower',
       offered: true,
       isDefault: false,
       byFurnitureType: {
         inferior: { mode: 'gola', topProfileId: lId, betweenProfileId: itId },
-        superior: { mode: 'handle' },
         alto: { mode: 'handle' },
       },
     },

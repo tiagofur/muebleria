@@ -247,3 +247,29 @@ The project grip (Amendment 1) quotes the gola per furniture: each furniture buy
 - **Cut lists per bar.** Out of scope by owner decision: whole bars per run are enough to quote. Optimising offcuts across runs is not assumed.
 - **A continuous profile drawn in SketchUp, with corner cuts.** Out of scope by owner decision (phase 3 of the #1584 proposal).
 - **Detecting runs inside the furniture resolve.** A run is a design fact. Putting adjacency in a single furniture's resolve would break the rule that a furniture resolves the same whatever its neighbours.
+
+## Amendment 3 — Independent lower and upper grip (2026-12-08)
+
+- Status: **Accepted** by the owner in [#1784](https://github.com/tiagofur/muebleria/issues/1784); the owner approves this text through the PR that adds it.
+- Scope: restates A2.2 and A2.3 of amendment 1. A3–A7 still apply.
+- Canonical detail: [`opening-front-system.md` §16](../architecture/opening-front-system.md#16-amendment-3--lower-and-upper-grip).
+
+### Context
+
+One project style decided the grip of every furniture, so wall cabinets received the base cabinets' gola unless each style was configured by hand, and the per-furniture picker offered every style to every cabinet. The owner chooses wall-cabinet grips separately, and mostly uses a bottom overhang there.
+
+### Decisions
+
+**C1. A grip style belongs to one zone.** `lower` covers `inferior` and `alto`; `upper` covers `superior`. A style declares recipes for its zone only. An `upper` style cannot use `gola`. Each organization has one default style per zone.
+
+**C2. The project chooses one style per zone.** Applying a style replaces only that zone's recipes in the project's frozen copy. The copy stays one recipe per furniture type, so the resolve, quote and release do not change.
+
+**C3. A furniture override uses a style of its own zone.** The server rejects any other.
+
+**C4. Defaults for new projects.** Both zone defaults are frozen when the project is created. The seeded upper default is «Puerta rebasada» (20 mm).
+
+**C5. Existing projects keep their frozen copy.** They have no upper style until someone chooses one.
+
+### Rejected alternatives (amendment 3)
+
+- **Keep one style with a recipe per type.** It already allowed a different wall-cabinet grip, but changing it meant editing the workshop style or creating one per combination.

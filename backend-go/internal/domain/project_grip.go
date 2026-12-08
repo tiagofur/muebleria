@@ -24,20 +24,56 @@ import (
 // profile frozen completely. StyleID is the style it was frozen from — empty
 // on a custom snapshot (per-furniture values that are not a workshop style,
 // e.g. the rows migrated from DesignOpeningSelection).
+//
+// #1784: StyleID/StyleName name the lower-zone style and UpperStyleID/Name
+// the upper one; a copy frozen from one style carries only its zone.
 type GripSnapshot struct {
-	StyleID   string                      `json:"styleId"`
-	StyleName string                      `json:"styleName"`
-	Recipes   map[string]GripSnapshotRecipe `json:"recipes"`
-	FrozenAt  time.Time                   `json:"frozenAt"`
+	StyleID        string                        `json:"styleId"`
+	StyleName      string                        `json:"styleName"`
+	UpperStyleID   string                        `json:"upperStyleId,omitempty"`
+	UpperStyleName string                        `json:"upperStyleName,omitempty"`
+	Recipes        map[string]GripSnapshotRecipe `json:"recipes"`
+	FrozenAt       time.Time                     `json:"frozenAt"`
+}
+
+// ComposeGripSnapshot applies one zone's frozen copy over the project's
+// current one: only that zone's recipes and identity change (#1784 C2). A
+// type nothing covers yet is filled with the plain handle, which behaves as
+// no grip — never with another style's recipe.
+func ComposeGripSnapshot(base, zoneCopy *GripSnapshot, zone string) *GripSnapshot {
+	composed := &GripSnapshot{}
+	if base != nil {
+		*composed = *base
+	}
+	recipes := make(map[string]GripSnapshotRecipe, len(GripStyleFurnitureTypes))
+	for ftype, recipe := range composed.Recipes {
+		recipes[ftype] = recipe
+	}
+	for _, ftype := range GripZoneFurnitureTypes(zone) {
+		recipes[ftype] = zoneCopy.Recipes[ftype]
+	}
+	for _, ftype := range GripStyleFurnitureTypes {
+		if _, covered := recipes[ftype]; !covered {
+			recipes[ftype] = GripSnapshotRecipe{Mode: GripModeHandle}
+		}
+	}
+	composed.Recipes = recipes
+	if zone == GripZoneUpper {
+		composed.UpperStyleID, composed.UpperStyleName = zoneCopy.UpperStyleID, zoneCopy.UpperStyleName
+	} else {
+		composed.StyleID, composed.StyleName = zoneCopy.StyleID, zoneCopy.StyleName
+	}
+	composed.FrozenAt = zoneCopy.FrozenAt
+	return composed
 }
 
 // GripSnapshotRecipe is the frozen grip of one furniture type.
 type GripSnapshotRecipe struct {
-	Mode             string            `json:"mode"` // handle | gola | bottom_overhang
-	HandleHardwareID *string           `json:"handleHardwareId,omitempty"`
+	Mode             string             `json:"mode"` // handle | gola | bottom_overhang
+	HandleHardwareID *string            `json:"handleHardwareId,omitempty"`
 	TopProfile       *FrozenGripProfile `json:"top,omitempty"`
 	BetweenProfile   *FrozenGripProfile `json:"between,omitempty"`
-	OverhangMm       *float64          `json:"overhangMm,omitempty"`
+	OverhangMm       *float64           `json:"overhangMm,omitempty"`
 	// LegacyBottomGola marks a migrated v1 bottom-gola selection (#1532):
 	// the A3 edge contract has no bottom gola, so the resolve blocks with
 	// the honest code instead of reinterpreting it as top or dropping it.
@@ -50,10 +86,10 @@ type GripSnapshotRecipe struct {
 // pin's own values, and absent legacy fields stay absent — the truthful
 // freeze, never an invented default.
 type FrozenGripProfile struct {
-	ProfileID string `json:"profileId"`
-	Code      string `json:"code"`
-	Name      string `json:"name"`
-	Material  string `json:"material,omitempty"`
+	ProfileID string   `json:"profileId"`
+	Code      string   `json:"code"`
+	Name      string   `json:"name"`
+	Material  string   `json:"material,omitempty"`
 	Positions []string `json:"positions"`
 	// Datasheet envelope (may be absent on migrated pre-#1283 rows).
 	ProfileHeightMm *float64 `json:"profileHeightMm,omitempty"`
@@ -180,12 +216,15 @@ func FreezeGripSnapshot(style GripStyle, lookup func(id string) (*OpeningProfile
 		return nil, invalidGripSnapshot("GRIP_STYLE_INVALID", "el estilo no se puede aplicar: %s", err.Error())
 	}
 	snapshot := &GripSnapshot{
-		StyleID:   style.ID,
-		StyleName: style.Name,
-		Recipes:   make(map[string]GripSnapshotRecipe, len(GripStyleFurnitureTypes)),
-		FrozenAt:  at.UTC(),
+		Recipes:  make(map[string]GripSnapshotRecipe, len(GripStyleFurnitureTypes)),
+		FrozenAt: at.UTC(),
 	}
-	for _, ftype := range GripStyleFurnitureTypes {
+	if style.Zone == GripZoneUpper {
+		snapshot.UpperStyleID, snapshot.UpperStyleName = style.ID, style.Name
+	} else {
+		snapshot.StyleID, snapshot.StyleName = style.ID, style.Name
+	}
+	for _, ftype := range GripZoneFurnitureTypes(style.Zone) {
 		recipe := style.ByFurnitureType[ftype]
 		frozen := GripSnapshotRecipe{Mode: recipe.Mode, HandleHardwareID: recipe.HandleHardwareID}
 		if recipe.OverhangMm != nil {

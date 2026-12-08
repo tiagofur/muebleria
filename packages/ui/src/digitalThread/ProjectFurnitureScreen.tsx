@@ -1216,6 +1216,7 @@ export interface GripProvenanceState {
   readonly snapshot: {
     readonly styleId: string;
     readonly styleName: string;
+    readonly upperStyleName?: string;
     readonly recipes: Record<
       string,
       {
@@ -1279,8 +1280,12 @@ export function gripProvenanceLines(
   }
   // The GOVERNING style is the furniture's effective one; when an override
   // governs, the inherited project style stays visible as context.
-  const effectiveName = effective?.styleName ?? null;
-  const projectName = override ? grip.snapshot?.styleName ?? null : null;
+  // #1784: wall cabinets follow the upper style; a copy frozen before the
+  // zones only carries the single name.
+  const zoneName = (snapshot: GripProvenanceState['snapshot'] | undefined): string | null =>
+    (itemType === 'superior' ? snapshot?.upperStyleName || snapshot?.styleName : snapshot?.styleName) || null;
+  const effectiveName = zoneName(effective);
+  const projectName = override ? zoneName(grip.snapshot) : null;
   return {
     state: 'resolved',
     styleName: effectiveName,

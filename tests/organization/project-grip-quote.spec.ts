@@ -198,11 +198,11 @@ test('1532: el agarre del proyecto hereda, la excepción por mueble manda y la c
     token,
     body: {
       name: GOLA_STYLE_NAME,
+      zone: 'lower',
       offered: true,
       isDefault: false,
       byFurnitureType: {
         inferior: { mode: 'gola', topProfileId: OPENING_PROFILE_ID },
-        superior: { mode: 'gola', topProfileId: OPENING_PROFILE_ID },
         alto: { mode: 'gola', topProfileId: OPENING_PROFILE_ID },
       },
     },
@@ -211,11 +211,11 @@ test('1532: el agarre del proyecto hereda, la excepción por mueble manda y la c
     token,
     body: {
       name: HANDLE_STYLE_NAME,
+      zone: 'lower',
       offered: true,
       isDefault: false,
       byFurnitureType: {
         inferior: { mode: 'handle' },
-        superior: { mode: 'handle' },
         alto: { mode: 'handle' },
       },
     },

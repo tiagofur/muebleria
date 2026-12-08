@@ -212,11 +212,11 @@ test('1526: el perfil se arma eligiendo herrajes por nombre o código y su BOM r
     token,
     body: {
       name: `Estilo picker 1526 ${RUN}`,
+      zone: 'lower',
       offered: true,
       isDefault: false,
       byFurnitureType: {
         inferior: { mode: 'gola', topProfileId: DERIVED_ID },
-        superior: { mode: 'handle' },
         alto: { mode: 'handle' },
       },
     },

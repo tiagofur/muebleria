@@ -15,14 +15,16 @@ import "sort"
 //   - the default system per furniture type is the default style's mode;
 //   - gola placements per type: top, plus between when a style declares it.
 //
-// nil = no offered style uses gola or the overhang (the seeded «Jaladera»
+// nil = no offered lower style uses gola or the overhang (the seeded styles
 // alone, or no styles): the workshop has made no opening decision yet and
 // the library ladder governs new authoring, exactly as an organization
-// without the retired blob did before #1531.
+// without the retired blob did before #1531. Upper styles never decide
+// (#1784): every workshop is seeded with «Puerta rebasada» for its wall
+// cabinets, which says nothing about gola.
 func OpeningCapabilitiesFromGripStyles(styles []GripStyle, profiles []OpeningProfile) *OpeningCapabilities {
 	decided := false
 	for _, style := range styles {
-		if !style.Offered {
+		if !style.Offered || style.Zone == GripZoneUpper {
 			continue
 		}
 		for _, recipe := range style.ByFurnitureType {
@@ -41,11 +43,15 @@ func OpeningCapabilitiesFromGripStyles(styles []GripStyle, profiles []OpeningPro
 	enabled := map[string]bool{}
 	golaProfiles := map[string]bool{}
 	placements := map[string]map[string]bool{}
-	var defaultStyle *GripStyle
+	// #1784: each zone has its own default; together they give the default
+	// recipe per furniture type.
+	defaultRecipes := map[string]GripStyleRecipe{}
 	for i := range styles {
 		style := styles[i]
 		if style.IsDefault {
-			defaultStyle = &styles[i]
+			for ftype, recipe := range style.ByFurnitureType {
+				defaultRecipes[ftype] = recipe
+			}
 		}
 		if !style.Offered {
 			continue
@@ -87,16 +93,16 @@ func OpeningCapabilitiesFromGripStyles(styles []GripStyle, profiles []OpeningPro
 		caps.Grips[system] = capability
 	}
 
-	if defaultStyle != nil {
+	if len(defaultRecipes) > 0 {
 		// Global default: the default style's mode for base cabinets.
-		if recipe, ok := defaultStyle.ByFurnitureType["inferior"]; ok && enabled[recipe.Mode] {
+		if recipe, ok := defaultRecipes["inferior"]; ok && enabled[recipe.Mode] {
 			capability := caps.Grips[recipe.Mode]
 			capability.Default = true
 			caps.Grips[recipe.Mode] = capability
 		}
 		standard := map[string]string{}
 		for _, ftype := range GripStyleFurnitureTypes {
-			recipe, ok := defaultStyle.ByFurnitureType[ftype]
+			recipe, ok := defaultRecipes[ftype]
 			if !ok || recipe.Mode != GripModeGola {
 				continue
 			}
@@ -128,8 +134,8 @@ func OpeningCapabilitiesFromGripStyles(styles []GripStyle, profiles []OpeningPro
 			}
 			typeCaps.Grips[OpeningGripSystemGola] = OpeningFurnitureTypeGrip{Placements: list}
 		}
-		if defaultStyle != nil {
-			if recipe, ok := defaultStyle.ByFurnitureType[ftype]; ok && enabled[recipe.Mode] {
+		if len(defaultRecipes) > 0 {
+			if recipe, ok := defaultRecipes[ftype]; ok && enabled[recipe.Mode] {
 				grip := typeCaps.Grips[recipe.Mode]
 				yes := true
 				grip.Default = &yes

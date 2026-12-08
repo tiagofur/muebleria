@@ -22,12 +22,14 @@ import (
 
 // projectGripPayload is the grip state the GET and PUT return.
 type projectGripPayload struct {
-	ProjectID   string                       `json:"projectId"`
-	GripStyleID *string                      `json:"gripStyleId"`
-	Snapshot    *domain.GripSnapshot         `json:"snapshot,omitempty"`
-	GripVersion int64                        `json:"gripVersion"`
-	Overrides   []projectGripOverridePayload `json:"overrides"`
-	Report      *projectGripReportPayload    `json:"report,omitempty"`
+	ProjectID   string  `json:"projectId"`
+	GripStyleID *string `json:"gripStyleId"`
+	// #1784: the upper-zone (wall cabinets) style.
+	UpperGripStyleID *string                      `json:"upperGripStyleId"`
+	Snapshot         *domain.GripSnapshot         `json:"snapshot,omitempty"`
+	GripVersion      int64                        `json:"gripVersion"`
+	Overrides        []projectGripOverridePayload `json:"overrides"`
+	Report           *projectGripReportPayload    `json:"report,omitempty"`
 }
 
 type projectGripOverridePayload struct {
@@ -283,11 +285,12 @@ func (s *Server) respondProjectGripError(w http.ResponseWriter, err error, op st
 
 func projectGripPayloadFromStorage(grip *storage.ProjectGrip) projectGripPayload {
 	payload := projectGripPayload{
-		ProjectID:   grip.ProjectID,
-		GripStyleID: gripStringPtr(grip.StyleID),
-		Snapshot:    grip.Snapshot,
-		GripVersion: grip.Version,
-		Overrides:   make([]projectGripOverridePayload, 0, len(grip.Overrides)),
+		ProjectID:        grip.ProjectID,
+		GripStyleID:      gripStringPtr(grip.StyleID),
+		UpperGripStyleID: gripStringPtr(grip.UpperStyleID),
+		Snapshot:         grip.Snapshot,
+		GripVersion:      grip.Version,
+		Overrides:        make([]projectGripOverridePayload, 0, len(grip.Overrides)),
 	}
 	for _, override := range grip.Overrides {
 		payload.Overrides = append(payload.Overrides, projectGripOverridePayload{

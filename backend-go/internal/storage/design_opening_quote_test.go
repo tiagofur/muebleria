@@ -58,14 +58,13 @@ func seedOpeningQuoteContext(t *testing.T, fx *designQuoteFixture) {
 }
 
 // golaStyleForAllTypes builds an offered grip style whose three recipes mount
-// the given top profile: a style declares inferior, superior and alto, so a
-// furniture never resolves without a grip (#1531 A2.2).
+// the given top profile: the lower zone (#1784), which covers base and tall
+// furniture.
 func golaStyleForAllTypes(name, topProfileID string) *domain.GripStyle {
 	return &domain.GripStyle{
-		Name: name, Offered: true,
+		Name: name, Zone: domain.GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]domain.GripStyleRecipe{
 			"inferior": {Mode: domain.GripModeGola, TopProfileID: topProfileID},
-			"superior": {Mode: domain.GripModeGola, TopProfileID: topProfileID},
 			"alto":     {Mode: domain.GripModeGola, TopProfileID: topProfileID},
 		},
 	}
@@ -75,10 +74,9 @@ func golaStyleForAllTypes(name, topProfileID string) *domain.GripStyle {
 // that consumes nothing).
 func handleStyleForAllTypes(name string) *domain.GripStyle {
 	return &domain.GripStyle{
-		Name: name, Offered: true,
+		Name: name, Zone: domain.GripZoneLower, Offered: true,
 		ByFurnitureType: map[string]domain.GripStyleRecipe{
 			"inferior": {Mode: domain.GripModeHandle},
-			"superior": {Mode: domain.GripModeHandle},
 			"alto":     {Mode: domain.GripModeHandle},
 		},
 	}
@@ -205,7 +203,11 @@ func TestCreateInitialDesignQuoteRevisionFreezesOpeningBOM(t *testing.T) {
 	if grip.Version != versionBefore+1 || grip.StyleID != style.ID {
 		t.Fatalf("grip after apply: version=%d style=%s, want version=%d style=%s", grip.Version, grip.StyleID, versionBefore+1, style.ID)
 	}
-	for _, ftype := range domain.GripStyleFurnitureTypes {
+	// #1784: a lower style freezes base and tall furniture only.
+	if upper := grip.Snapshot.Recipes["superior"]; upper.Mode != domain.GripModeHandle {
+		t.Fatalf("the upper zone must stay without grip: %+v", upper)
+	}
+	for _, ftype := range domain.GripZoneFurnitureTypes(domain.GripZoneLower) {
 		recipe, recipeErr := grip.Snapshot.GripRecipeFor(ftype)
 		if recipeErr != nil || recipe == nil || recipe.Mode != domain.GripModeGola || recipe.TopProfile == nil {
 			t.Fatalf("frozen recipe %s drifted: %+v (%v)", ftype, recipe, recipeErr)
@@ -519,5 +521,35 @@ func TestDesignQuoteChargesNoGolaWithoutFronts(t *testing.T) {
 	snapshot := result.Revision.CommercialSnapshot
 	if len(snapshot.OpeningBOM) != 0 || len(snapshot.GripRuns) != 0 {
 		t.Fatalf("a furniture without fronts bought gola: opening=%+v runs=%+v", snapshot.OpeningBOM, snapshot.GripRuns)
+	}
+}
+
+// #1784: the project's lower grip is a gola; wall cabinets take their own
+// upper grip (rebase), so they buy no profile, supports or caps and form no run.
+func TestDesignQuoteChargesNoGolaToWallCabinets(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	seedOpeningQuoteContext(t, fx)
+	multiOrgExec(t, fx.admin, `UPDATE modules SET furniture_type='superior' WHERE id='`+csModule+`';`)
+	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L en bajos", openingProfileID))
+	applyGripStyle(t, fx.store, csProject, &domain.GripStyle{
+		Name: "Rebase alacenas", Zone: domain.GripZoneUpper, Offered: true,
+		ByFurnitureType: map[string]domain.GripStyleRecipe{
+			"superior": {Mode: domain.GripModeBottomOverhang, OverhangMm: floatPtr(20)},
+		},
+	})
+	placeDesignItems(t, fx, 800)
+	var result *storage.CreateInitialQuoteRevisionResult
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		var err error
+		result, err = createDesignQuote(ctx, fx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("design-first Q1: %v", err)
+	}
+	snapshot := result.Revision.CommercialSnapshot
+	if len(snapshot.OpeningBOM) != 0 || len(snapshot.GripRuns) != 0 {
+		t.Fatalf("a wall cabinet bought the base gola: opening=%+v runs=%+v", snapshot.OpeningBOM, snapshot.GripRuns)
 	}
 }
