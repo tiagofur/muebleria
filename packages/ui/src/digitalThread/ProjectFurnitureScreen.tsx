@@ -1232,6 +1232,7 @@ export interface GripProvenanceState {
   }[];
   readonly report?: {
     readonly items?: readonly { readonly furnitureInstanceId: string; readonly furnitureType: string }[];
+    readonly notApplicableFurnitureInstanceIds?: readonly string[];
   };
 }
 
@@ -1245,13 +1246,17 @@ export function gripProvenanceLines(
   grip: GripProvenanceState | null | undefined,
   furnitureInstanceId: string | null,
   loading: boolean,
-): { readonly state: 'loading' } | { readonly state: 'none' } | {
+): { readonly state: 'loading' } | { readonly state: 'none' } | { readonly state: 'not_applicable' } | {
   readonly state: 'resolved';
   readonly styleName: string | null;
   readonly overrideName: string | null; // the inherited project style, when an override governs
   readonly frozen: string | null;
 } {
   if (loading) return { state: 'loading' };
+  // #1723: the server says this furniture has no door or drawer front.
+  if (furnitureInstanceId && grip?.report?.notApplicableFurnitureInstanceIds?.includes(furnitureInstanceId)) {
+    return { state: 'not_applicable' };
+  }
   if (!grip || (!grip.snapshot && !(grip.overrides?.length))) return { state: 'none' };
   const override = grip.overrides?.find((entry) => entry.furnitureInstanceId === furnitureInstanceId) ?? null;
   const effective = override?.snapshot ?? grip.snapshot ?? null;
@@ -1367,7 +1372,9 @@ function ProjectFurnitureDetailDrawer({
                     ? 'Cargando…'
                     : gripProvenance.state === 'none'
                       ? 'Sin agarre configurado'
-                      : (
+                      : gripProvenance.state === 'not_applicable'
+                        ? 'No aplica: sin puertas ni cajones'
+                        : (
                         <span data-testid="pf-detail-grip-lines">
                           Estilo: {gripProvenance.styleName ?? '—'}
                           {gripProvenance.overrideName ? ` · Excepción sobre «${gripProvenance.overrideName}»` : ''}

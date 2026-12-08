@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { GATE_MODULE_A_ID, putWorkingCopyCurrent, required } from './support/api';
+import { putWorkingCopyCurrent, required } from './support/api';
 
 // #1533 — Ajustes › Agarres against the real backend: create «Gola negra»
 // (L arriba + C entre cajones en inferiores, rebase 20 en alacenas), mark it
@@ -12,6 +12,9 @@ const HW_SUPPORT_SU116 = '71830000-0000-4000-8000-000000000004';
 const HW_CAPS_CF8006TP = '71830000-0000-4000-8000-000000000005';
 const PROFILE_L_ID = '71830000-0000-4000-8000-000000000006';
 const PROFILE_C_ID = '71830000-0000-4000-8000-00000000000b';
+const DOOR_COMPONENT_ID = '71830000-0000-4000-8000-00000000000c';
+const STRUCTURE_ID = '71830000-0000-4000-8000-00000000000d';
+const DOOR_MODULE_ID = '71830000-0000-4000-8000-00000000000e';
 
 interface ProjectGripResponse {
   readonly gripVersion: number;
@@ -191,12 +194,38 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
   await uiClick(page, `grip-style-offered-${throwawayId}`);
   await expect(page.getByTestId(`grip-style-offered-${throwawayId}`)).not.toBeChecked({ timeout: 15_000 });
 
+  // #1723: only furniture with a door or drawer front takes the grip, so the
+  // spec seeds its own door cabinet instead of the shared (frontless) module.
+  await client.request<unknown>('POST', '/catalog/components', {
+    token,
+    body: {
+      id: DOOR_COMPONENT_ID, code: '1533-PUERTA', name: 'Puerta 1533', placement: 'puerta',
+      geometry_kind: 'rectangular_board', thickness_mm: 18, length_mm: 716, width_mm: 596,
+      default_edges: [], option_roles: ['FRENTE'], active: true,
+    },
+  });
+  await client.request<unknown>('POST', '/catalog/structures', {
+    token,
+    body: {
+      id: STRUCTURE_ID, code: '1533-CUERPO', name: 'Cuerpo con puerta 1533',
+      components: [{ componentId: DOOR_COMPONENT_ID, quantity: 1 }],
+    },
+  });
+  await client.request<unknown>('POST', '/catalog/modules', {
+    token,
+    body: {
+      id: DOOR_MODULE_ID, code: '1533-GAB', name: 'Gabinete con puerta 1533',
+      width_mm: 600, height_mm: 720, depth_mm: 560, structure_id: STRUCTURE_ID,
+      components: [], agregados: [], presets: [], hardware_lines: [], parameter_definitions: [],
+    },
+  });
+
   // The furniture card shows the frozen values: style, no exception, the
   // frozen discount — unchanged by the un-offer.
   const furniture = await client.createProjectFurnitureInstance(
     token,
     projectId,
-    { furniture_definition_id: GATE_MODULE_A_ID },
+    { furniture_definition_id: DOOR_MODULE_ID },
     'gate-1533-furniture',
   );
   // Bind the furniture to the design's working copy so the matrix marks it
@@ -205,7 +234,7 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
     items: [
       {
         furniture_instance_id: furniture.id,
-        furniture_definition_id: GATE_MODULE_A_ID,
+        furniture_definition_id: DOOR_MODULE_ID,
         parameters: { widthMm: 600, heightMm: 720, depthMm: 560 },
         material_choices: {},
       },

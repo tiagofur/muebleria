@@ -22925,6 +22925,13 @@
               "items"
             ],
             "properties": {
+              "notApplicableFurnitureInstanceIds": {
+                "type": "array",
+                "description": "Furniture without door or drawer fronts: it takes no grip, so no surface offers it one (#1723).",
+                "items": {
+                  "type": "string"
+                }
+              },
               "items": {
                 "type": "array",
                 "items": {

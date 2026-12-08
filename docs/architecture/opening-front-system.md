@@ -497,6 +497,11 @@ role does not make a board a front. One rule (`OpeningGripApplies`) is asked
 by the authoring resolve, the quote and the production release. A quote frozen
 before this rule keeps its numbers.
 
+The project grip report declares those units in
+`notApplicableFurnitureInstanceIds`, with or without a project grip, and gives
+them no item. The SketchUp Inspector offers them no grip card and the web
+detail says the grip does not apply.
+
 ### 14.4. Front discount rule
 
 The discount is measured from the cabinet height `H`, as the datasheet does, and replaces the edge's normal reveal:

@@ -18,6 +18,9 @@ import (
 type GripLineageChoices struct {
 	Overrides map[string]string
 	Defaults  domain.DesignAuthoringDefaults
+	// Parameters are the working item's parameter values: a binding may add
+	// or remove the fronts (#1723).
+	Parameters map[string]any
 }
 
 // ProjectGripLineageChoices reads, for every furniture instance of the
@@ -37,6 +40,7 @@ func (s *PostgresStore) ProjectGripLineageChoices(ctx context.Context, projectID
 		SELECT DISTINCT ON (dwi.furniture_instance_id)
 		       dwi.furniture_instance_id::text,
 		       dwi.material_choices,
+		       dwi.parameters,
 		       dwc.authoring_defaults
 		FROM design_working_items dwi
 		LEFT JOIN design_working_copies dwc ON dwc.design_id = dwi.design_id
@@ -49,8 +53,8 @@ func (s *PostgresStore) ProjectGripLineageChoices(ctx context.Context, projectID
 	defer rows.Close()
 	for rows.Next() {
 		var instanceID string
-		var rawChoices, rawDefaults []byte
-		if err := rows.Scan(&instanceID, &rawChoices, &rawDefaults); err != nil {
+		var rawChoices, rawParameters, rawDefaults []byte
+		if err := rows.Scan(&instanceID, &rawChoices, &rawParameters, &rawDefaults); err != nil {
 			return nil, nil, err
 		}
 		entry := GripLineageChoices{Overrides: map[string]string{}}
@@ -61,6 +65,11 @@ func (s *PostgresStore) ProjectGripLineageChoices(ctx context.Context, projectID
 		}
 		if entry.Overrides == nil {
 			entry.Overrides = map[string]string{}
+		}
+		if len(rawParameters) > 0 && string(rawParameters) != "null" {
+			if err := json.Unmarshal(rawParameters, &entry.Parameters); err != nil {
+				return nil, nil, fmt.Errorf("%w: parameters del working item %s: %v", domain.ErrSerializationFailed, instanceID, err)
+			}
 		}
 		if len(rawDefaults) > 0 && string(rawDefaults) != "null" {
 			var defaults domain.DesignAuthoringDefaults
