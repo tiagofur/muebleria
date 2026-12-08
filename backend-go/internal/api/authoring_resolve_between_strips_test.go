@@ -439,3 +439,38 @@ func TestAuthoringResolveDesignOpeningBetweenStripsFailClosed(t *testing.T) {
 // The project grip facade state for the between-strip tests keeps a valid
 // snapshot per the shape validator (unused direct store assertion helper).
 var _ = storage.DesignOpeningFacadeState{}
+
+// #1723: the same column without its drawers is an open niche — the design's
+// gola leaves no trace on it (no strips, no profile hardware, no notches).
+func TestAuthoringResolveDesignOpeningSkipsFurnitureWithoutFronts(t *testing.T) {
+	server, token, store := openingAuthoringServer(t)
+	const designID = "d1723000-0000-0000-0000-000000000001"
+	columnModule, extendCatalog := betweenStripsColumnFixture()
+	extendCatalog(store.catalogOverride)
+	for i := range store.catalogOverride.Structures {
+		if store.catalogOverride.Structures[i].ID == columnModule.StructureID {
+			store.catalogOverride.Structures[i].Agregados = nil
+		}
+	}
+	store.moduleReturnedByID = columnModule
+	store.designWorkingCopiesByID = map[string]domain.DesignWorkingCopy{designID: openingDesignWC(designID, true)}
+	store.designGripFacadeState = &storage.DesignOpeningFacadeState{
+		ProjectID: "proj-1723", InstanceID: "fi-nicho-1723", FurnitureType: "inferior",
+		Snapshot: italianaSnapshot(),
+	}
+
+	rec := postAuthoringResolve(server, token, "", authoringFixtureRequest(authoringCatalogRevision(t, server), authoringResolveFurniture{
+		FurnitureDefinitionID: "mod-cajonera-1536",
+		DesignID:              designID,
+		Parameters:            map[string]any{"widthMm": 600.0, "heightMm": 720.0, "depthMm": 560.0},
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("niche resolve status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	body := rec.Body.String()
+	for _, trace := range []string{"opening-strip-", "hw-8007-1536", "notch"} {
+		if strings.Contains(body, trace) {
+			t.Fatalf("niche carries gola trace %q: %s", trace, body)
+		}
+	}
+}

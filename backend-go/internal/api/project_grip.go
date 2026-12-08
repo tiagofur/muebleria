@@ -381,6 +381,8 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 			layout.State = "blocked"
 			layout.Reason = workshopBlockedReason(stackErr.Error())
 		} else if resolution == nil {
+			// #1723: no door or drawer front — the grip does not apply.
+			item.Applied = nil
 			layout.State = "resolved"
 			layout.Rows = []engine.OpeningEdgeStackResolvedRow{}
 		} else {

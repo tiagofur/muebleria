@@ -33,6 +33,8 @@ const (
 // seedOpeningQuoteContext attaches a structure with LATERAL sides to the
 // fixture's module (the body fact the interior width derives from) and seeds
 // the 8006 datasheet hardware (meter profile, piece supports/caps).
+const csDoorComponent = "53000000-0000-0000-0000-0000000017d0"
+
 func seedOpeningQuoteContext(t *testing.T, fx *designQuoteFixture) {
 	t.Helper()
 	multiOrgExec(t, fx.admin, `
@@ -43,6 +45,11 @@ func seedOpeningQuoteContext(t *testing.T, fx *designQuoteFixture) {
 		        '{"constructive_role":"lateral"}'::jsonb, '`+rlsOrgA+`');
 		INSERT INTO structure_components (structure_id, component_id, quantity, organization_id)
 		VALUES ('`+csStructure+`', '`+csComponent+`', 2, '`+rlsOrgA+`');
+		-- #1723: only furniture with a door or drawer front takes the grip.
+		INSERT INTO components (id, code, name, placement, length_mm, width_mm, length_formula, width_formula, thickness_mm, option_roles, organization_id)
+		VALUES ('`+csDoorComponent+`', 'CS-PUERTA', 'Puerta CS', 'puerta', 716, 796, 'H - 4', 'W - 4', 18, '{INTERIOR}', '`+rlsOrgA+`');
+		INSERT INTO structure_components (structure_id, component_id, quantity, organization_id)
+		VALUES ('`+csStructure+`', '`+csDoorComponent+`', 1, '`+rlsOrgA+`');
 		UPDATE modules SET structure_id='`+csStructure+`' WHERE id='`+csModule+`';
 		INSERT INTO hardwares (id, code, name, unit, cost_per_unit, organization_id)
 		VALUES ('`+openingHWProfile+`', '8006', 'Perfil GOLA L 8006', 'meter', 100, '`+rlsOrgA+`'),
@@ -489,4 +496,28 @@ func latestDesignRevisionID(t *testing.T, fx *designQuoteFixture) string {
 		t.Fatalf("latest design revision: %v", err)
 	}
 	return id
+}
+
+// #1723: a furniture without door or drawer fronts (open niche, loose panel)
+// quotes no gola at all: no opening section and no run, even side by side.
+func TestDesignQuoteChargesNoGolaWithoutFronts(t *testing.T) {
+	fx := setupDesignQuoteFixture(t)
+	seedOpeningQuoteContext(t, fx)
+	multiOrgExec(t, fx.admin, `DELETE FROM structure_components WHERE component_id='`+csDoorComponent+`';`)
+	seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+	applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola L nicho", openingProfileID))
+	placeDesignItems(t, fx, 800)
+	var result *storage.CreateInitialQuoteRevisionResult
+	err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		var err error
+		result, err = createDesignQuote(ctx, fx)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("design-first Q1: %v", err)
+	}
+	snapshot := result.Revision.CommercialSnapshot
+	if len(snapshot.OpeningBOM) != 0 || len(snapshot.GripRuns) != 0 {
+		t.Fatalf("a furniture without fronts bought gola: opening=%+v runs=%+v", snapshot.OpeningBOM, snapshot.GripRuns)
+	}
 }

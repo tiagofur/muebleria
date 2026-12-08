@@ -788,6 +788,12 @@ L. La cantidad de perfil y soportes de la cotización sale de ese reparto:
 se compra menos perfil que antes y las juntas sin gola quedan con su
 hueco normal.
 
+**Muebles sin frentes (#1723):** un nicho o un panel suelto no lleva agarre
+aunque la obra use gola: no se dibuja, no se recorta y no se cotiza. Lo que
+cuenta es que el mueble tenga un componente de tipo **Puerta** o **Frente de
+cajón** (o con rol de material **FRENTE**), sin importar su código ni su
+nombre. Un nicho entre dos bajos con gola **corta la corrida**.
+
 **Acortar el techo (#1688):** en el editor del perfil, el efecto
 **«Acortar el techo o mover el manguete frontal»** sólo tiene sentido con el
 perfil **Superior**: entre frentes no hay techo que acortar. Si el perfil

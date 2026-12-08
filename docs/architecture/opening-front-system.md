@@ -476,11 +476,26 @@ keep the catalog gap), the notch/bevel passes (only gripped boundaries),
 the derived runs and strips (one per gripped edge), the despiece and the
 quote/release BOM (the C quantity is the gripped-edge count; without a
 top grip the L profile buys nothing). A stack that cannot be read fails
-closed; a furniture without front rows keeps the historical rule. The
+closed; a furniture without front rows takes no grip (§14.3.2). The
 project grip report exposes the resolved distribution (`topGrip`,
 `betweenGripped`) for the grip card. Designs that are not released yet
 re-resolve with the new distribution; published releases and frozen
 quotes keep their numbers.
+
+#### 14.3.2. Implemented: no fronts, no grip (#1723)
+
+Owner decision (2026-12-08): a grip opens a door or a drawer, so a furniture
+without any front board (an open niche, a loose panel) takes none. It carries
+no profile, strip, supports or caps, no notch and no depth reduction, buys
+nothing and does not join a gola run: a niche between two gola cabinets cuts
+the run.
+
+A front is a resolved board whose component placement is door or drawer front,
+or whose material role is `FRENTE`, after the parameter bindings that add or
+remove components. Codes and names are never read, and the `FRENTES` finish
+role does not make a board a front. One rule (`OpeningGripApplies`) is asked
+by the authoring resolve, the quote and the production release. A quote frozen
+before this rule keeps its numbers.
 
 ### 14.4. Front discount rule
 

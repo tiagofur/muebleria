@@ -900,6 +900,11 @@ func setupRequoteDesignFixtureWithThirdUUID(t *testing.T, thirdUUID string) *req
 		VALUES ('71000000-0000-0000-0000-0000000000c9', 'CS-SIDE-RQ', 'Lateral RQ', 'lateral_izquierdo', 720, 590, 15, '{INTERIOR}', '`+rlsOrgA+`', '{"constructive_role": "lateral"}');
 		INSERT INTO structure_components (structure_id, component_id, quantity, organization_id)
 		VALUES ('`+csStructure+`', '71000000-0000-0000-0000-0000000000c9', 1, '`+rlsOrgA+`');
+		-- #1723: only furniture with a door or drawer front takes the grip.
+		INSERT INTO components (id, code, name, placement, length_mm, width_mm, length_formula, width_formula, thickness_mm, option_roles, organization_id)
+		VALUES ('`+csDoorComponent+`', 'CS-PUERTA', 'Puerta CS', 'puerta', 716, 796, 'H - 4', 'W - 4', 18, '{INTERIOR}', '`+rlsOrgA+`');
+		INSERT INTO structure_components (structure_id, component_id, quantity, organization_id)
+		VALUES ('`+csStructure+`', '`+csDoorComponent+`', 1, '`+rlsOrgA+`');
 		INSERT INTO hardwares (id, organization_id, code, name, unit, cost_per_unit, active)
 		VALUES ('80000000-0000-4000-8000-000000000801', '`+rlsOrgA+`', 'HER-GOLA-PERFIL', 'Perfil gola L 8006', 'meter', 12.5, TRUE),
 		       ('80000000-0000-4000-8000-000000000802', '`+rlsOrgA+`', 'HER-GOLA-SOPORTE', 'Soporte gola SU116', 'piece', 1.2, TRUE);`)

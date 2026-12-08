@@ -458,7 +458,7 @@ type designOpeningResolveFailure struct {
 // handle baseline. A BLOCKED grip fails closed — a design that declares a
 // grip never resolves a degraded layout, exactly like its quote never
 // under-prices it.
-func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringResolveRequest, module *domain.Module, dims *engine.LayoutDims) ([]engine.OpeningResolvedFront, *engine.OpeningMembers, []engine.ResolvedOpeningBodyModifier, *designOpeningResolveFailure) {
+func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringResolveRequest, module *domain.Module, dims *engine.LayoutDims, catalog domain.Catalog) ([]engine.OpeningResolvedFront, *engine.OpeningMembers, []engine.ResolvedOpeningBodyModifier, *designOpeningResolveFailure) {
 	designID := strings.TrimSpace(req.Furniture.DesignID)
 	if designID == "" {
 		return nil, nil, nil, nil
@@ -498,6 +498,18 @@ func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringRes
 	recipe, recipeErr := snapshot.GripRecipeFor(ftype)
 	if recipeErr != nil {
 		return nil, nil, nil, &designOpeningResolveFailure{code: "GRIP_SNAPSHOT_INVALID", message: recipeErr.Error()}
+	}
+	// #1723: a furniture without door or drawer fronts takes no grip. An
+	// unreadable expansion keeps the grip so the resolve itself reports it.
+	if module != nil {
+		layoutDims := engine.LayoutDims{WidthMm: module.WidthMm, HeightMm: module.HeightMm, DepthMm: module.DepthMm}
+		if dims != nil {
+			layoutDims = *dims
+		}
+		applies, appliesErr := engine.OpeningGripApplies(*module, catalog, layoutDims, req.Furniture.MaterialChoices, req.Furniture.Parameters)
+		if appliesErr == nil && !applies {
+			return nil, nil, nil, nil
+		}
 	}
 	fronts, frontsErr := engine.ProjectGripFronts(recipe)
 	if frontsErr != nil {

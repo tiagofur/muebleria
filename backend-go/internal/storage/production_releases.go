@@ -496,6 +496,9 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 		if !ok || dims == nil {
 			continue
 		}
+		if applies, err := unitTakesGrip(catalog, item.FurnitureDefinitionID, widthMm, heightMm, dims.DepthMm, item.MaterialChoices, item.Parameters); err == nil && !applies {
+			continue // #1723: no front, no seat in a run
+		}
 		placement, err := releaseGripPlacement(catalog, item, recipe, widthMm, heightMm, dims.DepthMm)
 		if err != nil {
 			continue
@@ -539,6 +542,19 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 		widthMm, heightMm, ok := releaseOpeningDims(item)
 		if !ok {
 			return nil, fmt.Errorf("la apertura no puede resolverse sin dimensiones explícitas para %s", item.FurnitureInstanceID)
+		}
+		// #1723: a furniture without door or drawer fronts releases as if it
+		// had no grip.
+		var unitDepthMm int
+		if dims := domain.CommercialDimsFromParameters(item.Parameters); dims != nil {
+			unitDepthMm = dims.DepthMm
+		}
+		applies, appliesErr := unitTakesGrip(catalog, item.FurnitureDefinitionID, widthMm, heightMm, unitDepthMm, item.MaterialChoices, item.Parameters)
+		if appliesErr != nil {
+			return nil, fmt.Errorf("los frentes de %s no se pueden leer: %s", item.FurnitureInstanceID, appliesErr.Error())
+		}
+		if !applies {
+			continue
 		}
 		fronts, frontsErr := engine.ProjectGripFronts(recipe)
 		if frontsErr != nil {
@@ -639,10 +655,8 @@ func releaseGripPlacement(catalog domain.Catalog, item domain.DesignRevisionItem
 		return engine.OpeningGripPlacement{}, fmt.Errorf("la pila de frentes de %s no se puede leer: %s", item.FurnitureInstanceID, stackErr.Error())
 	}
 	if stack == nil {
-		// #1706: no front rows — no stack to consult, so the distribution
-		// does not apply; the historical rule keeps the top profile's
-		// purchase (the §14.3.1 exemption, on the money surface too).
-		return engine.OpeningGripPlacement{TopGrip: true}, nil
+		// #1723: no front rows, nothing mounts.
+		return engine.OpeningGripPlacement{}, nil
 	}
 	return engine.OpeningGripPlacementFor(len(stack.Rows)), nil
 }
