@@ -125,6 +125,15 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 		if dims == nil {
 			return nil, fmt.Errorf("%w: la apertura del diseño no puede resolverse sin dimensiones explícitas", domain.ErrInvalidRevisionSnapshot)
 		}
+		// #1723: no door or drawer front, no gola — nothing to buy and
+		// no seat in a run.
+		applies, err := unitTakesGrip(catalog, unit.FurnitureDefinitionID, dims.WidthMm, dims.HeightMm, dims.DepthMm, unit.MaterialChoices, unit.Parameters)
+		if err != nil {
+			return nil, fmt.Errorf("%w: los frentes de %s no se pueden leer: %s", domain.ErrInvalidRevisionSnapshot, unit.FurnitureInstanceID, err.Error())
+		}
+		if !applies {
+			continue
+		}
 		placement, err := s.designGripPlacement(ctx, catalog, unit, recipe, dims)
 		if err != nil {
 			return nil, err
@@ -367,10 +376,8 @@ func (s *PostgresStore) designGripPlacement(ctx context.Context, catalog domain.
 		return engine.OpeningGripPlacement{}, fmt.Errorf("%w: la pila de frentes de %s no se puede leer: %s", domain.ErrInvalidRevisionSnapshot, unit.FurnitureInstanceID, stackErr.Error())
 	}
 	if stack == nil {
-		// #1706: no front rows — no stack to consult, so the distribution
-		// does not apply; the historical rule keeps the top profile's
-		// purchase (the §14.3.1 exemption, on the money surface too).
-		return engine.OpeningGripPlacement{TopGrip: true}, nil
+		// #1723: no front rows, nothing mounts.
+		return engine.OpeningGripPlacement{}, nil
 	}
 	return engine.OpeningGripPlacementFor(len(stack.Rows)), nil
 }
@@ -554,4 +561,18 @@ func sameOpeningCommercialLines(frozen *domain.QuoteCommercialSnapshot, opening 
 		seen[k]--
 	}
 	return true
+}
+
+// unitTakesGrip is engine.OpeningGripApplies over a unit of a design or a
+// release (#1723). A definition missing from the catalog stays true so the
+// caller's own check reports it.
+func unitTakesGrip(catalog domain.Catalog, definitionID string, widthMm, heightMm, depthMm int, choices map[string]string, parameters map[string]any) (bool, error) {
+	for i := range catalog.Modules {
+		if catalog.Modules[i].ID == definitionID {
+			return engine.OpeningGripApplies(catalog.Modules[i], catalog, engine.LayoutDims{
+				WidthMm: widthMm, HeightMm: heightMm, DepthMm: depthMm,
+			}, choices, parameters)
+		}
+	}
+	return true, nil
 }

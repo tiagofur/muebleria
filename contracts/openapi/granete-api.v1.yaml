@@ -23006,6 +23006,15 @@
                         },
                         "remainderRowId": {
                           "type": "string"
+                        },
+                        "topGrip": {
+                          "type": "boolean"
+                        },
+                        "betweenGripped": {
+                          "type": "array",
+                          "items": {
+                            "type": "boolean"
+                          }
                         }
                       }
                     }
