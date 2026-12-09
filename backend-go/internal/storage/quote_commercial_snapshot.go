@@ -645,9 +645,9 @@ func (s *PostgresStore) buildQuoteCommercialUnits(ctx context.Context, items []C
 			moduleIDs = append(moduleIDs, item.FurnitureDefinitionID)
 		}
 		for groupCode, choiceID := range item.MaterialChoices {
-			if !seenGroup[groupCode] {
-				seenGroup[groupCode] = true
-				groupCodes = append(groupCodes, groupCode)
+			if code := choiceGroupCode(groupCode); !seenGroup[code] {
+				seenGroup[code] = true
+				groupCodes = append(groupCodes, code)
 			}
 			if choiceID != "" && !seenChoice[choiceID] {
 				seenChoice[choiceID] = true
@@ -699,13 +699,13 @@ func (s *PostgresStore) buildQuoteCommercialUnits(ctx context.Context, items []C
 			return nil, err
 		}
 		for groupCode, choiceID := range item.MaterialChoices {
-			groupLabel := groupLabels[groupCode]
+			groupLabel := groupLabels[choiceGroupCode(groupCode)]
 			if strings.TrimSpace(groupLabel) == "" {
 				return nil, fmt.Errorf("%w: el grupo de opción %s no tiene label comercial; corregí el catálogo antes de cotizar", domain.ErrInvalidRevisionSnapshot, groupCode)
 			}
 			choiceLabel, ok := choiceLabels[choiceID]
 			// #1627: «Sin inserto» explícito se congela con su propio label.
-			if group, found := groupsByCode[groupCode]; found && domain.IsExplicitNoAccessory(group, choiceID) {
+			if group, found := groupsByCode[choiceGroupCode(groupCode)]; found && domain.IsExplicitNoAccessory(group, choiceID) {
 				choiceLabel, ok = domain.AccessoryNoneLabel, true
 			}
 			if !ok || strings.TrimSpace(choiceLabel) == "" {
@@ -767,6 +767,13 @@ func validateUnitFinishChoices(item CreateQuoteRevisionItemCommand, catalog doma
 		}
 	}
 	return nil
+}
+
+// choiceGroupCode is the option group behind a choice key: one drawer's own
+// insert (#1583) is keyed `<group>@<bay>` and takes its labels from <group>.
+func choiceGroupCode(key string) string {
+	code, _, _ := strings.Cut(key, domain.AccessoryBayChoiceSeparator)
+	return code
 }
 
 type catalogLabel struct {

@@ -658,7 +658,7 @@
       });
     });
     Object.keys(draft.removed).forEach(function (key) {
-      if (!codes[bayChoiceGroup(key)]) return;
+      if (draft.removed[key] !== true || !codes[bayChoiceGroup(key)]) return;
       delete draft.removed[key];
       inspectorMaterialChoices[key] = draft.base.materialChoices[key];
     });
@@ -721,6 +721,9 @@
     if (!canEditInspectorFurniture()) return;
     ensureDraft();
     keys.forEach(removeDraftChoice);
+    // An explicit «Igual que el mueble» stays removed when going back to
+    // the confirmed drawer system; only a system change restores (value true).
+    keys.forEach(function (key) { if (draft) draft.removed[key] = "explicit"; });
     updateInspectorFooter();
     renderDrawerInserts();
   }
@@ -737,9 +740,9 @@
     var module = window.GraneteUI && window.GraneteUI.drawerInserts;
     if (!module) return;
     var context = selectedContext;
-    var single = context && context.kind === "furniture" &&
-      !(context.selectionCount && context.selectionCount > 1) &&
-      deps.capabilityEnabled(context, "canEditParameters");
+    // Read-only (denied capability, locked working copy, several selected):
+    // the card is hidden — the draft state it would show is not the truth.
+    var single = canEditInspectorFurniture();
     module.render({
       context: single ? context : null,
       choices: inspectorMaterialChoices || {},

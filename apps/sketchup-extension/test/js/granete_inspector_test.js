@@ -2275,4 +2275,27 @@ test('#1583 drawer inserts: one drawer says nothing new; a stale exception is na
   assert.deepStrictEqual(Array.from(s.apply().removedMaterialChoiceRoles), ['INSERTO_E@asm-gone']);
 });
 
+test('#1583 drawer inserts: an explicit removal survives a system round trip', () => {
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' });
+  const select = s.byId('drawer-insert-select-INSERTO_E@asm-u2');
+  select.value = '';
+  select.dispatchEvent({ type: 'change' });
+  const choose = (id) => s.api.onHardwareChoiceApplied({
+    groupCode: 'CAJON', hardwareId: id, context: { source: 'inspector', instanceId: 'ref-1' }
+  });
+  choose('agr-other');
+  choose('agr-mbox');
+  assert.strictEqual(s.byId('drawer-insert-select-INSERTO_E@asm-u2').value, '', 'still «Igual que el mueble»');
+  assert(s.apply().removedMaterialChoiceRoles.includes('INSERTO_E@asm-u2'));
+});
+
+test('#1583 drawer inserts: without a bay for every drawer nothing is offered as stale', () => {
+  const actors = [
+    { slotIndex: 0, kind: 'drawer', label: 'Cajón 1', bayKey: 'asm-u1', insertGroupCodes: ['INSERTO_E'] },
+    { slotIndex: 1, kind: 'drawer', label: 'Cajón 2' }
+  ];
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' }, actors);
+  assert.strictEqual(s.byId('drawer-insert-remove-orphans'), null);
+});
+
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-inspector.js' }));

@@ -115,6 +115,32 @@ class SelectionContextTest < Minitest::Test
                  payload['doorActors']
   end
 
+  # #1583 (review): a hardware-less board group (an entrepaño agregado) must
+  # not take a drawer's index — the front pairs with ITS bay, and an
+  # unmatched pairing never names a bay.
+  def test_drawer_bay_ignores_hardwareless_groups_and_never_guesses
+    result = @builder.insert_furniture(@model, @provider.find_definition('kitchen-base-standard'),
+                                       { 'widthMm' => 700 })
+    furniture = @model.active_entities.instances.first
+    ref = result['instance_id']
+    add_opening_child(furniture, ref, 'front-1', 'role' => 'frente_cajon', 'placement' => 'frente_cajon')
+    add_opening_child(furniture, ref, 'aa-shelf', 'role' => 'shelf', 'assemblyInstanceId' => 'asm-shelf')
+    add_opening_child(furniture, ref, 'zz-box', 'role' => 'drawer_box', 'assemblyInstanceId' => 'asm-u1')
+    add_opening_child(furniture, ref, 'rail-1', 'entityClass' => 'hardware', 'actorMembership' => 'actor:drawer',
+                                                'assemblyInstanceId' => 'asm-u1')
+    Granete::SketchUpExtension::Metadata::AssemblyAccessoryGroups.write(
+      furniture.definition, { 'asm-u1' => ['INSERTO_E'], 'asm-shelf' => ['INSERTO_E'] }
+    )
+    drawers = -> { @resolver.resolve(furniture).to_payload['doorActors'].select { |a| a['kind'] == 'drawer' } }
+
+    assert_equal(['asm-u1'], drawers.call.map { |a| a['bayKey'] })
+
+    # A second front with no group of its own: positional guess only.
+    add_opening_child(furniture, ref, 'front-2', 'role' => 'frente_cajon', 'placement' => 'frente_cajon')
+
+    assert(drawers.call.none? { |a| a.key?('bayKey') })
+  end
+
   # #1583: the furniture Inspector lists «Inserto por cajón» from the actors,
   # so a drawer whose bay offers inserts names that bay and its groups — and
   # a bay without inserts publishes neither.

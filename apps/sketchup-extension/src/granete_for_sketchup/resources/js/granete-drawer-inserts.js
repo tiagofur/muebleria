@@ -119,7 +119,13 @@
       var groups = actor.insertGroupCodes.map(options.groupFor).filter(Boolean);
       if (groups.length) rows.push({ actor: actor, groups: groups });
     });
-    var orphans = orphanKeys(drawers, options.choices);
+    // Without a bay for EVERY drawer (no metadata, failed scan, ambiguous
+    // pairing) nothing proves an exception stale: it is never offered for removal.
+    var allNamed = options.context && Array.isArray(options.context.doorActors) &&
+      options.context.doorActors.every(function (actor) {
+        return !actor || actor.kind !== "drawer" || Boolean(actor.bayKey);
+      });
+    var orphans = allNamed ? orphanKeys(drawers, options.choices) : [];
     var hasOwn = rows.some(function (row) {
       return row.groups.some(function (group) { return options.choices[group.code + SEPARATOR + row.actor.bayKey]; });
     });
