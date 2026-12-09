@@ -401,8 +401,8 @@ function collectUsedOptionRoles(
  * #1078: does any component instance (module or its referenced structure)
  // place a door? Authored placement only — no catalog roundtrip.
  */
-function moduleHasPlacedDoor(
-  module: ModuleLikeForRoles,
+export function moduleHasPlacedDoor(
+  module: Pick<ModuleLikeForRoles, 'components' | 'structureId'>,
   catalogStructures?: readonly Structure[],
 ): boolean {
   if (module.components?.some((c) => c.placementOverride === 'puerta')) {
