@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/tiagofur/muebles-backend/internal/domain"
@@ -149,6 +150,10 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 	for _, unit := range inputs.Quote.CommercialSnapshot.Units {
 		sourceUnitByInstance[unit.FurnitureInstanceID] = unit
 	}
+	incorporated := make(map[string]bool, len(draft.IncorporatedInstanceIDs))
+	for _, id := range draft.IncorporatedInstanceIDs {
+		incorporated[id] = true
+	}
 	for i, item := range draft.Items {
 		sourceUnit, existedInQuote := sourceUnitByInstance[item.FurnitureInstanceID]
 		quoteLineID := sourceUnit.QuoteLineID
@@ -165,6 +170,12 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 				return nil, fmt.Errorf("%w: la revisión base no congeló el contexto de precio por unidad; creá una revisión comercial nueva con el contrato actual", domain.ErrQuoteCommercialSnapshotMissing)
 			}
 			for _, option := range sourceUnit.Options {
+				// #1583: for a unit taken from the design, a drawer without
+				// its own insert means «same as the furniture» — a removed
+				// exception is never carried over from the base revision.
+				if incorporated[item.FurnitureInstanceID] && strings.Contains(option.GroupCode, domain.AccessoryBayChoiceSeparator) {
+					continue
+				}
 				materialChoices[option.GroupCode] = option.ChoiceID
 				if option.FinishID != "" {
 					optionFinishes[option.GroupCode] = option.FinishID

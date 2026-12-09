@@ -257,7 +257,8 @@
       },
       params: {},
       choices: {},
-      modes: {}
+      modes: {},
+      removed: {}
     };
   }
 
@@ -519,20 +520,12 @@
       btnMotion.className = isSlotOpen ? "btn btn-sm btn-secondary door-toggle-motion-btn" : "btn btn-sm btn-ghost door-toggle-motion-btn";
       btnMotion.setAttribute("data-door-slot", String(slotIdx));
       btnMotion.textContent = isSlotOpen ? "Cerrar" : "Abrir";
-      btnMotion.onclick = (function(slot, side) {
+      btnMotion.onclick = (function(door) {
         return function(e) {
           e.stopPropagation();
-          if (window.sketchup && typeof window.sketchup.toggle_door_motion === "function") {
-            window.sketchup.toggle_door_motion(JSON.stringify({
-              doorSlotIndex: slot,
-              swingSide: side,
-              furnitureInstanceRef: ctx ? ctx.furnitureInstanceRef : null
-            }));
-          } else {
-            deps.showToast("info", "Cinemática: bridge de SketchUp no disponible en este entorno.");
-          }
+          toggleActorMotion(ctx, door);
         };
-      })(slotIdx, d.swingSide);
+      })({ doorSlotIndex: slotIdx, swingSide: d.swingSide });
       header.appendChild(btnMotion);
 
       row.appendChild(header);
@@ -618,6 +611,10 @@
   function dropOrphanInspectorAccessoryChoices(def, groupsByCode) {
     var valid = effectiveInspectorAccessoryGroupCodes(def, groupsByCode);
     var known = knownInspectorAccessoryGroupCodes(def);
+    Object.keys(inspectorMaterialChoices).forEach(function (key) {
+      var group = bayChoiceGroup(key);
+      if (group && known[group] && !valid[group]) removeDraftChoice(key);
+    });
     for (var code in known) {
       if (!valid[code]) {
         if (Object.prototype.hasOwnProperty.call(inspectorMaterialChoices, code)) {
@@ -631,6 +628,40 @@
         }
       }
     }
+  }
+
+  // #1583: a bay exception is `<group>@<bay>`; its group code is the prefix.
+  function bayChoiceGroup(key) {
+    var at = key.indexOf("@");
+    return at > 0 ? key.slice(0, at) : null;
+  }
+
+  // Removing a choice must survive a same-item republish (e.g. «Abrir»).
+  function removeDraftChoice(key) {
+    delete inspectorMaterialChoices[key];
+    if (!draft) return;
+    delete draft.choices[key];
+    delete draft.modes[key];
+    draft.removed[key] = true;
+  }
+
+  // #1583: the drawers' own inserts return with their drawer system.
+  function restoreBaseBayExceptions(def, agrId) {
+    if (!draft || !agrId) return;
+    var codes = {};
+    inspectorAgregadoRoles(def).forEach(function (role) {
+      (role.options || []).forEach(function (opt) {
+        if (!opt || opt.agregadoId !== agrId) return;
+        (opt.accessoryGroups || []).forEach(function (acc) {
+          if (acc && acc.code) codes[acc.code] = true;
+        });
+      });
+    });
+    Object.keys(draft.removed).forEach(function (key) {
+      if (draft.removed[key] !== true || !codes[bayChoiceGroup(key)]) return;
+      delete draft.removed[key];
+      inspectorMaterialChoices[key] = draft.base.materialChoices[key];
+    });
   }
 
   function restoreBaseAccessoriesForAgregado(def, agrId) {
@@ -668,9 +699,80 @@
     recordHardwareGroupPick(groupCode, hardwareId);
     if (findInspectorAgregadoRole(inspectorDef, groupCode)) {
       dropOrphanInspectorAccessoryChoices(inspectorDef, hardwareGroupsByCode(selectedContext));
+      // Back to the confirmed system: the drawers' own inserts come back.
+      if (draft && draft.base.materialChoices[groupCode] === hardwareId) {
+        restoreBaseBayExceptions(inspectorDef, hardwareId);
+      }
       updateInspectorFooter();
     }
     renderInspectorHardwareGroups();
+  }
+
+  function pickDrawerInsert(key, hardwareId) {
+    if (!canEditInspectorFurniture()) return;
+    ensureDraft();
+    delete draft.removed[key];
+    inspectorMaterialChoices[key] = hardwareId;
+    recordHardwareGroupPick(key, hardwareId);
+    renderDrawerInserts();
+  }
+
+  function removeDrawerInserts(keys) {
+    if (!canEditInspectorFurniture()) return;
+    ensureDraft();
+    keys.forEach(removeDraftChoice);
+    // An explicit «Igual que el mueble» stays removed when going back to
+    // the confirmed drawer system; only a system change restores (value true).
+    keys.forEach(function (key) { if (draft) draft.removed[key] = "explicit"; });
+    updateInspectorFooter();
+    renderDrawerInserts();
+  }
+
+  function hasPendingDrawerSystem() {
+    if (!draft) return false;
+    return Object.keys(draft.choices).some(function (code) {
+      return findInspectorAgregadoRole(inspectorDef, code) &&
+        draft.choices[code] !== draft.base.materialChoices[code];
+    });
+  }
+
+  function renderDrawerInserts() {
+    var module = window.GraneteUI && window.GraneteUI.drawerInserts;
+    if (!module) return;
+    var context = selectedContext;
+    // Read-only (denied capability, locked working copy, several selected):
+    // the card is hidden — the draft state it would show is not the truth.
+    var single = canEditInspectorFurniture();
+    module.render({
+      context: single ? context : null,
+      choices: inspectorMaterialChoices || {},
+      canEdit: single && canEditInspectorFurniture(),
+      systemPending: hasPendingDrawerSystem(),
+      groupFor: function (code) {
+        return window.GraneteUI.bayInsert
+          ? window.GraneteUI.bayInsert.findAccessoryGroup(inspectorDef, code) : null;
+      },
+      hardwareById: hardwareDefinitionById,
+      onPick: pickDrawerInsert,
+      onRemove: removeDrawerInserts,
+      onToggle: function (actor) {
+        toggleActorMotion(context, buildActorDoors([actor])[0]);
+      }
+    });
+  }
+
+  // #529: the ONE presentation-motion request, shared by «Apertura» and
+  // «Inserto por cajón»; it never mutates the design.
+  function toggleActorMotion(ctx, door) {
+    if (window.sketchup && typeof window.sketchup.toggle_door_motion === "function") {
+      window.sketchup.toggle_door_motion(JSON.stringify({
+        doorSlotIndex: door.doorSlotIndex,
+        swingSide: door.swingSide,
+        furnitureInstanceRef: ctx ? ctx.furnitureInstanceRef : null
+      }));
+    } else {
+      deps.showToast("info", "Cinemática: bridge de SketchUp no disponible en este entorno.");
+    }
   }
 
   function openHardwareGroupSelector(groupCode, groupName, currentId, optionIds) {
@@ -867,6 +969,7 @@
     var multi = context && context.selectionCount && context.selectionCount > 1;
     if (!groups.length || multi) {
       inspectorHardwareGroupsCard.style.display = "none";
+      renderDrawerInserts();
       return;
     }
 
@@ -949,6 +1052,7 @@
           if (agrRole) {
             dropOrphanInspectorAccessoryChoices(inspectorDef, groupByCode);
             restoreBaseAccessoriesForAgregado(inspectorDef, restoreTarget);
+            restoreBaseBayExceptions(inspectorDef, restoreTarget);
           }
           updateInspectorFooter();
           renderInspectorHardwareGroups();
@@ -1002,6 +1106,7 @@
     });
 
     inspectorHardwareGroupsCard.style.display = "block";
+    renderDrawerInserts();
   }
 
   // Repaints the working snapshots from the CONFIRMED context (never from
@@ -1786,6 +1891,7 @@
       inspectorMaterialsCard.style.display = "none";
       if (inspectorHardwareGroupsCard) inspectorHardwareGroupsCard.style.display = "none";
       if (inspectorOpeningAccessoriesCard) inspectorOpeningAccessoriesCard.style.display = "none";
+      renderDrawerInserts();
       renderOpeningAccessoriesCard(context, inspectorParams);
       updateInspectorFooter();
       return;
@@ -1814,6 +1920,7 @@
       // pending values so the controls keep showing the drafted state.
       for (var draftedParam in draft.params) inspectorParams[draftedParam] = draft.params[draftedParam];
       for (var draftedRole in draft.choices) inspectorMaterialChoices[draftedRole] = draft.choices[draftedRole];
+      for (var removedRole in draft.removed) delete inspectorMaterialChoices[removedRole];
     }
 
     deps.renderParamForm(inspectorParamsContainer, def, inspectorParams, paramChangeHandler());
@@ -2184,6 +2291,7 @@
       // verdad del modelo. Sin mapa global por slot: era compartido entre
       // muebles y desincronizaba el label del modelo.
       applyDoorMotionStateToContext(slot, p.isOpen);
+      renderDrawerInserts();
       var btn = document.querySelector('.door-toggle-motion-btn[data-door-slot="' + slot + '"]');
       if (btn) {
         btn.textContent = p.isOpen ? "Cerrar" : "Abrir";
@@ -2199,6 +2307,7 @@
         for (var ai = 0; ai < selectedContext.doorActors.length; ai++) {
           if (selectedContext.doorActors[ai]) selectedContext.doorActors[ai].isOpen = false;
         }
+        renderDrawerInserts();
       }
       var btns = document.querySelectorAll('.door-toggle-motion-btn');
       for (var bi = 0; bi < btns.length; bi++) {

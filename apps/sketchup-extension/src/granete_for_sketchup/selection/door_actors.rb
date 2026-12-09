@@ -43,7 +43,7 @@ module Granete
         end
 
         DrawerActorData = Struct.new(
-          :id, :slot_index, :name, :components, :hardware, :distance_mm, :min_z,
+          :id, :slot_index, :name, :components, :hardware, :distance_mm, :min_z, :bay_key,
           keyword_init: true
         )
 
@@ -211,6 +211,8 @@ module Granete
           sorted_fronts = drawer_fronts.sort_by { |f| [f[:min_z], f[:id].to_s] }
           sorted_groups = drawer_groups.values.sort_by { |g| [g[:min_z], g[:components].first&.name.to_s] }
 
+          sorted_groups, bay_pairing_certain = pair_bay_groups(sorted_fronts, sorted_groups)
+
           count = [sorted_fronts.size, sorted_groups.size].max
           return [] if count.zero?
 
@@ -226,15 +228,29 @@ module Granete
             next if front_info.nil? && group_info.nil?
             next if front_info.nil? && inert_group?(group_info)
 
-            build_single_drawer(i, count, front_info, group_info, hardware_by_host, height_labels)
+            build_single_drawer(i, count, front_info, group_info, hardware_by_host, height_labels,
+                                bay_pairing_certain: bay_pairing_certain)
           end.compact
+        end
+
+        # #1583 (review): groups without hardware (entrepaño agregados) also
+        # take an index; when dropping them makes fronts and groups match one
+        # to one, that is the real pairing. Whatever still does not match
+        # pairs by position only as a guess: such a drawer opens, but never
+        # names a bay. Returns [groups, pairing_certain].
+        def pair_bay_groups(sorted_fronts, sorted_groups)
+          active = sorted_groups.reject { |g| inert_group?(g) }
+          sorted_groups = active if active.size < sorted_groups.size && active.size == sorted_fronts.size
+          certain = sorted_fronts.size == sorted_groups.size && sorted_groups.none? { |g| inert_group?(g) }
+          [sorted_groups, certain]
         end
 
         def inert_group?(group_info)
           group_info.nil? || group_info[:hardware].empty?
         end
 
-        def build_single_drawer(idx, total, front_info, group_info, hardware_by_host, height_labels = {})
+        def build_single_drawer(idx, total, front_info, group_info, hardware_by_host, height_labels = {},
+                                bay_pairing_certain: true)
           components = []
           components << front_info[:entity] if front_info
           components.concat(group_info[:components]) if group_info
@@ -262,7 +278,8 @@ module Granete
             components: components.compact.uniq,
             hardware: hardware.compact.uniq,
             distance_mm: 400.0,
-            min_z: min_z
+            min_z: min_z,
+            bay_key: bay_pairing_certain && group_info ? group_info[:assembly_id].to_s : nil
           )
         end
 

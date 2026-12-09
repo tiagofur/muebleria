@@ -2172,4 +2172,130 @@ test('#1627 accessory groups: default «ninguno» shows «Sin inserto»; the but
   assert.strictEqual(submit.payload.materialChoices.MBOX_INSERTO, 'none');
 });
 
+// #1583 — «Inserto por cajón»: the real drawer-inserts and bay-insert modules
+// on top of the real inspector.
+function drawerInsertsSetup(materialChoices, actors) {
+  const sandbox = buildModuleSandbox();
+  runModule(sandbox);
+  ['granete-bay-insert.js', 'granete-drawer-inserts.js'].forEach((file) => {
+    vm.runInContext(fs.readFileSync(path.join(path.dirname(MODULE_PATH), file), 'utf8'), sandbox, { filename: file });
+  });
+  initDeps(sandbox);
+  const api = sandbox.window.GraneteUI.inspector;
+  api.setHardwareCatalog([{ id: 'hw-gal', name: 'Galería' }, { id: 'hw-cap', name: 'Boxcap' }]);
+  const group = { code: 'INSERTO_E', name: 'Inserto', required: false, optionIds: ['hw-gal', 'hw-cap'] };
+  const definition = Object.assign({}, DEFINITION, {
+    agregadoRoles: [{
+      code: 'CAJON', name: 'Cajones', optionIds: ['agr-mbox', 'agr-other'],
+      options: [{ agregadoId: 'agr-mbox', accessoryGroups: [group] }, { agregadoId: 'agr-other', accessoryGroups: [] }]
+    }]
+  });
+  const context = () => furnitureContext({
+    definition,
+    materialChoices: Object.assign({ CAJON: 'agr-mbox', INSERTO_E: 'hw-gal' }, materialChoices),
+    hardwareGroups: [{ code: 'CAJON', chosenHardwareId: 'agr-mbox', count: 2 }],
+    doorActors: actors || [
+      { slotIndex: 0, kind: 'drawer', label: 'Cajón 1 · altura E', bayKey: 'asm-u1', insertGroupCodes: ['INSERTO_E'] },
+      { slotIndex: 1, kind: 'drawer', label: 'Cajón 2 · altura E', bayKey: 'asm-u2', insertGroupCodes: ['INSERTO_E'] }
+    ]
+  });
+  api.onSelectionChange(context());
+  const find = (node, testId) => {
+    if (node.getAttribute && node.getAttribute('data-testid') === testId) return node;
+    for (const child of node.children || []) {
+      const hit = find(child, testId);
+      if (hit) return hit;
+    }
+    return null;
+  };
+  const body = () => el(sandbox, 'inspector-drawer-inserts-body');
+  return {
+    sandbox, api, context,
+    card: () => el(sandbox, 'inspector-drawer-inserts-card'),
+    body,
+    byId: (testId) => find(body(), testId),
+    pick: (bay, value) => {
+      const select = find(body(), 'drawer-insert-select-INSERTO_E@' + bay);
+      select.value = value;
+      select.dispatchEvent({ type: 'change' });
+    },
+    apply: () => {
+      el(sandbox, 'btn-apply').click();
+      return sandbox.__mutation.filter((c) => c.action === 'submitUpdate').pop().payload;
+    }
+  };
+}
+
+test('#1583 drawer inserts: lists top drawer first and sends one bay override with the draft', () => {
+  const s = drawerInsertsSetup();
+  assert(visible(s.card()));
+  assert.deepStrictEqual(s.body().children.map((row) => row.getAttribute('data-testid')),
+    ['drawer-insert-row-asm-u2', 'drawer-insert-row-asm-u1']);
+  assert.strictEqual(s.byId('drawer-insert-select-INSERTO_E@asm-u2').children[0].textContent,
+    'Igual que el mueble (Galería)');
+  assert(!visible(el(s.sandbox, 'inspector-footer')), 'showing the list opens no draft');
+  assert.strictEqual(s.sandbox.__mutation.filter((c) => c.action === 'submitUpdate').length, 0);
+
+  s.pick('asm-u2', 'hw-cap');
+  assert.strictEqual(el(s.sandbox, 'inspector-pending').textContent, '1 cambio pendiente');
+  const payload = s.apply();
+  assert.strictEqual(payload.materialChoices['INSERTO_E@asm-u2'], 'hw-cap');
+  assert.strictEqual(payload.materialChoiceModes['INSERTO_E@asm-u2'], 'override');
+  assert.strictEqual(payload.materialChoices.INSERTO_E, 'hw-gal', 'the furniture insert is untouched');
+  assert.strictEqual(payload.materialChoices['INSERTO_E@asm-u1'], undefined);
+});
+
+test('#1583 drawer inserts: «Igual que el mueble» removes the exception, even across a republish', () => {
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' });
+  s.pick('asm-u2', '');
+  s.api.onSelectionChange(s.context());
+  assert.strictEqual(s.byId('drawer-insert-select-INSERTO_E@asm-u2').value, '', 'the removal stays pending');
+  assert.deepStrictEqual(Array.from(s.apply().removedMaterialChoiceRoles), ['INSERTO_E@asm-u2']);
+});
+
+test('#1583 drawer inserts: another drawer system drops the exceptions and going back keeps them', () => {
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' });
+  const choose = (id) => s.api.onHardwareChoiceApplied({
+    groupCode: 'CAJON', hardwareId: id, context: { source: 'inspector', instanceId: 'ref-1' }
+  });
+  choose('agr-other');
+  assert.strictEqual(s.byId('drawer-insert-row-asm-u2'), null, 'no per-drawer pick while the system is pending');
+  assert(s.apply().removedMaterialChoiceRoles.includes('INSERTO_E@asm-u2'));
+  s.api.onUpdateResult({ success: false, error: 'x' });
+  choose('agr-mbox');
+  assert.strictEqual(s.byId('drawer-insert-select-INSERTO_E@asm-u2').value, 'hw-cap');
+});
+
+test('#1583 drawer inserts: one drawer says nothing new; a stale exception is named and removable', () => {
+  const one = [{ slotIndex: 0, kind: 'drawer', label: 'Cajón', bayKey: 'asm-u1', insertGroupCodes: ['INSERTO_E'] }];
+  assert(!visible(drawerInsertsSetup({}, one).card()));
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-gone': 'hw-cap' }, one);
+  assert(visible(s.card()));
+  s.byId('drawer-insert-remove-orphans').click();
+  assert.deepStrictEqual(Array.from(s.apply().removedMaterialChoiceRoles), ['INSERTO_E@asm-gone']);
+});
+
+test('#1583 drawer inserts: an explicit removal survives a system round trip', () => {
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' });
+  const select = s.byId('drawer-insert-select-INSERTO_E@asm-u2');
+  select.value = '';
+  select.dispatchEvent({ type: 'change' });
+  const choose = (id) => s.api.onHardwareChoiceApplied({
+    groupCode: 'CAJON', hardwareId: id, context: { source: 'inspector', instanceId: 'ref-1' }
+  });
+  choose('agr-other');
+  choose('agr-mbox');
+  assert.strictEqual(s.byId('drawer-insert-select-INSERTO_E@asm-u2').value, '', 'still «Igual que el mueble»');
+  assert(s.apply().removedMaterialChoiceRoles.includes('INSERTO_E@asm-u2'));
+});
+
+test('#1583 drawer inserts: without a bay for every drawer nothing is offered as stale', () => {
+  const actors = [
+    { slotIndex: 0, kind: 'drawer', label: 'Cajón 1', bayKey: 'asm-u1', insertGroupCodes: ['INSERTO_E'] },
+    { slotIndex: 1, kind: 'drawer', label: 'Cajón 2' }
+  ];
+  const s = drawerInsertsSetup({ 'INSERTO_E@asm-u2': 'hw-cap' }, actors);
+  assert.strictEqual(s.byId('drawer-insert-remove-orphans'), null);
+});
+
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-inspector.js' }));

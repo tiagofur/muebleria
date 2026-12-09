@@ -130,13 +130,9 @@ module Granete
             actor['swingSide'] = side if side
             actors << actor
           end
+          insert_groups = bay_insert_groups(entity)
           scanned.drawers.each do |drawer|
-            actors << {
-              'slotIndex' => actors.size,
-              'kind' => 'drawer',
-              'label' => drawer.name,
-              'isOpen' => Motion::PresentationPoseStore.open?(drawer.components.first)
-            }
+            actors << drawer_actor(drawer, actors.size, insert_groups)
           end
           context.door_actors = actors
         rescue StandardError
@@ -209,6 +205,31 @@ module Granete
               **common
             )
           end
+        end
+
+        # #1583: a drawer whose bay offers inserts also names that bay and its
+        # groups, so the furniture Inspector can list «Inserto por cajón»
+        # without the user entering the furniture.
+        def drawer_actor(drawer, slot_index, insert_groups)
+          actor = {
+            'slotIndex' => slot_index,
+            'kind' => 'drawer',
+            'label' => drawer.name,
+            'isOpen' => Motion::PresentationPoseStore.open?(drawer.components.first)
+          }
+          codes = Array(insert_groups[drawer.bay_key.to_s])
+          unless codes.empty?
+            actor['bayKey'] = drawer.bay_key
+            actor['insertGroupCodes'] = codes
+          end
+          actor
+        end
+
+        def bay_insert_groups(furniture_entity)
+          return {} unless defined?(Metadata::AssemblyAccessoryGroups)
+          return {} unless furniture_entity.respond_to?(:definition)
+
+          Metadata::AssemblyAccessoryGroups.read(furniture_entity.definition)
         end
 
         # #1583: a piece of a drawer (box board, rail, insert) names its bay

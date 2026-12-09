@@ -159,6 +159,7 @@
     init: function (injected) { deps = injected || {}; },
     render: render,
     hide: hide,
+    findAccessoryGroup: findAccessoryGroup,
     // Exposed for the harness: the exact key the engine reads.
     bayChoiceKey: bayChoiceKey
   };
