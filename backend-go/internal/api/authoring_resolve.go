@@ -757,8 +757,13 @@ func validateMaterialChoices(choices map[string]string, catalog domain.Catalog) 
 		choiceID := choices[role]
 		valid := false
 		groupCount := 0
+		// #1583: `<group>@<bay>` is one drawer's own insert — validated
+		// against its group, and only an insert group can have one. Whether
+		// the bay exists is the layout's business: an unknown one is never
+		// consumed.
+		code, bay, perBay := strings.Cut(role, domain.AccessoryBayChoiceSeparator)
 		for _, group := range catalog.OptionGroups {
-			if group.Code != role {
+			if group.Code != code || (perBay && (group.KitHardwareID == nil || strings.TrimSpace(bay) == "")) {
 				continue
 			}
 			groupCount++
