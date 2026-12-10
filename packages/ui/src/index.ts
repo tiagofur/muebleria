@@ -414,6 +414,14 @@ export {
   type QuoteSendPdfResult,
   type QuoteSendRevision,
 } from './quoteSend';
+export {
+  CustomerNoticesPanel,
+  CustomerNoticesBadge,
+  CustomerNoticesSettingsSection,
+  type CustomerNoticesPanelProps,
+  type CustomerNoticesBadgeProps,
+  type CustomerNoticesSettingsSectionProps,
+} from './customerNotices';
 
 export {
   LoginScreen,

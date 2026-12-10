@@ -182,6 +182,7 @@ import {
 import { organizationKeys } from './shared/query/queryKeys';
 import { sessionScopeKey } from './shared/query/sessionScope';
 import { useQuoteSendRenderer } from './quoteSend/useQuoteSendRenderer';
+import { useCustomerNoticesRenderer } from './customerNotices/useCustomerNoticesRenderer';
 import { usePaymentRenderers } from './payments/usePaymentRenderers';
 import { usePriceUpdateActions } from './catalog/usePriceUpdateActions';
 import { getUiStoreState } from './stores/uiStore';
@@ -1038,6 +1039,15 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     revisions: filterProjectsToPlant || quoteAuthority.kind === 'idle' ? undefined : quoteRevisions,
     buildPdf: buildCommercialQuotePdfForRevision,
     onDeliverySent: refreshAfterQuoteSent,
+  });
+  const openSettingsForNotices = useCallback(() => onNavigate('settings'), [onNavigate]);
+  const customerNotices = useCustomerNoticesRenderer({
+    session,
+    authToken,
+    sessionScope,
+    actorRoles,
+    baseUrl: DEFAULT_API_BASE,
+    onOpenSettings: openSettingsForNotices,
   });
   // #642 / 2A: ONE batch summaries request per session/organization scope
   // feeds every Cotizaciones list card (no per-card revision fetches).
@@ -2652,6 +2662,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           }
           renderPaymentsPanel={paymentRenderers.renderPaymentsPanel}
           renderQuoteSendPanel={renderQuoteSendPanel}
+          renderCustomerNoticesPanel={customerNotices.renderPanel}
+          renderCustomerNoticesBadge={customerNotices.renderBadge}
           onRecordDeposit={(projectId, params) =>
             projectActions.recordDeposit(projectId, params, authUser ? { id: authUser.id, role: authUser.role } : undefined)
           }

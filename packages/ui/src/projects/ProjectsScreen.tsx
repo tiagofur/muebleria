@@ -468,6 +468,9 @@ export interface ProjectsScreenProps {
   readonly renderPaymentsPanel?: (projectId: string) => import('react').ReactNode;
   /** #1650: «Enviar cotización» panel of the selected project. */
   readonly renderQuoteSendPanel?: (projectId: string) => import('react').ReactNode;
+  /** #1691: «Avisos al cliente» panel + tab counter (shell-rendered, server-backed). */
+  readonly renderCustomerNoticesPanel?: (projectId: string) => import('react').ReactNode;
+  readonly renderCustomerNoticesBadge?: (projectId: string) => import('react').ReactNode;
   /** #1648: server-authored committed delivery date (absent → read-only). */
   readonly onCommitDelivery?: (projectId: string, input: import('@granete/domain').DeliveryCommitmentInput) => Promise<import('./delivery').DeliveryCommitResult>;
 }
@@ -595,6 +598,8 @@ export function ProjectsScreen({
   onRecordDeposit,
   renderPaymentsPanel,
   renderQuoteSendPanel,
+  renderCustomerNoticesPanel,
+  renderCustomerNoticesBadge,
   onCommitDelivery,
 }: ProjectsScreenProps): ReactNode {
   // #1142 P2: referencia desde la Vitrina — persiste hasta que el usuario la resuelve.
@@ -946,6 +951,8 @@ export function ProjectsScreen({
           onRecordDeposit={onRecordDeposit}
           renderPaymentsPanel={renderPaymentsPanel}
           renderQuoteSendPanel={renderQuoteSendPanel}
+          renderCustomerNoticesPanel={renderCustomerNoticesPanel}
+          renderCustomerNoticesBadge={renderCustomerNoticesBadge}
           onCommitDelivery={onCommitDelivery}
         />
       ) : (

@@ -272,6 +272,30 @@ se mantiene abierto para corregirlo sin perder tus cambios.
    - Si el cliente no tiene email o teléfono (con código de país, por ejemplo
      +52…), o el servidor no envía correos, el botón queda deshabilitado con el
      motivo: completalo en **Clientes**.
+12. **Avisar al cliente de los hitos de su pedido** (Herramientas → Avisos al
+   cliente; ventas y administración). Primero, una sola vez, en **Ajustes →
+   General y Comercial → Avisos al cliente**: encendé «Avisar a los clientes de
+   los hitos de su pedido» y, si querés, cambiá el asunto y el mensaje de cada
+   aviso. Las variables `{cliente}`, `{obra}`, `{fecha}` (sólo en la
+   instalación) y `{taller}` se completan solas; la vista previa muestra cómo
+   queda con datos de ejemplo y «Restaurar el texto por defecto» vuelve al
+   texto original.
+   - **Pedido listo para entregar:** cuando **todas** las unidades del pedido
+     quedan embaladas (o más adelante), la obra muestra un aviso pendiente.
+   - **Instalación agendada:** cuando se agenda la fecha de instalación. Si la
+     reagendás, el aviso pendiente de la fecha anterior queda «Reemplazado» y
+     se prepara uno nuevo con la nueva fecha.
+   - **Nada se envía solo.** La pestaña muestra cuántos avisos esperan; en cada
+     uno podés **«Ver el email»**, **«Enviar aviso»** o **«Descartar»** (pide
+     confirmación). Figura «En cola de envío» hasta que el servidor de correo
+     lo acepta; recién ahí queda **«Enviado»**. Si falla, se ve el motivo y
+     **«Reintentar envío»**.
+   - **«Avisar a este cliente»** apaga los avisos sólo para esa obra (descarta
+     los pendientes). Encender los avisos del taller no genera avisos de hitos
+     que ya pasaron.
+   - Por ahora sólo email; WhatsApp llega en una fase siguiente. Si el cliente
+     no tiene email o el servidor no envía correos, el botón queda
+     deshabilitado con el motivo.
 
 ## 7. Proyectar — el ambiente en 3D
 

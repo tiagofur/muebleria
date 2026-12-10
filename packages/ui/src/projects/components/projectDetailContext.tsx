@@ -460,6 +460,9 @@ export interface ProjectDetailContextValue {
   readonly renderPaymentsPanel?: () => import('react').ReactNode;
   /** #1650: «Enviar cotización» panel (auth sessions with commercial authority). */
   readonly renderQuoteSendPanel?: () => import('react').ReactNode;
+  /** #1691: «Avisos al cliente» panel and its tab counter (same authority as sending quotes). */
+  readonly renderCustomerNoticesPanel?: () => import('react').ReactNode;
+  readonly renderCustomerNoticesBadge?: () => import('react').ReactNode;
   /** #1648: committed delivery date command (absent → read-only). */
   readonly onCommitDelivery?: (input: import('@granete/domain').DeliveryCommitmentInput) => Promise<import('../delivery').DeliveryCommitResult>;
 }

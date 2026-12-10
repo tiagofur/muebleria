@@ -981,6 +981,11 @@ Especificaciones de pantalla alineadas con la app post F016–F023 + F024 + Fase
 - **Búsqueda / filtros:** SearchInput
 - **EmptyState** cuando no hay cotizaciones
 - **RBAC**: `roleCanAccessProjects` (todos los roles salvo `user`). `produccion` ve lista filtrada a accepted/produced.
+- **Herramientas → Avisos al cliente (#1691, fase 1 email):** `packages/ui/src/customerNotices/CustomerNoticesPanel.tsx`, cableado por `apps/web/src/customerNotices/useCustomerNoticesRenderer.tsx` con la misma autoridad que «Enviar cotización» (`quote_sent`). Pestaña con icono `Bell` y contador de pendientes (`CustomerNoticesBadge`, misma query que el panel; el número se anuncia como texto «N avisos pendientes», nunca sólo por color).
+  - Switch «Avisar a este cliente» (apagarlo con pendientes pide confirmación inline y los descarta).
+  - Tarjetas de avisos pendientes: hecho real del hito («Todas las unidades embaladas · fecha» / «Instalación agendada para el …»), «Ver el email» (`aria-expanded`), una sola primaria por tarjeta «Enviar aviso» y «Descartar» ghost con confirmación inline. Un motivo de bloqueo (sin email del cliente / el servidor no envía correos) queda visible y enlazado con `aria-describedby`.
+  - Historial «Avisos»: En cola de envío · Enviado · No se pudo enviar (motivo + «Reintentar envío») · Descartado · Reemplazado; una cola de más de 15 min se muestra como atascada.
+  - Estados distintos: cargando, error + Reintentar, sin actualizar (últimos datos), vacío explicativo, taller apagado («Activarlos en Ajustes» sólo para roles de Ajustes), 403 de la organización que no vende. Tras enviar/descartar, el foco va a la siguiente tarjeta o al título del historial y el resultado se anuncia en `role=status`.
 
 ### 6.3 Muebles
 
@@ -1134,6 +1139,7 @@ Especificaciones de pantalla alineadas con la app post F016–F023 + F024 + Fase
 - **Contenido:**
   - Defaults del taller: `defaultMarginFactor`, `defaultLaborFixedCost`, `currency`
   - `vendedorCanViewCosts` (COST-02 / F044): flag que habilita costos al vendedor
+  - **Avisos al cliente (#1691):** sección propia al pie de «General y Comercial» (`CustomerNoticesSettingsSection`), con su propio guardado («Guardar avisos», fuera del formulario de preferencias: una primaria por bloque). Switch del taller (apagado por defecto; las plantillas se atenúan con «Mientras esté apagado no se prepara ningún aviso»), dos bloques de plantilla (asunto + mensaje en texto plano) con chips de variables que insertan en el cursor, vista previa del render del servidor (debounce, `aria-live`), «Restaurar el texto por defecto». Errores 422 en el campo exacto (`details.field`), 409 con «Recargar», aviso informativo cuando el servidor no envía correos.
 - **Comportamiento:** cambios en defaults **no mutan** proyectos ya creados. Persistencia entre recargas.
 - **RBAC**: `roleCanAccessSettings` (admin, gerente_ventas, ingeniero).
 - **Icono:** `Settings`
