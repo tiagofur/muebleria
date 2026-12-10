@@ -361,6 +361,33 @@ describe('suggestPartCode / defaultOptionChoicesForModule', () => {
     expect(legs.PATAS).toBe('hw-1');
   });
 
+  it('#1700: defaults the hinge group when the module has a placed door', () => {
+    const groups: OptionGroup[] = [
+      {
+        id: 'og-bis',
+        code: 'BISAGRA',
+        name: 'Bisagras',
+        kind: 'hardware' as const,
+        required: true,
+        optionIds: ['hw-blum', 'hw-eco'],
+      },
+    ];
+    const withDoor = defaultOptionChoicesForModule(
+      {
+        components: [{ componentId: 'comp-door', placementOverride: 'puerta' }],
+        hardwareLines: [],
+      },
+      groups,
+    );
+    expect(withDoor.BISAGRA).toBe('hw-blum');
+
+    const noDoor = defaultOptionChoicesForModule(
+      { components: [{ componentId: 'comp-side' }], hardwareLines: [] },
+      groups,
+    );
+    expect(noDoor.BISAGRA).toBeUndefined();
+  });
+
   it('lists board finish picker groups with materials (not hardware)', () => {
     const catalogComponents = [
       {

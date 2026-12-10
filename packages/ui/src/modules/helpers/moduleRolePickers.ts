@@ -11,14 +11,19 @@ import type {
   Structure,
 } from '@granete/domain';
 import {
+  HINGE_DEMAND_ROLE,
   PATAS_ROLE,
   ZOCLO_BOARD_ROLE,
   ZOCLO_STRIP_ROLE,
 } from '@granete/domain';
-import { kitAccessoryGroupCodes } from '../../optionGroups/optionGroupHelpers';
+import { kitAccessoryGroupCodes, moduleHasPlacedDoor } from '../../optionGroups/optionGroupHelpers';
 
 export type ModuleRolesSource = {
-  readonly components?: readonly { readonly componentId: string }[];
+  readonly components?: readonly {
+    readonly componentId: string;
+    /** #1700: authored placement drives the door presence check. */
+    readonly placementOverride?: string;
+  }[];
   readonly structureId?: string;
   readonly agregados?: readonly {
     readonly agregadoId: string;
@@ -123,6 +128,12 @@ export function usedOptionRolesForModule(
   if (module.baseMode === 'plinth_board') usedRoles.add(ZOCLO_BOARD_ROLE);
   if (module.baseMode === 'plinth_strip') usedRoles.add(ZOCLO_STRIP_ROLE);
   if (module.baseMode === 'legs') usedRoles.add(PATAS_ROLE);
+  // #1700 — same condition as the option gate (#1078): a module with a placed
+  // door consumes the hinge group, so the preview defaults must pick it too or
+  // the cost preview is born blocked with «faltan grupos: Bisagras».
+  if (moduleHasPlacedDoor(module, catalogStructures)) {
+    usedRoles.add(HINGE_DEMAND_ROLE);
+  }
   return usedRoles;
 }
 

@@ -294,6 +294,27 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
     expect(tallItem?.materialChoices['BISAGRA']).toBe(HWG_BLUM);
   });
 
+  test('#1700 — el preview de costo de un módulo con puerta nace desbloqueado con la bisagra por defecto', async ({ page }) => {
+    test.setTimeout(120_000);
+    // Usa el módulo HWG-ALTO-1078 que deja sembrado el primer test: puerta
+    // 2100 colocada, SIN línea de bisagra autorada y grupo BISAGRA requerido.
+    await loginToA(page);
+    await page.getByRole('link', { name: 'Muebles' }).click();
+    await page.getByTestId(`module-card-${HWG_TALL_MODULE}`).click();
+    const costSection = page.getByTestId('module-detail-cost');
+    await expect(costSection).toBeVisible({ timeout: 20_000 });
+    const preview = costSection.locator('.module-cost-preview');
+    // Sin intervención: ni bloqueado ni «faltan grupos: Bisagras».
+    await expect(preview).not.toHaveClass(/module-cost-preview--blocked/, { timeout: 30_000 });
+    await expect(costSection).not.toContainText('Preview bloqueado');
+    // Bisagra por defecto = primer miembro (Blum $40) × 5 (banda de 2100).
+    await expect(
+      costSection.locator('.module-cost-preview dl div', { hasText: 'Herrajes' }),
+    ).toContainText('$200.00', { timeout: 30_000 });
+    // La cotización real sigue fail-closed: el gate de la obra (primer test)
+    // exige la elección explícita — el preview no la sustituye.
+  });
+
   test('#1579 — la tabla que declara la bisagra cambia lo que cotiza la misma puerta', async ({ page }) => {
     test.setTimeout(240_000);
     const repository = new APIWorkspaceRepository(required('ORGANIZATION_API_BASE'), {
