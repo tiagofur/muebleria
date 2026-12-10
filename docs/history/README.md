@@ -71,6 +71,7 @@ juicios de diseño (Judgment Days) y baselines fundacionales del proyecto Granet
 | [`projectar-super-3d-plan.md`](projectar-super-3d-plan.md) | 2026-08-15 | Plan de desarrollo para el motor de renderizado 3D de Proyectar. |
 | [`projectar-smoke-checklist.md`](projectar-smoke-checklist.md) | 2026-08-15 | Lista de verificación manual previa a releases del visor 3D. |
 | [`proyectar-3d-slices-desarrollo-2026-08.md`](proyectar-3d-slices-desarrollo-2026-08.md) | 2026-08-28 | Slices de implementación incremental de Proyectar 3D. |
+| [`investigate-door-swing-react.md`](investigate-door-swing-react.md) | s/f | Investigación del parámetro `doorSwing` en React, movida desde `.agents/tasks/` (#1286); no describe el estado actual. |
 
 ---
 

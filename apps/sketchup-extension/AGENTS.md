@@ -14,6 +14,25 @@ los bridges y no debe recuperar lógica de cada dueño.
 | Design workflow | `ui/bridges/design_workflow_bridge.rb`: publicar/validar diseño, batch, gate y proyección de excepciones. No realiza mutación de placement. | `ui/bridges/design_workflow_bridge.rb`; `host/design_preflight_batch.rb`; `connection/design_publish.rb`; `test/unit/dialog_publish_workflow_test.rb` | `test/unit/dialog_publish_workflow_test.rb` |
 | Design Sync | No es un bridge C2 separado: `handle_synchronize_design` permanece con Project Furniture porque sincroniza el frontier de unidades del proyecto. | `ui/bridges/project_furniture_bridge.rb`; `connection/design_sync.rb`; `ui/dialog_controller.rb`; `test/unit/project_furniture_test.rb` | `test/unit/project_furniture_test.rb` |
 
+### Resto de bridges (`ui/bridges/`)
+
+La tabla anterior cubre las interacciones principales; éste es el índice del
+resto. Los marcados con JS tienen además fila en el mapa de abajo.
+
+| Bridge | Responsabilidad |
+| --- | --- |
+| `furniture_bridge.rb` | CRUD de muebles (insert/update/delete) y menú contextual de la selección gestionada |
+| `inspector_bridge.rb` | Selección → payload canónico del Inspector |
+| `design_inspector_bridge.rb`, `design_inheritance_bridge.rb`, `design_hardware_groups_bridge.rb` | Lecturas del diseño: defaults, herencia y grupos de herraje |
+| `design_opening_geometry_bridge.rb`, `design_opening_channel_bridge.rb`, `layout_resolve_bridge.rb` | Apertura/gola y composición resuelta por el servidor |
+| `host_mutation_bridge.rb` | Mutación de autoría versionada (#498) |
+| `model_binding_bridge.rb`, `session_bridge.rb` | Vinculación modelo↔proyecto/diseño; login y pairing |
+| `commercial_bootstrap_bridge.rb`, `commercial_projection_bridge.rb` | Alta de proyecto/diseño inicial; proyección comercial |
+| `preflight_review_bridge.rb`, `manufacturing_inspection_bridge.rb` | Revisión de preflight y overlay de manufactura |
+| `option_selector_bridge.rb`, `hardware_mount_bridge.rb` | Selector de acabados; montaje de herrajes |
+| `grip_run_break_bridge.rb`, `project_grip_bridge.rb` | Corte de corrida de gola; agarre del proyecto |
+| `observer_bridge.rb`, `migration_bridge.rb` | Observers de selección/entidades; migración de representaciones legacy |
+
 **Runtime y evidencia.** Usa Ruby `3.2.11` — confirma con `ruby -v` antes
 de la suite. Cualquier instalación 3.2.11 válida sirve (rbenv o Homebrew
 `ruby@3.2`); si una no puede cargar la extensión nativa del bundle
@@ -46,6 +65,11 @@ tocan en Phase B.
 | conexión modelo/proyecto/diseño / pairing / rebind / publicar / validar diseño | `resources/js/granete-model-binding.js` | `test/js/granete_model_binding_test.js` (vía `test/unit/granete_model_binding_js_test.rb`) |
 | muebles del proyecto no aparecen / panel Proyecto / colocar-restaurar unidades / #810 sincronización de diseño / banner de guardado | `resources/js/granete-project-furniture.js` | `test/js/granete_project_furniture_test.js` (vía `test/unit/granete_project_furniture_js_test.rb`); bridge Ruby `ui/bridges/project_furniture_bridge.rb` |
 | formulario de parámetros mal renderizado / stepper o mm cambia mal / defaults no aparecen / error de parámetro equivocado / estimado de piezas incorrecto | `resources/js/granete-param-form.js` | `test/js/granete_param_form_test.js` (vía `test/unit/granete_param_form_js_test.rb`) |
+| elegir herraje de un grupo (modal «Elegir herraje», #1046) | `resources/js/granete-hardware-group-selector.js` | `test/js/granete_hardware_group_selector_test.js` (vía `test/unit/granete_hardware_group_selector_js_test.rb`) |
+| Inspector de diseño: defaults de autoría del diseño (#784) | `resources/js/granete-design-inspector.js`; bridge `ui/bridges/design_inspector_bridge.rb` | `test/js/granete_design_inspector_test.js` (vía `test/unit/granete_design_inspector_js_test.rb`) |
+| agarre del proyecto y excepciones por mueble (#1535) | `resources/js/granete-grip.js`; bridge `ui/bridges/project_grip_bridge.rb` | `test/js/granete_grip_test.js` (vía `test/unit/granete_grip_js_test.rb`) |
+| inserto de UN cajón desde el Inspector de pieza (#1583) | `resources/js/granete-bay-insert.js` | `test/js/granete_bay_insert_test.js` (vía `test/unit/granete_bay_insert_js_test.rb`) |
+| «Inserto por cajón» desde el Inspector del mueble (#1583) | `resources/js/granete-drawer-inserts.js` | `test/js/granete_inspector_test.js` |
 
 Límites entre consumidores del formulario de parámetros: Configurator =
 configuración activa + intent de inserción; Inspector = working copy de la
