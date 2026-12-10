@@ -14,6 +14,7 @@ import type {
 import {
   resolveModuleHardwarePlacements,
   resolveProject3DPreview,
+  describeAssemblyRejection,
 } from './project3dPreview';
 import { PROJECT_RUN_GAP_MM } from './project3dLayout';
 
@@ -1204,5 +1205,16 @@ describe('resolveModuleHardwarePlacements — herraje por copia (#1452)', () => 
   it('sin dirigir: las dos copias', () => {
     const placements = resolveModuleHardwarePlacements(moduleWith([knob()]), parts, catalogWithHardware.hardware);
     expect(placements.map((p) => p.componentInstanceId).sort()).toEqual(['mod-c-puerta-copy-0', 'mod-c-puerta-copy-1']);
+  });
+});
+
+describe('#1564 — copy del rechazo agregado_not_found', () => {
+  it('pide elegir otro agregado y nunca habla de la receta', () => {
+    const text = describeAssemblyRejection({
+      assemblyInstanceId: 'inst-bajo',
+      agregadoId: 'agr-fantasma',
+      reason: 'agregado_not_found',
+    });
+    expect(text).toBe('agr-fantasma: el agregado elegido ya no existe en el catálogo — elegí otro para este mueble.');
   });
 });

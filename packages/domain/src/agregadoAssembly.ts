@@ -1955,7 +1955,9 @@ export type AssemblyRejectionReason =
   | 'resolve_failed'
   // #1502 kit accesorio elegible: la bahía monta un kit con grupo de
   // accesorios obligatorio y sin elección (espejo de accessoryChoiceRequiredReason).
-  | 'accessory_choice_required';
+  | 'accessory_choice_required'
+  // #1564: la elección de agregado apunta a un id que no existe en el catálogo.
+  | 'agregado_not_found';
 
 export interface ModuleAssemblyRejection {
   readonly assemblyInstanceId: string;
@@ -2244,7 +2246,16 @@ export function resolveModuleAgregadoAssembliesDetailed(
     const effectiveId = resolveEffectiveAgregadoId(agrInst, options.optionChoices);
     if (!effectiveId) continue;
     const agregado = catalog.agregados?.find((a) => a.id === effectiveId);
-    if (!agregado) continue;
+    if (!agregado) {
+      // #1564: una elección (o fallback) que no existe en el catálogo es un
+      // rechazo visible, nunca una bahía que desaparece en silencio (espejo Go).
+      rejections.push({
+        assemblyInstanceId: agrInst.id ?? '',
+        agregadoId: effectiveId,
+        reason: 'agregado_not_found',
+      });
+      continue;
+    }
 
     // Only process agregados that define a multi-member assembly recipe
     const isAssembly = Boolean(

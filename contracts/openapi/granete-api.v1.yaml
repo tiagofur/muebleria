@@ -24531,7 +24531,8 @@
                     "definition_invalid",
                     "variant_not_found",
                     "ambiguous_kit",
-                    "resolve_failed"
+                    "resolve_failed",
+                    "agregado_not_found"
                   ]
                 },
                 "variantSetId": {

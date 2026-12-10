@@ -957,6 +957,10 @@ export function describeAssemblyRejection(rej: ModuleAssemblyRejection): string 
     // motor monta la primera) — se corrige en el catálogo, no en el mueble.
     case 'accessory_choice_required':
       return `${who}: este juego lleva un inserto obligatorio y su grupo no tiene opciones activas${bay} — añadí o activá una en Catálogos${rej.detail ? ` (${rej.detail})` : ''}.`;
+    // #1564: la elección apunta a un agregado que ya no está en el catálogo;
+    // se corrige eligiendo otro en el mueble, no se cae al default en silencio.
+    case 'agregado_not_found':
+      return `${who}: el agregado elegido ya no existe en el catálogo — elegí otro para este mueble.`;
     default:
       return `${who}: el ensamble no se pudo resolver${bay} — revisá la receta${rej.detail ? ` (${rej.detail})` : ''}.`;
   }

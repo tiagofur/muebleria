@@ -191,3 +191,33 @@ describe('#1493 slice 2 — rechazos explícitos del resolver de módulo (parida
     expect(rejections[0]!.reason).toBe('definition_invalid');
   });
 });
+
+describe('#1564 — elección de agregado hacia un id inexistente (paridad Go)', () => {
+  it('rechazo agregado_not_found con la bahía y el id, nunca una bahía que desaparece', () => {
+    const mod = moduleWithBays([{ id: 'inst-bajo', z: '0', h: '280' }]);
+    (mod.agregados![0] as { optionRole?: string }).optionRole = 'CAJON';
+    const { assemblies, rejections } = resolveModuleAgregadoAssembliesDetailed(
+      mod,
+      { width: 600, height: 280, depth: 500 },
+      catalog,
+      { optionChoices: { CAJON: 'agr-fantasma' } },
+    );
+    expect(assemblies).toHaveLength(0);
+    expect(rejections).toEqual([
+      { assemblyInstanceId: 'inst-bajo', agregadoId: 'agr-fantasma', reason: 'agregado_not_found' },
+    ]);
+  });
+
+  it('una elección real sigue armando el ensamble sin rechazos', () => {
+    const mod = moduleWithBays([{ id: 'inst-bajo', z: '0', h: '280' }]);
+    (mod.agregados![0] as { optionRole?: string }).optionRole = 'CAJON';
+    const { assemblies, rejections } = resolveModuleAgregadoAssembliesDetailed(
+      mod,
+      { width: 600, height: 280, depth: 500 },
+      catalog,
+      { optionChoices: { CAJON: 'agr-merivobox-alturas' } },
+    );
+    expect(rejections).toHaveLength(0);
+    expect(assemblies).toHaveLength(1);
+  });
+});
