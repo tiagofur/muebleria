@@ -319,7 +319,8 @@ func selectedHeightLabel(agr domain.Agregado, selected []domain.SelectedAssembly
 // UI maps them to Spanish copy: "definition_invalid" (receta inválida),
 // "variant_not_found" (ninguna altura/variante cabe en la bahía),
 // "ambiguous_kit" (dos kits declarados entre las seleccionadas),
-// "resolve_failed" (cualquier otro error del resolve).
+// "resolve_failed" (cualquier otro error del resolve),
+// "agregado_not_found" (#1564: la elección apunta a un agregado inexistente).
 type LayoutAssemblyRejection struct {
 	AssemblyInstanceID string    `json:"assemblyInstanceId"`
 	AgregadoID         string    `json:"agregadoId"`
@@ -697,6 +698,13 @@ func resolveLayoutAssemblies(module domain.Module, catalog domain.Catalog, dims 
 		}
 		baseAgr, ok := findAgregado(catalog, effectiveID)
 		if !ok {
+			// #1564: una elección (o fallback) que no existe en el catálogo es
+			// un rechazo visible, nunca una bahía que desaparece en silencio.
+			rejections = append(rejections, LayoutAssemblyRejection{
+				AssemblyInstanceID: agrInst.ID,
+				AgregadoID:         effectiveID,
+				Reason:             "agregado_not_found",
+			})
 			continue
 		}
 		// #1493 slice 2: la definición se valida UNA vez por instancia (sugerencia

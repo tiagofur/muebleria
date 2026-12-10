@@ -171,6 +171,12 @@ func resolveBomCommon(
 	if err := ValidateModule(module); err != nil {
 		return domain.ResolvedBom{}, err
 	}
+	// #1564: an agregado choice (or fallback) naming nothing in the catalog is
+	// a visible rejection on EVERY arm — the non-composed one used to quote
+	// the module without that bay in silence (TS bom.ts R-4/R-5 parity).
+	if err := validateEffectiveAgregadosExist(module, catalog, optionChoices); err != nil {
+		return domain.ResolvedBom{}, err
+	}
 	if customDims != nil && strings.TrimSpace(module.StructureID) == "" {
 		return domain.ResolvedBom{}, fmt.Errorf(
 			"el mueble %q (%s) no es paramétrico; no admite medidas a medida",
