@@ -313,6 +313,7 @@
     var baseVal = findRoleInObject(baseChoices, role);
 
     var changeBtn = null;
+    var noMembers = false;
     if (isHw && (group || hasDeps(["getHardwareGroup"]))) {
       // #1198-inspector: hardware group defaults change through the
       // floating hardware catalog (open_hardware_selector, context
@@ -329,8 +330,17 @@
       changeBtn.style.fontSize = "var(--text-xs)";
       changeBtn.style.lineHeight = "1.4";
       changeBtn.textContent = defaultId || drafted ? "Cambiar" : "Asignar";
+      // #1789: un grupo sin miembros activos no tiene nada que ofrecer; con
+      // optionIds vacío el selector abriría TODO el catálogo de herrajes y
+      // se podría guardar un default que el servidor ignora al componer.
+      noMembers = hwOptionIds.length === 0;
+      if (noMembers) {
+        changeBtn.disabled = true;
+        changeBtn.title = "El grupo no tiene miembros activos en el catálogo";
+      }
       changeBtn.addEventListener("click", function (evt) {
         if (evt && evt.stopPropagation) evt.stopPropagation();
+        if (noMembers) return;
         if (window.sketchup && typeof window.sketchup.open_hardware_selector === "function") {
           window.sketchup.open_hardware_selector(JSON.stringify({
             groupCode: role,
@@ -476,7 +486,7 @@
     var metaEl = document.createElement("div");
     metaEl.className = "material-selected-meta";
     if (isHw) {
-      metaEl.textContent = kindCopy.meta;
+      metaEl.textContent = noMembers ? "Sin miembros activos en el catálogo" : kindCopy.meta;
     } else if (currentMat) {
       var parts = [];
       if (currentMat.code) parts.push(currentMat.code);
@@ -499,8 +509,13 @@
     }
     preview.appendChild(chevron);
 
+    if (noMembers) {
+      preview.setAttribute("aria-disabled", "true");
+      preview.setAttribute("tabindex", "-1");
+      preview.title = "El grupo no tiene miembros activos en el catálogo";
+    }
     preview.addEventListener("click", function () {
-      if (changeBtn) {
+      if (changeBtn && !noMembers) {
         changeBtn.click();
       }
     });

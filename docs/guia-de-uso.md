@@ -1002,8 +1002,16 @@ sólo si pertenece a ese sistema; si no, el cajón lleva el inserto que trae
 por defecto. Los muebles que ya estaban en el modelo no cambian solos.
 
 **Cómo saber que quedó bien:** el mueble insertado muestra en el Inspector el
-sistema y el inserto del diseño, y al cambiar el default del diseño los
-muebles insertados sin tocar lo siguen.
+sistema y el inserto del diseño. Si después cambiás el default del diseño,
+los muebles ya insertados no cambian solos: para pasarles el valor nuevo usá
+**Aplicar a muebles existentes…** en esa fila, que muestra antes a cuántos
+muebles afecta.
+
+Si un grupo no tiene miembros activos en el catálogo, su fila dice **Sin
+miembros activos en el catálogo** y no se puede asignar: primero hay que
+activar al menos un herraje del grupo en la Web y publicar la librería.
+En la Biblioteca, **Usar el default del juego** vuelve al inserto del diseño
+cuando el diseño tiene uno; si no, al que trae el cajón.
 
 > Cada cambio de catálogo exige publicar una versión nueva: SketchUp no ve
 > la base de datos viva, ve la versión publicada (excepto el modo
