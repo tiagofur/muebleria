@@ -1,5 +1,5 @@
 import { useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Activity, Camera, ClipboardList, MessageSquare, Ruler, Send, Wallet, Wrench } from 'lucide-react';
+import { Activity, Bell, Camera, ClipboardList, MessageSquare, Ruler, Send, Wallet, Wrench } from 'lucide-react';
 import { surveyFabricationBlockers } from '@granete/domain';
 import { useProjectDetail } from '../projectDetailContext';
 
@@ -8,6 +8,7 @@ export type QuoteToolsPanel =
   | 'lifecycle'
   | 'payments'
   | 'send'
+  | 'notices'
   | 'survey'
   | 'kitchen'
   | 'scenarios'
@@ -23,6 +24,7 @@ export const QUOTE_TOOLS_PANEL_IDS: readonly Exclude<QuoteToolsPanel, null>[] = 
   'lifecycle',
   'payments',
   'send',
+  'notices',
   'survey',
   'kitchen',
   'scenarios',
@@ -141,6 +143,17 @@ export function ProjectDetailToolsNav({
           >
             <Send size={14} aria-hidden="true" style={{ marginRight: '0.25rem', verticalAlign: 'text-bottom' }} />
             Enviar cotización
+          </button>
+        ) : null}
+        {ctx.renderCustomerNoticesPanel ? (
+          <button
+            type="button"
+            {...tabProps('notices')}
+            data-testid="project-tools-notices"
+          >
+            <Bell size={14} aria-hidden="true" style={{ marginRight: '0.25rem', verticalAlign: 'text-bottom' }} />
+            Avisos al cliente
+            {ctx.renderCustomerNoticesBadge ? ctx.renderCustomerNoticesBadge() : null}
           </button>
         ) : null}
         <button

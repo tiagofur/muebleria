@@ -366,6 +366,9 @@ export interface ProjectDetailViewProps {
   readonly renderPaymentsPanel?: (projectId: string) => import('react').ReactNode;
   /** #1650: «Enviar cotización» panel of the project (auth sessions only). */
   readonly renderQuoteSendPanel?: (projectId: string) => import('react').ReactNode;
+  /** #1691: «Avisos al cliente» panel + tab counter for the project. */
+  readonly renderCustomerNoticesPanel?: (projectId: string) => import('react').ReactNode;
+  readonly renderCustomerNoticesBadge?: (projectId: string) => import('react').ReactNode;
   /** #1648: server-authored committed delivery date (absent → read-only). */
   readonly onCommitDelivery?: (projectId: string, input: import('@granete/domain').DeliveryCommitmentInput) => Promise<import('../delivery').DeliveryCommitResult>;
 }
@@ -907,6 +910,8 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
     onRecordDeposit,
     renderPaymentsPanel,
     renderQuoteSendPanel,
+    renderCustomerNoticesPanel,
+    renderCustomerNoticesBadge,
     onCommitDelivery,
   } = props;
 
@@ -1035,6 +1040,12 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
       renderQuoteSendPanel: renderQuoteSendPanel
         ? () => renderQuoteSendPanel(project.id)
         : undefined,
+      renderCustomerNoticesPanel: renderCustomerNoticesPanel
+        ? () => renderCustomerNoticesPanel(project.id)
+        : undefined,
+      renderCustomerNoticesBadge: renderCustomerNoticesBadge
+        ? () => renderCustomerNoticesBadge(project.id)
+        : undefined,
     }),
     [
       project,
@@ -1123,6 +1134,8 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
       onRecordDeposit,
       renderPaymentsPanel,
       renderQuoteSendPanel,
+      renderCustomerNoticesPanel,
+      renderCustomerNoticesBadge,
       onCommitDelivery,
     ],
   );

@@ -21,6 +21,7 @@ import {
   MachineOutputSelectionSection,
   type MachineOutputConfigProps,
 } from './MachineOutputSelectionSection';
+import { CustomerNoticesSettingsSection } from '../customerNotices';
 import {
   ConstructionSettingsSection,
   type ConstructionSettingsSectionProps,
@@ -684,6 +685,10 @@ export function SettingsScreen({
           </button>
         </div>
       </form>
+      {/* #1691: its own save, outside the preferences form (one primary each). */}
+      {activeTab === 'general' && api && token ? (
+        <CustomerNoticesSettingsSection key={token} api={api} token={token} />
+      ) : null}
     </section>
   );
 }

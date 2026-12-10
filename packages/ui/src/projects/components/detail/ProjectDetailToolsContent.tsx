@@ -85,6 +85,8 @@ export function ProjectDetailToolsContent({
 
       {toolsPanel === 'send' && ctx.renderQuoteSendPanel ? ctx.renderQuoteSendPanel() : null}
 
+      {toolsPanel === 'notices' && ctx.renderCustomerNoticesPanel ? ctx.renderCustomerNoticesPanel() : null}
+
       {toolsPanel === 'survey' ? (
         <SiteSurveyPanel
           projectId={project.id}
