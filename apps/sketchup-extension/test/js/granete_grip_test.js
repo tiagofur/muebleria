@@ -157,8 +157,12 @@ function resolvedItem() {
 
 // #1784 — lower and upper grip are chosen separately.
 const UPPER_ID = '77777777-7777-4777-8777-777777777777';
+const UPPER_OTHER = '88888888-8888-4888-8888-888888888888';
 function zonedStyles() {
-  return stylesList().concat([{ id: UPPER_ID, name: 'Puerta rebasada', zone: 'upper', offered: true, isDefault: true }]);
+  return stylesList().concat([
+    { id: UPPER_ID, name: 'Puerta rebasada', zone: 'upper', offered: true, isDefault: true },
+    { id: UPPER_OTHER, name: 'Alacena con jaladera', zone: 'upper', offered: true, isDefault: false }
+  ]);
 }
 
 test('zonas: el proyecto muestra un selector por zona, sin mezclar opciones', () => {
@@ -191,7 +195,7 @@ test('zonas: una alacena sólo ofrece agarres de alacena', () => {
   open();
   grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
   const body = registry['inspector-grip-body'].innerHTML;
-  assert.ok(body.includes('Usa el estilo del proyecto: <strong>Puerta rebasada</strong>'), 'upper style name');
+  assert.ok(body.includes('<strong>Puerta rebasada</strong>'), 'upper style name');
   assert.ok(body.includes('data-grip-style="' + UPPER_ID + '"'), 'upper option offered');
   assert.ok(!body.includes('data-grip-style="' + STYLE_OTHER + '"'), 'base gola not offered');
 });
@@ -230,7 +234,7 @@ test('carga: el GET pinta el estilo en uso y las filas de opción servidas', () 
   const body = registry['design-grip-body'];
   assert.ok(body.innerHTML.includes('Gola negra'), 'current style name renders');
   assert.ok(body.innerHTML.includes('Italiana 70'), 'other offered style renders');
-  assert.ok(body.innerHTML.includes('Estilo en uso'), 'in-use headline');
+  assert.ok(body.innerHTML.includes('Estilo del proyecto: <strong>Gola negra</strong>'), 'project headline');
   assert.ok(!body.innerHTML.includes('OPENING_'), 'no OPENING_ codes visible');
   assert.ok(!body.innerHTML.includes('GRIP_'), 'no GRIP_ codes visible');
 });
@@ -241,9 +245,12 @@ test('hereda: la tarjeta del mueble muestra el estilo del proyecto y la oración
   answerGet(grip, bridgeCalls, { status: 'ok', grip: okGrip(STYLE_ID, [], [resolvedItem()]), styles: stylesList() });
   grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
   assert.strictEqual(registry['inspector-grip-card'].style.display, 'block');
-  assert.ok(registry['inspector-grip-badge'].textContent === 'Hereda', 'badge Hereda');
+  assert.strictEqual(registry['inspector-grip-badge'].textContent, 'Del proyecto', 'S1: badge de procedencia');
+  assert.strictEqual(registry['inspector-grip-badge'].className, 'status-badge neutral');
   const body = registry['inspector-grip-body'].innerHTML;
-  assert.ok(body.includes('Usa el estilo del proyecto: <strong>Gola negra</strong>'), 'project headline verbatim');
+  assert.ok(body.includes('<strong>Gola negra</strong>'), 'S1: el nombre del estilo');
+  assert.strictEqual(body.split('Gola negra').length - 1, 1, 'S1: el nombre aparece una sola vez');
+  assert.ok(!body.includes('Predeterminado'), 'S1: sin badge Predeterminado en la tarjeta');
   assert.ok(body.includes('2 frentes: 680 y 680 mm · gola arriba + gola entre frentes'), 'workshop sentence from the server report');
   assert.ok(body.includes('Cambiar sólo este mueble'), 'override affordance');
   assert.ok(!body.includes('Volver al del proyecto'), 'no return affordance while inheriting');
@@ -255,8 +262,9 @@ test('excepción: badge, nombre del estilo del override y volver al del proyecto
   const item = Object.assign({}, resolvedItem(), { source: 'override' });
   answerGet(grip, bridgeCalls, { status: 'ok', grip: okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_OTHER, name: 'Italiana 70' }], [item]), styles: stylesList() });
   grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
-  assert.strictEqual(registry['inspector-grip-badge'].textContent, 'Excepción', 'badge Excepción');
-  assert.ok(registry['inspector-grip-body'].innerHTML.includes('Excepción de este mueble: <strong>Italiana 70</strong>'));
+  assert.strictEqual(registry['inspector-grip-badge'].textContent, 'Propio de este mueble', 'S2: badge de procedencia');
+  assert.strictEqual(registry['inspector-grip-badge'].className, 'status-badge pending');
+  assert.ok(registry['inspector-grip-body'].innerHTML.includes('<strong>Italiana 70</strong>'), 'S2: nombre del estilo propio');
   assert.ok(registry['inspector-grip-body'].innerHTML.includes('Volver al del proyecto'), 'return affordance');
 });
 
@@ -451,6 +459,131 @@ test('lote: los nichos quedan fuera y un lote sólo de nichos no muestra el bloq
   const niches = connectedWith({ items: [], notApplicable: [INSTANCE, INSTANCE_B] });
   niches.grip.renderBatchBlock([{ furnitureInstanceId: INSTANCE }, { furnitureInstanceId: INSTANCE_B }]);
   assert.strictEqual(niches.registry['inspector-batch-grip-card'].style.display, 'none');
+});
+
+// ————— #1682: brief de UX (S1–S6) —————
+
+/** Abre la tarjeta y devuelve el body; expone las filas como nodos que
+ * disparan el click real del módulo (el mock no parsea innerHTML). */
+function openCard(ctx, styleIds) {
+  const { grip, sandbox, registry } = ctx;
+  const body = sandbox.document.getElementById('inspector-grip-body');
+  const toggle = mockNode('toggle');
+  let open = null;
+  toggle.addEventListener = (_event, fn) => { open = fn; };
+  toggle.focusCalls = 0;
+  toggle.focus = () => { toggle.focusCalls += 1; };
+  const rows = {};
+  (styleIds || []).forEach((id) => {
+    const row = mockNode('row-' + id);
+    row.attrs['data-grip-style'] = id;
+    row.addEventListener = (event, fn) => { if (event === 'click') row.click = fn.bind(row); };
+    rows[id] = row;
+  });
+  body.querySelector = (selector) => (selector.includes('toggle-furniture') ? toggle : null);
+  body.querySelectorAll = (selector) => (selector.includes('data-grip-pick="furniture"') ? Object.values(rows) : []);
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  if (open) open();
+  grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  return { body: registry['inspector-grip-body'], toggle, rows };
+}
+
+function loaded(gripState, styles) {
+  const ctx = buildSandbox();
+  ctx.grip.onBindingStatus({ state: 'connected', binding: { projectId: PROJECT, designId: 'd-1' } });
+  answerGet(ctx.grip, ctx.bridgeCalls, { status: 'ok', grip: gripState, styles: styles });
+  return ctx;
+}
+
+test('#1682 S1: la lista desplegada lleva un solo badge (En uso) y marca el del proyecto con texto', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [resolvedItem()]), stylesList());
+  const { body } = openCard(ctx, [STYLE_ID, STYLE_OTHER]);
+  const html = body.innerHTML;
+  assert.ok(html.includes('Listo'), 'el botón desplegado dice Listo');
+  assert.ok(!html.includes('Predeterminado'), 'sin badge Predeterminado');
+  assert.strictEqual(html.split('status-badge').length - 1, 1, 'un solo badge en la lista: En uso');
+  assert.ok(html.includes('· estilo del proyecto'), 'el estilo del proyecto va como texto');
+});
+
+test('#1682 S2: con excepción, «Volver al del proyecto» manda la intención de volver', () => {
+  const item = Object.assign({}, resolvedItem(), { source: 'override' });
+  const ctx = loaded(okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_OTHER, name: 'Italiana 70' }], [item]), stylesList());
+  const html = openCard(ctx, []).body.innerHTML;
+  assert.ok(html.includes('Volver al del proyecto'));
+  assert.ok(!html.includes('Excepción'), 'sin el rótulo viejo');
+});
+
+test('#1682 S3: elegir el estilo del proyecto vuelve al proyecto, nunca crea una excepción igual', () => {
+  const item = Object.assign({}, resolvedItem(), { source: 'override' });
+  const ctx = loaded(okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_OTHER, name: 'Italiana 70' }], [item]), stylesList());
+  const { rows, toggle } = openCard(ctx, [STYLE_ID, STYLE_OTHER]);
+  rows[STYLE_ID].click();
+  const write = ctx.bridgeCalls.filter((c) => c.action !== 'get_project_grip').pop();
+  assert.ok(write, 'se envió una intención');
+  assert.strictEqual(write.payload.overrides[0].gripStyleId, null, 'volver = gripStyleId null');
+  ctx.grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  assert.ok(toggle.focusCalls > 0, 'el foco vuelve al botón de la tarjeta');
+  // Sin excepción, elegir el del proyecto no escribe nada.
+  const inherit = loaded(okGrip(STYLE_ID, [], [resolvedItem()]), stylesList());
+  const before = inherit.bridgeCalls.length;
+  openCard(inherit, [STYLE_ID, STYLE_OTHER]).rows[STYLE_ID].click();
+  assert.strictEqual(inherit.bridgeCalls.length, before, 'heredando, elegir el del proyecto no escribe');
+  // Otro estilo sí crea la excepción.
+  openCard(inherit, [STYLE_ID, STYLE_OTHER]).rows[STYLE_OTHER].click();
+  const other = inherit.bridgeCalls.filter((c) => c.action !== 'get_project_grip').pop();
+  assert.strictEqual(other.payload.overrides[0].gripStyleId, STYLE_OTHER);
+});
+
+test('#1682 S3 lote: elegir el estilo del proyecto en el lote vuelve los muebles al proyecto', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [resolvedItem()]), stylesList());
+  const container = ctx.sandbox.document.getElementById('inspector-batch-grip');
+  const rows = [];
+  container.querySelectorAll = (selector) => (selector.includes('data-grip-pick="batch"') ? rows : []);
+  [STYLE_ID, STYLE_OTHER].forEach((id) => {
+    const row = mockNode('b-' + id);
+    row.attrs['data-grip-style'] = id;
+    row.addEventListener = (event, fn) => { if (event === 'click') row.click = fn.bind(row); };
+    rows.push(row);
+  });
+  ctx.grip.renderBatchBlock([{ furnitureInstanceId: INSTANCE }]);
+  rows[0].click();
+  ctx.registry['inspector-batch-grip-footer'].onclick();
+  const write = ctx.bridgeCalls.filter((c) => c.action !== 'get_project_grip').pop();
+  assert.strictEqual(write.payload.overrides[0].gripStyleId, null);
+});
+
+test('#1682 S4: un solo estilo en la zona — texto explícito, sin botón de cambio', () => {
+  const single = [{ id: STYLE_ID, name: 'Jaladera', zone: 'lower', offered: true, isDefault: true }];
+  const state = okGrip(STYLE_ID, [], [resolvedItem()]);
+  state.snapshot.styleName = 'Jaladera';
+  const ctx = loaded(state, single);
+  const html = openCard(ctx, []).body.innerHTML;
+  assert.ok(html.includes('El taller ofrece un solo estilo para esta zona: <strong>Jaladera</strong>'), 'texto explícito');
+  assert.ok(html.includes('Granete Web › Ajustes › Agarres'), 'destino en la web');
+  assert.ok(!html.includes('Cambiar sólo este mueble') && !html.includes('radiogroup'), 'sin lista de una fila ni botón');
+  ctx.grip.renderProjectSection();
+  assert.ok(ctx.registry['design-grip-body'].innerHTML.includes('un solo estilo'), 'también en Agarre del proyecto');
+  // Con excepción vigente sigue el camino de vuelta.
+  const item = Object.assign({}, resolvedItem(), { source: 'override' });
+  const legacy = loaded(okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_OTHER, name: 'Italiana 70' }], [item]), single);
+  assert.ok(openCard(legacy, []).body.innerHTML.includes('Volver al del proyecto'), 'volver sigue visible');
+});
+
+test('#1682 S5: la oración no repite el modo salvo cuando nombra un lugar', () => {
+  const { grip } = buildSandbox();
+  const handle = { recipeMode: 'handle', applied: {}, layout: { state: 'resolved', rows: [{ id: 'r', heightMm: 717 }] } };
+  assert.strictEqual(grip.sentenceFor(handle), '1 frente de 717 mm');
+  const two = Object.assign({}, handle, { layout: { state: 'resolved', rows: [{ id: 'a', heightMm: 360 }, { id: 'b', heightMm: 357 }] } });
+  assert.strictEqual(grip.sentenceFor(two), '2 frentes: 360 y 357 mm');
+  assert.ok(grip.sentenceFor(resolvedItem()).endsWith('· gola arriba + gola entre frentes'), 'la gola dice dónde');
+});
+
+test('#1682 S6: bloqueado mantiene la lista operable', () => {
+  const blocked = Object.assign({}, resolvedItem(), { layout: { state: 'blocked', reason: 'el perfil no se puede usar' } });
+  const ctx = loaded(okGrip(STYLE_ID, [], [blocked]), stylesList());
+  const html = openCard(ctx, [STYLE_ID, STYLE_OTHER]).body.innerHTML;
+  assert.strictEqual(ctx.registry['inspector-grip-badge'].textContent, 'Bloqueado');
+  assert.ok(html.includes('radiogroup'), 'la lista sigue disponible');
 });
 
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-grip.js' }));
