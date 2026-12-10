@@ -70,7 +70,8 @@ edición. El PDF no se versiona (derechos de terceros).
 | Cotas de montaje de la trasera (herraje) | 10 mm bajo el borde, 11 mm de fondo; paso de 32 mm (M: 1 paso; K: 2; E: 32 / 64 / 32) | `REAL_VERIFIED` | Las cuatro fichas, «Cotas de montaje – trasera» |
 | Taladros del fondo del cajón: X | **128** mm para NL 270 y 300; **256** mm para NL 350 a 600 | `REAL_VERIFIED` | Folios 257 a 267, «Cotas de taladrado – fondo» |
 | Taladros del fondo: distancia de 9 mm al canto | citada por #1487/#1493 | `UNKNOWN_NOT_USED` | El «9» aparece en el dibujo sin etiqueta legible; falta confirmarlo en la imagen |
-| Fijación de la guía de cuerpo en el **costado del mueble** | — | `UNKNOWN_NOT_USED` | Folio **289** «Fijación guías de cuerpo de mueble». Sólo se obtuvieron números sin etiqueta (19, 28, 37, 69, 197, 229, 261, 275, 293, 389, 403, 421): hace falta la imagen de esa página |
+| Fijación de la guía de cuerpo en el **costado del mueble**, **NL ≥ 400** | Cuatro taladros medidos desde el **canto delantero** del costado: **37 / 69 / 261 / 293** mm (cotas encadenadas 37 + 32 + 192 + 32). Altura de la fila: **59 mm** sobre la cara inferior de la guía, que es también el punto más bajo del cajón | `OWNER_CONFIRMED` | Dibujo de la fijación aportado por el owner el 2026-12-10 (folio 289 «Fijación guías de cuerpo de mueble»); referencia al canto delantero, rango NL ≥ 400 y altura de 59 mm confirmados por el owner según el manual de Blum. Coincide con cuatro de los números sin etiqueta leídos antes (37, 69, 261, 293) |
+| Fijación en el costado, **NL < 400** | — | `UNKNOWN_NOT_USED` | Los demás números del folio 289 (19, 28, 197, 229, 275, 389, 403, 421) siguen sin dibujo que los ubique; probablemente correspondan a otros largos de guía |
 
 **Contradicciones con §2 (tabla del piloto #670):**
 
@@ -86,10 +87,16 @@ edición. El PDF no se versiona (derechos de terceros).
 4. **Páginas citadas en §2** («pp. 240–245») no coinciden con los folios de la edición en
    línea (257–267 y 289). Las filas de §2 conservan su texto original como declaración
    histórica del piloto.
+5. **Fixture de paridad de taladros en el costado:** `contracts/memberHostDrilling.contract.json`
+   (#1429/#1554) pone las guías fijas en las filas 37/69/197/229/261/293 a **33.5 mm** sobre el
+   fondo del cajón. El dato confirmado para NL ≥ 400 son cuatro taladros (37/69/261/293) a **59 mm**
+   sobre la cara inferior de la guía; 33.5 es la cota mínima de los taladros del **frente**. El
+   fixture es sintético y prueba la proyección, no el catálogo: el perfil real de mecanizado de la
+   guía se carga como dato de catálogo. Corregir el fixture queda fuera de este documento.
 
-**Pendiente para cerrar #1586:** imagen de la página 289 (posiciones de fijación en el
-costado), del bloque «Corte – tableros aglo de 16 mm» y del dibujo «Cotas de taladrado – fondo»
-(para el «9»). Si algún valor del contrato canónico cambia, ese cambio va en #1493.
+**Pendiente para cerrar #1586:** el patrón de fijación en el costado para NL < 400 (folio
+289; el de NL ≥ 400 ya está registrado), el bloque «Corte – tableros aglo de 16 mm» y el dibujo
+«Cotas de taladrado – fondo» (para el «9»). Si algún valor del contrato canónico cambia, ese cambio va en #1493.
 
 ---
 
