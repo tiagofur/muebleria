@@ -189,9 +189,13 @@
   var DESIGN_DEFAULTS_WAIT_MS = 2000;
   var designDefaultsPending = false;
   var designDefaultsGeneration = 0;
+  // #1789: una respuesta que llega con una inserción/vista previa en curso
+  // se aplica cuando esa inserción termina, en vez de perderse.
+  var designDefaultsDeferred = false;
 
   function requestFreshDesignDefaults() {
     designDefaultsGeneration += 1;
+    designDefaultsDeferred = false;
     designDefaultsPending = false;
     if (!deps.isModelConnected() || typeof deps.refreshDesignDefaults !== "function") return;
     if (!deps.refreshDesignDefaults()) return;
@@ -233,17 +237,31 @@
   function onDesignDefaultsSettled() {
     designDefaultsGeneration += 1;
     designDefaultsPending = false;
-    // Nothing configured, or the payload already left: the answer only
-    // refreshed the cache for the next open.
-    if (!activeLibDef || insertInFlight) return;
-    if (reseedUntouchedChoices(activeLibDef)) {
-      clearCatalogIntentKey();
-      renderLibraryMaterialSelectors(activeLibDef);
-      renderLibraryHardwareRoles(activeLibDef);
-      renderLibraryAgregadoRoles(activeLibDef);
-      updateLibrarySummary();
+    if (!activeLibDef) return;
+    // The payload already left: the rows catch up once that insert settles
+    // (#1789), so the next «Insertar otro igual» shows what the server composes.
+    if (insertInFlight) {
+      designDefaultsDeferred = true;
+      return;
     }
+    applyFreshDesignDefaults();
     updateLibraryInsertButton();
+  }
+
+  function applyFreshDesignDefaults() {
+    if (reseedUntouchedChoices(activeLibDef)) clearCatalogIntentKey();
+    // #1789: repaint even when no value moved — the same value can change
+    // its origin (Definición → Diseño) and the label must follow.
+    renderLibraryMaterialSelectors(activeLibDef);
+    renderLibraryHardwareRoles(activeLibDef);
+    renderLibraryAgregadoRoles(activeLibDef);
+    updateLibrarySummary();
+  }
+
+  function settleDeferredDesignDefaults() {
+    if (!designDefaultsDeferred) return;
+    designDefaultsDeferred = false;
+    if (activeLibDef) applyFreshDesignDefaults();
   }
 
   // ------------------------------------------------------------------
@@ -715,6 +733,9 @@
             accDefaultBtn.addEventListener("click", function () {
               delete libMaterialChoices[acc.code];
               if (libUserCustomizedRoles) delete libUserCustomizedRoles[acc.code];
+              // #1789: sin elección explícita el servidor compone el default
+              // del diseño; la fila tiene que volver a mostrar ese mismo.
+              seedLibraryAccessoryChoices(activeLibDef);
               clearCatalogIntentKey();
               renderLibraryAgregadoRoles(activeLibDef);
               updateLibraryInsertButton();
@@ -1087,6 +1108,7 @@
   function onInsertionResult(result) {
     insertInFlight = false;
     btnInsert.disabled = false;
+    settleDeferredDesignDefaults();
     updateLibraryInsertButton();
     if (result && result.success) {
       var detail = "";
@@ -1125,6 +1147,7 @@
     result = result || {};
     insertInFlight = false;
     btnInsert.disabled = false;
+    settleDeferredDesignDefaults();
     updateLibraryInsertButton();
     if (result.ok) {
       clearCatalogIntentKey();
@@ -1348,6 +1371,7 @@
       requireDeps();
       insertInFlight = false;
       btnInsert.disabled = false;
+      settleDeferredDesignDefaults();
       updateLibraryInsertButton();
     },
 

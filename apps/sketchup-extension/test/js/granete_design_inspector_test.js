@@ -1865,6 +1865,42 @@ function run() {
     assert.strictEqual(applies[0][1].expectedWorkingVersion, 'v1');
   });
 
+  test('#1789 a group without active members cannot open the whole hardware catalog', () => {
+    const ctx = createSandbox();
+    const mod = ctx.sandbox.window.GraneteUI.designInspector;
+    initModule(ctx.sandbox, {
+      agregadoById: (id) => ({ id, name: 'MERIVOBOX' }),
+      hardwareById: () => null,
+      getHardwareGroupCodes: () => [],
+      getHardwareGroup: () => null
+    });
+    mod.onBindingStatus(CONNECTED_A);
+    mod.handleNoSelection();
+    const requestId = ctx.sketchupCalls[0][1].requestId;
+    mod.onDesignDefaults({
+      requestId, designId: 'd-a', status: 'ready', workingVersion: 'v1',
+      authoringDefaults: { materialChoices: { SISTEMA_CAJON: 'agr-merivo' } }
+    });
+    mod.onHardwareGroups({
+      requestId, designId: 'd-a', status: 'ready', scope: 'design',
+      groups: [
+        { code: 'SISTEMA_CAJON', name: 'Sistema de cajón', optionIds: ['agr-merivo'], consumedBy: 1, kind: 'agregado' },
+        { code: 'GALERIA', name: 'Galería', optionIds: [], consumedBy: 1, kind: 'accessory', agregadoIds: ['agr-merivo'] }
+      ]
+    });
+    mod.render();
+    const btn = ctx.document.getElementById('design-inspector-change-GALERIA');
+    assert.ok(btn, 'the empty insert group still renders its row');
+    assert.strictEqual(btn.disabled, true, 'Asignar is disabled');
+    assert.ok(/Sin miembros activos/.test(ctx.document.getElementById('design-inspector-row-GALERIA').textContent));
+    const before = ctx.sketchupCalls.length;
+    btn.click();
+    assert.strictEqual(ctx.sketchupCalls.filter((c, i) => i >= before && c[0] === 'open_hardware_selector').length, 0,
+      'no selector opens on an empty group');
+    const live = ctx.document.getElementById('design-inspector-change-SISTEMA_CAJON');
+    assert.notStrictEqual(live.disabled, true, 'a group with members stays operable');
+  });
+
   test('#1580 a hardware-only projection keeps the #1252 card without block headings', () => {
     const ctx = createSandbox();
     const mod = ctx.sandbox.window.GraneteUI.designInspector;

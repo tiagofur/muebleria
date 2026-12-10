@@ -1512,4 +1512,45 @@ test('#1580 accessories: changing the drawer clears the seeded insert of the pre
   assert.deepStrictEqual(sent.payload.materialOverrides, { CAJON: 'agr-m' });
 });
 
+test('#1789: «Usar el default del juego» vuelve a sembrar el default del diseño', () => {
+  const sandbox = runModule({ getDesignDefaults: () => ({ CAJON: 'agr-e', LATERAL_E: 'hw-gal-m' }) });
+  const def = accessoryFixture(sandbox);
+  def.agregadoRoles[0].options[0].accessoryGroups[0].optionIds = ['hw-gal-e', 'hw-gal-m'];
+  def.agregadoRoles[0].options[0].accessoryGroups[0].required = false;
+  sandbox.__state.connected = true;
+  sandbox.window.GraneteUI.configurator.open(def);
+  el(sandbox, 'library-agregados-container').children[1].children[2].click(); // «Sin inserto»
+  el(sandbox, 'library-agregados-container').children[1].children[2].click(); // «Usar el default del juego»
+  const row = el(sandbox, 'library-agregados-container').children[1];
+  assert.strictEqual(row.children[1].children[1].children[0].textContent, 'Galería M',
+    'la fila muestra lo que compone el servidor: el default del diseño');
+  assert.strictEqual(row.children[1].children[1].children[1].textContent, 'Default del diseño · GAL-M');
+  const sent = sendInsert(sandbox);
+  assert.strictEqual(sent.payload.materialChoices.LATERAL_E, 'hw-gal-m');
+  assert.deepStrictEqual(sent.payload.materialOverrides, {}, 'heredado: no viaja como override');
+});
+
+test('#1789: a design-defaults answer that lands mid-insert re-seeds the rows once the insert settles', () => {
+  const { sandbox, live } = freshDefaultsFixture({});
+  sandbox.__timeouts[0](); // the bounded wait expires: Insert released with the cached seeds
+  sendInsert(sandbox);     // preview in flight
+  live.defaults = { BISAGRA: 'hw-eco', SISTEMA_CAJON: 'agr-mbox' };
+  sandbox.window.GraneteUI.configurator.onDesignDefaultsSettled();
+  const hwName = () => el(sandbox, 'library-hardware-container').children[0].children[1].children[1].children[0].textContent;
+  assert.strictEqual(hwName(), 'Bisagra Blum', 'nothing repaints under the in-flight payload');
+  sandbox.window.GraneteUI.configurator.rearmInsertButton();
+  assert.strictEqual(hwName(), 'Bisagra económica', 'the late answer is applied once the insert settles');
+  const sent = sendInsert(sandbox);
+  assert.strictEqual(sent.payload.materialChoices.BISAGRA, 'hw-eco');
+  assert.deepStrictEqual(sent.payload.materialOverrides, {});
+});
+
+test('#1789: a settled read repaints the material selectors even when no value moved', () => {
+  const { sandbox } = freshDefaultsFixture({});
+  const before = sandbox.__calls.renderMaterialSelectors.length;
+  sandbox.window.GraneteUI.configurator.onDesignDefaultsSettled(); // same (empty) defaults
+  assert.ok(sandbox.__calls.renderMaterialSelectors.length > before,
+    'the lineage label is recomputed against the fresh defaults');
+});
+
 console.log(JSON.stringify({ success: true, testsPassed }));
