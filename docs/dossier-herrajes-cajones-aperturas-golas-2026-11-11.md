@@ -81,7 +81,7 @@ Dónde duele todavía:
 - **Costados y correderas en SketchUp.** Sin asset preparado, el anclaje correcto del servidor se dibuja como «restos», y los 4 miembros de una corredera comparten el SKP del par (#1444). Las partes internas del SKP con membresía fijo/móvil y acabado por parte siguen pendientes (#1417).
 - **Los costados son asimétricos.** El espejo en X (#1575) mueve posiciones, no geometría de assets: el costado derecho debe verificarse en vivo.
 - **Perforaciones.** Fondo MERIVOBOX M y perforación de costados del mueble por las guías fijas siguen abiertas (#1487, #1429). La matriz CNC de costados está marcada `UNKNOWN_NOT_USED` en el piloto.
-- **Datos del fabricante en conflicto.** El piloto cita espacio mínimo M = 107 mm y #1493 cita 108.0. El archivo `docs/dossier-merivobox.md` que citan #1487 y #1493 no existe en el repositorio (#1586).
+- **Datos del fabricante en conflicto.** El piloto cita espacio mínimo M = 107 mm y #1493 cita 108.0. El archivo `docs/dossier-merivobox.md` que citan #1487 y #1493 nunca existió en el repositorio; el estado actual y las contradicciones abiertas están en [`merivobox-pilot.md` §2.1](architecture/merivobox-pilot.md) (#1586).
 - **La web no muestra lo mismo que la cotización.** El preview vivo aún no consume la demanda de herrajes por perfil (#989).
 
 ## Aperturas: puertas y frentes de cajón

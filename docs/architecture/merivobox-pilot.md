@@ -30,7 +30,7 @@ Cada dato clasificado como `REAL_VERIFIED` cuenta con una autoridad técnica ver
 |---|---|---|---|
 | **Sistema y Familia** | MERIVOBOX cajón estándar | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 240 |
 | **Altura nominal de perfil (costado)** | Altura M (perfil 91 mm) | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 242, ref. "Zarge M" |
-| **Espacio mínimo interior en altura ($KH_{min}$)** | 107 mm | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 242, cota de montaje M |
+| **Espacio mínimo interior en altura ($KH_{min}$)** | 108 mm (corregido: el piloto #670 decía 107 mm por error) | `OWNER_CONFIRMED` (2026-12-09) | Confirmado por el owner; coincide con el contrato del motor. Falta el número de página del catálogo (ver §2.1) |
 | **Longitudes nominales evaluadas ($NL$)** | 450 mm, 500 mm | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 242, tabla de guías |
 | **Profundidad mínima interior de cuerpo ($LT_{min}$)** | $NL + 3\text{ mm}$ (clearance físico de guía) | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 242, esquema de cotas $LT_{min} = NL + 3$ |
 | **Clearance de instalación del módulo en el piloto** | 3 mm (clearance exacto de guía) | `REAL_VERIFIED` | Blum KA-160/24-ES, p. 242 |
@@ -46,6 +46,50 @@ Cada dato clasificado como `REAL_VERIFIED` cuenta con una autoridad técnica ver
 | **Geometría visual 3D en CI** | Malla sintética con bounding box verificado | `SYNTHETIC_FIXTURE` | Protección de propiedad intelectual de modelos CAD propietarios |
 | **Matriz CNC de perforaciones en costados** | Patrón 32 mm en caras interiores de laterales | `UNKNOWN_NOT_USED` | Reservado para integración futura de manufactura (#17) |
 | **Mecanismo TIP-ON / servo-drive** | Unidades mecánicas/eléctricas de expulsión | `UNKNOWN_NOT_USED` | Fuera de alcance (#20) |
+
+### 2.1 Alturas N / M / K / E, cotas de planificación y contradicciones (#1586)
+
+Las issues #1487 y #1493 citaron `docs/dossier-merivobox.md` como fuente técnica.
+**Ese archivo nunca existió en el repositorio** (sin historial en ninguna rama): no hay
+dossier que recuperar. El contrato numérico que consume el motor es la sección `heights` de
+[`contracts/fixtures/merivobox-pilot-canonical.json`](../../contracts/fixtures/merivobox-pilot-canonical.json)
+(Go, TS y UI; ver `merivobox_heights_test.go` y `merivoboxHeights.test.ts`).
+
+**Fuente verificada (2026-12-09):** *Catálogo y manual de trabajo 2024-2025* de Blum,
+MERIVOBOX, «Cajón estándar», fichas de **Planificación** (capturas aportadas por el owner,
+contrastadas con la edición en línea `publications.blum.com/2024/catalogue`). Se citan por
+folio impreso y webcode porque la numeración «pp. 240–245» de §2 **no coincide** con esa
+edición. El PDF no se versiona (derechos de terceros).
+
+| Magnitud | Valor | Clasificación | Fuente |
+|---|---|---|---|
+| Espacio mínimo en el cuerpo (KH mín) = suma de las dos cotas «min.» de la ficha | N 31.5 + 54 = **85.5**; M 54 + 54 = **108**; K 92 + 54 = **146**; E 155 + 54 = **209** mm | `REAL_VERIFIED` | Fichas «Espacio ocupado en el cuerpo»: N webcode DQJ0JY; M DQJ19A (folio 257); K DQJ1YM (folio 261); E DQJ42M (folio 265). Las cotas «**» incluyen 2 mm de ajuste de inclinación; «\*» = +1 mm si las guías se instalan antes de armar el cuerpo. Coinciden con el contrato del motor y con lo confirmado por el owner |
+| Altura del cajón (cota exterior de la ficha) | N 80.5 / M 103 / K 141 / E 204 mm | `REAL_VERIFIED` | Mismas fichas |
+| Trasera de madera, tablero de 16 mm | M **83** / K **121** / E **184** mm | `REAL_VERIFIED` | Folios 257 (M), 261 (K), 265 (E), bloque «Corte – tableros aglo de 16 mm». N = 60.5 lo confirma el owner; su ficha no se leyó en texto (`OWNER_CONFIRMED`) |
+| Taladro del frente (INSERTA / EXPANDO T) | Ø 10 (+0.2 / −0.1); 32 mm entre taladros; mín. 33.5\* desde el borde inferior; profundidad 12\*\* (mín. 6 para EXPANDO T) | `REAL_VERIFIED` | Las cuatro fichas. Altura E: tercer taladro a 128 mm sobre el segundo |
+| Cotas de montaje de la trasera (herraje) | 10 mm bajo el borde, 11 mm de fondo; paso de 32 mm (M: 1 paso; K: 2; E: 32 / 64 / 32) | `REAL_VERIFIED` | Las cuatro fichas, «Cotas de montaje – trasera» |
+| Taladros del fondo del cajón: X | **128** mm para NL 270 y 300; **256** mm para NL 350 a 600 | `REAL_VERIFIED` | Folios 257 a 267, «Cotas de taladrado – fondo» |
+| Taladros del fondo: distancia de 9 mm al canto | citada por #1487/#1493 | `UNKNOWN_NOT_USED` | El «9» aparece en el dibujo sin etiqueta legible; falta confirmarlo en la imagen |
+| Fijación de la guía de cuerpo en el **costado del mueble** | — | `UNKNOWN_NOT_USED` | Folio **289** «Fijación guías de cuerpo de mueble». Sólo se obtuvieron números sin etiqueta (19, 28, 37, 69, 197, 229, 261, 275, 293, 389, 403, 421): hace falta la imagen de esa página |
+
+**Contradicciones con §2 (tabla del piloto #670):**
+
+1. **Espacio mínimo de M — RESUELTA:** el piloto decía 107 mm por error; son **108 mm**
+   (suma de las dos cotas «min.» de la ficha de M).
+2. **Trasera de M — RESUELTA:** el piloto decía 69 mm; el catálogo imprime **83 mm**.
+3. **Corte del fondo y la trasera — ABIERTA:** §2 declara fondo `LW − 58` × `NL − 16` y
+   trasera `LW − 58` (p. 245). La edición 2024-2025 imprime, en el mismo bloque,
+   «LW − 51 mm», «NL − 26 mm» (trasera de madera) y «NL − 22 mm» (trasera de acero), pero la
+   extracción de texto entremezcla las etiquetas y no permite asignar cada cota a fondo o a
+   trasera. Hace falta la imagen del bloque «Corte» para decidir; ningún valor de §2 se
+   modifica hasta entonces.
+4. **Páginas citadas en §2** («pp. 240–245») no coinciden con los folios de la edición en
+   línea (257–267 y 289). Las filas de §2 conservan su texto original como declaración
+   histórica del piloto.
+
+**Pendiente para cerrar #1586:** imagen de la página 289 (posiciones de fijación en el
+costado), del bloque «Corte – tableros aglo de 16 mm» y del dibujo «Cotas de taladrado – fondo»
+(para el «9»). Si algún valor del contrato canónico cambia, ese cambio va en #1493.
 
 ---
 
