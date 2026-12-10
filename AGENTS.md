@@ -62,6 +62,7 @@ mirror context but never overrides repository, GitHub, code, tests, or remote st
 | Apertura / frentes / gola / agarre (target) | `docs/architecture/opening-front-system.md`, ADR-0009 (Accepted; enmienda 1 de agarres en implementación, #1522; enmienda 2 de corridas de gola aceptada, en implementación, #1584) |
 | Project / FurnitureInstance / Design / Q-R-P | `docs/architecture/project-design-digital-thread.md`, ADR-0003, #384; cliente generado #496 |
 | Integración SketchUp ↔ Go ↔ React | `docs/architecture/sketchup-backend-web-integration-excellence.md`, #465 y contrato generado #496 |
+| Backend Go (API, storage, dominio, auth) | `backend-go/AGENTS.md` (mapa dominio → dueño → prueba focal) |
 | Mutación / interacción SketchUp | `apps/sketchup-extension/AGENTS.md`, contrato de autoría/nativo, runtime #498; no coordinadores por feature |
 | UI React | Secciones pertinentes de `docs/design.md`; su §8 completo al cerrar UI; `docs/operational-ux.md` en pantallas operativas |
 | Proyectar | `docs/proyectar-3d-north-star.md` y documentos de performance/usabilidad cuando afecte sus hot paths |
