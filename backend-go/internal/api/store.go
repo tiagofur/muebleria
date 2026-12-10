@@ -29,4 +29,5 @@ type Store interface {
 	OperationsStore           // store_operations.go
 	ProductionActivityStore   // store_production.go
 	ManufacturingLibraryStore // store_library.go
+	CustomerNoticeStore       // store_customer_notices.go
 }

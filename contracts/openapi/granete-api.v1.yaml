@@ -4200,6 +4200,319 @@
         }
       }
     },
+    "/customer-notices/settings": {
+      "get": {
+        "operationId": "getCustomerNoticeSettings",
+        "summary": "The organization's customer notice switch and email templates (#1691)",
+        "description": "Requires a settings role. A never-saved organization answers version 0 with notices off and the built-in Spanish templates.",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNoticeSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveCustomerNoticeSettings",
+        "summary": "Save the customer notice switch and email templates (#1691)",
+        "description": "Requires a settings role. Optimistic concurrency: expectedVersion must equal the stored version (0 = never saved), else 409 VERSION_CONFLICT. Templates are plain text with the closed variables {cliente}, {obra}, {fecha} and {taller}; an unknown variable, a stray brace, an empty or too long field, or a multi-line subject answers 422 CUSTOMER_NOTICE_TEMPLATE_INVALID with details.field (orderReady.subject, orderReady.body, installation.subject or installation.body). A template equal to the built-in default is stored as the default. Audited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomerNoticeSettingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The saved settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNoticeSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/customer-notices/settings:preview": {
+      "post": {
+        "operationId": "previewCustomerNoticeTemplate",
+        "summary": "Render a template with example data (#1691)",
+        "description": "Read-only. Validates like the save (422 CUSTOMER_NOTICE_TEMPLATE_INVALID with details.field subject or body) and renders it with example values.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CustomerNoticePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The rendered example",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNoticeRendered"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices": {
+      "get": {
+        "operationId": "listProjectCustomerNotices",
+        "summary": "The project's customer notices and whether they can be sent (#1691)",
+        "description": "Only the organization that sells the project to the customer (sales organization, else owner) sees and sends its notices; another organization that sees the project answers 403. Pending and failed notices carry the email as it would be sent now (current template and data).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notices newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNoticeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices/preference": {
+      "put": {
+        "operationId": "setProjectCustomerNoticePreference",
+        "summary": "Turn customer notices on or off for one project (#1691)",
+        "description": "Off dismisses the project's pending and failed notices (close reason project_opted_out); on never revives them: the next real milestone prepares a new one. Audited.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProjectCustomerNoticePreferenceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The project's notices after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNoticeList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices/{customerNoticeId}:send": {
+      "post": {
+        "operationId": "sendProjectCustomerNotice",
+        "summary": "Send a pending (or retry a failed) customer notice by email (#1691)",
+        "description": "Renders the organization's template with the stored customer, project and organization names and queues one email to the stored customer address in the same transaction; the notice becomes sent at the real SMTP acceptance or failed. Refusals: 409 CUSTOMER_NOTICE_NOT_SENDABLE (not pending/failed), CUSTOMER_NOTICE_DISABLED (off for the organization or project), CUSTOMER_NOTICE_MILESTONE_STALE (a unit left packaging or the date changed), CUSTOMER_NOTICE_NO_RECIPIENT, CUSTOMER_NOTICE_EMAIL_UNAVAILABLE. A retry reuses the same notice. Requires an Idempotency-Key.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "customerNoticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The queued notice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNotice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices/{customerNoticeId}:dismiss": {
+      "post": {
+        "operationId": "dismissProjectCustomerNotice",
+        "summary": "Dismiss a pending or failed customer notice (#1691)",
+        "description": "The notice stays in the history as dismissed. Anything else answers 409 CUSTOMER_NOTICE_NOT_SENDABLE. Requires an Idempotency-Key.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "customerNoticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The dismissed notice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNotice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/quote-deliveries": {
       "get": {
         "operationId": "listProjectQuoteDeliveries",
@@ -9851,6 +10164,293 @@
           }
         }
       },
+      "CustomerNoticeTemplate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "CustomerNoticeSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "version",
+          "orderReady",
+          "installation",
+          "defaults",
+          "variables",
+          "emailDeliveryAvailable"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 = never saved."
+          },
+          "orderReady": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/CustomerNoticeDefaults"
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The closed set of template variables, without braces."
+          },
+          "emailDeliveryAvailable": {
+            "type": "boolean",
+            "description": "Whether this server sends email (SMTP configured)."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CustomerNoticeDefaults": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "orderReady",
+          "installation"
+        ],
+        "properties": {
+          "orderReady": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          }
+        }
+      },
+      "SaveCustomerNoticeSettingsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "expectedVersion",
+          "orderReady",
+          "installation"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "orderReady": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          },
+          "installation": {
+            "$ref": "#/components/schemas/CustomerNoticeTemplate"
+          }
+        }
+      },
+      "CustomerNoticePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "milestone",
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "milestone": {
+            "type": "string",
+            "enum": [
+              "order_ready",
+              "installation_scheduled"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "CustomerNoticeRendered": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subject",
+          "body"
+        ],
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerNotice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "projectId",
+          "milestone",
+          "occurredAt",
+          "status",
+          "channel",
+          "attempts"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "milestone": {
+            "type": "string",
+            "enum": [
+              "order_ready",
+              "installation_scheduled"
+            ]
+          },
+          "installationDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The scheduled date of an installation_scheduled notice."
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server recorded the milestone."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "queued",
+              "sent",
+              "failed",
+              "dismissed",
+              "superseded"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email"
+            ]
+          },
+          "recipient": {
+            "type": "string"
+          },
+          "email": {
+            "$ref": "#/components/schemas/CustomerNoticeRendered",
+            "description": "The email as sent (queued/sent/failed) or as it would be sent now (pending)."
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The real SMTP acceptance."
+          },
+          "failureReason": {
+            "type": "string"
+          },
+          "closedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closeReason": {
+            "type": "string",
+            "enum": [
+              "dismissed",
+              "project_opted_out",
+              "rescheduled",
+              "date_cleared"
+            ]
+          }
+        }
+      },
+      "CustomerNoticeList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "organizationEnabled",
+          "projectEnabled",
+          "emailDeliveryAvailable",
+          "customerEmailAvailable"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CustomerNotice"
+            }
+          },
+          "organizationEnabled": {
+            "type": "boolean"
+          },
+          "projectEnabled": {
+            "type": "boolean"
+          },
+          "emailDeliveryAvailable": {
+            "type": "boolean"
+          },
+          "customerEmailAvailable": {
+            "type": "boolean"
+          },
+          "customerEmail": {
+            "type": "string"
+          }
+        }
+      },
+      "SetProjectCustomerNoticePreferenceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
       "QuoteDeliveryList": {
         "type": "object",
         "additionalProperties": false,
@@ -10211,6 +10811,12 @@
           "QUOTE_DELIVERY_NOT_CONFIRMABLE",
           "QUOTE_DELIVERY_INVALID_PDF",
           "QUOTE_DELIVERY_RATE_LIMITED",
+          "CUSTOMER_NOTICE_TEMPLATE_INVALID",
+          "CUSTOMER_NOTICE_NOT_SENDABLE",
+          "CUSTOMER_NOTICE_DISABLED",
+          "CUSTOMER_NOTICE_MILESTONE_STALE",
+          "CUSTOMER_NOTICE_NO_RECIPIENT",
+          "CUSTOMER_NOTICE_EMAIL_UNAVAILABLE",
           "REFRESH_INVALID",
           "REFRESH_EXPIRED",
           "REFRESH_REVOKED",

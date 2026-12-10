@@ -378,6 +378,76 @@ type PreparedQuoteWhatsApp struct {
 	Message     string        `json:"message"`
 }
 
+type CustomerNoticeTemplate struct {
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
+
+type CustomerNoticeSettings struct {
+	Enabled                bool                   `json:"enabled"`
+	Version                int64                  `json:"version"`
+	OrderReady             CustomerNoticeTemplate `json:"orderReady"`
+	Installation           CustomerNoticeTemplate `json:"installation"`
+	Defaults               CustomerNoticeDefaults `json:"defaults"`
+	Variables              []string               `json:"variables"`
+	EmailDeliveryAvailable bool                   `json:"emailDeliveryAvailable"`
+	UpdatedAt              *string                `json:"updatedAt,omitempty"`
+}
+
+type CustomerNoticeDefaults struct {
+	OrderReady   CustomerNoticeTemplate `json:"orderReady"`
+	Installation CustomerNoticeTemplate `json:"installation"`
+}
+
+type SaveCustomerNoticeSettingsRequest struct {
+	Enabled         bool                   `json:"enabled"`
+	ExpectedVersion int64                  `json:"expectedVersion"`
+	OrderReady      CustomerNoticeTemplate `json:"orderReady"`
+	Installation    CustomerNoticeTemplate `json:"installation"`
+}
+
+type CustomerNoticePreviewRequest struct {
+	Milestone string `json:"milestone"`
+	Subject   string `json:"subject"`
+	Body      string `json:"body"`
+}
+
+type CustomerNoticeRendered struct {
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
+
+type CustomerNotice struct {
+	ID               string                  `json:"id"`
+	ProjectId        string                  `json:"projectId"`
+	Milestone        string                  `json:"milestone"`
+	InstallationDate *string                 `json:"installationDate,omitempty"`
+	OccurredAt       string                  `json:"occurredAt"`
+	Status           string                  `json:"status"`
+	Channel          string                  `json:"channel"`
+	Recipient        *string                 `json:"recipient,omitempty"`
+	Email            *CustomerNoticeRendered `json:"email,omitempty"`
+	RequestedAt      *string                 `json:"requestedAt,omitempty"`
+	Attempts         int64                   `json:"attempts"`
+	SentAt           *string                 `json:"sentAt,omitempty"`
+	FailureReason    *string                 `json:"failureReason,omitempty"`
+	ClosedAt         *string                 `json:"closedAt,omitempty"`
+	CloseReason      *string                 `json:"closeReason,omitempty"`
+}
+
+type CustomerNoticeList struct {
+	Items                  []CustomerNotice `json:"items"`
+	OrganizationEnabled    bool             `json:"organizationEnabled"`
+	ProjectEnabled         bool             `json:"projectEnabled"`
+	EmailDeliveryAvailable bool             `json:"emailDeliveryAvailable"`
+	CustomerEmailAvailable bool             `json:"customerEmailAvailable"`
+	CustomerEmail          *string          `json:"customerEmail,omitempty"`
+}
+
+type SetProjectCustomerNoticePreferenceRequest struct {
+	Enabled bool `json:"enabled"`
+}
+
 type QuoteDeliveryList struct {
 	Items                  []QuoteDelivery `json:"items"`
 	EmailDeliveryAvailable bool            `json:"emailDeliveryAvailable"`
@@ -525,6 +595,12 @@ const (
 	ApiErrorCodeQuoteDeliveryNotConfirmable      ApiErrorCode = "QUOTE_DELIVERY_NOT_CONFIRMABLE"
 	ApiErrorCodeQuoteDeliveryInvalidPdf          ApiErrorCode = "QUOTE_DELIVERY_INVALID_PDF"
 	ApiErrorCodeQuoteDeliveryRateLimited         ApiErrorCode = "QUOTE_DELIVERY_RATE_LIMITED"
+	ApiErrorCodeCustomerNoticeTemplateInvalid    ApiErrorCode = "CUSTOMER_NOTICE_TEMPLATE_INVALID"
+	ApiErrorCodeCustomerNoticeNotSendable        ApiErrorCode = "CUSTOMER_NOTICE_NOT_SENDABLE"
+	ApiErrorCodeCustomerNoticeDisabled           ApiErrorCode = "CUSTOMER_NOTICE_DISABLED"
+	ApiErrorCodeCustomerNoticeMilestoneStale     ApiErrorCode = "CUSTOMER_NOTICE_MILESTONE_STALE"
+	ApiErrorCodeCustomerNoticeNoRecipient        ApiErrorCode = "CUSTOMER_NOTICE_NO_RECIPIENT"
+	ApiErrorCodeCustomerNoticeEmailUnavailable   ApiErrorCode = "CUSTOMER_NOTICE_EMAIL_UNAVAILABLE"
 	ApiErrorCodeRefreshInvalid                   ApiErrorCode = "REFRESH_INVALID"
 	ApiErrorCodeRefreshExpired                   ApiErrorCode = "REFRESH_EXPIRED"
 	ApiErrorCodeRefreshRevoked                   ApiErrorCode = "REFRESH_REVOKED"

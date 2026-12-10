@@ -39,6 +39,8 @@ type stubStore struct {
 	quoteDeliveryErr       error
 	quoteDeliveryCreateErr error
 	createdQuoteDeliveries []storage.CreateQuoteDeliveryCommand
+	// #1691 customer notices (nil = not found everywhere).
+	customerNotices *customerNoticeStub
 	// #1646: messages the handlers enqueued in the email outbox.
 	enqueuedEmails    []storage.OutboundEmail
 	cancelledEmails   []string
