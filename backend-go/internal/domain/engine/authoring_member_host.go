@@ -22,8 +22,8 @@ import (
 //     33.5 / 65.5 quedan panel-locales sea cual sea el recubrimiento).
 //   - lateral_izquierdo / lateral_derecho (fixed rail → carcase side):
 //     XMm = distance from the drawer's FRONT plane toward the back (Blum
-//     guide rows 37/69/197/229/261/293), YMm = height above the drawer bottom
-//     (Blum 33.5 over the carcase bottom the drawer sits on).
+//     guide rows 37/69/261/293 for NL ≥ 400), YMm = height above the
+//     runner's underside (Blum 59; #1797, dato del owner en #1586).
 //
 // The entry face is the board face whose outward normal points toward the
 // drawer interior, and the hole's (face, xMm, yMm) ride the SAME board-local
