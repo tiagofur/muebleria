@@ -10,8 +10,8 @@ import (
 
 // #1429 slice A — the MERIVOBOX shape: a drawer agregado whose fixed rails
 // declare hostPlacement lateral_izquierdo/lateral_derecho (Blum guide rows
-// 37/69/197/229/261/293 from the carcase front at 33.5 over the drawer
-// bottom) and whose moving rails declare hostPlacement frente_cajon (Blum
+// 37/69/261/293 from the carcase front at 59 over the runner's underside,
+// NL ≥ 400 — #1797, dato del owner en #1586) and whose moving rails declare hostPlacement frente_cajon (Blum
 // front fixing 20.5 from each lateral edge at 33.5/65.5 over the drawer
 // bottom). Each frozen hole must round-trip through the SAME board-local
 // frame the 3D placement projection uses back to its intended workshop
@@ -195,19 +195,19 @@ func TestMemberHostMachiningMerivoboxShape(t *testing.T) {
 	assertFrontHole("moving_rail_right", movR[1], 65.5)
 
 	fijL := byMember["fixed_rail_left"]
-	if len(fijL) != 6 {
-		t.Fatalf("fixed_rail_left froze %d operations, want 6", len(fijL))
+	if len(fijL) != len(guideRowsMm) {
+		t.Fatalf("fixed_rail_left froze %d operations, want %d", len(fijL), len(guideRowsMm))
 	}
-	for i, wantDepth := range []float64{37, 69, 197, 229, 261, 293} {
-		assertHoleWorld("fixed_rail_left", fijL[i], wantDepth, 33.5, 18, 0)
+	for i, wantDepth := range guideRowsMm {
+		assertHoleWorld("fixed_rail_left", fijL[i], wantDepth, guideRowHeightMm, 18, 0)
 	}
 
 	fijR := byMember["fixed_rail_right"]
-	if len(fijR) != 6 {
-		t.Fatalf("fixed_rail_right froze %d operations, want 6", len(fijR))
+	if len(fijR) != len(guideRowsMm) {
+		t.Fatalf("fixed_rail_right froze %d operations, want %d", len(fijR), len(guideRowsMm))
 	}
-	for i, wantDepth := range []float64{37, 69, 197, 229, 261, 293} {
-		assertHoleWorld("fixed_rail_right", fijR[i], wantDepth, 33.5, moduleW-18, 0)
+	for i, wantDepth := range guideRowsMm {
+		assertHoleWorld("fixed_rail_right", fijR[i], wantDepth, guideRowHeightMm, moduleW-18, 0)
 	}
 
 	// The moving-rail holes must land on the frente_cajon board, the fixed
@@ -287,16 +287,24 @@ func forwardMapHole(board *layoutBoard, hole ResolveHole) [3]float64 {
 	return [3]float64{faceRender[0], faceRender[2], faceRender[1]} // render → workshop swap
 }
 
+// guideRowsMm / guideRowHeightMm: fijación MERIVOBOX de la guía al costado
+// para NL ≥ 400 (#1797; dato del owner en #1586, merivobox-pilot.md §2):
+// cuatro taladros desde el canto delantero, a 59 mm sobre la cara inferior
+// de la guía. El 33.5 pertenece a la fijación del FRENTE, no a esta.
+var guideRowsMm = []float64{37, 69, 261, 293}
+
+const guideRowHeightMm = 59.0
+
 func guideOps(diameter, depth float64) []domain.MachiningOperation {
-	ops := make([]domain.MachiningOperation, 0, 6)
-	for i, x := range []float64{37, 69, 197, 229, 261, 293} {
+	ops := make([]domain.MachiningOperation, 0, len(guideRowsMm))
+	for i, x := range guideRowsMm {
 		ops = append(ops, domain.MachiningOperation{
 			ID:         fmt.Sprintf("pilot-%d", i+1),
 			Kind:       "screw_pilot",
 			DiameterMm: diameter,
 			DepthMm:    ptrFloat64(depth),
 			XMm:        x,
-			YMm:        33.5,
+			YMm:        guideRowHeightMm,
 			Face:       "anchor",
 		})
 	}
@@ -572,8 +580,8 @@ func TestMemberHostManualPlacementDedupeEndToEnd(t *testing.T) {
 			countAtSpot++
 		}
 	}
-	if survivors != 5 {
-		t.Fatalf("fixed_rail_left must keep its 5 non-equivalent holes, got %d", survivors)
+	if want := len(guideRowsMm) - 1; survivors != want {
+		t.Fatalf("fixed_rail_left must keep its %d non-equivalent holes, got %d", want, survivors)
 	}
 	if countAtSpot != 1 {
 		t.Fatalf("the equivalent hole must appear exactly ONCE (the manual op), got %d", countAtSpot)

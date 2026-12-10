@@ -249,7 +249,7 @@ describe('memberHostDrilling contract (#1429 slice B)', () => {
 describe('memberHostDrilling — dedupe y fail-closed en el pipeline (#1429 slice B)', () => {
   it('un placement manual equivalente SUPRIME el agujero member-host duplicado (la autoría manda)', () => {
     // Herraje de UN piloto con el perfil exacto de una fila Blum: el placement
-    // manual ancla en (front, 207, 33.5) — el golden hole de fixed_rail_left.
+    // manual ancla en (front, 207, 59) — el golden hole de fixed_rail_left (#1797).
     const tornillo: Hardware = {
       id: 'hw-tornillo-32-12',
       code: 'TOR-32-12',
@@ -277,7 +277,7 @@ describe('memberHostDrilling — dedupe y fail-closed en el pipeline (#1429 slic
               ...c,
               overrides: {
                 hardwarePlacements: [
-                  { hardwareId: tornillo.id, anchorFace: 'front', relativePosition: { xMm: 207, yMm: 33.5 } },
+                  { hardwareId: tornillo.id, anchorFace: 'front', relativePosition: { xMm: 207, yMm: 59 } },
                 ],
               },
             }
@@ -301,17 +301,17 @@ describe('memberHostDrilling — dedupe y fail-closed en el pipeline (#1429 slic
       (h) =>
         h.face === 'front' &&
         Math.abs(h.xMm - 207) < 0.01 &&
-        Math.abs(h.yMm - 33.5) < 0.01 &&
+        Math.abs(h.yMm - 59) < 0.01 &&
         Math.abs(h.diameterMm - 3.2) < 0.01 &&
         Math.abs(h.depthMm - 12) < 0.01,
     );
     // El punto aparece EXACTAMENTE una vez (el manual): el member-host
     // equivalente se suprime, ni duplicado ni colisión.
     expect(enElPunto).toHaveLength(1);
-    // Las otras 5 filas Blum siguen perforando + el manual en 207: las 6
-    // posiciones del golden original tienen EXACTAMENTE 1 agujero cada una.
+    // Las otras 3 filas Blum siguen perforando + el manual en 207: las 4
+    // posiciones del golden (NL ≥ 400, #1797) tienen EXACTAMENTE 1 agujero cada una.
     // (El herraje canónico #1554 taladra en 429/464 y no entra en estas x.)
-    const filasBlum = [207, 239, 271, 303, 431, 463];
+    const filasBlum = [207, 239, 431, 463];
     for (const x of filasBlum) {
       expect(
         lateral!.holes.filter(

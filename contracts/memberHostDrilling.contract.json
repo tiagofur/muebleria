@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "schemaId": "granete.memberHostDrilling.v1",
-  "comment": "#1429 slice B + #1554 — paridad TS↔Go de la proyección member-host: un miembro rígido de la receta con hostPlacement taladra la pieza EXTERNA del módulo con el perfil de mecanizado de catálogo del herraje (autoridad Go del slice A, espejo TS en resolveProjectDrilling). Forma MERIVOBOX: guías fijas → laterales del mueble (filas Blum 37/69/197/229/261/293 a 33.5 sobre el fondo del cajón), correderas móviles → frente del cajón (20.5 de cada borde a 33.5/65.5 PANEL-LOCAL). #1554: hand_rail_canonical ejercita el espejo right-hand (hand=right + herraje LEFT-canonical ÚNICO con W=91 y ops asimétricas x={20,55} → espejadas x'={71,36}; sin espejo caerían en x={20,55} y el golden NO coincide). Los expected son board-local (face/xMm/yMm): Go es el autor golden (ResolveAuthoringLayout), TS consume el mismo JSON (resolveProjectDrilling). Drift 0 exigido por la aceptación de la issue.",
+  "comment": "#1429 slice B + #1554 — paridad TS↔Go de la proyección member-host: un miembro rígido de la receta con hostPlacement taladra la pieza EXTERNA del módulo con el perfil de mecanizado de catálogo del herraje (autoridad Go del slice A, espejo TS en resolveProjectDrilling). Forma MERIVOBOX: guías fijas → laterales del mueble (#1797: filas Blum 37/69/261/293 para NL ≥ 400, a 59 sobre la cara inferior de la guía — dato del owner en #1586), correderas móviles → frente del cajón (20.5 de cada borde a 33.5/65.5 PANEL-LOCAL). #1554: hand_rail_canonical ejercita el espejo right-hand (hand=right + herraje LEFT-canonical ÚNICO con W=91 y ops asimétricas x={20,55} → espejadas x'={71,36}; sin espejo caerían en x={20,55} y el golden NO coincide). Los expected son board-local (face/xMm/yMm): Go es el autor golden (ResolveAuthoringLayout), TS consume el mismo JSON (resolveProjectDrilling). Drift 0 exigido por la aceptación de la issue.",
   "module": { "widthMm": 400, "heightMm": 720, "depthMm": 500 },
   "carcase": {
     "thicknessMm": 18,
@@ -30,23 +30,19 @@
     {
       "id": "hw-rail-fij-l", "code": "RAIL-FIJ-L", "name": "Guía fija izquierda",
       "operations": [
-        { "id": "pilot-1", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 37, "yMm": 33.5 },
-        { "id": "pilot-2", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 69, "yMm": 33.5 },
-        { "id": "pilot-3", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 197, "yMm": 33.5 },
-        { "id": "pilot-4", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 229, "yMm": 33.5 },
-        { "id": "pilot-5", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 261, "yMm": 33.5 },
-        { "id": "pilot-6", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 293, "yMm": 33.5 }
+        { "id": "pilot-1", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 37, "yMm": 59 },
+        { "id": "pilot-2", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 69, "yMm": 59 },
+        { "id": "pilot-3", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 261, "yMm": 59 },
+        { "id": "pilot-4", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 293, "yMm": 59 }
       ]
     },
     {
       "id": "hw-rail-fij-r", "code": "RAIL-FIJ-R", "name": "Guía fija derecha",
       "operations": [
-        { "id": "pilot-1", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 37, "yMm": 33.5 },
-        { "id": "pilot-2", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 69, "yMm": 33.5 },
-        { "id": "pilot-3", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 197, "yMm": 33.5 },
-        { "id": "pilot-4", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 229, "yMm": 33.5 },
-        { "id": "pilot-5", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 261, "yMm": 33.5 },
-        { "id": "pilot-6", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 293, "yMm": 33.5 }
+        { "id": "pilot-1", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 37, "yMm": 59 },
+        { "id": "pilot-2", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 69, "yMm": 59 },
+        { "id": "pilot-3", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 261, "yMm": 59 },
+        { "id": "pilot-4", "kind": "screw_pilot", "diameterMm": 3.2, "depthMm": 12, "xMm": 293, "yMm": 59 }
       ]
     },
     {
@@ -77,23 +73,19 @@
       "fixed_rail_left": {
         "hostPlacement": "lateral_izquierdo",
         "holes": [
-          { "face": "front", "xMm": 207, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "front", "xMm": 239, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "front", "xMm": 271, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "front", "xMm": 303, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "front", "xMm": 431, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "front", "xMm": 463, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 }
+          { "face": "front", "xMm": 207, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "front", "xMm": 239, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "front", "xMm": 431, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "front", "xMm": 463, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 }
         ]
       },
       "fixed_rail_right": {
         "hostPlacement": "lateral_derecho",
         "holes": [
-          { "face": "back", "xMm": 207, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "back", "xMm": 239, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "back", "xMm": 271, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "back", "xMm": 303, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "back", "xMm": 431, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 },
-          { "face": "back", "xMm": 463, "yMm": 33.5, "diameterMm": 3.2, "depthMm": 12 }
+          { "face": "back", "xMm": 207, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "back", "xMm": 239, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "back", "xMm": 431, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 },
+          { "face": "back", "xMm": 463, "yMm": 59, "diameterMm": 3.2, "depthMm": 12 }
         ]
       },
       "moving_rail_left": {

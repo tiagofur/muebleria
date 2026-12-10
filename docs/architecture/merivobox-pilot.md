@@ -87,12 +87,12 @@ edición. El PDF no se versiona (derechos de terceros).
 4. **Páginas citadas en §2** («pp. 240–245») no coinciden con los folios de la edición en
    línea (257–267 y 289). Las filas de §2 conservan su texto original como declaración
    histórica del piloto.
-5. **Fixture de paridad de taladros en el costado:** `contracts/memberHostDrilling.contract.json`
-   (#1429/#1554) pone las guías fijas en las filas 37/69/197/229/261/293 a **33.5 mm** sobre el
-   fondo del cajón. El dato confirmado para NL ≥ 400 son cuatro taladros (37/69/261/293) a **59 mm**
-   sobre la cara inferior de la guía; 33.5 es la cota mínima de los taladros del **frente**. El
-   fixture es sintético y prueba la proyección, no el catálogo: el perfil real de mecanizado de la
-   guía se carga como dato de catálogo. Corregir el fixture queda fuera de este documento.
+5. **Fixture de paridad de taladros en el costado — RESUELTO (#1797):**
+   `contracts/memberHostDrilling.contract.json` (#1429/#1554) ponía las guías fijas en las filas
+   37/69/197/229/261/293 a 33.5 mm, la cota del **frente**. Ahora usa el dato confirmado para
+   NL ≥ 400: cuatro taladros (37/69/261/293) a **59 mm** sobre la cara inferior de la guía. El
+   fixture sigue siendo sintético (prueba la proyección, no el catálogo): el perfil real de
+   mecanizado de la guía se carga como dato de catálogo.
 
 **Pendiente para cerrar #1586:** el patrón de fijación en el costado para NL < 400 (folio
 289; el de NL ≥ 400 ya está registrado), el bloque «Corte – tableros aglo de 16 mm» y el dibujo
