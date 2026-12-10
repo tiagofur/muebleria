@@ -783,6 +783,14 @@ aplica al proyecto. El **agarre inferior** (muebles bajos y altos) y el
   **Inferiores y muebles altos** y otro para **Alacenas**; cambiar uno no
   toca el otro. Cada mueble puede tener su excepción sin tocar el resto, y
   solo se le ofrecen los estilos de su tipo.
+- **La tarjeta «Agarre» del mueble (#1682):** el nombre del estilo aparece una
+  vez y un único rótulo dice de dónde sale: **Del proyecto** o **Propio de
+  este mueble**. Con «Cambiar sólo este mueble» se abre la lista; el estilo
+  en uso lleva **En uso** y el del proyecto dice «estilo del proyecto».
+  Elegir el estilo del proyecto equivale a **Volver al del proyecto**: nunca
+  queda una excepción igual al proyecto. Si el taller ofrece un solo estilo
+  para esa zona, la tarjeta lo dice y no muestra la lista; para tener más
+  opciones (por ejemplo gola) se crean estilos en Ajustes → **Agarres**.
 - **Obras anteriores:** conservan el agarre que tenían congelado. Si una
   alacena quedó con gola, elegí un agarre superior para esa obra. La ficha del
   mueble muestra el **agarre efectivo y de dónde sale** (heredado del

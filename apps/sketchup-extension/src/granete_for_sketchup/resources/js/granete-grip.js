@@ -11,7 +11,9 @@
  *  - sin selección: «Agarre del proyecto» (#design-grip-card) — un clic
  *    cambia el estilo de UNA zona (#1784: inferiores o alacenas) y es
  *    deshacible (re-PUT de la intención previa).
- *  - un mueble: tarjeta «Agarre» (#inspector-grip-card) — hereda o excepción.
+ *  - un mueble: tarjeta «Agarre» (#inspector-grip-card) — del proyecto o
+ *    propio de este mueble (#1682: un solo badge de procedencia; elegir el
+ *    estilo del proyecto equivale a volver a él, nunca crea una excepción).
  *  - varios: bloque del lote (#inspector-batch-grip) — N excepciones en UNA
  *    operación.
  */
@@ -27,6 +29,7 @@
   var askedFor = {}; // projectId|instanceId ya re-leídos (una sola vez)
   var boundProjectId = '';
   var expandedFor = null; // 'project' | furnitureInstanceId con las filas abiertas
+  var focusToggleFor = null; // #1682: tras elegir, el foco vuelve al botón de la tarjeta
   var deps = {
     sketchup: null,
     showToast: function () {},
@@ -110,14 +113,19 @@
     if (rows.length === 0) return mode.charAt(0).toUpperCase() + mode.slice(1);
     var heights = rows.map(function (row) { return fmtMm(row.heightMm); });
     var fronts = rows.length === 1 ? '1 frente' : rows.length + ' frentes';
-    var detail = mode;
     var applied = item.applied || {};
     var places = [];
     if (applied.topDiscountMm != null) places.push('gola arriba');
     if (applied.betweenDiscountMm != null) places.push('gola entre frentes');
     if (applied.bottomOverhangMm != null) places.push('rebase abajo');
-    if (places.length > 0) detail = places.join(' + ');
-    return fronts + ': ' + heights.join(' y ') + ' mm · ' + detail;
+    // #1682: el modo sólo se dice cuando nombra un lugar; el nombre del
+    // estilo ya está en la línea principal de la tarjeta.
+    if (places.length === 0) {
+      return rows.length === 1
+        ? '1 frente de ' + heights[0] + ' mm'
+        : fronts + ': ' + heights.join(' y ') + ' mm';
+    }
+    return fronts + ': ' + heights.join(' y ') + ' mm · ' + places.join(' + ');
   }
 
   // ————— acceso al estado —————
@@ -308,24 +316,56 @@
 
   // ————— filas de opción (mundo visual compartido) —————
 
+  function offeredStyles(record, zone) {
+    return (record.styles || []).filter(function (style) { return style.offered !== false && style.zone === zone; });
+  }
+
+  /** #1682: la zona ofrece un único estilo y ya es el del proyecto — no hay
+   * nada que elegir, así que se dice en vez de pintar una lista de una fila
+   * (que parece rota). */
+  function onlyStyleIsProject(record, zone) {
+    var styles = offeredStyles(record, zone);
+    return styles.length === 1 && styles[0].id === projectStyleId(record.grip, zone);
+  }
+
+  function singleStyleNote(record, zone) {
+    var style = offeredStyles(record, zone)[0];
+    return '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">El taller ofrece un solo estilo para esta zona: <strong>' +
+      esc(style.name || style.id) + '</strong>. Para otras opciones, como gola, creá estilos en Granete Web › Ajustes › Agarres.</p>';
+  }
+
+  /** Filas de opción. Como mucho UN badge por fila («En uso»); lo que es
+   * meta (predeterminado del taller, estilo del proyecto) va como texto
+   * secundario, sin cápsula (design.md §5.2, #1682). */
   function styleRows(record, zone, selectedStyleId, onPickAttr) {
-    var styles = (record.styles || []).filter(function (style) { return style.offered !== false && style.zone === zone; });
+    var styles = offeredStyles(record, zone);
     if (styles.length === 0) {
       return '<p class="subhead" style="font-size: var(--text-xs);">El taller aún no ofrece estilos de agarre para esta zona: crealos en Granete Web › Ajustes › Agarres.</p>';
     }
+    var projectStyle = projectStyleId(record.grip, zone);
     var html = '<div role="radiogroup" aria-label="Estilos de agarre: ' + ZONE_TITLE[zone] + '">';
     for (var i = 0; i < styles.length; i++) {
       var style = styles[i];
       var selected = selectedStyleId === style.id;
       html += '<div class="hw-group-option' + (selected ? ' selected' : '') + '" role="radio" aria-checked="' + (selected ? 'true' : 'false') + '" tabindex="0" data-grip-style="' + esc(style.id) + '" data-grip-pick="' + onPickAttr + '" style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2); cursor: pointer;">' +
         '<span style="min-width: 0;">' + esc(style.name || style.id) +
-        (style.isDefault ? ' <span class="status-badge neutral">Predeterminado</span>' : '') +
+        metaNote(style, onPickAttr, projectStyle) +
         '</span>' +
         (selected ? '<span class="status-badge valid">En uso</span>' : '') +
         '</div>';
     }
     html += '</div>';
     return html;
+  }
+
+  function metaNote(style, surface, projectStyle) {
+    var note = '';
+    if (surface === 'project') {
+      note = style.isDefault ? 'predeterminado del taller' : '';
+    } else if (style.id === projectStyle) {
+      note = 'estilo del proyecto';
+    }
+    return note ? ' <span class="subhead" style="font-size: var(--text-xs);">· ' + note + '</span>' : '';
   }
 
   function staleBanner(record) {
@@ -380,8 +420,12 @@
         var zone = ZONES[z];
         var current = projectStyleId(record.grip, zone);
         html += zoneHeading(zone);
+        if (current && onlyStyleIsProject(record, zone)) {
+          html += singleStyleNote(record, zone);
+          continue;
+        }
         if (current) {
-          html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Estilo en uso: <strong>' +
+          html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Estilo del proyecto: <strong>' +
             esc((zone === 'upper' ? snapshot.upperStyleName : snapshot.styleName) || current) + '</strong></p>';
         } else {
           html += '<p class="subhead" style="font-size: var(--text-xs); margin: 0 0 var(--space-2);">Sin elegir: el proyecto conserva lo que tenía hasta que elijas.</p>';
@@ -472,8 +516,8 @@
     var isOverride = !!(item && item.source === 'override');
     var isBlocked = !!(item && item.layout && item.layout.state === 'blocked');
     if (badge) {
-      badge.textContent = isBlocked ? 'Bloqueado' : (isOverride ? 'Excepción' : 'Hereda');
-      badge.className = 'status-badge ' + (isBlocked ? 'error' : (isOverride ? 'pending' : 'valid'));
+      badge.textContent = isBlocked ? 'Bloqueado' : (isOverride ? 'Propio de este mueble' : 'Del proyecto');
+      badge.className = 'status-badge ' + (isBlocked ? 'error' : (isOverride ? 'pending' : 'neutral'));
     }
     if (record.loadStatus === 'loading' && !item) {
       body.innerHTML = skeleton();
@@ -484,20 +528,24 @@
     var typed = typeEntryFor(record, instanceId);
     var zone = typed ? zoneOfType(typed.furnitureType) : null;
     var selectedStyleId = snapshotStyleId(overrideSnapshot, zone) || projectStyleId(record.grip, zone);
-    var headline = isOverride
-      ? 'Excepción de este mueble: <strong>' + esc(snapshotName(overrideSnapshot, zone) || '—') + '</strong>'
-      : 'Usa el estilo del proyecto: <strong>' + esc(snapshotName(snapshot, zone) || '—') + '</strong>';
+    // #1682: la procedencia la dice el badge; la línea nombra el estilo una vez.
+    var headline = '<strong>' + esc(snapshotName(isOverride ? overrideSnapshot : snapshot, zone) || '—') + '</strong>';
     var sentence = sentenceFor(item);
     var html = errorLine(record) + staleBanner(record) +
       '<p style="margin: 0 0 var(--space-1); font-size: var(--text-xs);">' + headline + '</p>' +
       '<p aria-live="polite" class="subhead" style="margin: 0 0 var(--space-2); font-size: var(--text-xs);">' + esc(sentence) + '</p>';
-    var expanded = expandedFor === instanceId;
+    // #1682: con un solo estilo (el del proyecto) no hay nada que elegir.
+    var single = !!zone && onlyStyleIsProject(record, zone);
+    var expanded = expandedFor === instanceId && !single;
     var actions = '<div style="display: flex; gap: var(--space-2);">';
-    actions += '<button type="button" class="btn btn-sm btn-secondary" data-grip-action="toggle-furniture">' + (expanded ? 'Cerrar' : 'Cambiar sólo este mueble') + '</button>';
+    if (!single) {
+      actions += '<button type="button" class="btn btn-sm btn-secondary" data-grip-action="toggle-furniture">' + (expanded ? 'Listo' : 'Cambiar sólo este mueble') + '</button>';
+    }
     if (isOverride) {
       actions += '<button type="button" class="btn btn-sm btn-ghost" data-grip-action="clear-override">Volver al del proyecto</button>';
     }
     actions += '</div>';
+    if (single) html += singleStyleNote(record, zone);
     html += actions;
     if (expanded) {
       // Sólo las opciones de la zona del mueble; sin reporte no se adivina.
@@ -507,7 +555,12 @@
     }
     body.innerHTML = html;
     bindCommonActions(body, projectId);
-    wireFurnitureCard(body, projectId, instanceId);
+    wireFurnitureCard(body, projectId, instanceId, zone);
+    if (focusToggleFor === instanceId) {
+      focusToggleFor = null;
+      var toggleBtn = body.querySelector('[data-grip-action="toggle-furniture"]');
+      if (toggleBtn && toggleBtn.focus) toggleBtn.focus();
+    }
   }
 
   /** La excepción vigente de UN mueble: {styleId, styleName} del snapshot
@@ -522,7 +575,13 @@
     return null;
   }
 
-  function wireFurnitureCard(body, projectId, instanceId) {
+  /** #1682: elegir el estilo del proyecto es «volver al del proyecto»; un
+   * mueble nunca guarda una excepción igual al proyecto. */
+  function intentFor(record, zone, styleId) {
+    return styleId && styleId === projectStyleId(record.grip, zone) ? null : styleId;
+  }
+
+  function wireFurnitureCard(body, projectId, instanceId, zone) {
     var toggle = body.querySelector('[data-grip-action="toggle-furniture"]');
     if (toggle) {
       toggle.addEventListener('click', function () {
@@ -540,9 +599,16 @@
     for (var i = 0; i < picks.length; i++) {
       bindRowKeyboard(picks[i], body);
       picks[i].addEventListener('click', function () {
-        var styleId = this.getAttribute('data-grip-style');
-        applyFurnitureOverrides(projectId, [{ furnitureInstanceId: instanceId, gripStyleId: styleId }]);
+        var record = stateFor(projectId);
+        var intent = intentFor(record, zone, this.getAttribute('data-grip-style'));
+        var hasOverride = !!overrideSnapshotFor(record, instanceId);
         expandedFor = null;
+        focusToggleFor = instanceId;
+        if (intent === null && !hasOverride) {
+          notify();
+          return;
+        }
+        applyFurnitureOverrides(projectId, [{ furnitureInstanceId: instanceId, gripStyleId: intent }]);
       });
     }
   }
@@ -639,7 +705,10 @@
     footer.textContent = 'Aplicar a ' + withId.length + (withId.length === 1 ? ' mueble' : ' muebles');
     footer.onclick = function () {
       var overrides = withId.map(function (member) {
-        return { furnitureInstanceId: member.furnitureInstanceId, gripStyleId: pending };
+        return {
+          furnitureInstanceId: member.furnitureInstanceId,
+          gripStyleId: intentFor(record, pendingStyle && pendingStyle.zone, pending)
+        };
       });
       applyFurnitureOverrides(projectId, overrides);
       container.removeAttribute('data-grip-pending');
@@ -738,6 +807,6 @@
     reasonText: reasonText,
     boundProjectId: boundProject,
     // prueba: reset del estado por proyecto entre casos
-    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; }
+    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; focusToggleFor = null; }
   };
 })();
