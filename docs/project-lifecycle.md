@@ -497,6 +497,22 @@ Installed de todas las unidades no equivale automáticamente a project_closed. L
 
 Fotos/documentos finales y facturación futura no deben inventarse como gates actuales. Warranty puede seguir entrega/cierre según política; #683 añade procedencia exacta de refabricación sin reconstruir el módulo.
 
+### Avisos al cliente (#1691, IMPLEMENTADO backend fase 1 — email)
+
+Dos hechos reales preparan un aviso **pendiente**. Ninguno envía nada por sí solo: el vendedor lo envía con un clic. Los hechos son:
+- **Pedido listo:** la transición a «todas las unidades en `packaged` o un estado físico posterior».
+- **Instalación agendada:** cada `installation_scheduled_date` distinta.
+
+Reglas:
+- **Detección:** la hace un trigger de `projects` en el servidor (migración 000200), en cualquier camino de escritura. Lo escriba quien lo escriba (por ejemplo, la fábrica al embalar), el aviso pertenece a la organización que le vende al cliente: `COALESCE(sales_organization_id, organization_id)`.
+- **Un aviso por hito:** cada (obra, hito, clave) tiene un solo aviso. Activar los avisos más tarde no crea avisos de hitos viejos.
+- **Reagenda:** una fecha que cambia antes del envío deja el aviso anterior en `superseded`.
+- **Envío:**
+  - El email sale por el outbox, con la plantilla editable del taller.
+  - «Enviado» significa que el servidor SMTP lo aceptó.
+  - Antes de enviar, se verifica que el hito todavía se cumpla.
+- **Pendiente:** la UI (Ajustes y pestaña de la obra) y el WhatsApp prellenado (fase 2).
+
 ---
 
 ## 12. KPIs de tiempo

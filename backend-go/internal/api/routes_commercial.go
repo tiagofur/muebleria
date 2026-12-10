@@ -53,6 +53,17 @@ func registerCommercialRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 	mux.Handle("POST /api/projects/{projectId}/quote-deliveries/{quoteDeliveryCommand...}", noStoreMiddleware(authMW(colonCommandRouter("quoteDeliveryCommand", "quoteDeliveryId", map[string]http.Handler{
 		"confirm": server.RequireIdempotency("quote.confirm-delivery", http.HandlerFunc(server.HandleConfirmQuoteDelivery)),
 	}))))
+	// #1691: customer notices — the organization's templates and the
+	// project's milestone notices (sent with one click by the seller).
+	mux.Handle("GET /api/customer-notices/settings", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleGetCustomerNoticeSettings))))
+	mux.Handle("PUT /api/customer-notices/settings", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleSaveCustomerNoticeSettings))))
+	mux.Handle("POST /api/customer-notices/settings:preview", noStoreMiddleware(authMW(http.HandlerFunc(server.HandlePreviewCustomerNoticeTemplate))))
+	mux.Handle("GET /api/projects/{projectId}/customer-notices", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleListProjectCustomerNotices))))
+	mux.Handle("PUT /api/projects/{projectId}/customer-notices/preference", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleSetProjectCustomerNoticePreference))))
+	mux.Handle("POST /api/projects/{projectId}/customer-notices/{customerNoticeCommand...}", noStoreMiddleware(authMW(colonCommandRouter("customerNoticeCommand", "customerNoticeId", map[string]http.Handler{
+		"send":    server.RequireIdempotency("customer-notice.send", http.HandlerFunc(server.HandleSendProjectCustomerNotice)),
+		"dismiss": server.RequireIdempotency("customer-notice.dismiss", http.HandlerFunc(server.HandleDismissProjectCustomerNotice)),
+	}))))
 	// #500 / WEB-DT-1: authoritative contextual projection of the Project
 	// Furniture matrix (placed/pending, commercial grouping provenance,
 	// server actions and exact contextual release). Read-only.
