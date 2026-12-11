@@ -77,6 +77,8 @@ func respondWithCustomerNoticeError(w http.ResponseWriter, err error, op string)
 		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeForbidden, "sólo la organización que le vende al cliente le envía los avisos", nil)
 	case errors.Is(err, storage.ErrCustomerNoticeNotSendable):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNotSendable, "este aviso ya se envió o se cerró", map[string]any{"reason": "not_sendable"})
+	case errors.Is(err, storage.ErrCustomerNoticeNotConfirmable):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNotSendable, "sólo se confirma un aviso preparado para WhatsApp", map[string]any{"reason": "not_confirmable"})
 	case errors.Is(err, storage.ErrCustomerNoticeDisabled):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeDisabled, "los avisos al cliente están apagados para el taller o para esta obra", map[string]any{"reason": "disabled"})
 	case errors.Is(err, storage.ErrCustomerNoticeMilestoneStale):
@@ -163,12 +165,22 @@ func (s *Server) toCustomerNoticeDTO(pc *storage.CustomerNoticeProjectContext, n
 		out.InstallationDate = &d
 	}
 	switch {
-	case (n.Status == "pending" || n.Status == "failed") && pc != nil:
-		// What a send (or retry) would deliver right now.
+	case (n.Status == "pending" || n.Status == "prepared" || n.Status == "failed") && pc != nil:
+		// What an email send (or retry) would deliver right now.
 		r := s.renderCustomerNotice(pc, n)
 		out.Email = &openapi.CustomerNoticeRendered{Subject: r.Subject, Body: r.Body}
-	case n.Subject != "":
+	case n.Channel == "email" && n.Subject != "":
 		out.Email = &openapi.CustomerNoticeRendered{Subject: n.Subject, Body: n.Body}
+	}
+	if n.Channel == "whatsapp" && n.Body != "" {
+		wa := &openapi.CustomerNoticeWhatsapp{Message: n.Body}
+		if n.Status == "prepared" {
+			if digits, ok := whatsAppDigits(n.Recipient); ok {
+				link := whatsAppURL(digits, n.Body)
+				wa.URL = &link
+			}
+		}
+		out.Whatsapp = wa
 	}
 	return out
 }
@@ -308,13 +320,17 @@ func (s *Server) customerNoticeList(r *http.Request, projectID string) (*openapi
 		return nil, err
 	}
 	email := strings.TrimSpace(pc.CustomerEmail)
+	phone := strings.TrimSpace(pc.CustomerPhone)
+	_, whatsappOK := whatsAppDigits(phone)
 	out := &openapi.CustomerNoticeList{
-		Items:                  make([]openapi.CustomerNotice, len(items)),
-		OrganizationEnabled:    pc.Settings.Enabled,
-		ProjectEnabled:         pc.ProjectEnabled,
-		EmailDeliveryAvailable: s.EmailDelivery != nil,
-		CustomerEmailAvailable: mail.ValidAddress(email),
-		CustomerEmail:          nonEmpty(email),
+		Items:                     make([]openapi.CustomerNotice, len(items)),
+		OrganizationEnabled:       pc.Settings.Enabled,
+		ProjectEnabled:            pc.ProjectEnabled,
+		EmailDeliveryAvailable:    s.EmailDelivery != nil,
+		CustomerEmailAvailable:    mail.ValidAddress(email),
+		CustomerEmail:             nonEmpty(email),
+		CustomerWhatsappAvailable: whatsappOK,
+		CustomerPhone:             nonEmpty(phone),
 	}
 	for i := range items {
 		out.Items[i] = s.toCustomerNoticeDTO(pc, items[i])
@@ -414,7 +430,7 @@ func (s *Server) HandleSendProjectCustomerNotice(w http.ResponseWriter, r *http.
 		respondWithCustomerNoticeError(w, err, "get")
 		return
 	}
-	if notice.Status != "pending" && notice.Status != "failed" {
+	if notice.Status != "pending" && notice.Status != "prepared" && notice.Status != "failed" {
 		respondWithCustomerNoticeError(w, storage.ErrCustomerNoticeNotSendable, "send")
 		return
 	}
@@ -455,4 +471,73 @@ func (s *Server) HandleDismissProjectCustomerNotice(w http.ResponseWriter, r *ht
 		return
 	}
 	respondWithJSON(w, http.StatusOK, s.toCustomerNoticeDTO(pc, *dismissed))
+}
+
+// HandlePrepareProjectCustomerNoticeWhatsApp serves POST
+// /api/projects/{projectId}/customer-notices/{id}:prepare-whatsapp.
+func (s *Server) HandlePrepareProjectCustomerNoticeWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireCustomerNoticeSender(w, r); !ok {
+		return
+	}
+	projectID, noticeID, ok := customerNoticeIDs(w, r)
+	if !ok {
+		return
+	}
+	pc, err := s.Store.GetCustomerNoticeProjectContext(r.Context(), projectID)
+	if err != nil {
+		respondWithCustomerNoticeError(w, err, "context")
+		return
+	}
+	notice, err := s.Store.GetCustomerNotice(r.Context(), projectID, noticeID)
+	if err != nil {
+		respondWithCustomerNoticeError(w, err, "get")
+		return
+	}
+	if notice.Status != "pending" && notice.Status != "prepared" && notice.Status != "failed" {
+		respondWithCustomerNoticeError(w, storage.ErrCustomerNoticeNotSendable, "prepare whatsapp")
+		return
+	}
+	digits, ok := whatsAppDigits(pc.CustomerPhone)
+	if !ok {
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNoRecipient, "el teléfono del cliente debe incluir el código de país (por ejemplo +52 55 1234 5678). Corregilo en Clientes.", map[string]any{"reason": "no_phone"})
+		return
+	}
+	// A WhatsApp message is the template's body: the subject is an email
+	// header the customer never sees in a chat.
+	message := s.renderCustomerNotice(pc, *notice).Body
+	prepared, err := s.Store.PrepareCustomerNoticeWhatsApp(r.Context(), storage.PrepareCustomerNoticeWhatsAppCommand{
+		ProjectID: projectID, NoticeID: noticeID, Recipient: "+" + digits, Message: message,
+	})
+	if err != nil {
+		respondWithCustomerNoticeError(w, err, "prepare whatsapp")
+		return
+	}
+	respondWithJSON(w, http.StatusOK, openapi.PreparedCustomerNoticeWhatsApp{
+		Notice:      s.toCustomerNoticeDTO(pc, *prepared),
+		WhatsappUrl: whatsAppURL(digits, message),
+		Message:     message,
+	})
+}
+
+// HandleConfirmProjectCustomerNoticeWhatsApp serves POST
+// /api/projects/{projectId}/customer-notices/{id}:confirm-whatsapp.
+func (s *Server) HandleConfirmProjectCustomerNoticeWhatsApp(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireCustomerNoticeSender(w, r); !ok {
+		return
+	}
+	projectID, noticeID, ok := customerNoticeIDs(w, r)
+	if !ok {
+		return
+	}
+	pc, err := s.Store.GetCustomerNoticeProjectContext(r.Context(), projectID)
+	if err != nil {
+		respondWithCustomerNoticeError(w, err, "context")
+		return
+	}
+	sent, err := s.Store.ConfirmCustomerNoticeWhatsApp(r.Context(), projectID, noticeID)
+	if err != nil {
+		respondWithCustomerNoticeError(w, err, "confirm whatsapp")
+		return
+	}
+	respondWithJSON(w, http.StatusOK, s.toCustomerNoticeDTO(pc, *sent))
 }

@@ -224,6 +224,13 @@ func whatsAppDigits(phone string) (string, bool) {
 	return digits, len(digits) >= 8 && len(digits) <= 15
 }
 
+// whatsAppURL is the wa.me link that opens the user's WhatsApp with the
+// message prefilled. %20, not "+": wa.me shows a literal "+" for
+// query-escaped spaces.
+func whatsAppURL(digits, message string) string {
+	return "https://wa.me/" + digits + "?text=" + strings.ReplaceAll(url.QueryEscape(message), "+", "%20")
+}
+
 // formatQuoteAmount renders es-MX style ($125,430.50 MXN), the same
 // grouping the web uses for amounts.
 func formatQuoteAmount(value float64, currency string) string {
@@ -288,9 +295,8 @@ func (s *Server) HandlePrepareQuoteWhatsApp(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	respondWithJSON(w, http.StatusCreated, openapi.PreparedQuoteWhatsApp{
-		Delivery: toQuoteDeliveryDTO(*d),
-		// %20, not "+": wa.me shows a literal "+" for query-escaped spaces.
-		WhatsappUrl: "https://wa.me/" + digits + "?text=" + strings.ReplaceAll(url.QueryEscape(message), "+", "%20"),
+		Delivery:    toQuoteDeliveryDTO(*d),
+		WhatsappUrl: whatsAppURL(digits, message),
 		Message:     message,
 	})
 }

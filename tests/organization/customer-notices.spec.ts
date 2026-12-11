@@ -14,6 +14,8 @@ import { mailboxFor, waitForMessage } from './support/mailpit';
  *     el servidor SMTP lo aceptó; el email llega con la plantilla del taller.
  *   - Reagendar prepara un aviso nuevo con la nueva fecha; descartarlo pide
  *     confirmación y no envía nada.
+ *   - Fase 2: «Preparar WhatsApp» arma el link wa.me con el mensaje del
+ *     taller; sólo «Ya lo envié» lo deja enviado (quién y cuándo), sin email.
  */
 const PROJECT_ID = '16911691-0000-4000-8000-000000000001';
 const CUSTOMER_ID = '16911691-0000-4000-8000-000000000003';
@@ -62,10 +64,16 @@ async function openNoticesTool(page: Page): Promise<void> {
 }
 
 async function noticeRows(): Promise<{ status: string; installation_date: string | null; close_reason: string | null }[]> {
+  const rows = await noticeDetails();
+  return rows.map(({ status, installation_date, close_reason }) => ({ status, installation_date, close_reason }));
+}
+
+async function noticeDetails(): Promise<{ status: string; installation_date: string | null; close_reason: string | null; channel: string; recipient: string | null; confirmed: boolean; sent: boolean }[]> {
   const pool = new Pool({ connectionString: required('ORGANIZATION_TEST_DATABASE_URL') });
   try {
     const result = await pool.query(
-      `SELECT status, to_char(installation_date, 'YYYY-MM-DD') AS installation_date, close_reason
+      `SELECT status, to_char(installation_date, 'YYYY-MM-DD') AS installation_date, close_reason, channel, recipient,
+              confirmed_by IS NOT NULL AS confirmed, sent_at IS NOT NULL AS sent
          FROM customer_notices WHERE project_id = $1 ORDER BY occurred_at, installation_date`,
       [PROJECT_ID],
     );
@@ -142,11 +150,11 @@ test.describe.serial('#1691 avisos al cliente', () => {
     const panel = page.getByTestId('customer-notices-panel');
     const card = panel.getByTestId('customer-notice-pending-installation_scheduled');
     await expect(card).toContainText('Instalación agendada para el 18 dic 2026');
-    await card.getByRole('button', { name: 'Ver el email' }).click();
+    await card.getByRole('button', { name: 'Ver el mensaje' }).click();
     await expect(card.getByTestId('customer-notice-email')).toContainText(`Agendamos ${PROJECT_NAME} para el 18 de diciembre de 2026`);
     await page.screenshot({ path: 'test-results/1691-project-pending-1280.png', fullPage: true });
 
-    await card.getByRole('button', { name: 'Enviar aviso' }).click();
+    await card.getByRole('button', { name: 'Enviar por email' }).click();
     await expect(panel.getByTestId('customer-notices-status')).toContainText(`en cola para ${CUSTOMER_EMAIL}`);
 
     const message = await waitForMessage(CUSTOMER_EMAIL, new RegExp(`^Agendamos ${PROJECT_NAME} para el 18 de diciembre de 2026$`));
@@ -181,6 +189,53 @@ test.describe.serial('#1691 avisos al cliente', () => {
       { status: 'sent', installation_date: '2026-12-18', close_reason: null },
       { status: 'dismissed', installation_date: '2026-12-22', close_reason: 'dismissed' },
     ]);
+    expect((await mailboxFor(CUSTOMER_EMAIL)).length).toBe(1);
+  });
+
+  test('Obra: WhatsApp prellenado; sólo «Ya lo envié» lo deja enviado', async ({ page }) => {
+    test.setTimeout(120_000);
+    await scheduleInstallation('2026-12-29');
+
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loginToA(page);
+    await openNoticesTool(page);
+    const panel = page.getByTestId('customer-notices-panel');
+    const card = panel.getByTestId('customer-notice-pending-installation_scheduled');
+    await expect(card).toContainText('Instalación agendada para el 29 dic 2026');
+    await card.getByRole('button', { name: 'Preparar WhatsApp' }).click();
+
+    const prepared = card.getByTestId('customer-notice-whatsapp');
+    await expect(prepared).toContainText('preparado para +525512345678');
+    await expect(prepared).toContainText('Ana Avisos');
+    const open = card.getByRole('link', { name: 'Abrir WhatsApp' });
+    const href = new URL((await open.getAttribute('href'))!);
+    expect(href.host).toBe('wa.me');
+    expect(href.pathname).toBe('/525512345678');
+    expect(href.searchParams.get('text')).toContain('29 de diciembre de 2026');
+    await expect(open).toHaveAttribute('target', '_blank');
+    await expect(card.getByRole('button', { name: 'Ya lo envié' })).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Ya lo envié' })).toBeEnabled();
+    // Let the .btn color transition settle before the capture.
+    await expect(card.getByRole('button', { name: 'Ya lo envié' })).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await page.screenshot({ path: 'test-results/1691-whatsapp-prepared-1280.png', fullPage: true });
+
+    // Prepared is not sent: nothing counts until the seller confirms.
+    let rows = await noticeDetails();
+    expect(rows.at(-1)).toMatchObject({ status: 'prepared', channel: 'whatsapp', recipient: '+525512345678', confirmed: false, sent: false });
+    await expect(page.getByTestId('project-tools-notices').getByTestId('customer-notices-badge')).toHaveText('1');
+
+    await card.getByRole('button', { name: 'Ya lo envié' }).click();
+    const row = panel.getByTestId('customer-notice-sent').filter({ hasText: 'WhatsApp' });
+    await expect(row).toContainText('Enviado por WhatsApp (confirmado) · WhatsApp a +525512345678');
+    await expect(page.getByTestId('project-tools-notices').getByTestId('customer-notices-badge')).toHaveCount(0);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openNoticesTool(page);
+    await panel.getByTestId('customer-notices-history').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'test-results/1691-whatsapp-sent-390.png', fullPage: true });
+
+    rows = await noticeDetails();
+    expect(rows.at(-1)).toMatchObject({ status: 'sent', channel: 'whatsapp', confirmed: true, sent: true });
+    // WhatsApp never emails the customer.
     expect((await mailboxFor(CUSTOMER_EMAIL)).length).toBe(1);
   });
 });

@@ -63,6 +63,9 @@ func registerCommercialRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 	mux.Handle("POST /api/projects/{projectId}/customer-notices/{customerNoticeCommand...}", noStoreMiddleware(authMW(colonCommandRouter("customerNoticeCommand", "customerNoticeId", map[string]http.Handler{
 		"send":    server.RequireIdempotency("customer-notice.send", http.HandlerFunc(server.HandleSendProjectCustomerNotice)),
 		"dismiss": server.RequireIdempotency("customer-notice.dismiss", http.HandlerFunc(server.HandleDismissProjectCustomerNotice)),
+		// #1691 fase 2: WhatsApp prellenado + «Ya lo envié».
+		"prepare-whatsapp": server.RequireIdempotency("customer-notice.prepare-whatsapp", http.HandlerFunc(server.HandlePrepareProjectCustomerNoticeWhatsApp)),
+		"confirm-whatsapp": server.RequireIdempotency("customer-notice.confirm-whatsapp", http.HandlerFunc(server.HandleConfirmProjectCustomerNoticeWhatsApp)),
 	}))))
 	// #500 / WEB-DT-1: authoritative contextual projection of the Project
 	// Furniture matrix (placed/pending, commercial grouping provenance,

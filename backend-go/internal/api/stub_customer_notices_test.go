@@ -15,6 +15,8 @@ type customerNoticeStub struct {
 	requestErr  error
 	saveErr     error
 	requested   []storage.RequestCustomerNoticeEmailCommand
+	prepared    []storage.PrepareCustomerNoticeWhatsAppCommand
+	confirmErr  error
 	saved       []storage.SaveCustomerNoticeSettingsCommand
 	preferences []bool
 }
@@ -92,7 +94,7 @@ func (s *stubStore) DismissCustomerNotice(_ context.Context, _ string, noticeID 
 	st := s.cn()
 	for i := range st.notices {
 		if st.notices[i].ID == noticeID {
-			if st.notices[i].Status != "pending" && st.notices[i].Status != "failed" {
+			if st.notices[i].Status != "pending" && st.notices[i].Status != "prepared" && st.notices[i].Status != "failed" {
 				return nil, storage.ErrCustomerNoticeNotSendable
 			}
 			st.notices[i].Status, st.notices[i].CloseReason = "dismissed", "dismissed"
@@ -110,4 +112,41 @@ func (s *stubStore) SetProjectCustomerNoticePreference(_ context.Context, _ stri
 		st.project.ProjectEnabled = enabled
 	}
 	return nil
+}
+
+func (s *stubStore) PrepareCustomerNoticeWhatsApp(_ context.Context, cmd storage.PrepareCustomerNoticeWhatsAppCommand) (*storage.CustomerNotice, error) {
+	st := s.cn()
+	if st.requestErr != nil {
+		return nil, st.requestErr
+	}
+	st.prepared = append(st.prepared, cmd)
+	for i := range st.notices {
+		if st.notices[i].ID == cmd.NoticeID {
+			n := &st.notices[i]
+			n.Status, n.Channel, n.Recipient, n.Subject, n.Body = "prepared", "whatsapp", cmd.Recipient, "", cmd.Message
+			c := *n
+			return &c, nil
+		}
+	}
+	return nil, storage.ErrCustomerNoticeTargetNotFound
+}
+
+func (s *stubStore) ConfirmCustomerNoticeWhatsApp(_ context.Context, _ string, noticeID string) (*storage.CustomerNotice, error) {
+	st := s.cn()
+	if st.confirmErr != nil {
+		return nil, st.confirmErr
+	}
+	for i := range st.notices {
+		if st.notices[i].ID == noticeID {
+			n := &st.notices[i]
+			if n.Status != "prepared" || n.Channel != "whatsapp" {
+				return nil, storage.ErrCustomerNoticeNotConfirmable
+			}
+			n.Status, n.ConfirmedBy = "sent", "confirmer"
+			n.Attempts++
+			c := *n
+			return &c, nil
+		}
+	}
+	return nil, storage.ErrCustomerNoticeTargetNotFound
 }

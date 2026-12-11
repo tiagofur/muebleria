@@ -12,6 +12,11 @@ export function isStaleQueuedNotice(n: CustomerNotice, now: number): boolean {
   return n.status === 'queued' && n.requestedAt != null && now - new Date(n.requestedAt).getTime() > CUSTOMER_NOTICE_STALE_MS;
 }
 
+/** Pending or prepared (WhatsApp sin confirmar): still waiting on the seller. */
+export function isOpenNotice(n: CustomerNotice): boolean {
+  return n.status === 'pending' || n.status === 'prepared';
+}
+
 export function useCustomerNoticesQuery(api: GraneteApiClient, token: string, projectId: string, queryKey: QueryKey) {
   return useQuery<CustomerNoticeList>({
     queryKey,
@@ -57,6 +62,7 @@ export function noticeTitle(n: CustomerNotice): string {
 
 const STATUS_LABELS: Readonly<Record<string, string>> = {
   pending: 'Pendiente',
+  prepared: 'WhatsApp preparado, sin confirmar',
   queued: 'En cola de envío',
   sent: 'Enviado',
   failed: 'No se pudo enviar',
@@ -66,6 +72,7 @@ const STATUS_LABELS: Readonly<Record<string, string>> = {
 
 export function noticeStatusLabel(n: CustomerNotice, now: number): string {
   if (isStaleQueuedNotice(n, now)) return 'Sigue en cola hace más de 15 minutos: el servidor de correo no lo aceptó todavía';
+  if (n.status === 'sent' && n.channel === 'whatsapp') return 'Enviado por WhatsApp (confirmado)';
   if (n.status === 'dismissed' && n.closeReason === 'project_opted_out') return 'Descartado: no avisar a este cliente';
   if (n.status === 'superseded' && n.closeReason === 'date_cleared') return 'Reemplazado: se quitó la fecha de instalación';
   return STATUS_LABELS[n.status] ?? n.status;

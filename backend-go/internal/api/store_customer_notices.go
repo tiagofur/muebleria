@@ -15,6 +15,8 @@ type CustomerNoticeStore interface {
 	GetCustomerNotice(ctx context.Context, projectID, noticeID string) (*storage.CustomerNotice, error)
 	ListCustomerNotices(ctx context.Context, projectID string) ([]storage.CustomerNotice, error)
 	RequestCustomerNoticeEmail(ctx context.Context, cmd storage.RequestCustomerNoticeEmailCommand) (*storage.CustomerNotice, error)
+	PrepareCustomerNoticeWhatsApp(ctx context.Context, cmd storage.PrepareCustomerNoticeWhatsAppCommand) (*storage.CustomerNotice, error)
+	ConfirmCustomerNoticeWhatsApp(ctx context.Context, projectID, noticeID string) (*storage.CustomerNotice, error)
 	DismissCustomerNotice(ctx context.Context, projectID, noticeID string) (*storage.CustomerNotice, error)
 	SetProjectCustomerNoticePreference(ctx context.Context, projectID string, enabled bool) error
 }

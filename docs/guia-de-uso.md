@@ -286,16 +286,22 @@ se mantiene abierto para corregirlo sin perder tus cambios.
      reagendás, el aviso pendiente de la fecha anterior queda «Reemplazado» y
      se prepara uno nuevo con la nueva fecha.
    - **Nada se envía solo.** La pestaña muestra cuántos avisos esperan; en cada
-     uno podés **«Ver el email»**, **«Enviar aviso»** o **«Descartar»** (pide
-     confirmación). Figura «En cola de envío» hasta que el servidor de correo
+     uno podés **«Ver el mensaje»**, **«Enviar por email»**, **«Preparar
+     WhatsApp»** o **«Descartar»** (pide confirmación).
+   - **Por email:** figura «En cola de envío» hasta que el servidor de correo
      lo acepta; recién ahí queda **«Enviado»**. Si falla, se ve el motivo y
      **«Reintentar envío»**.
+   - **Por WhatsApp:** Granete arma el mensaje con el texto de la plantilla y
+     **«Abrir WhatsApp»** lo abre listo para el teléfono del cliente; envialo
+     vos y después tocá **«Ya lo envié»**. Hasta entonces no cuenta como
+     enviado (queda registrado quién lo confirmó). Mientras tanto también
+     podés enviarlo por email o descartarlo.
    - **«Avisar a este cliente»** apaga los avisos sólo para esa obra (descarta
      los pendientes). Encender los avisos del taller no genera avisos de hitos
      que ya pasaron.
-   - Por ahora sólo email; WhatsApp llega en una fase siguiente. Si el cliente
-     no tiene email o el servidor no envía correos, el botón queda
-     deshabilitado con el motivo.
+   - Si el cliente no tiene email, el servidor no envía correos o el teléfono
+     no tiene código de país (por ejemplo +52…), el botón de ese canal queda
+     deshabilitado con el motivo: completalo en **Clientes**.
 
 ## 7. Proyectar — el ambiente en 3D
 

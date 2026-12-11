@@ -42,6 +42,9 @@ var (
 	// ErrCustomerNoticeMilestoneStale means the milestone no longer holds
 	// (a unit left packaging; the installation date changed).
 	ErrCustomerNoticeMilestoneStale = errors.New("customer notice milestone no longer holds")
+	// ErrCustomerNoticeNotConfirmable: only a prepared WhatsApp notice can be
+	// confirmed as sent.
+	ErrCustomerNoticeNotConfirmable = errors.New("customer notice not confirmable")
 	// ErrCustomerNoticeSettingsVersionConflict means the settings changed
 	// since the caller read them.
 	ErrCustomerNoticeSettingsVersionConflict = errors.New("customer notice settings version conflict")
@@ -96,6 +99,8 @@ type CustomerNotice struct {
 	ClosedBy         string
 	ClosedAt         *time.Time
 	CloseReason      string
+	// ConfirmedBy is who confirmed «Ya lo envié» for a WhatsApp notice.
+	ConfirmedBy string
 }
 
 // CustomerNoticeProjectContext is the authoritative data a notice is
@@ -105,6 +110,7 @@ type CustomerNoticeProjectContext struct {
 	ProjectName      string
 	CustomerName     string
 	CustomerEmail    string
+	CustomerPhone    string
 	OrganizationName string
 	ProjectEnabled   bool
 	Settings         CustomerNoticeSettings
@@ -221,14 +227,14 @@ func (s *PostgresStore) GetCustomerNoticeProjectContext(ctx context.Context, pro
 		var notifyingOrg string
 		err := s.db(ctx).QueryRow(ctx, `
 			SELECT p.name, COALESCE(p.sales_organization_id, p.organization_id)::text,
-			       COALESCE(cu.name, ''), COALESCE(cu.email, ''), COALESCE(o.name, ''),
+			       COALESCE(cu.name, ''), COALESCE(cu.email, ''), COALESCE(cu.phone, ''), COALESCE(o.name, ''),
 			       COALESCE((SELECT pref.enabled FROM project_customer_notice_preferences pref WHERE pref.project_id = p.id), TRUE)
 			  FROM projects p
 			  LEFT JOIN customers cu ON cu.id = p.customer_id
 			  LEFT JOIN organizations o ON o.id = $2
 			 WHERE p.id = $1
 			   AND (p.organization_id = $2 OR p.sales_organization_id = $2 OR p.manufacturing_organization_id = $2)`,
-			projectID, org).Scan(&c.ProjectName, &notifyingOrg, &c.CustomerName, &c.CustomerEmail, &c.OrganizationName, &c.ProjectEnabled)
+			projectID, org).Scan(&c.ProjectName, &notifyingOrg, &c.CustomerName, &c.CustomerEmail, &c.CustomerPhone, &c.OrganizationName, &c.ProjectEnabled)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrCustomerNoticeTargetNotFound
 		}
@@ -252,14 +258,14 @@ func (s *PostgresStore) GetCustomerNoticeProjectContext(ctx context.Context, pro
 const customerNoticeColumns = `id::text, project_id::text, milestone, milestone_key, installation_date, occurred_at,
 	status, channel, COALESCE(recipient,''), COALESCE(subject,''), COALESCE(body,''),
 	COALESCE(requested_by::text,''), requested_at, attempts, sent_at, COALESCE(failure_reason,''),
-	COALESCE(closed_by::text,''), closed_at, COALESCE(close_reason,'')`
+	COALESCE(closed_by::text,''), closed_at, COALESCE(close_reason,''), COALESCE(confirmed_by::text,'')`
 
 func scanCustomerNotice(row pgx.Row) (*CustomerNotice, error) {
 	var n CustomerNotice
 	if err := row.Scan(&n.ID, &n.ProjectID, &n.Milestone, &n.MilestoneKey, &n.InstallationDate, &n.OccurredAt,
 		&n.Status, &n.Channel, &n.Recipient, &n.Subject, &n.Body,
 		&n.RequestedBy, &n.RequestedAt, &n.Attempts, &n.SentAt, &n.FailureReason,
-		&n.ClosedBy, &n.ClosedAt, &n.CloseReason); err != nil {
+		&n.ClosedBy, &n.ClosedAt, &n.CloseReason, &n.ConfirmedBy); err != nil {
 		return nil, err
 	}
 	return &n, nil
@@ -356,7 +362,73 @@ func (s *PostgresStore) RequestCustomerNoticeEmail(ctx context.Context, cmd Requ
 	return out, err
 }
 
-// DismissCustomerNotice closes a pending or failed notice without sending.
+// PrepareCustomerNoticeWhatsAppCommand seals the rendered WhatsApp message
+// for the customer's international phone (+digits).
+type PrepareCustomerNoticeWhatsAppCommand struct {
+	ProjectID string
+	NoticeID  string
+	Recipient string
+	Message   string
+}
+
+// PrepareCustomerNoticeWhatsApp moves the notice to prepared: it only counts
+// as sent once the seller confirms it.
+func (s *PostgresStore) PrepareCustomerNoticeWhatsApp(ctx context.Context, cmd PrepareCustomerNoticeWhatsAppCommand) (*CustomerNotice, error) {
+	var out *CustomerNotice
+	err := s.inCustomerNoticeTx(ctx, func(ctx context.Context) error {
+		var result string
+		if err := s.db(ctx).QueryRow(ctx, `SELECT prepare_customer_notice_whatsapp($1, $2, $3, $4)`,
+			cmd.ProjectID, cmd.NoticeID, cmd.Recipient, cmd.Message).Scan(&result); err != nil {
+			return fmt.Errorf("prepare customer notice whatsapp: %w", err)
+		}
+		switch result {
+		case "prepared":
+		case "not_found":
+			return ErrCustomerNoticeTargetNotFound
+		case "not_sendable":
+			return ErrCustomerNoticeNotSendable
+		case "disabled":
+			return ErrCustomerNoticeDisabled
+		case "milestone_stale":
+			return ErrCustomerNoticeMilestoneStale
+		default:
+			return fmt.Errorf("prepare customer notice whatsapp: unexpected result %q", result)
+		}
+		var err error
+		out, err = s.getCustomerNotice(ctx, cmd.ProjectID, cmd.NoticeID)
+		return err
+	})
+	return out, err
+}
+
+// ConfirmCustomerNoticeWhatsApp records «Ya lo envié»: the confirmation is
+// the real send moment.
+func (s *PostgresStore) ConfirmCustomerNoticeWhatsApp(ctx context.Context, projectID, noticeID string) (*CustomerNotice, error) {
+	var out *CustomerNotice
+	err := s.inCustomerNoticeTx(ctx, func(ctx context.Context) error {
+		var result string
+		if err := s.db(ctx).QueryRow(ctx, `SELECT confirm_customer_notice_whatsapp($1, $2)`, projectID, noticeID).Scan(&result); err != nil {
+			return fmt.Errorf("confirm customer notice whatsapp: %w", err)
+		}
+		switch result {
+		case "sent":
+		case "not_found":
+			return ErrCustomerNoticeTargetNotFound
+		case "not_confirmable":
+			return ErrCustomerNoticeNotConfirmable
+		case "milestone_stale":
+			return ErrCustomerNoticeMilestoneStale
+		default:
+			return fmt.Errorf("confirm customer notice whatsapp: unexpected result %q", result)
+		}
+		var err error
+		out, err = s.getCustomerNotice(ctx, projectID, noticeID)
+		return err
+	})
+	return out, err
+}
+
+// DismissCustomerNotice closes a pending, prepared or failed notice without sending.
 func (s *PostgresStore) DismissCustomerNotice(ctx context.Context, projectID, noticeID string) (*CustomerNotice, error) {
 	var out *CustomerNotice
 	err := s.inCustomerNoticeTx(ctx, func(ctx context.Context) error {

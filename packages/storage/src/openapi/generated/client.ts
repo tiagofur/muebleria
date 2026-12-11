@@ -146,6 +146,7 @@ import type {
   PlatformOrganization,
   PlatformUser,
   PrepareDesignPublishRequest,
+  PreparedCustomerNoticeWhatsApp,
   PreparedQuoteWhatsApp,
   PriceHistoryResponse,
   PriceUpdatePreview,
@@ -357,6 +358,8 @@ export abstract class GeneratedGraneteApiClient {
   setProjectCustomerNoticePreference(token: string, projectId: string, body: SetProjectCustomerNoticePreferenceRequest, signal?: AbortSignal): Promise<CustomerNoticeList> { return this.request("PUT", `/projects/${encodeURIComponent(projectId)}/customer-notices/preference`, { schema: "CustomerNoticeList", token, bodySchema: "SetProjectCustomerNoticePreferenceRequest", body, signal }); }
   sendProjectCustomerNotice(token: string, projectId: string, customerNoticeId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CustomerNotice> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/customer-notices/${encodeURIComponent(customerNoticeId)}:send`, { schema: "CustomerNotice", token, idempotencyKey: key, signal }); }
   dismissProjectCustomerNotice(token: string, projectId: string, customerNoticeId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CustomerNotice> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/customer-notices/${encodeURIComponent(customerNoticeId)}:dismiss`, { schema: "CustomerNotice", token, idempotencyKey: key, signal }); }
+  prepareProjectCustomerNoticeWhatsApp(token: string, projectId: string, customerNoticeId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<PreparedCustomerNoticeWhatsApp> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/customer-notices/${encodeURIComponent(customerNoticeId)}:prepare-whatsapp`, { schema: "PreparedCustomerNoticeWhatsApp", token, idempotencyKey: key, signal }); }
+  confirmProjectCustomerNoticeWhatsApp(token: string, projectId: string, customerNoticeId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CustomerNotice> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/customer-notices/${encodeURIComponent(customerNoticeId)}:confirm-whatsapp`, { schema: "CustomerNotice", token, idempotencyKey: key, signal }); }
   listProjectQuoteDeliveries(token: string, projectId: string, signal?: AbortSignal): Promise<QuoteDeliveryList> { return this.request("GET", `/projects/${encodeURIComponent(projectId)}/quote-deliveries`, { schema: "QuoteDeliveryList", token, signal }); }
   confirmProjectQuoteDelivery(token: string, projectId: string, quoteDeliveryId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<QuoteDelivery> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/quote-deliveries/${encodeURIComponent(quoteDeliveryId)}:confirm`, { schema: "QuoteDelivery", token, idempotencyKey: key, signal }); }
   approveDesignRevision(token: string, designId: string, revisionId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<DesignRevision> { return this.request("POST", `/designs/${encodeURIComponent(designId)}/revisions/${encodeURIComponent(revisionId)}:approve`, { schema: "DesignRevision", token, idempotencyKey: key, signal }); }
