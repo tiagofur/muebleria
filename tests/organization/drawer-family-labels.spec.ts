@@ -5,7 +5,9 @@
  * «-CAJON» sin marcador, alturas 108/209 sin etiqueta) muestra la letra
  * deducida. «Confirmar etiquetas» la persiste como dato (y el marcador de
  * familia), sin tocar medidas ni la trasera. «Añadir altura» acepta una
- * trasera opcional que llega a la receta y se ve en la matriz.
+ * trasera opcional que llega a la receta y se ve en la matriz. En la lista
+ * de Herrajes, los juegos de la familia no van sueltos: una card los agrupa
+ * y abre su detalle; la búsqueda los lista planos con su familia.
  * Navegador real, Go y PostgreSQL; readback exacto por API.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -146,5 +148,40 @@ test.describe.serial('#1633 familias de cajón — etiquetas y trasera', () => {
     await page.getByRole('button', { name: 'Ver la familia Cajón Legado QA' }).click();
     await expect(page.getByTestId('drawer-family-back-Alta 250')).toHaveText('Trasera 228 mm');
     await page.screenshot({ path: 'test-results/1633-labels-back-390.png', fullPage: true });
+  });
+
+  test('la lista de Herrajes agrupa los juegos de la familia en una card', async ({ page }) => {
+    test.setTimeout(120_000);
+    await loginOwner(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/hardware');
+
+    const group = page.getByTestId(`drawer-family-group-${CODE}-CAJON`);
+    await expect(group).toContainText('Cajón Legado QA');
+    await expect(group).toContainText('3 juegos · 0 insertos · M / E / Alta 250');
+    // Sueltos no: ni los juegos ni las partes de diseño del juego nuevo.
+    await expect(page.getByRole('row', { name: new RegExp(`${CODE}-M\\b`) })).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/1633-groups-list-1280.png', fullPage: true });
+
+    // La búsqueda los lista planos, cada uno con su familia.
+    await page.getByRole('searchbox', { name: 'Buscar herrajes' }).fill(CODE);
+    await expect(page.getByTestId(`hardware-family-badge-${CODE}-M`)).toHaveText('Familia Cajón Legado QA');
+    await expect(page.getByTestId(`hardware-family-badge-${CODE}-ALTA-250`)).toHaveText('Familia Cajón Legado QA');
+    await expect(page.getByTestId('drawer-family-groups')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/1633-groups-search-1280.png', fullPage: true });
+    await page.getByRole('searchbox', { name: 'Buscar herrajes' }).fill('');
+
+    // La card abre el detalle en su pestaña, con el foco en el título.
+    await group.getByRole('button', { name: 'Ver la familia Cajón Legado QA' }).click();
+    await expect(page.getByRole('tab', { name: /Familias de cajón/ })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('heading', { name: 'Cajón Legado QA' })).toBeFocused();
+    await page.getByTestId('drawer-family-back').click();
+    await expect(page.getByTestId(`drawer-family-card-${CODE}-CAJON`)).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/hardware');
+    await expect(page.getByTestId(`drawer-family-group-${CODE}-CAJON`)).toBeVisible();
+    await page.getByTestId(`drawer-family-group-${CODE}-CAJON`).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'test-results/1633-groups-list-390.png', fullPage: true });
   });
 });

@@ -297,3 +297,40 @@
 .drawer-family__error {
   color: var(--danger-700);
 }
+
+/* #1633: familias agrupadas en la lista de Herrajes (supuesto 6 del Brief). */
+.drawer-family-groups {
+  margin-bottom: var(--space-4);
+}
+
+.drawer-family-groups__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  color: var(--text-secondary);
+}
+
+.drawer-family-groups__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+
+.drawer-family-groups__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.drawer-family-groups__name {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+/* Columna principal de la lista: las familias arriba, la tabla debajo. */
+.hardware-list-main {
+  min-width: 0;
+}

@@ -18,11 +18,13 @@ import type {
   HardwareKitCreateRequest,
   HardwareKitResult,
   KitPartPlacementConfig,
+  DrawerFamilySummary,
 } from '@granete/domain';
 import {
   accessoryKitMemberHardwareIds,
   confirmDrawerFamilyLabels,
   drawerFamilies,
+  drawerFamilyMemberHardwareIds,
   UNCATEGORIZED_FILTER,
   effectiveVariantLabel,
   isDrawerSystemAgregado,
@@ -57,6 +59,7 @@ import {
   WorkspaceTabs,
 } from '../../common';
 import { DrawerFamiliesView } from './familyView/DrawerFamiliesView';
+import { DrawerFamilyGroups, type DrawerFamilyGroup } from './familyView/DrawerFamilyGroups';
 import {
   filterCatalogItems,
   type CatalogStatusFilter,
@@ -355,7 +358,8 @@ export function HardwareCatalog({
     };
   }, [hardware, hardwareCategories]);
 
-  const rows = useMemo(
+  const searching = debouncedSearch.trim() !== '';
+  const filteredRows = useMemo(
     () =>
       filterCatalogItems(
         filterHardwareByCategory(hardware, categoryFilter, hardwareCategories),
@@ -366,6 +370,37 @@ export function HardwareCatalog({
       ).filter((h) => !isHardwareKitPart(h) || debouncedSearch.trim() !== ''),
     [hardware, categoryFilter, hardwareCategories, status, debouncedSearch],
   );
+  // #1633 (Brief, supuesto 6): juegos e insertos de una familia de cajón no
+  // van sueltos — la familia los agrupa en una card. La búsqueda los lista
+  // planos, cada uno con su familia.
+  const familyByMember = useMemo(() => {
+    const map = new Map<string, DrawerFamilySummary>();
+    for (const f of families) {
+      for (const id of drawerFamilyMemberHardwareIds(f)) if (!map.has(id)) map.set(id, f);
+    }
+    return map;
+  }, [families]);
+  const rows = useMemo(
+    () => (searching ? filteredRows : filteredRows.filter((h) => !familyByMember.has(h.id))),
+    [searching, filteredRows, familyByMember],
+  );
+  const familyGroups = useMemo((): DrawerFamilyGroup[] => {
+    if (searching) return [];
+    const counts = new Map<string, { kits: number; inserts: number }>();
+    for (const h of filteredRows) {
+      const f = familyByMember.get(h.id);
+      if (!f) continue;
+      const c = counts.get(f.agregadoId) ?? { kits: 0, inserts: 0 };
+      if (f.heights.some((x) => x.kit?.id === h.id)) c.kits += 1;
+      else c.inserts += 1;
+      counts.set(f.agregadoId, c);
+    }
+    return families.flatMap((family) => {
+      const c = counts.get(family.agregadoId);
+      return c ? [{ family, ...c }] : [];
+    });
+  }, [searching, filteredRows, familyByMember, families]);
+  const [selectedFamilyId, setSelectedFamilyId] = useState<string | null>(null);
 
   const closeModal = () => {
     setModalOpen(false);
@@ -679,9 +714,15 @@ export function HardwareCatalog({
         render: (r) => {
           const parts = partsByKit.get(r.id);
           const kit = r.kitHardwareId ? kitById.get(r.kitHardwareId) : undefined;
+          const family = familyByMember.get(r.id) ?? (kit ? familyByMember.get(kit.id) : undefined);
           return (
             <span className="catalog-hw-name">
               {r.name}
+              {family ? (
+                <span className="catalog-badge catalog-badge--part" data-testid={`hardware-family-badge-${r.code}`}>
+                  Familia {family.name}
+                </span>
+              ) : null}
               {parts && parts.length > 0 ? (
                 <span
                   className="catalog-badge catalog-badge--kit"
@@ -736,7 +777,7 @@ export function HardwareCatalog({
         render: (r) => <ActiveBadge active={r.active} />,
       },
     ],
-    [resolveImageUrl],
+    [resolveImageUrl, partsByKit, kitById, familyByMember],
   );
   const visibleColumns = useMemo(
     () => (showCosts ? columns : columns.filter((c) => c.key !== 'cost')),
@@ -744,7 +785,7 @@ export function HardwareCatalog({
   );
 
   const isTrulyEmpty = hardware.length === 0;
-  const isFilterEmpty = !isTrulyEmpty && rows.length === 0;
+  const isFilterEmpty = !isTrulyEmpty && rows.length === 0 && familyGroups.length === 0;
   // #1507: el sidebar de categorías aparece cuando hay árbol o se puede crear.
   const showCategorySidebar =
     hardwareCategories.length > 0 || Boolean(onCreateCategory);
@@ -815,6 +856,8 @@ export function HardwareCatalog({
         <div id="hardware-view-panel-families" role="tabpanel" aria-labelledby="hardware-view-tab-families">
           <DrawerFamiliesView
             families={families}
+            selectedId={selectedFamilyId}
+            onSelectedIdChange={setSelectedFamilyId}
             onOpenHardware={(id) => {
               const target = hardware.find((h) => h.id === id);
               if (target) startEdit(target);
@@ -944,6 +987,15 @@ export function HardwareCatalog({
             }}
           />
         ) : (
+          <div className="hardware-list-main">
+          <DrawerFamilyGroups
+            groups={familyGroups}
+            onOpenFamily={(agregadoId) => {
+              setSelectedFamilyId(agregadoId);
+              setView('families');
+            }}
+          />
+          {rows.length > 0 ? (
           <CatalogTable
             columns={visibleColumns}
             rows={rows}
@@ -1233,6 +1285,8 @@ export function HardwareCatalog({
                 : undefined
             }
           />
+          ) : null}
+          </div>
         )}
       </div>
       )}

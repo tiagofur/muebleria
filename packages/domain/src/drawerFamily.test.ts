@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confirmDrawerFamilyLabels, drawerFamilies, summarizeDrawerFamily } from './drawerFamily';
+import { confirmDrawerFamilyLabels, drawerFamilies, drawerFamilyMemberHardwareIds, summarizeDrawerFamily } from './drawerFamily';
 import type { Agregado, Hardware, OptionGroup } from './types';
 
 // #1633 s2c-2 — la vista de familia lee el catálogo: alturas con su juego,
@@ -155,5 +155,17 @@ describe('#1633 trasera y «Confirmar etiquetas»', () => {
     function r0(): Agregado {
       return { ...legacy, variantSets: [{ id: 'vs', dimension: 'height', variants: [{ nominalDimensionMm: 1, hardwareId: 'k', label: 'X' }] }] } as Agregado;
     }
+  });
+});
+
+describe('#1633 miembros de la familia en la lista de Herrajes', () => {
+  it('juegos e insertos (activos o no), sin repetir; un juego inexistente no aporta id', () => {
+    const s = summarizeDrawerFamily(family, { hardware, optionGroups });
+    expect(drawerFamilyMemberHardwareIds(s).sort()).toEqual(['e-box', 'e-gal', 'kit-e', 'kit-m', 'm-gal']);
+    const broken = summarizeDrawerFamily(
+      { ...family, variantSets: [{ id: 'vs', dimension: 'height', variants: [{ nominalDimensionMm: 146, hardwareId: 'nope' }] }] } as Agregado,
+      { hardware, optionGroups },
+    );
+    expect(drawerFamilyMemberHardwareIds(broken)).toEqual([]);
   });
 });

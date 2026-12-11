@@ -686,6 +686,12 @@ Si un paso tiene algo pendiente, **Siguiente** dice qué falta y no avanza.
 Cerrar el asistente con cambios (Escape o Cancelar) pide confirmación; el
 borrador se conserva si lo volvés a abrir.
 
+**En la lista de Herrajes** los juegos e insertos de una familia no aparecen
+sueltos: arriba de la tabla, una card por familia dice cuántos juegos e
+insertos agrupa, sus alturas y su estado, y abre la familia. Para encontrar
+un juego o un inserto concreto, buscalo: la búsqueda los lista uno por uno
+con la familia a la que pertenecen.
+
 **Ver la familia:** Herrajes → pestaña **Familias de cajón**. Cada familia
 muestra sus alturas, sus insertos y su estado: **Completa** o **Le falta:**
 (diseños, precios o juegos inexistentes/inactivos). Al abrirla, una tabla

@@ -240,3 +240,16 @@ export function confirmDrawerFamilyLabels(agregado: Agregado): DrawerFamilyLabel
     unlabeled,
   };
 }
+
+/**
+ * #1633 (UX Brief, supuesto 6): los registros que la familia agrupa — sus
+ * juegos y sus insertos. En la lista de Herrajes no van sueltos: se ven
+ * dentro de la familia y sólo la búsqueda los lista planos. Las partes de
+ * diseño de cada juego ya viven anidadas en su juego (#1422).
+ */
+export function drawerFamilyMemberHardwareIds(family: DrawerFamilySummary): string[] {
+  const ids = new Set<string>();
+  for (const h of family.heights) if (h.kit) ids.add(h.kit.id);
+  for (const row of family.cells) for (const cell of Object.values(row)) ids.add(cell.hardwareId);
+  return [...ids];
+}
