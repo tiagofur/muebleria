@@ -324,6 +324,30 @@ export function AppContent({
       }
       return repo.addHardwareKitSystemHeight(agregadoId, req);
     },
+    // #1633 «Editar familia»: sólo con servidor; en guest la acción edita local.
+    updateHardwareKitSystem: (agregadoId, req) => {
+      const repo = getRepository();
+      if (typeof repo.updateHardwareKitSystem !== 'function') {
+        return Promise.reject(
+          new GraneteApiError(501, {
+            code: 'METHOD_NOT_ALLOWED',
+            message: 'Editar una familia requiere una sesión con servidor.',
+            fieldErrors: {},
+            requestId: '',
+            retryable: false,
+            details: {},
+          }),
+        );
+      }
+      return repo.updateHardwareKitSystem(agregadoId, req);
+    },
+    refreshHardwareKitSystem: (agregadoId) => {
+      const repo = getRepository();
+      if (typeof repo.refreshHardwareKitSystem !== 'function') {
+        return Promise.reject(new Error('Recargar una familia requiere una sesión con servidor.'));
+      }
+      return repo.refreshHardwareKitSystem(agregadoId);
+    },
     // #1369: en guest (LocalStorageRepository) no hay backend: el store
     // responde 'invalid' con el mensaje y la UI lo explica.
     simulateAgregadoRecipeChange: (id, req) => {
@@ -1209,6 +1233,8 @@ export function AppContent({
   // #1596: inserto para un juego + altura de sistema existente.
   const createInsertoForKit = catalogActions.createInsertoForKit;
   const addSystemHeight = catalogActions.addSystemHeight;
+  const editDrawerFamily = catalogActions.editDrawerFamily;
+  const refreshDrawerFamily = catalogActions.refreshDrawerFamily;
   const updateHardware = catalogActions.updateHardware;
   const setHardwareActive = catalogActions.setHardwareActive;
   const deleteHardware = catalogActions.deleteHardware;
@@ -2133,6 +2159,8 @@ export function AppContent({
     createHardwareKitSystem,
     createInsertoForKit,
     addSystemHeight,
+    editDrawerFamily,
+    refreshDrawerFamily,
     setItemFloorStatus,
     setMaterialActive,
     setShowOnboardingTour,

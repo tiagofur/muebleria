@@ -45,12 +45,17 @@ function FamilyDetail({
   onOpenHardware,
   onAddHeight,
   onConfirmLabels,
+  onEditFamily,
+  editBlockedReason,
 }: {
   readonly family: DrawerFamilySummary;
   readonly onBack: () => void;
   readonly onOpenHardware: (hardwareId: string) => void;
   readonly onAddHeight?: () => void;
   readonly onConfirmLabels?: () => Promise<void>;
+  readonly onEditFamily?: () => void;
+  /** Estado bloqueado: la razón por la que no se puede editar (o null). */
+  readonly editBlockedReason?: string | null;
 }): ReactNode {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const [confirming, setConfirming] = useState(false);
@@ -121,10 +126,33 @@ function FamilyDetail({
           contenido, y el resumen «Le falta» quedaba ambiguo. */}
       <div className="drawer-family__matrix-head">
         <StatusChip family={family} />
-        {onAddHeight ? (
-          <button type="button" className="btn btn--small" onClick={onAddHeight} data-testid="drawer-family-add-height">
-            Añadir altura
-          </button>
+        {onEditFamily || onAddHeight ? (
+          <div className="drawer-family__matrix-actions">
+            {/* #1633 UX Brief: una primaria contextual («Editar familia»);
+                «Añadir altura» es secundaria visible. */}
+            {onEditFamily ? (
+              <button
+                type="button"
+                className="btn btn--primary btn--small"
+                onClick={onEditFamily}
+                disabled={Boolean(editBlockedReason)}
+                aria-describedby={editBlockedReason ? 'drawer-family-edit-blocked' : undefined}
+                data-testid="drawer-family-edit"
+              >
+                Editar familia
+              </button>
+            ) : null}
+            {onAddHeight ? (
+              <button type="button" className="btn btn--small" onClick={onAddHeight} data-testid="drawer-family-add-height">
+                Añadir altura
+              </button>
+            ) : null}
+            {onEditFamily && editBlockedReason ? (
+              <p id="drawer-family-edit-blocked" className="drawer-family__blocked-reason" data-testid="drawer-family-edit-blocked">
+                {editBlockedReason}
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -307,6 +335,8 @@ export function DrawerFamiliesView({
   onOpenHardware,
   onAddHeight,
   onConfirmLabels,
+  onEditFamily,
+  editBlockedReason,
   onCreateFamily,
   selectedId: controlledId,
   onSelectedIdChange,
@@ -320,6 +350,10 @@ export function DrawerFamiliesView({
   readonly onAddHeight?: (agregadoId: string) => void;
   /** #1633: persiste las etiquetas deducidas; rechaza si no se guardó. */
   readonly onConfirmLabels?: (agregadoId: string) => Promise<void>;
+  /** #1633 «Editar familia»; ausente sin permiso de edición. */
+  readonly onEditFamily?: (agregadoId: string) => void;
+  /** Razón por la que una familia no se puede editar (estado bloqueado), o null. */
+  readonly editBlockedReason?: (agregadoId: string) => string | null;
   readonly onCreateFamily?: () => void;
 }): ReactNode {
   const [ownId, setOwnId] = useState<string | null>(null);
@@ -338,6 +372,8 @@ export function DrawerFamiliesView({
         onOpenHardware={onOpenHardware}
         onAddHeight={onAddHeight ? () => onAddHeight(selected.agregadoId) : undefined}
         onConfirmLabels={onConfirmLabels ? () => onConfirmLabels(selected.agregadoId) : undefined}
+        onEditFamily={onEditFamily ? () => onEditFamily(selected.agregadoId) : undefined}
+        editBlockedReason={editBlockedReason?.(selected.agregadoId) ?? null}
       />
     );
   }

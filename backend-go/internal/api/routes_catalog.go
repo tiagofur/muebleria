@@ -98,6 +98,7 @@ func registerCatalogRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// #1553: alta transaccional del sistema generador de cajones (M4).
 	mux.Handle("POST /api/catalog/hardware-kit-systems", authMW(http.HandlerFunc(server.HandleHardwareKitSystemCreate)))
 	// #1625: añadir una altura a un sistema existente, en una transacción.
+	mux.Handle("PUT /api/catalog/hardware-kit-systems/{agregadoId}", authMW(http.HandlerFunc(server.HandleHardwareKitSystemUpdate)))
 	mux.Handle("POST /api/catalog/hardware-kit-systems/{agregadoId}/heights", authMW(http.HandlerFunc(server.HandleHardwareKitSystemHeightAdd)))
 	mux.Handle("POST /api/catalog/hardware", authMW(http.HandlerFunc(server.HandleHardwares)))
 	mux.Handle("GET /api/catalog/hardware/{id}", authMW(http.HandlerFunc(server.HandleHardwareByID)))

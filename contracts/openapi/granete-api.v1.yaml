@@ -7580,6 +7580,60 @@
         }
       }
     },
+    "/catalog/hardware-kit-systems/{agregadoId}": {
+      "put": {
+        "operationId": "updateHardwareKitSystem",
+        "summary": "Editar una familia de cajón existente, en una transacción (#1633)",
+        "description": "Edita la identidad (nombre, marca, línea) y las alturas existentes de la familia: etiqueta, altura interior mínima, trasera, precio del juego y orden. La lista de alturas debe ser exactamente la de la familia (alta: «Añadir altura»; quitar alturas no está en esta operación). Control de versión del ensamble por If-Match (412); los juegos se bloquean antes de escribir, así que un 412 no deja nada escrito. Todo o nada.",
+        "parameters": [
+          {
+            "name": "agregadoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HardwareKitSystemUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Familia editada atómicamente",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareKitSystemUpdated"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "412": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/catalog/hardware-kit-systems/{agregadoId}/heights": {
       "post": {
         "operationId": "addHardwareKitSystemHeight",
@@ -24966,6 +25020,102 @@
             "type": "number",
             "exclusiveMinimum": 0,
             "description": "Altura de la trasera del cajón (mm), informativa (#1633). Omitir si no se conoce."
+          }
+        }
+      },
+      "HardwareKitSystemUpdateRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "heights"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nombre de la familia (el ensamble)."
+          },
+          "drawer_system": {
+            "$ref": "#/components/schemas/HardwareKitSystemDrawerSystem"
+          },
+          "heights": {
+            "type": "array",
+            "description": "Las alturas de la familia, en el orden nuevo. Exactamente los juegos actuales.",
+            "items": {
+              "$ref": "#/components/schemas/HardwareKitSystemHeightEdit"
+            }
+          }
+        }
+      },
+      "HardwareKitSystemHeightEdit": {
+        "type": "object",
+        "required": [
+          "kit_hardware_id",
+          "label",
+          "nominalDimensionMm",
+          "cost_per_unit"
+        ],
+        "properties": {
+          "kit_hardware_id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "nominalDimensionMm": {
+            "type": "number",
+            "description": "Altura interior mínima (mm)."
+          },
+          "backHeightMm": {
+            "type": "number",
+            "description": "Altura de la trasera (mm), informativa; ausente o 0 = no declarada."
+          },
+          "cost_per_unit": {
+            "type": "number",
+            "description": "Precio del juego de la altura."
+          }
+        }
+      },
+      "HardwareKitSystemUpdated": {
+        "type": "object",
+        "required": [
+          "agregado_id",
+          "agregado_version",
+          "height_mm",
+          "kits"
+        ],
+        "properties": {
+          "agregado_id": {
+            "type": "string"
+          },
+          "agregado_version": {
+            "type": "integer",
+            "description": "Versión del ensamble tras el cambio (para el próximo If-Match)."
+          },
+          "height_mm": {
+            "type": "integer",
+            "description": "Altura externa del ensamble tras el cambio."
+          },
+          "kits": {
+            "type": "array",
+            "description": "Versión de cada juego de la familia tras el cambio.",
+            "items": {
+              "$ref": "#/components/schemas/HardwareKitSystemKitVersion"
+            }
+          }
+        }
+      },
+      "HardwareKitSystemKitVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
           }
         }
       },

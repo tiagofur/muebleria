@@ -84,6 +84,15 @@ export interface ApiCatalogDeps {
     agregadoId: string,
     req: import('@granete/storage').HardwareKitSystemHeightAddRequest,
   ) => Promise<import('@granete/storage').HardwareKitSystemHeightAdded>;
+  /** #1633 «Editar familia»: identidad y alturas existentes, en una transacción. */
+  readonly updateHardwareKitSystem?: (
+    agregadoId: string,
+    req: import('@granete/storage').HardwareKitSystemUpdateRequest,
+  ) => Promise<import('@granete/storage').HardwareKitSystemUpdated>;
+  /** #1633: relee una familia (ensamble + juegos) tras un 412. */
+  readonly refreshHardwareKitSystem?: (
+    agregadoId: string,
+  ) => Promise<{ readonly agregado: Agregado; readonly kits: readonly import('@granete/domain').Hardware[] }>;
   readonly createHardwareKitSystem?: (req: {
     readonly expected_existing_codes: readonly string[];
     readonly hardware: readonly {
@@ -173,6 +182,9 @@ export interface ApiCatalogDeps {
 }
 
 /** #1596 alcance 10: una altura nueva para un sistema EXISTENTE (decisión 8). */
+/** #1633: resultado de «Editar familia»; los demás errores se lanzan. */
+export type EditDrawerFamilyResult = { readonly status: 'saved' } | { readonly status: 'stale'; readonly message: string };
+
 export interface AddSystemHeightRequest {
   /** Ensamble del sistema (code *-CAJON con variant set height). */
   readonly agregadoId: string;
@@ -237,6 +249,10 @@ export interface CatalogStoreDeps {
   readonly createHardwareKitSystem?: ApiCatalogDeps['createHardwareKitSystem'];
   /** #1625: añadir una altura a un sistema, en una transacción del servidor. */
   readonly addHardwareKitSystemHeight?: ApiCatalogDeps['addHardwareKitSystemHeight'];
+  /** #1633 «Editar familia» (servidor). */
+  readonly updateHardwareKitSystem?: ApiCatalogDeps['updateHardwareKitSystem'];
+  /** #1633: relectura de una familia tras un 412. */
+  readonly refreshHardwareKitSystem?: ApiCatalogDeps['refreshHardwareKitSystem'];
 }
 
 export interface CatalogState {
@@ -287,6 +303,10 @@ export interface CatalogState {
   ) => Promise<import('@granete/domain').HardwareKitResult>;
   /** #1596 alcance 10: altura faltante para un sistema existente. */
   readonly addSystemHeight: (req: AddSystemHeightRequest) => Promise<{ readonly kitCode: string; readonly agregadoCode: string }>;
+  /** #1633 «Editar familia»: 'stale' si otro guardó la familia (412). */
+  readonly editDrawerFamily: (edit: import('@granete/domain').DrawerFamilyEdit) => Promise<EditDrawerFamilyResult>;
+  /** #1633: trae la familia fresca del servidor (botón «Recargar» del 412). */
+  readonly refreshDrawerFamily: (agregadoId: string) => Promise<void>;
 
   // --- Ambient materials (presentation-only: finishes & scene textures) ---
   /** K1 #1032: settle promises so screens can await the save. */

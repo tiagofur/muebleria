@@ -182,6 +182,16 @@ export interface WorkspaceRepository {
     req: import('./openapi/generated/types').HardwareKitSystemHeightAddRequest,
   ): Promise<import('./openapi/generated/types').HardwareKitSystemHeightAdded>;
 
+  /** #1633 «Editar familia»: identidad y alturas existentes, en una transacción (server mode only). */
+  updateHardwareKitSystem?(
+    agregadoId: string,
+    req: import('./openapi/generated/types').HardwareKitSystemUpdateRequest,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemUpdated>;
+  /** #1633: relee una familia (ensamble + juegos) tras un 412 (server mode only). */
+  refreshHardwareKitSystem?(
+    agregadoId: string,
+  ): Promise<{ readonly agregado: import('@granete/domain').Agregado; readonly kits: readonly import('@granete/domain').Hardware[] }>;
+
   /**
    * #1553 — alta transaccional del sistema generador de cajones
    * (server mode only). Shape estructural espejo del contrato OpenAPI
