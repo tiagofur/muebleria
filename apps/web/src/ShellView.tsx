@@ -294,6 +294,11 @@ export interface ShellViewCtx {
     kitId: string,
     selectorName?: string,
   ) => Promise<string>;
+  /** #1633 «Editar familia» y su relectura tras un 412. */
+  readonly editDrawerFamily: (
+    edit: import('@granete/domain').DrawerFamilyEdit,
+  ) => Promise<{ readonly status: 'saved' } | { readonly status: 'stale'; readonly message: string }>;
+  readonly refreshDrawerFamily: (agregadoId: string) => Promise<void>;
   /** #1596 alcance 10: altura faltante para un sistema existente. */
   readonly addSystemHeight: (req: {
     readonly agregadoId: string;
@@ -658,6 +663,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     createHardwareKitSystem,
     createInsertoForKit,
     addSystemHeight,
+    editDrawerFamily,
+    refreshDrawerFamily,
     createMaterial,
     createMaterialCategory,
     createHardwareCategory,
@@ -1820,6 +1827,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onCreateKitSystem={canMutateCatalog ? createHardwareKitSystem : undefined}
           onCreateInserto={canMutateCatalog ? createInsertoForKit : undefined}
           onAddSystemHeight={canMutateCatalog ? addSystemHeight : undefined}
+          onEditDrawerFamily={canMutateCatalog ? editDrawerFamily : undefined}
+          onRefreshDrawerFamily={refreshDrawerFamily}
           optionGroups={optionGroups}
           onCreateOptionGroup={
             canMutateCatalog

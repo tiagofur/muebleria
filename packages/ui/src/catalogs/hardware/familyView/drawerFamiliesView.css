@@ -334,3 +334,59 @@
 .hardware-list-main {
   min-width: 0;
 }
+
+/* #1633 «Editar familia»: acciones del encabezado de la matriz y el modal. */
+.drawer-family__matrix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.drawer-family__blocked-reason {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.drawer-family-edit__heights {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.drawer-family-edit__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.drawer-family-edit__height {
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+.drawer-family-edit__height-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.drawer-family-edit__order {
+  display: flex;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.drawer-family-edit__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}

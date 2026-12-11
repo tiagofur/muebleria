@@ -23,6 +23,7 @@ import type {
 import {
   accessoryKitMemberHardwareIds,
   confirmDrawerFamilyLabels,
+  drawerFamilyEditDraft,
   drawerFamilies,
   drawerFamilyMemberHardwareIds,
   UNCATEGORIZED_FILTER,
@@ -69,6 +70,7 @@ import {
 } from '../catalogHelpers';
 import { HardwareTypePickerModal, type HardwareCreateType } from './HardwareTypePickerModal';
 import { HardwareSystemHeightAddModal } from './HardwareSystemHeightAddModal';
+import { DrawerFamilyEditModal, type DrawerFamilyEditOutcome } from './familyView/DrawerFamilyEditModal';
 import { ActiveBadge, CatalogTable, type CatalogColumn } from '../CatalogTable';
 import { HardwareFormModal } from './HardwareFormModal';
 import { HardwareKitWizardModal } from './HardwareKitWizardModal';
@@ -156,6 +158,10 @@ export interface HardwareCatalogProps {
     /** #1625: insertos de la altura E. */
     readonly insertos?: readonly import('@granete/domain').HardwareKitSystemAccessory[];
   }) => Promise<unknown>;
+  /** #1633 «Editar familia»: guardado transaccional; 'stale' ante un 412. */
+  readonly onEditDrawerFamily?: (edit: import('@granete/domain').DrawerFamilyEdit) => Promise<DrawerFamilyEditOutcome>;
+  /** #1633: trae la familia fresca del servidor («Recargar» del 412). */
+  readonly onRefreshDrawerFamily?: (agregadoId: string) => Promise<void>;
   /** #1651: «Actualizar precios» (server-backed, rendered by the shell). */
   readonly priceUpdateAction?: ReactNode;
 }
@@ -208,6 +214,8 @@ export function HardwareCatalog({
   onCreateKitSystem,
   onCreateInserto,
   onAddSystemHeight,
+  onEditDrawerFamily,
+  onRefreshDrawerFamily,
 }: HardwareCatalogProps): ReactNode {
   const formId = useId();
   const [search, setSearch] = useState('');
@@ -275,6 +283,16 @@ export function HardwareCatalog({
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   // #1596 alcance 10: sistema al que se le añade una altura.
   const [systemHeightFor, setSystemHeightFor] = useState<Agregado | null>(null);
+  // #1633 «Editar familia»: el borrador se arma del catálogo ACTUAL en cada
+  // render (tras «Recargar» el modal lo adopta sin perder lo escrito).
+  const [editFamilyId, setEditFamilyId] = useState<string | null>(null);
+  const editFamilyDraft = useMemo(() => {
+    if (!editFamilyId) return null;
+    const agr = agregados.find((a) => a.id === editFamilyId);
+    if (!agr) return null;
+    const r = drawerFamilyEditDraft(agr, hardware);
+    return 'draft' in r ? r.draft : null;
+  }, [editFamilyId, agregados, hardware]);
   // #1422 slice 2: editor de plantillas del taller (desde el asistente).
   const [templateEditorOpen, setTemplateEditorOpen] = useState(false);
   const [editingTemplate, setEditingTemplate] = useState<WorkshopKitTemplateRow | null>(null);
@@ -880,6 +898,13 @@ export function HardwareCatalog({
                   }
                 : undefined
             }
+            onEditFamily={canMutate && onEditDrawerFamily ? (agregadoId) => setEditFamilyId(agregadoId) : undefined}
+            editBlockedReason={(agregadoId) => {
+              const agr = agregados.find((a) => a.id === agregadoId);
+              if (!agr) return 'La familia ya no está en el catálogo.';
+              const r = drawerFamilyEditDraft(agr, hardware);
+              return 'blocked' in r ? r.blocked : null;
+            }}
             onCreateFamily={canMutate ? () => startCreateOfType('kit', { variant: 'system' }) : undefined}
           />
         </div>
@@ -1370,6 +1395,17 @@ export function HardwareCatalog({
           open={typePickerOpen}
           onClose={() => setTypePickerOpen(false)}
           onStart={startCreateOfType}
+        />
+      ) : null}
+
+      {editFamilyId && editFamilyDraft && onEditDrawerFamily ? (
+        <DrawerFamilyEditModal
+          key={editFamilyId}
+          open
+          onClose={() => setEditFamilyId(null)}
+          currentDraft={editFamilyDraft}
+          onSave={onEditDrawerFamily}
+          onReload={() => (onRefreshDrawerFamily ? onRefreshDrawerFamily(editFamilyId) : Promise.resolve())}
         />
       ) : null}
 

@@ -166,3 +166,40 @@ describe('DrawerFamiliesView (#1633 s2c-2)', () => {
     });
   });
 });
+
+describe('#1633 «Editar familia» en el detalle', () => {
+  it('es la primaria contextual; «Añadir altura» queda secundaria', async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    render(<DrawerFamiliesView families={[incomplete]} onOpenHardware={vi.fn()} onAddHeight={vi.fn()} onEditFamily={onEdit} editBlockedReason={() => null} />);
+    await user.click(screen.getByRole('button', { name: 'Ver la familia Cajón Sistema' }));
+    const edit = screen.getByRole('button', { name: 'Editar familia' });
+    expect(edit).toHaveClass('btn--primary');
+    expect(screen.getByTestId('drawer-family-add-height')).not.toHaveClass('btn--primary');
+    await user.click(edit);
+    expect(onEdit).toHaveBeenCalledWith('agr');
+  });
+
+  it('bloqueada: deshabilitada con la razón visible y asociada', async () => {
+    const user = userEvent.setup();
+    render(
+      <DrawerFamiliesView
+        families={[incomplete]}
+        onOpenHardware={vi.fn()}
+        onEditFamily={vi.fn()}
+        editBlockedReason={() => 'La altura E apunta a un juego que ya no está en el catálogo.'}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Ver la familia Cajón Sistema' }));
+    const edit = screen.getByRole('button', { name: 'Editar familia' });
+    expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription('La altura E apunta a un juego que ya no está en el catálogo.');
+  });
+
+  it('sin permiso no aparece', async () => {
+    const user = userEvent.setup();
+    render(<DrawerFamiliesView families={[incomplete]} onOpenHardware={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Ver la familia Cajón Sistema' }));
+    expect(screen.queryByTestId('drawer-family-edit')).toBeNull();
+  });
+});

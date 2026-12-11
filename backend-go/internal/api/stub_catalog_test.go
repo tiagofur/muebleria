@@ -234,6 +234,10 @@ func (s *stubStore) LockCatalogCodes(context.Context, []string) error {
 	return nil
 }
 
+func (s *stubStore) LockHardwareForUpdate(context.Context, []string) (map[string]int64, error) {
+	return map[string]int64{}, nil
+}
+
 func (s *stubStore) UpdateHardware(_ context.Context, _ string, expectedVersion int64, h *domain.Hardware) error {
 	if s.updateHardwareErr != nil {
 		return s.updateHardwareErr

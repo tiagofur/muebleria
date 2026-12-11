@@ -120,6 +120,7 @@ type CatalogStore interface {
 	// LockCatalogCodes (#1553): transaction advisory locks that serialize
 	// concurrent creations of the same catalog code (sorted input).
 	LockCatalogCodes(ctx context.Context, sortedCodes []string) error
+	LockHardwareForUpdate(ctx context.Context, ids []string) (map[string]int64, error)
 	UpdateHardware(ctx context.Context, id string, expectedVersion int64, h *domain.Hardware) error
 	DeactivateHardware(ctx context.Context, id string, expectedVersion int64) error
 	// #1615: physical delete with the unified guard.

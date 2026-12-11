@@ -1803,6 +1803,7 @@ export * from "./factoryConstructionPolicy";
 export * from "./hingeAvoidZones";
 export * from "./hardwareProfile";
 export * from "./drawerFamily";
+export * from "./drawerFamilyEdit";
 
 // Committed delivery date (#1648)
 export * from "./projectDelivery";

@@ -106,6 +106,7 @@ export interface ReleaseBomContextView {
 import {
   agregadoFromApi,
   agregadoToApi,
+  hardwareFromApi,
   ambientCategoryToApi,
   ambientMaterialToApi,
   openingProfileToApi,
@@ -1155,6 +1156,116 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       this.lastSentBody.delete(groupKey);
     }
     return added;
+  }
+
+  /**
+   * #1633 «Editar familia» — identidad y alturas existentes de una familia de
+   * cajón en UNA transacción del servidor. El If-Match sale de la caché de
+   * versiones (aprendida con un GET si falta); tras el éxito se recuerdan las
+   * versiones nuevas del ensamble y de cada juego, y se olvida su último
+   * cuerpo enviado: el próximo guardado parte del estado del servidor.
+   */
+  async updateHardwareKitSystem(
+    agregadoId: string,
+    req: import('./openapi/generated/types').HardwareKitSystemUpdateRequest,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemUpdated> {
+    const key = this.versionKey('agregados', agregadoId);
+    let expected = this.entityVersions.get(key);
+    let res: Response;
+    try {
+      if (expected === undefined) {
+        const learnRes = await this.fetch(`${this.baseUrl}/catalog/agregados/${encodeURIComponent(agregadoId)}`, {
+          method: 'GET',
+          headers: this.getHeaders(),
+        });
+        if (!learnRes.ok) throw new Error(`API learn failed agregado ${agregadoId}: ${learnRes.status}`);
+        const learned = (await learnRes.json()) as { version?: unknown };
+        if (typeof learned.version !== 'number' || learned.version < 1) {
+          throw new CatalogEntityVersionUnknownError('agregados', agregadoId);
+        }
+        expected = learned.version;
+      }
+      res = await this.fetch(`${this.baseUrl}/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}`, {
+        method: 'PUT',
+        headers: { ...this.getHeaders(), 'If-Match': `"v${expected}"` },
+        body: JSON.stringify(req),
+      });
+    } catch (err) {
+      if (err instanceof TypeError) throw new GraneteNetworkError(err);
+      throw err;
+    }
+    const payload = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) {
+      const apiPayload = payload as
+        | { code?: string; message?: string; fieldErrors?: Record<string, string>; requestId?: string; retryable?: boolean; details?: Record<string, unknown> }
+        | null;
+      if (apiPayload && apiPayload.code) {
+        throw new GraneteApiError(res.status, {
+          code: apiPayload.code as ApiError['code'],
+          message: apiPayload.message ?? 'no se pudo guardar la familia',
+          fieldErrors: apiPayload.fieldErrors ?? {},
+          requestId: apiPayload.requestId ?? '',
+          retryable: apiPayload.retryable ?? res.status >= 500,
+          details: apiPayload.details ?? {},
+        });
+      }
+      throw new Error(`hardware kit system update failed: ${res.status}`);
+    }
+    const updated = parseGenerated<import('./openapi/generated/types').HardwareKitSystemUpdated>(
+      'HardwareKitSystemUpdated',
+      payload,
+    );
+    this.entityVersions.set(key, updated.agregado_version);
+    this.lastSentBody.delete(key);
+    for (const kit of updated.kits) {
+      const kitKey = this.versionKey('hardware', kit.id);
+      this.entityVersions.set(kitKey, kit.version);
+      this.lastSentBody.delete(kitKey);
+    }
+    return updated;
+  }
+
+  /**
+   * #1633 — relee del servidor UNA familia (su ensamble con receta y los
+   * juegos de sus alturas) para recuperarse de un 412 sin recargar todo el
+   * catálogo: sólo esas entidades renuevan su versión en caché, así que los
+   * guardados pendientes de otras entidades conservan su control de versión.
+   */
+  async refreshHardwareKitSystem(
+    agregadoId: string,
+  ): Promise<{ readonly agregado: Agregado; readonly kits: readonly import('@granete/domain').Hardware[] }> {
+    const getJson = async (path: string): Promise<Record<string, unknown>> => {
+      let res: Response;
+      try {
+        res = await this.fetch(`${this.baseUrl}${path}`, { method: 'GET', headers: this.getHeaders() });
+      } catch (err) {
+        if (err instanceof TypeError) throw new GraneteNetworkError(err);
+        throw err;
+      }
+      if (!res.ok) throw new Error(`API read failed ${path}: ${res.status}`);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    const rememberVersion = (family: string, id: string, raw: Record<string, unknown>): void => {
+      const key = this.versionKey(family, id);
+      if (typeof raw.version === 'number' && raw.version > 0) this.entityVersions.set(key, raw.version);
+      this.lastSentBody.delete(key);
+    };
+    const rawAgregado = await getJson(`/catalog/agregados/${encodeURIComponent(agregadoId)}`);
+    const agregado = agregadoFromApi(rawAgregado);
+    rememberVersion('agregados', agregadoId, rawAgregado);
+    const kitIds = new Set<string>();
+    for (const vs of agregado.variantSets ?? []) {
+      if (vs.dimension !== 'height') continue;
+      for (const v of vs.variants) kitIds.add(v.commercialKitHardwareId ?? v.hardwareId);
+    }
+    const kits = await Promise.all(
+      [...kitIds].map(async (id) => {
+        const raw = await getJson(`/catalog/hardware/${encodeURIComponent(id)}`);
+        rememberVersion('hardware', id, raw);
+        return hardwareFromApi(raw);
+      }),
+    );
+    return { agregado, kits };
   }
 
   /**

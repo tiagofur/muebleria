@@ -707,7 +707,24 @@ fuera un dato muestran **Etiqueta deducida** (la letra sale de la medida
 Blum). **Confirmar etiquetas** las guarda como dato, sin tocar medidas,
 precios ni traseras; desde ese momento la etiqueta ya no depende de la
 medida. Una altura cuya medida no es Blum aparece **Sin etiqueta**: se
-nombra desde la ficha de su juego.
+nombra con **Editar familia**.
+
+**Editar la familia:** desde la familia, **Editar familia** (el botón
+principal). En un solo guardado cambiás el nombre, la marca y la línea, y de
+cada altura la etiqueta, la altura interior mínima, la trasera y el precio
+de su juego; con las flechas cambiás el orden de las alturas. Cada campo
+avisa al lado si algo no va (etiqueta o mínimo repetidos, precio negativo).
+Si cambiás un mínimo, la app pide confirmación: la selección automática de
+altura de los muebles **nuevos** puede cambiar; las cotizaciones y diseños
+ya congelados no cambian. Para sumar alturas se usa **Añadir altura**;
+quitar una altura todavía no se hace desde acá.
+
+- **«La familia cambió mientras editabas»:** otra persona guardó la familia
+  mientras la tenías abierta. Tocá **Recargar**: lo que escribiste se
+  conserva, se suman las alturas que el otro añadió, y volvés a guardar.
+- **Botón deshabilitado:** debajo dice por qué (por ejemplo, una altura
+  apunta a un juego que ya no está en el catálogo). Hay que arreglar eso
+  antes de editar la familia.
 
 **Añadir una altura después:** desde la familia (**Añadir altura**) o desde
 la ficha de cualquier juego de la familia (**Añadir altura a la familia**).

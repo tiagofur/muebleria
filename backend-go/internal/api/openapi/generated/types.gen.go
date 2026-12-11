@@ -4165,6 +4165,32 @@ type HardwareKitSystemHeightVariant struct {
 	BackHeightMm       *float64 `json:"backHeightMm,omitempty"`
 }
 
+type HardwareKitSystemUpdateRequest struct {
+	Name         string                         `json:"name"`
+	DrawerSystem *HardwareKitSystemDrawerSystem `json:"drawer_system,omitempty"`
+	Heights      []HardwareKitSystemHeightEdit  `json:"heights"`
+}
+
+type HardwareKitSystemHeightEdit struct {
+	KitHardwareID      string   `json:"kit_hardware_id"`
+	Label              string   `json:"label"`
+	NominalDimensionMm float64  `json:"nominalDimensionMm"`
+	BackHeightMm       *float64 `json:"backHeightMm,omitempty"`
+	CostPerUnit        float64  `json:"cost_per_unit"`
+}
+
+type HardwareKitSystemUpdated struct {
+	AgregadoID      string                        `json:"agregado_id"`
+	AgregadoVersion int64                         `json:"agregado_version"`
+	HeightMm        int64                         `json:"height_mm"`
+	Kits            []HardwareKitSystemKitVersion `json:"kits"`
+}
+
+type HardwareKitSystemKitVersion struct {
+	ID      string `json:"id"`
+	Version int64  `json:"version"`
+}
+
 type HardwareKitSystemHeightAdded struct {
 	CreatedCodes    []string `json:"created_codes"`
 	AgregadoID      string   `json:"agregado_id"`
