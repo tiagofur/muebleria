@@ -815,6 +815,76 @@ describe('HardwareCatalog — pestaña «Familias de cajón» (#1633 s2c-2)', ()
   });
 });
 
+describe('HardwareCatalog — familias agrupadas en la lista (#1633)', () => {
+  const kit: Hardware = { id: 'kit-m', code: 'SYS-M', name: 'Sistema M', unit: 'set', costPerUnit: 420, active: true };
+  const kitE: Hardware = { id: 'kit-e', code: 'SYS-E', name: 'Sistema E', unit: 'set', costPerUnit: 0, active: true };
+  const gal: Hardware = { id: 'e-gal', code: 'SYS-E-GAL', name: 'Sistema E — Galería', unit: 'piece', costPerUnit: 90, active: true };
+  const part: Hardware = { id: 'm-fij', code: 'SYS-M-FIJ', name: 'Perfil fijo', unit: 'piece', costPerUnit: 0, active: true, kitHardwareId: 'kit-m' };
+  const renderList = () =>
+    render(
+      <HardwareCatalog
+        hardware={[sampleHardware, kit, kitE, gal, part]}
+        agregados={[
+          {
+            id: 'agr', code: 'SYS-CAJON', name: 'Cajón Sistema', active: true, drawerSystem: { brand: 'Blum' },
+            variantSets: [{ id: 'vs', dimension: 'height', variants: [
+              { nominalDimensionMm: 108, hardwareId: 'kit-m', label: 'M' },
+              { nominalDimensionMm: 209, hardwareId: 'kit-e', label: 'E' },
+            ] }],
+          } as never,
+        ]}
+        optionGroups={[{ id: 'g', code: 'SYS_LATERAL_E', name: 'Insertos E', kind: 'hardware', required: false, optionIds: ['e-gal'], kitHardwareId: 'kit-e' } as never]}
+        onCreate={vi.fn()}
+        onUpdate={vi.fn()}
+        onDeactivate={vi.fn()}
+        onReactivate={vi.fn()}
+      />,
+    );
+
+  it('juegos e insertos de la familia no van sueltos: una card los agrupa', () => {
+    renderList();
+    const card = screen.getByTestId('drawer-family-group-SYS-CAJON');
+    expect(card.textContent).toContain('Blum');
+    expect(card.textContent).toContain('2 juegos · 1 inserto · M / E');
+    // Le falta el precio del juego E y los diseños del perfil fijo del M y de la galería.
+    expect(card.textContent).toContain('Le falta: 2 diseño(s), 1 precio(s)');
+    expect(screen.queryByText('SYS-M')).toBeNull();
+    expect(screen.queryByText('SYS-E-GAL')).toBeNull();
+    expect(screen.getByText(sampleHardware.code)).toBeTruthy();
+  });
+
+  it('la búsqueda los lista planos, cada uno con su familia', async () => {
+    const user = userEvent.setup();
+    renderList();
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar herrajes' }), 'SYS-');
+    expect(await screen.findByText('SYS-E-GAL')).toBeTruthy();
+    expect(screen.queryByTestId('drawer-family-groups')).toBeNull();
+    expect(screen.getByTestId('hardware-family-badge-SYS-M').textContent).toBe('Familia Cajón Sistema');
+    expect(screen.getByTestId('hardware-family-badge-SYS-E-GAL').textContent).toBe('Familia Cajón Sistema');
+    // La parte de diseño dice su juego y la familia de ese juego.
+    expect(screen.getByTestId('hardware-family-badge-SYS-M-FIJ').textContent).toBe('Familia Cajón Sistema');
+  });
+
+  it('la card abre el detalle de la familia en su pestaña, con el foco en el título', async () => {
+    const user = userEvent.setup();
+    renderList();
+    await user.click(screen.getByRole('button', { name: 'Ver la familia Cajón Sistema' }));
+    expect(screen.getByTestId('hardware-view-tab-tab-families').getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByTestId('drawer-family-detail')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Cajón Sistema' }));
+    await user.click(screen.getByTestId('drawer-family-back'));
+    expect(screen.getByTestId('drawer-family-card-SYS-CAJON')).toBeTruthy();
+  });
+
+  it('una familia con todos sus juegos fuera del filtro no aparece; sin nada que mostrar, «Sin resultados»', async () => {
+    const user = userEvent.setup();
+    renderList();
+    await user.click(screen.getByRole('button', { name: 'Inactivos' }));
+    expect(screen.queryByTestId('drawer-family-groups')).toBeNull();
+    expect(screen.getByText('Sin resultados')).toBeTruthy();
+  });
+});
+
 describe('HardwareCatalog — eliminar (#1615)', () => {
   const kit: Hardware = { ...sampleHardware, id: 'hw-kit', code: 'KIT-1615', name: 'Juego corredera' };
   const part: Hardware = { ...sampleHardware, id: 'hw-part', code: 'PART-1615', name: 'Riel izq', kitHardwareId: 'hw-kit' };

@@ -7,7 +7,7 @@
  * «Añadir altura» reusa el flujo transaccional existente.
  */
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Box, Check, CircleAlert, Star } from 'lucide-react';
 import type { DrawerFamilySummary } from '@granete/domain';
 import { EmptyState } from '../../../common';
@@ -26,7 +26,7 @@ export function familyMissingText(f: DrawerFamilySummary): string {
   return parts.join(', ');
 }
 
-function StatusChip({ family }: { readonly family: DrawerFamilySummary }): ReactNode {
+export function StatusChip({ family }: { readonly family: DrawerFamilySummary }): ReactNode {
   const missing = familyMissingText(family);
   return missing ? (
     <span className="drawer-family__status drawer-family__status--missing" data-testid={`drawer-family-status-${family.code}`}>
@@ -58,6 +58,11 @@ function FamilyDetail({
   const [confirmedNote, setConfirmedNote] = useState<string | null>(null);
   const toConfirm = family.heights.filter((h) => h.labelDerived && !h.needsLabel).map((h) => h.label);
   const unnamed = family.heights.filter((h) => h.needsLabel).length;
+  // Al abrir el detalle (desde su card o desde la lista de Herrajes) el foco
+  // va al título: el botón que lo abrió ya no existe.
+  useEffect(() => {
+    titleRef.current?.focus();
+  }, [family.agregadoId]);
 
   const confirmLabels = async () => {
     if (!onConfirmLabels) return;
@@ -303,8 +308,13 @@ export function DrawerFamiliesView({
   onAddHeight,
   onConfirmLabels,
   onCreateFamily,
+  selectedId: controlledId,
+  onSelectedIdChange,
 }: {
   readonly families: readonly DrawerFamilySummary[];
+  /** Selección controlada (p. ej. abrir una familia desde la lista de Herrajes). */
+  readonly selectedId?: string | null;
+  readonly onSelectedIdChange?: (agregadoId: string | null) => void;
   readonly onOpenHardware: (hardwareId: string) => void;
   /** Ausente sin permiso de edición: la acción se oculta. */
   readonly onAddHeight?: (agregadoId: string) => void;
@@ -312,7 +322,12 @@ export function DrawerFamiliesView({
   readonly onConfirmLabels?: (agregadoId: string) => Promise<void>;
   readonly onCreateFamily?: () => void;
 }): ReactNode {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [ownId, setOwnId] = useState<string | null>(null);
+  const selectedId = controlledId !== undefined ? controlledId : ownId;
+  const setSelectedId = (id: string | null) => {
+    setOwnId(id);
+    onSelectedIdChange?.(id);
+  };
   const selected = families.find((f) => f.agregadoId === selectedId) ?? null;
 
   if (selected) {
