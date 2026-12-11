@@ -299,6 +299,14 @@ export interface ShellViewCtx {
     edit: import('@granete/domain').DrawerFamilyEdit,
   ) => Promise<{ readonly status: 'saved' } | { readonly status: 'stale'; readonly message: string }>;
   readonly refreshDrawerFamily: (agregadoId: string) => Promise<void>;
+  readonly checkDrawerFamilyHeightRemoval: (
+    agregadoId: string,
+    kitHardwareId: string,
+  ) => Promise<import('./stores/catalog/shared').DrawerFamilyHeightRemovalCheck>;
+  readonly removeDrawerFamilyHeight: (
+    agregadoId: string,
+    kitHardwareId: string,
+  ) => Promise<import('./stores/catalog/shared').RemoveDrawerFamilyHeightResult>;
   /** #1596 alcance 10: altura faltante para un sistema existente. */
   readonly addSystemHeight: (req: {
     readonly agregadoId: string;
@@ -665,6 +673,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     addSystemHeight,
     editDrawerFamily,
     refreshDrawerFamily,
+    checkDrawerFamilyHeightRemoval,
+    removeDrawerFamilyHeight,
     createMaterial,
     createMaterialCategory,
     createHardwareCategory,
@@ -1829,6 +1839,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onAddSystemHeight={canMutateCatalog ? addSystemHeight : undefined}
           onEditDrawerFamily={canMutateCatalog ? editDrawerFamily : undefined}
           onRefreshDrawerFamily={refreshDrawerFamily}
+          onCheckDrawerFamilyHeightRemoval={canMutateCatalog ? checkDrawerFamilyHeightRemoval : undefined}
+          onRemoveDrawerFamilyHeight={canMutateCatalog ? removeDrawerFamilyHeight : undefined}
           optionGroups={optionGroups}
           onCreateOptionGroup={
             canMutateCatalog

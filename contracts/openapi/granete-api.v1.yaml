@@ -7691,6 +7691,107 @@
         }
       }
     },
+    "/catalog/hardware-kit-systems/{agregadoId}/heights/{kitHardwareId}": {
+      "delete": {
+        "operationId": "removeHardwareKitSystemHeight",
+        "summary": "Quitar una altura de una familia de cajón, en una transacción (#1633)",
+        "description": "Quita la variante de la receta (If-Match del ensamble), borra el juego de la altura con sus partes de diseño y su selector de insertos. Los insertos sueltos se conservan. 409 HARDWARE_KIT_SYSTEM_HEIGHT_IN_USE si algo usa el juego (cotizaciones, diseños, otros ensambles…); 422 si la altura no es de la familia (HARDWARE_KIT_SYSTEM_HEIGHTS_MISMATCH) o es la última (HARDWARE_KIT_SYSTEM_LAST_HEIGHT); 412 si la versión cambió. Todo o nada.",
+        "parameters": [
+          {
+            "name": "agregadoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kitHardwareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Altura quitada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareKitSystemHeightRemoved"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "412": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog/hardware-kit-systems/{agregadoId}/heights/{kitHardwareId}/removal": {
+      "get": {
+        "operationId": "checkHardwareKitSystemHeightRemoval",
+        "summary": "¿Se puede quitar esta altura? (#1633)",
+        "description": "Respuesta previa a «Quitar altura»: si se puede y, si no, la razón en español (uso por cotizaciones/diseños, última altura).",
+        "parameters": [
+          {
+            "name": "agregadoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kitHardwareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Veredicto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareKitSystemHeightRemovalCheck"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/catalog/hardware": {
       "get": {
         "operationId": "listHardware",
@@ -25116,6 +25217,50 @@
           },
           "version": {
             "type": "integer"
+          }
+        }
+      },
+      "HardwareKitSystemHeightRemoved": {
+        "type": "object",
+        "required": [
+          "agregado_id",
+          "agregado_version",
+          "height_mm",
+          "deleted_ids"
+        ],
+        "properties": {
+          "agregado_id": {
+            "type": "string"
+          },
+          "agregado_version": {
+            "type": "integer",
+            "description": "Versión del ensamble tras el cambio."
+          },
+          "height_mm": {
+            "type": "integer",
+            "description": "Altura externa del ensamble tras el cambio."
+          },
+          "deleted_ids": {
+            "type": "array",
+            "description": "Herrajes borrados (el juego y sus partes).",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "HardwareKitSystemHeightRemovalCheck": {
+        "type": "object",
+        "required": [
+          "removable"
+        ],
+        "properties": {
+          "removable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Por qué no se puede quitar (presente sólo si removable=false)."
           }
         }
       },

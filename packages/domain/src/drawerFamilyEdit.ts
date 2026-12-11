@@ -220,6 +220,37 @@ export function applyDrawerFamilyEdit(agregado: Agregado, edit: DrawerFamilyEdit
 }
 
 /**
+ * #1633 «Quitar altura»: la familia sin la altura cuyo juego es `kitHardwareId`
+ * (la altura externa baja al mayor mínimo restante). `last` = es la única
+ * altura (la familia necesita al menos una); `mismatch` = esa altura no es
+ * de la familia. Mismas reglas que el servidor.
+ */
+export function removeDrawerFamilyHeight(
+  agregado: Agregado,
+  kitHardwareId: string,
+): { readonly agregado: Agregado } | { readonly error: 'last' | 'mismatch' } {
+  const sets = agregado.variantSets ?? [];
+  const idx = sets.findIndex((vs) => vs.dimension === 'height');
+  if (idx < 0) return { error: 'mismatch' };
+  const all = sets[idx]!.variants;
+  const kept = all.filter((v) => (v.commercialKitHardwareId || v.hardwareId) !== kitHardwareId);
+  if (kept.length === all.length) return { error: 'mismatch' };
+  if (kept.length === 0) return { error: 'last' };
+  const tallest = Math.max(...kept.map((v) => v.nominalDimensionMm));
+  return {
+    agregado: {
+      ...agregado,
+      externalDims: {
+        width: agregado.externalDims?.width ?? 0,
+        height: Math.ceil(tallest),
+        depth: agregado.externalDims?.depth ?? 0,
+      },
+      variantSets: sets.map((vs, i) => (i === idx ? { ...vs, variants: kept } : vs)),
+    },
+  };
+}
+
+/**
  * Stale (412) → «Recargar» sin perder lo escrito: un campo que el usuario
  * cambió respecto de `base` (el borrador con el que abrió o recargó) se
  * conserva; uno que no tocó toma el valor fresco, así no pisa lo que guardó

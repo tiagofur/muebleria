@@ -341,6 +341,20 @@ export function AppContent({
       }
       return repo.updateHardwareKitSystem(agregadoId, req);
     },
+    checkHardwareKitSystemHeightRemoval: (agregadoId, kitHardwareId) => {
+      const repo = getRepository();
+      if (typeof repo.checkHardwareKitSystemHeightRemoval !== 'function') {
+        return Promise.reject(new Error('Comprobar una altura requiere una sesión con servidor.'));
+      }
+      return repo.checkHardwareKitSystemHeightRemoval(agregadoId, kitHardwareId);
+    },
+    removeHardwareKitSystemHeight: (agregadoId, kitHardwareId) => {
+      const repo = getRepository();
+      if (typeof repo.removeHardwareKitSystemHeight !== 'function') {
+        return Promise.reject(new Error('Quitar una altura requiere una sesión con servidor.'));
+      }
+      return repo.removeHardwareKitSystemHeight(agregadoId, kitHardwareId);
+    },
     refreshHardwareKitSystem: (agregadoId) => {
       const repo = getRepository();
       if (typeof repo.refreshHardwareKitSystem !== 'function') {
@@ -1235,6 +1249,8 @@ export function AppContent({
   const addSystemHeight = catalogActions.addSystemHeight;
   const editDrawerFamily = catalogActions.editDrawerFamily;
   const refreshDrawerFamily = catalogActions.refreshDrawerFamily;
+  const checkDrawerFamilyHeightRemoval = catalogActions.checkDrawerFamilyHeightRemoval;
+  const removeDrawerFamilyHeight = catalogActions.removeDrawerFamilyHeight;
   const updateHardware = catalogActions.updateHardware;
   const setHardwareActive = catalogActions.setHardwareActive;
   const deleteHardware = catalogActions.deleteHardware;
@@ -2161,6 +2177,8 @@ export function AppContent({
     addSystemHeight,
     editDrawerFamily,
     refreshDrawerFamily,
+    checkDrawerFamilyHeightRemoval,
+    removeDrawerFamilyHeight,
     setItemFloorStatus,
     setMaterialActive,
     setShowOnboardingTour,

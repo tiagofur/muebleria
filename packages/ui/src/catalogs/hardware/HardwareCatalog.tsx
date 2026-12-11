@@ -71,6 +71,7 @@ import {
 import { HardwareTypePickerModal, type HardwareCreateType } from './HardwareTypePickerModal';
 import { HardwareSystemHeightAddModal } from './HardwareSystemHeightAddModal';
 import { DrawerFamilyEditModal, type DrawerFamilyEditOutcome } from './familyView/DrawerFamilyEditModal';
+import { DrawerFamilyRemoveHeightModal, type RemoveHeightOutcome } from './familyView/DrawerFamilyRemoveHeightModal';
 import { ActiveBadge, CatalogTable, type CatalogColumn } from '../CatalogTable';
 import { HardwareFormModal } from './HardwareFormModal';
 import { HardwareKitWizardModal } from './HardwareKitWizardModal';
@@ -162,6 +163,13 @@ export interface HardwareCatalogProps {
   readonly onEditDrawerFamily?: (edit: import('@granete/domain').DrawerFamilyEdit) => Promise<DrawerFamilyEditOutcome>;
   /** #1633: trae la familia fresca del servidor («Recargar» del 412). */
   readonly onRefreshDrawerFamily?: (agregadoId: string) => Promise<void>;
+  /** #1633 «Quitar altura»: ¿se puede? (el servidor dice la razón si no). */
+  readonly onCheckDrawerFamilyHeightRemoval?: (
+    agregadoId: string,
+    kitHardwareId: string,
+  ) => Promise<{ readonly removable: boolean; readonly reason?: string }>;
+  /** #1633 «Quitar altura»: variante, juego y selector, en una transacción. */
+  readonly onRemoveDrawerFamilyHeight?: (agregadoId: string, kitHardwareId: string) => Promise<RemoveHeightOutcome>;
   /** #1651: «Actualizar precios» (server-backed, rendered by the shell). */
   readonly priceUpdateAction?: ReactNode;
 }
@@ -216,6 +224,8 @@ export function HardwareCatalog({
   onAddSystemHeight,
   onEditDrawerFamily,
   onRefreshDrawerFamily,
+  onCheckDrawerFamilyHeightRemoval,
+  onRemoveDrawerFamilyHeight,
 }: HardwareCatalogProps): ReactNode {
   const formId = useId();
   const [search, setSearch] = useState('');
@@ -286,6 +296,7 @@ export function HardwareCatalog({
   // #1633 «Editar familia»: el borrador se arma del catálogo ACTUAL en cada
   // render (tras «Recargar» el modal lo adopta sin perder lo escrito).
   const [editFamilyId, setEditFamilyId] = useState<string | null>(null);
+  const [removeHeightFamilyId, setRemoveHeightFamilyId] = useState<string | null>(null);
   const editFamilyDraft = useMemo(() => {
     if (!editFamilyId) return null;
     const agr = agregados.find((a) => a.id === editFamilyId);
@@ -899,6 +910,11 @@ export function HardwareCatalog({
                 : undefined
             }
             onEditFamily={canMutate && onEditDrawerFamily ? (agregadoId) => setEditFamilyId(agregadoId) : undefined}
+            onRemoveHeight={
+              canMutate && onRemoveDrawerFamilyHeight && onCheckDrawerFamilyHeightRemoval
+                ? (agregadoId) => setRemoveHeightFamilyId(agregadoId)
+                : undefined
+            }
             editBlockedReason={(agregadoId) => {
               const agr = agregados.find((a) => a.id === agregadoId);
               if (!agr) return 'La familia ya no está en el catálogo.';
@@ -1406,6 +1422,21 @@ export function HardwareCatalog({
           currentDraft={editFamilyDraft}
           onSave={onEditDrawerFamily}
           onReload={() => (onRefreshDrawerFamily ? onRefreshDrawerFamily(editFamilyId) : Promise.resolve())}
+        />
+      ) : null}
+
+      {removeHeightFamilyId && onRemoveDrawerFamilyHeight && onCheckDrawerFamilyHeightRemoval ? (
+        <DrawerFamilyRemoveHeightModal
+          key={removeHeightFamilyId}
+          open
+          onClose={() => setRemoveHeightFamilyId(null)}
+          familyName={families.find((f) => f.agregadoId === removeHeightFamilyId)?.name ?? ''}
+          heights={(families.find((f) => f.agregadoId === removeHeightFamilyId)?.heights ?? []).flatMap((h) =>
+            h.kit ? [{ kitHardwareId: h.kit.id, label: h.label, khMinMm: h.khMinMm }] : [],
+          )}
+          onCheck={(kitId) => onCheckDrawerFamilyHeightRemoval(removeHeightFamilyId, kitId)}
+          onRemove={(kitId) => onRemoveDrawerFamilyHeight(removeHeightFamilyId, kitId)}
+          onReload={() => (onRefreshDrawerFamily ? onRefreshDrawerFamily(removeHeightFamilyId) : Promise.resolve())}
         />
       ) : null}
 

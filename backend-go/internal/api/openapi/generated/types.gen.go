@@ -4191,6 +4191,18 @@ type HardwareKitSystemKitVersion struct {
 	Version int64  `json:"version"`
 }
 
+type HardwareKitSystemHeightRemoved struct {
+	AgregadoID      string   `json:"agregado_id"`
+	AgregadoVersion int64    `json:"agregado_version"`
+	HeightMm        int64    `json:"height_mm"`
+	DeletedIds      []string `json:"deleted_ids"`
+}
+
+type HardwareKitSystemHeightRemovalCheck struct {
+	Removable bool    `json:"removable"`
+	Reason    *string `json:"reason,omitempty"`
+}
+
 type HardwareKitSystemHeightAdded struct {
 	CreatedCodes    []string `json:"created_codes"`
 	AgregadoID      string   `json:"agregado_id"`
