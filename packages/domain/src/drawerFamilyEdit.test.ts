@@ -5,6 +5,7 @@ import {
   drawerFamilyEditDraft,
   drawerFamilyEditFromDraft,
   rebaseDrawerFamilyEditDraft,
+  removeDrawerFamilyHeight,
   validateDrawerFamilyEdit,
   type DrawerFamilyEditDraft,
 } from './drawerFamilyEdit';
@@ -142,5 +143,23 @@ describe('#1633 rebaseDrawerFamilyEditDraft', () => {
       ['SYS-M', 'M2', '110', '999', 110],
       ['SYS-K', 'K', '146', '350', 146],
     ]);
+  });
+});
+
+describe('#1633 removeDrawerFamilyHeight', () => {
+  it('quita la altura por su juego y baja la altura externa al mayor mínimo restante', () => {
+    const r = removeDrawerFamilyHeight(family, 'kit-e');
+    if (!('agregado' in r)) throw new Error(r.error);
+    expect(r.agregado.variantSets![0]!.variants.map((v) => v.commercialKitHardwareId)).toEqual(['kit-m']);
+    expect(r.agregado.externalDims).toEqual({ width: 570, height: 108, depth: 530 });
+    // La entrada no se muta.
+    expect(family.variantSets![0]!.variants).toHaveLength(2);
+  });
+
+  it('una altura que no es de la familia es mismatch; la única altura no se quita', () => {
+    expect(removeDrawerFamilyHeight(family, 'otro')).toEqual({ error: 'mismatch' });
+    const one = removeDrawerFamilyHeight(family, 'kit-e');
+    if (!('agregado' in one)) throw new Error(one.error);
+    expect(removeDrawerFamilyHeight(one.agregado, 'kit-m')).toEqual({ error: 'last' });
   });
 });

@@ -46,6 +46,7 @@ function FamilyDetail({
   onAddHeight,
   onConfirmLabels,
   onEditFamily,
+  onRemoveHeight,
   editBlockedReason,
 }: {
   readonly family: DrawerFamilySummary;
@@ -54,6 +55,8 @@ function FamilyDetail({
   readonly onAddHeight?: () => void;
   readonly onConfirmLabels?: () => Promise<void>;
   readonly onEditFamily?: () => void;
+  /** #1633 «Quitar altura»: secundaria discreta (destructiva, nunca la primaria). */
+  readonly onRemoveHeight?: () => void;
   /** Estado bloqueado: la razón por la que no se puede editar (o null). */
   readonly editBlockedReason?: string | null;
 }): ReactNode {
@@ -126,7 +129,7 @@ function FamilyDetail({
           contenido, y el resumen «Le falta» quedaba ambiguo. */}
       <div className="drawer-family__matrix-head">
         <StatusChip family={family} />
-        {onEditFamily || onAddHeight ? (
+        {onEditFamily || onAddHeight || onRemoveHeight ? (
           <div className="drawer-family__matrix-actions">
             {/* #1633 UX Brief: una primaria contextual («Editar familia»);
                 «Añadir altura» es secundaria visible. */}
@@ -145,6 +148,11 @@ function FamilyDetail({
             {onAddHeight ? (
               <button type="button" className="btn btn--small" onClick={onAddHeight} data-testid="drawer-family-add-height">
                 Añadir altura
+              </button>
+            ) : null}
+            {onRemoveHeight ? (
+              <button type="button" className="btn btn--ghost btn--small" onClick={onRemoveHeight} data-testid="drawer-family-remove-height">
+                Quitar altura
               </button>
             ) : null}
             {onEditFamily && editBlockedReason ? (
@@ -336,6 +344,7 @@ export function DrawerFamiliesView({
   onAddHeight,
   onConfirmLabels,
   onEditFamily,
+  onRemoveHeight,
   editBlockedReason,
   onCreateFamily,
   selectedId: controlledId,
@@ -352,6 +361,8 @@ export function DrawerFamiliesView({
   readonly onConfirmLabels?: (agregadoId: string) => Promise<void>;
   /** #1633 «Editar familia»; ausente sin permiso de edición. */
   readonly onEditFamily?: (agregadoId: string) => void;
+  /** #1633 «Quitar altura»; ausente sin permiso de edición. */
+  readonly onRemoveHeight?: (agregadoId: string) => void;
   /** Razón por la que una familia no se puede editar (estado bloqueado), o null. */
   readonly editBlockedReason?: (agregadoId: string) => string | null;
   readonly onCreateFamily?: () => void;
@@ -373,6 +384,7 @@ export function DrawerFamiliesView({
         onAddHeight={onAddHeight ? () => onAddHeight(selected.agregadoId) : undefined}
         onConfirmLabels={onConfirmLabels ? () => onConfirmLabels(selected.agregadoId) : undefined}
         onEditFamily={onEditFamily ? () => onEditFamily(selected.agregadoId) : undefined}
+        onRemoveHeight={onRemoveHeight ? () => onRemoveHeight(selected.agregadoId) : undefined}
         editBlockedReason={editBlockedReason?.(selected.agregadoId) ?? null}
       />
     );

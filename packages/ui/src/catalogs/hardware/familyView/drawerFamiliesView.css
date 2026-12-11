@@ -390,3 +390,20 @@
   gap: var(--space-2);
   margin-top: var(--space-3);
 }
+
+/* #1633 «Quitar altura»: lista de alturas a elegir. */
+.drawer-family-remove__heights {
+  display: grid;
+  gap: var(--space-2);
+  border: 0;
+  padding: 0;
+  margin: 0 0 var(--space-3);
+}
+
+.drawer-family-remove__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 44px;
+  cursor: pointer;
+}

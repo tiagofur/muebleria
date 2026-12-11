@@ -83,6 +83,8 @@ import type {
   HardwareKitSystemCreated,
   HardwareKitSystemHeightAddRequest,
   HardwareKitSystemHeightAdded,
+  HardwareKitSystemHeightRemovalCheck,
+  HardwareKitSystemHeightRemoved,
   HardwareKitSystemUpdateRequest,
   HardwareKitSystemUpdated,
   HardwareProfile,
@@ -438,6 +440,8 @@ export abstract class GeneratedGraneteApiClient {
   createHardwareKitSystem(token: string, body: HardwareKitSystemCreateRequest, signal?: AbortSignal): Promise<HardwareKitSystemCreated> { return this.request("POST", "/catalog/hardware-kit-systems", { schema: "HardwareKitSystemCreated", token, bodySchema: "HardwareKitSystemCreateRequest", body, signal }); }
   updateHardwareKitSystem(token: string, agregadoId: string, version: number, body: HardwareKitSystemUpdateRequest, signal?: AbortSignal): Promise<HardwareKitSystemUpdated> { return this.request("PUT", `/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}`, { schema: "HardwareKitSystemUpdated", token, ifMatch: version, bodySchema: "HardwareKitSystemUpdateRequest", body, signal }); }
   addHardwareKitSystemHeight(token: string, agregadoId: string, version: number, body: HardwareKitSystemHeightAddRequest, signal?: AbortSignal): Promise<HardwareKitSystemHeightAdded> { return this.request("POST", `/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}/heights`, { schema: "HardwareKitSystemHeightAdded", token, ifMatch: version, bodySchema: "HardwareKitSystemHeightAddRequest", body, signal }); }
+  removeHardwareKitSystemHeight(token: string, agregadoId: string, kitHardwareId: string, version: number, signal?: AbortSignal): Promise<HardwareKitSystemHeightRemoved> { return this.request("DELETE", `/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}/heights/${encodeURIComponent(kitHardwareId)}`, { schema: "HardwareKitSystemHeightRemoved", token, ifMatch: version, signal }); }
+  checkHardwareKitSystemHeightRemoval(token: string, agregadoId: string, kitHardwareId: string, signal?: AbortSignal): Promise<HardwareKitSystemHeightRemovalCheck> { return this.request("GET", `/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}/heights/${encodeURIComponent(kitHardwareId)}/removal`, { schema: "HardwareKitSystemHeightRemovalCheck", token, signal }); }
   listHardware(token: string, signal?: AbortSignal): Promise<ReadonlyArray<Hardware>> { return this.request("GET", "/catalog/hardware", { arrayOf: "Hardware", token, signal }); }
   createHardware(token: string, body: HardwareWrite, signal?: AbortSignal): Promise<Hardware> { return this.request("POST", "/catalog/hardware", { schema: "Hardware", token, bodySchema: "HardwareWrite", body, signal }); }
   getHardware(token: string, hardwareId: string, signal?: AbortSignal): Promise<Hardware> { return this.request("GET", `/catalog/hardware/${encodeURIComponent(hardwareId)}`, { schema: "Hardware", token, signal }); }

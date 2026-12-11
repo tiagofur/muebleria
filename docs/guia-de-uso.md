@@ -717,7 +717,7 @@ avisa al lado si algo no va (etiqueta o mínimo repetidos, precio negativo).
 Si cambiás un mínimo, la app pide confirmación: la selección automática de
 altura de los muebles **nuevos** puede cambiar; las cotizaciones y diseños
 ya congelados no cambian. Para sumar alturas se usa **Añadir altura**;
-quitar una altura todavía no se hace desde acá.
+para quitarlas, **Quitar altura** (más abajo).
 
 - **«La familia cambió mientras editabas»:** otra persona guardó la familia
   mientras la tenías abierta. Tocá **Recargar**: lo que escribiste se
@@ -725,6 +725,16 @@ quitar una altura todavía no se hace desde acá.
 - **Botón deshabilitado:** debajo dice por qué (por ejemplo, una altura
   apunta a un juego que ya no está en el catálogo). Hay que arreglar eso
   antes de editar la familia.
+
+**Quitar una altura:** desde la familia, **Quitar altura** (botón discreto,
+junto a **Añadir altura**). Se elige la altura y la app comprueba antes si
+se puede: si algo la usa (otro ensamble, cotizaciones, diseños, perfiles…),
+el botón **Quitar la altura …** queda deshabilitado y debajo dice qué la
+usa; en ese caso conviene desactivarla en vez de borrarla. La única altura
+que queda tampoco se quita. Si se puede, en un solo paso se borran la
+altura, su juego con sus partes de diseño y su selector de insertos; los
+insertos sueltos se conservan. Si otra persona cambió la familia mientras
+tanto, aparece **La familia cambió mientras editabas** con **Recargar**.
 
 **Añadir una altura después:** desde la familia (**Añadir altura**) o desde
 la ficha de cualquier juego de la familia (**Añadir altura a la familia**).

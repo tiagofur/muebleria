@@ -100,6 +100,8 @@ func registerCatalogRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// #1625: añadir una altura a un sistema existente, en una transacción.
 	mux.Handle("PUT /api/catalog/hardware-kit-systems/{agregadoId}", authMW(http.HandlerFunc(server.HandleHardwareKitSystemUpdate)))
 	mux.Handle("POST /api/catalog/hardware-kit-systems/{agregadoId}/heights", authMW(http.HandlerFunc(server.HandleHardwareKitSystemHeightAdd)))
+	mux.Handle("GET /api/catalog/hardware-kit-systems/{agregadoId}/heights/{kitHardwareId}/removal", authMW(http.HandlerFunc(server.HandleHardwareKitSystemHeightRemovalCheck)))
+	mux.Handle("DELETE /api/catalog/hardware-kit-systems/{agregadoId}/heights/{kitHardwareId}", authMW(http.HandlerFunc(server.HandleHardwareKitSystemHeightRemove)))
 	mux.Handle("POST /api/catalog/hardware", authMW(http.HandlerFunc(server.HandleHardwares)))
 	mux.Handle("GET /api/catalog/hardware/{id}", authMW(http.HandlerFunc(server.HandleHardwareByID)))
 	mux.Handle("PUT /api/catalog/hardware/{id}", authMW(http.HandlerFunc(server.HandleHardwareByID)))

@@ -1226,6 +1226,98 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   }
 
   /**
+   * #1633 «Quitar altura» — ¿se puede quitar? (GET previo; la UI muestra la
+   * razón en vez de un botón que fallaría).
+   */
+  async checkHardwareKitSystemHeightRemoval(
+    agregadoId: string,
+    kitHardwareId: string,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemHeightRemovalCheck> {
+    let res: Response;
+    try {
+      res = await this.fetch(
+        `${this.baseUrl}/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}/heights/${encodeURIComponent(kitHardwareId)}/removal`,
+        { method: 'GET', headers: this.getHeaders() },
+      );
+    } catch (err) {
+      if (err instanceof TypeError) throw new GraneteNetworkError(err);
+      throw err;
+    }
+    const payload = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) throw this.heightRemovalError(res.status, payload, 'no se pudo comprobar la altura');
+    return parseGenerated<import('./openapi/generated/types').HardwareKitSystemHeightRemovalCheck>(
+      'HardwareKitSystemHeightRemovalCheck',
+      payload,
+    );
+  }
+
+  /**
+   * #1633 «Quitar altura» — quita la altura (variante, juego con sus partes y
+   * selector) en UNA transacción del servidor. If-Match del ensamble; tras el
+   * éxito se recuerda su versión nueva y se olvidan los herrajes borrados.
+   */
+  async removeHardwareKitSystemHeight(
+    agregadoId: string,
+    kitHardwareId: string,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemHeightRemoved> {
+    const key = this.versionKey('agregados', agregadoId);
+    let expected = this.entityVersions.get(key);
+    let res: Response;
+    try {
+      if (expected === undefined) {
+        const learnRes = await this.fetch(`${this.baseUrl}/catalog/agregados/${encodeURIComponent(agregadoId)}`, {
+          method: 'GET',
+          headers: this.getHeaders(),
+        });
+        if (!learnRes.ok) throw new Error(`API learn failed agregado ${agregadoId}: ${learnRes.status}`);
+        const learned = (await learnRes.json()) as { version?: unknown };
+        if (typeof learned.version !== 'number' || learned.version < 1) {
+          throw new CatalogEntityVersionUnknownError('agregados', agregadoId);
+        }
+        expected = learned.version;
+      }
+      res = await this.fetch(
+        `${this.baseUrl}/catalog/hardware-kit-systems/${encodeURIComponent(agregadoId)}/heights/${encodeURIComponent(kitHardwareId)}`,
+        { method: 'DELETE', headers: { ...this.getHeaders(), 'If-Match': `"v${expected}"` } },
+      );
+    } catch (err) {
+      if (err instanceof TypeError) throw new GraneteNetworkError(err);
+      throw err;
+    }
+    const payload = (await res.json().catch(() => null)) as unknown;
+    if (!res.ok) throw this.heightRemovalError(res.status, payload, 'no se pudo quitar la altura');
+    const removed = parseGenerated<import('./openapi/generated/types').HardwareKitSystemHeightRemoved>(
+      'HardwareKitSystemHeightRemoved',
+      payload,
+    );
+    this.entityVersions.set(key, removed.agregado_version);
+    this.lastSentBody.delete(key);
+    for (const id of removed.deleted_ids) {
+      const hwKey = this.versionKey('hardware', id);
+      this.entityVersions.delete(hwKey);
+      this.lastSentBody.delete(hwKey);
+    }
+    return removed;
+  }
+
+  private heightRemovalError(status: number, payload: unknown, fallback: string): Error {
+    const api = payload as
+      | { code?: string; message?: string; fieldErrors?: Record<string, string>; requestId?: string; retryable?: boolean; details?: Record<string, unknown> }
+      | null;
+    if (api && api.code) {
+      return new GraneteApiError(status, {
+        code: api.code as ApiError['code'],
+        message: api.message ?? fallback,
+        fieldErrors: api.fieldErrors ?? {},
+        requestId: api.requestId ?? '',
+        retryable: api.retryable ?? status >= 500,
+        details: api.details ?? {},
+      });
+    }
+    return new Error(`${fallback}: ${status}`);
+  }
+
+  /**
    * #1633 — relee del servidor UNA familia (su ensamble con receta y los
    * juegos de sus alturas) para recuperarse de un 412 sin recargar todo el
    * catálogo: sólo esas entidades renuevan su versión en caché, así que los

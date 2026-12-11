@@ -187,6 +187,16 @@ export interface WorkspaceRepository {
     agregadoId: string,
     req: import('./openapi/generated/types').HardwareKitSystemUpdateRequest,
   ): Promise<import('./openapi/generated/types').HardwareKitSystemUpdated>;
+  /** #1633 «Quitar altura»: ¿se puede quitar? (server mode only). */
+  checkHardwareKitSystemHeightRemoval?(
+    agregadoId: string,
+    kitHardwareId: string,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemHeightRemovalCheck>;
+  /** #1633 «Quitar altura»: variante, juego y selector, en una transacción (server mode only). */
+  removeHardwareKitSystemHeight?(
+    agregadoId: string,
+    kitHardwareId: string,
+  ): Promise<import('./openapi/generated/types').HardwareKitSystemHeightRemoved>;
   /** #1633: relee una familia (ensamble + juegos) tras un 412 (server mode only). */
   refreshHardwareKitSystem?(
     agregadoId: string,

@@ -121,6 +121,8 @@ type CatalogStore interface {
 	// concurrent creations of the same catalog code (sorted input).
 	LockCatalogCodes(ctx context.Context, sortedCodes []string) error
 	LockHardwareForUpdate(ctx context.Context, ids []string) (map[string]int64, error)
+	// CheckHeightRemoval (#1633 «Quitar altura»): what pins a height's kit.
+	CheckHeightRemoval(ctx context.Context, agregadoID, kitID string) (*storage.HeightRemovalCheck, error)
 	UpdateHardware(ctx context.Context, id string, expectedVersion int64, h *domain.Hardware) error
 	DeactivateHardware(ctx context.Context, id string, expectedVersion int64) error
 	// #1615: physical delete with the unified guard.

@@ -234,6 +234,10 @@ func (s *stubStore) LockCatalogCodes(context.Context, []string) error {
 	return nil
 }
 
+func (s *stubStore) CheckHeightRemoval(context.Context, string, string) (*storage.HeightRemovalCheck, error) {
+	return &storage.HeightRemovalCheck{}, nil
+}
+
 func (s *stubStore) LockHardwareForUpdate(context.Context, []string) (map[string]int64, error) {
 	return map[string]int64{}, nil
 }

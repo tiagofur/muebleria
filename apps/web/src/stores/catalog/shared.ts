@@ -89,6 +89,16 @@ export interface ApiCatalogDeps {
     agregadoId: string,
     req: import('@granete/storage').HardwareKitSystemUpdateRequest,
   ) => Promise<import('@granete/storage').HardwareKitSystemUpdated>;
+  /** #1633 «Quitar altura»: veredicto previo (se puede / razón). */
+  readonly checkHardwareKitSystemHeightRemoval?: (
+    agregadoId: string,
+    kitHardwareId: string,
+  ) => Promise<import('@granete/storage').HardwareKitSystemHeightRemovalCheck>;
+  /** #1633 «Quitar altura»: variante, juego y selector, en una transacción. */
+  readonly removeHardwareKitSystemHeight?: (
+    agregadoId: string,
+    kitHardwareId: string,
+  ) => Promise<import('@granete/storage').HardwareKitSystemHeightRemoved>;
   /** #1633: relee una familia (ensamble + juegos) tras un 412. */
   readonly refreshHardwareKitSystem?: (
     agregadoId: string,
@@ -183,6 +193,13 @@ export interface ApiCatalogDeps {
 
 /** #1596 alcance 10: una altura nueva para un sistema EXISTENTE (decisión 8). */
 /** #1633: resultado de «Editar familia»; los demás errores se lanzan. */
+/** #1633 «Quitar altura»: veredicto previo. */
+export type DrawerFamilyHeightRemovalCheck = { readonly removable: boolean; readonly reason?: string };
+/** #1633 «Quitar altura»: `blocked` = algo la usa; `stale` = la familia cambió. */
+export type RemoveDrawerFamilyHeightResult =
+  | { readonly status: 'removed' }
+  | { readonly status: 'stale'; readonly message: string }
+  | { readonly status: 'blocked'; readonly message: string };
 export type EditDrawerFamilyResult = { readonly status: 'saved' } | { readonly status: 'stale'; readonly message: string };
 
 export interface AddSystemHeightRequest {
@@ -251,6 +268,9 @@ export interface CatalogStoreDeps {
   readonly addHardwareKitSystemHeight?: ApiCatalogDeps['addHardwareKitSystemHeight'];
   /** #1633 «Editar familia» (servidor). */
   readonly updateHardwareKitSystem?: ApiCatalogDeps['updateHardwareKitSystem'];
+  /** #1633 «Quitar altura» (servidor). */
+  readonly checkHardwareKitSystemHeightRemoval?: ApiCatalogDeps['checkHardwareKitSystemHeightRemoval'];
+  readonly removeHardwareKitSystemHeight?: ApiCatalogDeps['removeHardwareKitSystemHeight'];
   /** #1633: relectura de una familia tras un 412. */
   readonly refreshHardwareKitSystem?: ApiCatalogDeps['refreshHardwareKitSystem'];
 }
@@ -307,6 +327,10 @@ export interface CatalogState {
   readonly editDrawerFamily: (edit: import('@granete/domain').DrawerFamilyEdit) => Promise<EditDrawerFamilyResult>;
   /** #1633: trae la familia fresca del servidor (botón «Recargar» del 412). */
   readonly refreshDrawerFamily: (agregadoId: string) => Promise<void>;
+  /** #1633 «Quitar altura»: ¿se puede? (en guest siempre; sin cotizaciones que lo impidan). */
+  readonly checkDrawerFamilyHeightRemoval: (agregadoId: string, kitHardwareId: string) => Promise<DrawerFamilyHeightRemovalCheck>;
+  /** #1633 «Quitar altura»: quita variante, juego y selector. */
+  readonly removeDrawerFamilyHeight: (agregadoId: string, kitHardwareId: string) => Promise<RemoveDrawerFamilyHeightResult>;
 
   // --- Ambient materials (presentation-only: finishes & scene textures) ---
   /** K1 #1032: settle promises so screens can await the save. */
