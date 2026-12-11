@@ -7,7 +7,7 @@
  * «Añadir altura» reusa el flujo transaccional existente.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Box, Check, CircleAlert, Star } from 'lucide-react';
 import type { DrawerFamilySummary } from '@granete/domain';
 import { EmptyState } from '../../../common';
@@ -44,12 +44,37 @@ function FamilyDetail({
   onBack,
   onOpenHardware,
   onAddHeight,
+  onConfirmLabels,
 }: {
   readonly family: DrawerFamilySummary;
   readonly onBack: () => void;
   readonly onOpenHardware: (hardwareId: string) => void;
   readonly onAddHeight?: () => void;
+  readonly onConfirmLabels?: () => Promise<void>;
 }): ReactNode {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [confirmedNote, setConfirmedNote] = useState<string | null>(null);
+  const toConfirm = family.heights.filter((h) => h.labelDerived && !h.needsLabel).map((h) => h.label);
+  const unnamed = family.heights.filter((h) => h.needsLabel).length;
+
+  const confirmLabels = async () => {
+    if (!onConfirmLabels) return;
+    setConfirming(true);
+    setConfirmError(null);
+    try {
+      await onConfirmLabels();
+      setConfirmedNote(`Etiquetas guardadas como dato: ${toConfirm.join(', ')}.`);
+      // El botón desaparece al confirmar: el foco no se pierde en el body.
+      titleRef.current?.focus();
+    } catch {
+      setConfirmError('No se pudieron guardar las etiquetas. Revisá tu conexión e intentá de nuevo.');
+    } finally {
+      setConfirming(false);
+    }
+  };
+
   return (
     <section className="drawer-family__detail" aria-labelledby="drawer-family-detail-title" data-testid="drawer-family-detail">
       {/* #1643: ficha densa — el back-link convive con el bloque de identidad
@@ -60,7 +85,9 @@ function FamilyDetail({
           <ArrowLeft size={14} aria-hidden /> Familias
         </button>
         <div className="drawer-family__identity">
-          <h3 id="drawer-family-detail-title" className="drawer-family__title">{family.name}</h3>
+          <h3 id="drawer-family-detail-title" className="drawer-family__title" ref={titleRef} tabIndex={-1}>
+            {family.name}
+          </h3>
           <p className="drawer-family__meta">
             {[family.brand, family.line, family.code].filter(Boolean).join(' · ')}
           </p>
@@ -96,6 +123,46 @@ function FamilyDetail({
         ) : null}
       </div>
 
+      {toConfirm.length > 0 || unnamed > 0 || confirmError || confirmedNote ? (
+        <div className="drawer-family__labels" data-testid="drawer-family-labels">
+          {toConfirm.length > 0 ? (
+            <>
+              <p className="drawer-family__labels-text">
+                {toConfirm.length === 1
+                  ? `La altura ${toConfirm[0]} muestra una etiqueta deducida de su medida Blum.`
+                  : `Las alturas ${toConfirm.join(', ')} muestran etiquetas deducidas de su medida Blum.`}{' '}
+                Confirmalas para guardarlas como dato: así no dependen de la medida.
+              </p>
+              {onConfirmLabels ? (
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  onClick={() => void confirmLabels()}
+                  disabled={confirming}
+                  data-testid="drawer-family-confirm-labels"
+                >
+                  {confirming ? 'Guardando…' : 'Confirmar etiquetas'}
+                </button>
+              ) : null}
+            </>
+          ) : null}
+          {unnamed > 0 ? (
+            <p className="drawer-family__labels-text drawer-family__warn" data-testid="drawer-family-unnamed">
+              {unnamed === 1 ? 'Una altura no tiene etiqueta' : `${unnamed} alturas no tienen etiqueta`}: se muestra su
+              medida. Nombrala desde la ficha de su juego.
+            </p>
+          ) : null}
+          {confirmError ? (
+            <p className="drawer-family__labels-text drawer-family__error" role="alert" data-testid="drawer-family-confirm-error">
+              {confirmError}
+            </p>
+          ) : null}
+          <p className="drawer-family__labels-text" role="status" data-testid="drawer-family-confirmed">
+            {confirmedNote ?? ''}
+          </p>
+        </div>
+      ) : null}
+
       <div className="drawer-family__matrix-wrap">
         <table className="drawer-family__matrix" data-testid="drawer-family-matrix">
           <caption className="visually-hidden">Alturas e insertos de {family.name}</caption>
@@ -124,7 +191,20 @@ function FamilyDetail({
                 <th scope="row">
                   <span className="drawer-family__height-label">{h.label}</span>
                   <span className="drawer-family__height-mm">{h.khMinMm} mm</span>
-                  {h.labelDerived ? (
+                  {h.backHeightMm ? (
+                    <span className="drawer-family__height-mm" data-testid={`drawer-family-back-${h.label}`}>
+                      Trasera {h.backHeightMm} mm
+                    </span>
+                  ) : null}
+                  {h.needsLabel ? (
+                    <span
+                      className="drawer-family__derived"
+                      title="Esta altura no tiene etiqueta y su medida no es una altura Blum conocida."
+                      data-testid={`drawer-family-unlabeled-${h.label}`}
+                    >
+                      Sin etiqueta
+                    </span>
+                  ) : h.labelDerived ? (
                     <span
                       className="drawer-family__derived"
                       title="Esta altura se guardó antes de que la etiqueta fuera un dato: la letra se deduce de la medida Blum."
@@ -221,12 +301,15 @@ export function DrawerFamiliesView({
   families,
   onOpenHardware,
   onAddHeight,
+  onConfirmLabels,
   onCreateFamily,
 }: {
   readonly families: readonly DrawerFamilySummary[];
   readonly onOpenHardware: (hardwareId: string) => void;
   /** Ausente sin permiso de edición: la acción se oculta. */
   readonly onAddHeight?: (agregadoId: string) => void;
+  /** #1633: persiste las etiquetas deducidas; rechaza si no se guardó. */
+  readonly onConfirmLabels?: (agregadoId: string) => Promise<void>;
   readonly onCreateFamily?: () => void;
 }): ReactNode {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -239,6 +322,7 @@ export function DrawerFamiliesView({
         onBack={() => setSelectedId(null)}
         onOpenHardware={onOpenHardware}
         onAddHeight={onAddHeight ? () => onAddHeight(selected.agregadoId) : undefined}
+        onConfirmLabels={onConfirmLabels ? () => onConfirmLabels(selected.agregadoId) : undefined}
       />
     );
   }

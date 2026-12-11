@@ -179,6 +179,8 @@ export interface AddSystemHeightRequest {
   readonly heightCode: string; // #1633: etiqueta de altura
     /** #1633: altura interior mínima de la altura nueva (dato, no la tabla Blum). */
     readonly khMinMm: number;
+  /** #1633: altura de la trasera (mm), opcional e informativa. */
+  readonly backHeightMm?: number;
   readonly kitCostPerUnit: number;
   readonly widthMm: number;
   readonly depthMm: number;

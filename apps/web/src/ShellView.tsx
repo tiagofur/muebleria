@@ -300,6 +300,7 @@ export interface ShellViewCtx {
     readonly heightCode: string; // #1633: etiqueta de altura
     /** #1633: altura interior mínima de la altura nueva (dato, no la tabla Blum). */
     readonly khMinMm: number;
+    readonly backHeightMm?: number;
     readonly kitCostPerUnit: number;
     readonly widthMm: number;
     readonly depthMm: number;
@@ -547,7 +548,7 @@ export interface ShellViewCtx {
   readonly structures: readonly Structure[];
   readonly suppliers: Supplier[] | null;
   readonly toggleComponentActive: (id: string) => void;
-  readonly updateAgregado: (item: Agregado) => void;
+  readonly updateAgregado: (item: Agregado) => void | Promise<void>;
   readonly updateAmbientCategory: (id: string, draft: CategoryDraft) => void;
   readonly updateAmbientMaterial: (id: string, draft: AmbientMaterialDraft) => Promise<void>;
   readonly updateCategory: (id: string, draft: CategoryDraft) => void;

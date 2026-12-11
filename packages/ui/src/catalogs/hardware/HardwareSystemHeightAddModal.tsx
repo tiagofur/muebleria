@@ -58,6 +58,8 @@ export interface HardwareSystemHeightAddModalProps {
     readonly heightCode: string; // #1633: etiqueta de altura
     /** #1633: altura interior mínima de la altura nueva (dato, no la tabla Blum). */
     readonly khMinMm: number;
+    /** #1633: altura de la trasera (mm), opcional e informativa. */
+    readonly backHeightMm?: number;
     readonly kitCostPerUnit: number;
     readonly widthMm: number;
     readonly depthMm: number;
@@ -110,6 +112,7 @@ export function HardwareSystemHeightAddModal({
   const [heightCode, setHeightCode] = useState<string>('');
   const [khMinMm, setKhMinMm] = useState('');
   const [cost, setCost] = useState('0');
+  const [backMm, setBackMm] = useState('');
   const [widthMm, setWidthMm] = useState(String(agregado.externalDims?.width ?? ''));
   const [depthMm, setDepthMm] = useState(String(agregado.externalDims?.depth ?? ''));
   const [files, setFiles] = useState<Record<string, File>>({});
@@ -142,6 +145,9 @@ export function HardwareSystemHeightAddModal({
           : null;
   // El precio no desmonta insertos ni diseños: sólo bloquea el envío.
   const priceProblem: string | null = num(cost) >= 0 ? null : 'El precio del juego no puede ser negativo.';
+  // #1633: la trasera es opcional; si se escribe, mayor que 0.
+  const backProblem: string | null =
+    backMm.trim() === '' || num(backMm) > 0 ? null : 'La altura de trasera tiene que ser mayor que 0 mm (o dejala vacía).';
   const height = useMemo(
     () => (label && slug && kh > 0 && !labelProblem && !khProblem ? { code: label, khMinMm: kh } : undefined),
     [label, slug, kh, labelProblem, khProblem],
@@ -210,7 +216,7 @@ export function HardwareSystemHeightAddModal({
     // insertoCode depende de kitCode, ya en la lista.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [height, planned, kitCode, insertos, systemCode, slug, existingHardwareCodes, existingGroupCodes]);
-  const blockingProblem = priceProblem ?? insertoPriceProblem ?? codeProblem;
+  const blockingProblem = priceProblem ?? backProblem ?? insertoPriceProblem ?? codeProblem;
   const heightProblem = labelProblem ?? khProblem ?? blockingProblem;
 
   const wizard = useKitWizardRun<unknown>({
@@ -220,6 +226,7 @@ export function HardwareSystemHeightAddModal({
       setHeightCode('');
       setKhMinMm('');
       setCost('0');
+      setBackMm('');
       setWidthMm(String(agregado.externalDims?.width ?? ''));
       setDepthMm(String(agregado.externalDims?.depth ?? ''));
       setFiles({});
@@ -289,6 +296,7 @@ export function HardwareSystemHeightAddModal({
         agregadoId: agregado.id,
         heightCode: height.code,
         khMinMm: height.khMinMm,
+        ...(backMm.trim() !== '' ? { backHeightMm: num(backMm) } : {}),
         kitCostPerUnit: num(cost) || 0,
         widthMm: num(widthMm),
         depthMm: num(depthMm),
@@ -359,6 +367,18 @@ export function HardwareSystemHeightAddModal({
                 value={khMinMm}
                 onChange={(e) => setKhMinMm(e.target.value)}
                 data-testid="hardware-system-height-kh"
+              />
+            </label>
+            <label className="catalog-form__field">
+              <span>Altura de trasera (mm, opcional)</span>
+              <input
+                type="number"
+                min={0}
+                step="0.5"
+                value={backMm}
+                onChange={(e) => setBackMm(e.target.value)}
+                aria-invalid={backProblem ? true : undefined}
+                data-testid="hardware-system-height-back"
               />
             </label>
           </div>

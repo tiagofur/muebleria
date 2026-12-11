@@ -692,14 +692,23 @@ muestra sus alturas, sus insertos y su estado: **Completa** o **Le falta:**
 cruza alturas e insertos: cada celda dice si el inserto está disponible en
 esa altura, cuál es **Por defecto**, y si le falta precio o diseño. Un
 precio en 0 cuenta como **Falta precio** (si un inserto es realmente
-gratis, la familia seguirá marcándolo). Las alturas guardadas antes de que
-la etiqueta fuera un dato muestran **Etiqueta deducida** (la letra sale de
-la medida Blum). Cada juego o inserto abre su ficha.
+gratis, la familia seguirá marcándolo). Si la altura declara su trasera,
+se ve debajo de la medida («Trasera 167 mm»). Cada juego o inserto abre su
+ficha.
+
+**Etiquetas deducidas:** las alturas guardadas antes de que la etiqueta
+fuera un dato muestran **Etiqueta deducida** (la letra sale de la medida
+Blum). **Confirmar etiquetas** las guarda como dato, sin tocar medidas,
+precios ni traseras; desde ese momento la etiqueta ya no depende de la
+medida. Una altura cuya medida no es Blum aparece **Sin etiqueta**: se
+nombra desde la ficha de su juego.
 
 **Añadir una altura después:** desde la familia (**Añadir altura**) o desde
 la ficha de cualquier juego de la familia (**Añadir altura a la familia**).
 Se escribe la etiqueta y la altura interior mínima (o se usa el atajo con
-las alturas Blum que le faltan), el precio y, si querés, sus insertos —en
+las alturas Blum que le faltan), la altura de la trasera si la querés
+declarar (informativa; si se escribe, mayor que 0), el precio y, si
+querés, sus insertos —en
 **cualquier** altura—. La app avisa antes de subir nada si la etiqueta o la
 medida ya existen, o si un código generado choca o supera 50 caracteres.
 
