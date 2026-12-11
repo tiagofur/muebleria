@@ -40,6 +40,8 @@ function list(overrides: Record<string, unknown> = {}) {
     emailDeliveryAvailable: true,
     customerEmailAvailable: true,
     customerEmail: 'ana@cliente.test',
+    customerWhatsappAvailable: true,
+    customerPhone: '+52 55 1234 5678',
     ...overrides,
   };
 }
@@ -89,11 +91,11 @@ describe('CustomerNoticesPanel (#1691)', () => {
 
     const card = await screen.findByTestId('customer-notice-pending-order_ready');
     expect(within(card).getByText(/Todas las unidades embaladas · 10 dic 2026/)).toBeTruthy();
-    fireEvent.click(within(card).getByRole('button', { name: 'Ver el email' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Ver el mensaje' }));
     expect(within(card).getByText('Tu pedido de Cocina Norte está listo')).toBeTruthy();
-    expect(within(card).getByRole('button', { name: 'Ocultar el email' }).getAttribute('aria-expanded')).toBe('true');
+    expect(within(card).getByRole('button', { name: 'Ocultar el mensaje' }).getAttribute('aria-expanded')).toBe('true');
 
-    fireEvent.click(within(card).getByRole('button', { name: 'Enviar aviso' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Enviar por email' }));
     await waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]).toContain(`/customer-notices/${READY}:send`);
     expect(keys[0]).toMatch(/^customer-notice-send-/);
@@ -102,19 +104,19 @@ describe('CustomerNoticesPanel (#1691)', () => {
     await waitFor(() => expect(screen.queryByTestId('customer-notice-pending-order_ready')).toBeNull());
     // Focus goes to the next pending card's action.
     const next = screen.getByTestId('customer-notice-pending-installation_scheduled');
-    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('button', { name: 'Enviar aviso' })));
+    await waitFor(() => expect(document.activeElement).toBe(within(next).getByRole('button', { name: 'Enviar por email' })));
     expect(screen.getByTestId('customer-notices-badge').textContent).toBe('1');
   });
 
   it('blocks sending with a visible, announced reason', async () => {
     renderPanel(vi.fn(async () => json(200, list({ items: [pendingReady()], customerEmailAvailable: false, customerEmail: undefined }))));
-    const send = await screen.findByRole('button', { name: 'Enviar aviso' });
+    const send = await screen.findByRole('button', { name: 'Enviar por email' });
     expect((send as HTMLButtonElement).disabled).toBe(true);
     const reason = document.getElementById(send.getAttribute('aria-describedby') ?? '');
-    expect(reason?.textContent).toBe('El cliente no tiene email guardado. Agregalo en Clientes.');
+    expect(reason?.textContent).toBe('Email: El cliente no tiene email guardado. Agregalo en Clientes.');
     cleanup();
     renderPanel(vi.fn(async () => json(200, list({ items: [pendingReady()], emailDeliveryAvailable: false }))));
-    expect((await screen.findByTestId('customer-notice-send-blocked')).textContent).toBe('Este servidor todavía no envía correos.');
+    expect((await screen.findByTestId('customer-notice-send-blocked')).textContent).toBe('Email: Este servidor todavía no envía correos.');
   });
 
   it('shows a refused send and refreshes to the truth (stale milestone)', async () => {
@@ -127,7 +129,7 @@ describe('CustomerNoticesPanel (#1691)', () => {
       return json(200, list({ items: [pendingReady()] }));
     });
     renderPanel(fetchMock);
-    fireEvent.click(await screen.findByRole('button', { name: 'Enviar aviso' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar por email' }));
     expect((await screen.findByTestId('customer-notices-error')).textContent).toContain('ya no se cumple');
     await waitFor(() => expect(calls).toBeGreaterThan(1));
   });
@@ -222,6 +224,101 @@ describe('CustomerNoticesPanel (#1691)', () => {
     fail = false;
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByTestId('customer-notices-empty')).toBeTruthy();
+  });
+});
+
+describe('CustomerNoticesPanel — WhatsApp (#1691 fase 2)', () => {
+  const WA_URL = 'https://wa.me/525512345678?text=Hola%20Ana';
+
+  it('prepares the WhatsApp, offers it to open and counts it only after «Ya lo envié»', async () => {
+    let listed = list({ items: [pendingInstall()] });
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith(':prepare-whatsapp')) {
+        calls.push(`prepare:${new Headers(init?.headers).get('Idempotency-Key')}`);
+        const prepared = pendingInstall({
+          status: 'prepared', channel: 'whatsapp', recipient: '+525512345678', requestedAt: new Date().toISOString(),
+          whatsapp: { message: 'Hola Ana: instalamos el 18.', url: WA_URL },
+        });
+        listed = list({ items: [prepared] });
+        return json(200, { notice: prepared, whatsappUrl: WA_URL, message: 'Hola Ana: instalamos el 18.' });
+      }
+      if (url.endsWith(':confirm-whatsapp')) {
+        calls.push('confirm');
+        const sent = pendingInstall({
+          status: 'sent', channel: 'whatsapp', recipient: '+525512345678', sentAt: new Date().toISOString(), attempts: 1,
+          requestedAt: new Date().toISOString(), whatsapp: { message: 'Hola Ana: instalamos el 18.' },
+        });
+        listed = list({ items: [sent] });
+        return json(200, sent);
+      }
+      return json(200, listed);
+    });
+    renderPanel(fetchMock, undefined, true);
+
+    const card = await screen.findByTestId('customer-notice-pending-installation_scheduled');
+    // Email stays the primary; WhatsApp is the alternative.
+    expect(within(card).getByRole('button', { name: 'Enviar por email' }).className).toContain('btn--primary');
+    expect(within(card).getByRole('button', { name: 'Preparar WhatsApp' }).className).toContain('btn--secondary');
+    fireEvent.click(within(card).getByRole('button', { name: 'Preparar WhatsApp' }));
+    await waitFor(() => expect(calls[0]).toMatch(/^prepare:customer-notice-prepare-whatsapp-/));
+
+    const prepared = await screen.findByTestId('customer-notice-whatsapp');
+    expect(prepared.textContent).toContain('preparado para +525512345678');
+    expect(prepared.textContent).toContain('Hola Ana: instalamos el 18.');
+    const open = screen.getByRole('link', { name: 'Abrir WhatsApp' });
+    expect(open.getAttribute('href')).toBe(WA_URL);
+    expect(open.getAttribute('target')).toBe('_blank');
+    expect(open.getAttribute('rel')).toBe('noopener noreferrer');
+    // Still open: counted, and «Ya lo envié» is the only primary of the card.
+    expect(screen.getByTestId('customer-notices-badge').textContent).toBe('1');
+    const confirm = screen.getByRole('button', { name: 'Ya lo envié' });
+    expect(card.querySelectorAll('.btn--primary')).toHaveLength(1);
+    await waitFor(() => expect(document.activeElement).toBe(confirm));
+    expect(screen.queryByTestId('customer-notice-sent')).toBeNull();
+
+    fireEvent.click(confirm);
+    await waitFor(() => expect(calls).toContain('confirm'));
+    const row = await screen.findByTestId('customer-notice-sent');
+    expect(row.textContent).toContain('Enviado por WhatsApp (confirmado) · WhatsApp a +525512345678');
+    expect(screen.queryByTestId('customer-notices-badge')).toBeNull();
+    expect((screen.getByTestId('customer-notices-status')).textContent).toContain('confirmado como enviado');
+  });
+
+  it('makes WhatsApp the primary when email cannot go, and explains a phone without country code', async () => {
+    renderPanel(vi.fn(async () => json(200, list({ items: [pendingReady()], emailDeliveryAvailable: false }))));
+    const card = await screen.findByTestId('customer-notice-pending-order_ready');
+    expect(within(card).getByRole('button', { name: 'Preparar WhatsApp' }).className).toContain('btn--primary');
+    expect((within(card).getByRole('button', { name: 'Enviar por email' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(card.querySelectorAll('.btn--primary')).toHaveLength(1);
+    cleanup();
+
+    renderPanel(vi.fn(async () => json(200, list({ items: [pendingReady()], customerWhatsappAvailable: false, customerPhone: '55 1234 5678' }))));
+    const wa = await screen.findByRole('button', { name: 'Preparar WhatsApp' });
+    expect((wa as HTMLButtonElement).disabled).toBe(true);
+    expect(document.getElementById(wa.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'WhatsApp: El teléfono del cliente no tiene código de país (por ejemplo +52 …). Corregilo en Clientes.',
+    );
+  });
+
+  it('a prepared notice can still go by email instead', async () => {
+    const prepared = pendingReady({
+      status: 'prepared', channel: 'whatsapp', recipient: '+525512345678', requestedAt: new Date().toISOString(),
+      whatsapp: { message: 'Hola', url: WA_URL },
+    });
+    const sends: string[] = [];
+    renderPanel(vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith(':send')) {
+        sends.push(String(input));
+        return json(200, pendingReady({ status: 'queued', recipient: 'ana@cliente.test', requestedAt: new Date().toISOString(), attempts: 1 }));
+      }
+      return json(200, list({ items: [prepared] }));
+    }));
+    const email = await screen.findByRole('button', { name: 'Enviar por email' });
+    expect(email.className).toContain('btn--ghost');
+    fireEvent.click(email);
+    await waitFor(() => expect(sends).toHaveLength(1));
   });
 });
 

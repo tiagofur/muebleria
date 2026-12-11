@@ -497,7 +497,7 @@ Installed de todas las unidades no equivale automáticamente a project_closed. L
 
 Fotos/documentos finales y facturación futura no deben inventarse como gates actuales. Warranty puede seguir entrega/cierre según política; #683 añade procedencia exacta de refabricación sin reconstruir el módulo.
 
-### Avisos al cliente (#1691, IMPLEMENTADO backend fase 1 — email)
+### Avisos al cliente (#1691, IMPLEMENTADO — email y WhatsApp prellenado)
 
 Dos hechos reales preparan un aviso **pendiente**. Ninguno envía nada por sí solo: el vendedor lo envía con un clic. Los hechos son:
 - **Pedido listo:** la transición a «todas las unidades en `packaged` o un estado físico posterior».
@@ -506,12 +506,17 @@ Dos hechos reales preparan un aviso **pendiente**. Ninguno envía nada por sí s
 Reglas:
 - **Detección:** la hace un trigger de `projects` en el servidor (migración 000200), en cualquier camino de escritura. Lo escriba quien lo escriba (por ejemplo, la fábrica al embalar), el aviso pertenece a la organización que le vende al cliente: `COALESCE(sales_organization_id, organization_id)`.
 - **Un aviso por hito:** cada (obra, hito, clave) tiene un solo aviso. Activar los avisos más tarde no crea avisos de hitos viejos.
-- **Reagenda:** una fecha que cambia antes del envío deja el aviso anterior en `superseded`.
+- **Reagenda:** una fecha que cambia antes del envío deja el aviso anterior (pendiente, preparado o fallido) en `superseded`.
 - **Envío:**
   - El email sale por el outbox, con la plantilla editable del taller.
   - «Enviado» significa que el servidor SMTP lo aceptó.
   - Antes de enviar, se verifica que el hito todavía se cumpla.
-- **Pendiente:** la UI (Ajustes y pestaña de la obra) y el WhatsApp prellenado (fase 2).
+- **WhatsApp (fase 2, migración 000201):**
+  - «Preparar WhatsApp» arma el mensaje con el cuerpo de la plantilla y lo sella con el teléfono internacional guardado del cliente (con `+` o `00`; el código de país nunca se adivina). El aviso queda `prepared` y la UI abre `wa.me` con el mensaje prellenado.
+  - Sólo «Ya lo envié» lo deja `sent`: `sent_at` es la confirmación y `confirmed_by` quién confirmó. Sin confirmación no cuenta como enviado.
+  - Un aviso preparado sigue abierto: se puede volver a preparar, enviar por email en su lugar, descartar, y lo alcanzan la reagenda y el «no avisar a este cliente».
+  - El *down* de 000201 se niega si existe historia de WhatsApp (no es representable en el esquema sólo email).
+- **UI:** Ajustes › General y Comercial › «Avisos al cliente» y Herramientas › «Avisos al cliente» de la obra (ver `docs/design.md` §6.2 y §6.10).
 
 ---
 

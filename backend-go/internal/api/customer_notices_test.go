@@ -316,3 +316,118 @@ func TestPreviewCustomerNoticeTemplate(t *testing.T) {
 		t.Fatalf("invalid preview status=%d body=%s", w.Code, w.Body.String())
 	}
 }
+
+// #1691 fase 2: WhatsApp prellenado con confirmación.
+
+func TestPrepareCustomerNoticeWhatsAppSealsTheBodyForTheStoredPhone(t *testing.T) {
+	store := cnStore()
+	store.customerNotices.project.CustomerPhone = "+52 (55) 1234-5678"
+	w := httptest.NewRecorder()
+	cnServer(store).HandlePrepareProjectCustomerNoticeWhatsApp(w, cnRequest(http.MethodPost, "/x", "", cnReadyID))
+	if w.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+	}
+	cmd := store.customerNotices.prepared[0]
+	want := "Ana López, ya está listo Cocina <Norte> (desde el 10 de diciembre de 2026)"
+	if cmd.Recipient != "+525512345678" || cmd.Message != want || cmd.NoticeID != cnReadyID {
+		t.Fatalf("command: %+v", cmd)
+	}
+	var out openapi.PreparedCustomerNoticeWhatsApp
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(out.WhatsappUrl, "https://wa.me/525512345678?text=") || strings.Contains(out.WhatsappUrl, "+") || out.Message != want {
+		t.Fatalf("link: %q / %q", out.WhatsappUrl, out.Message)
+	}
+	n := out.Notice
+	if n.Status != "prepared" || n.Channel != "whatsapp" || n.Whatsapp == nil || n.Whatsapp.Message != want ||
+		n.Whatsapp.URL == nil || *n.Whatsapp.URL != out.WhatsappUrl || n.SentAt != nil {
+		t.Fatalf("notice: %+v", n)
+	}
+	// A prepared notice can still go by email instead (it is still open).
+	if n.Email == nil || n.Email.Subject != "Tu pedido de Cocina <Norte> está listo" {
+		t.Fatalf("prepared notice keeps the email it would send: %+v", n.Email)
+	}
+}
+
+func TestPrepareCustomerNoticeWhatsAppRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		phone    string
+		noticeID string
+		err      error
+		status   int
+		code     openapi.ApiErrorCode
+		reason   string
+	}{
+		{"phone without country code", "55 1234 5678", cnReadyID, nil, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNoRecipient, "no_phone"},
+		{"no phone", "", cnReadyID, nil, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNoRecipient, "no_phone"},
+		{"already sent", "+525512345678", cnSentID, nil, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeNotSendable, "not_sendable"},
+		{"stale milestone", "+525512345678", cnReadyID, storage.ErrCustomerNoticeMilestoneStale, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeMilestoneStale, "milestone_stale"},
+		{"disabled", "+525512345678", cnReadyID, storage.ErrCustomerNoticeDisabled, http.StatusConflict, openapi.ApiErrorCodeCustomerNoticeDisabled, "disabled"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := cnStore()
+			store.customerNotices.project.CustomerPhone = tc.phone
+			store.customerNotices.requestErr = tc.err
+			w := httptest.NewRecorder()
+			// WhatsApp never needs SMTP.
+			s := cnServer(store)
+			s.EmailDelivery = nil
+			s.HandlePrepareProjectCustomerNoticeWhatsApp(w, cnRequest(http.MethodPost, "/x", "", tc.noticeID))
+			if w.Code != tc.status {
+				t.Fatalf("status=%d body=%s", w.Code, w.Body.String())
+			}
+			e := cnAPIError(t, w)
+			if e.Code != tc.code || e.Details["reason"] != tc.reason {
+				t.Fatalf("error: %+v", e)
+			}
+		})
+	}
+}
+
+func TestConfirmCustomerNoticeWhatsAppOnlyAfterPrepare(t *testing.T) {
+	store := cnStore()
+	store.customerNotices.project.CustomerPhone = "+525512345678"
+	s := cnServer(store)
+
+	// Confirming before preparing is refused: nothing was sent.
+	w := httptest.NewRecorder()
+	s.HandleConfirmProjectCustomerNoticeWhatsApp(w, cnRequest(http.MethodPost, "/x", "", cnReadyID))
+	if w.Code != http.StatusConflict || cnAPIError(t, w).Details["reason"] != "not_confirmable" {
+		t.Fatalf("confirm before prepare: %d %s", w.Code, w.Body.String())
+	}
+
+	w = httptest.NewRecorder()
+	s.HandlePrepareProjectCustomerNoticeWhatsApp(w, cnRequest(http.MethodPost, "/x", "", cnReadyID))
+	if w.Code != http.StatusOK {
+		t.Fatalf("prepare: %d %s", w.Code, w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	s.HandleConfirmProjectCustomerNoticeWhatsApp(w, cnRequest(http.MethodPost, "/x", "", cnReadyID))
+	if w.Code != http.StatusOK {
+		t.Fatalf("confirm: %d %s", w.Code, w.Body.String())
+	}
+	var n openapi.CustomerNotice
+	_ = json.Unmarshal(w.Body.Bytes(), &n)
+	// Sent: the message stays in the history, without a link to reopen.
+	if n.Status != "sent" || n.Channel != "whatsapp" || n.Whatsapp == nil || n.Whatsapp.URL != nil || n.Email != nil {
+		t.Fatalf("sent notice: %+v", n)
+	}
+
+	// The list tells the UI whether the stored phone is usable.
+	w = httptest.NewRecorder()
+	s.HandleListProjectCustomerNotices(w, cnRequest(http.MethodGet, "/x", "", ""))
+	var list openapi.CustomerNoticeList
+	_ = json.Unmarshal(w.Body.Bytes(), &list)
+	if !list.CustomerWhatsappAvailable || list.CustomerPhone == nil || *list.CustomerPhone != "+525512345678" {
+		t.Fatalf("list: %+v", list)
+	}
+	store.customerNotices.project.CustomerPhone = "5512345678"
+	w = httptest.NewRecorder()
+	s.HandleListProjectCustomerNotices(w, cnRequest(http.MethodGet, "/x", "", ""))
+	_ = json.Unmarshal(w.Body.Bytes(), &list)
+	if list.CustomerWhatsappAvailable {
+		t.Fatalf("a phone without country code is not usable for WhatsApp")
+	}
+}

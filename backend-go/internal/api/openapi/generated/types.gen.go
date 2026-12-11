@@ -427,6 +427,7 @@ type CustomerNotice struct {
 	Channel          string                  `json:"channel"`
 	Recipient        *string                 `json:"recipient,omitempty"`
 	Email            *CustomerNoticeRendered `json:"email,omitempty"`
+	Whatsapp         *CustomerNoticeWhatsapp `json:"whatsapp,omitempty"`
 	RequestedAt      *string                 `json:"requestedAt,omitempty"`
 	Attempts         int64                   `json:"attempts"`
 	SentAt           *string                 `json:"sentAt,omitempty"`
@@ -436,12 +437,25 @@ type CustomerNotice struct {
 }
 
 type CustomerNoticeList struct {
-	Items                  []CustomerNotice `json:"items"`
-	OrganizationEnabled    bool             `json:"organizationEnabled"`
-	ProjectEnabled         bool             `json:"projectEnabled"`
-	EmailDeliveryAvailable bool             `json:"emailDeliveryAvailable"`
-	CustomerEmailAvailable bool             `json:"customerEmailAvailable"`
-	CustomerEmail          *string          `json:"customerEmail,omitempty"`
+	Items                     []CustomerNotice `json:"items"`
+	OrganizationEnabled       bool             `json:"organizationEnabled"`
+	ProjectEnabled            bool             `json:"projectEnabled"`
+	EmailDeliveryAvailable    bool             `json:"emailDeliveryAvailable"`
+	CustomerEmailAvailable    bool             `json:"customerEmailAvailable"`
+	CustomerEmail             *string          `json:"customerEmail,omitempty"`
+	CustomerWhatsappAvailable bool             `json:"customerWhatsappAvailable"`
+	CustomerPhone             *string          `json:"customerPhone,omitempty"`
+}
+
+type CustomerNoticeWhatsapp struct {
+	Message string  `json:"message"`
+	URL     *string `json:"url,omitempty"`
+}
+
+type PreparedCustomerNoticeWhatsApp struct {
+	Notice      CustomerNotice `json:"notice"`
+	WhatsappUrl string         `json:"whatsappUrl"`
+	Message     string         `json:"message"`
 }
 
 type SetProjectCustomerNoticePreferenceRequest struct {

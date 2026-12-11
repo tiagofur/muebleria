@@ -6,7 +6,7 @@
 import { useMemo, type ReactNode } from 'react';
 import type { QueryKey } from '@tanstack/react-query';
 import { GraneteApiClient } from '@granete/storage';
-import { useCustomerNoticesQuery } from './customerNoticesQuery';
+import { isOpenNotice, useCustomerNoticesQuery } from './customerNoticesQuery';
 
 export interface CustomerNoticesBadgeProps {
   readonly baseUrl: string;
@@ -18,7 +18,7 @@ export interface CustomerNoticesBadgeProps {
 export function CustomerNoticesBadge({ baseUrl, token, projectId, queryKey }: CustomerNoticesBadgeProps): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const query = useCustomerNoticesQuery(api, token, projectId, queryKey);
-  const count = query.data?.items.filter((n) => n.status === 'pending').length ?? 0;
+  const count = query.data?.items.filter(isOpenNotice).length ?? 0;
   if (count === 0) return null;
   const label = count === 1 ? '1 aviso pendiente' : `${count} avisos pendientes`;
   return (

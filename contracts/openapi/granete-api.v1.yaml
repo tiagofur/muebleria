@@ -4409,7 +4409,7 @@
       "post": {
         "operationId": "sendProjectCustomerNotice",
         "summary": "Send a pending (or retry a failed) customer notice by email (#1691)",
-        "description": "Renders the organization's template with the stored customer, project and organization names and queues one email to the stored customer address in the same transaction; the notice becomes sent at the real SMTP acceptance or failed. Refusals: 409 CUSTOMER_NOTICE_NOT_SENDABLE (not pending/failed), CUSTOMER_NOTICE_DISABLED (off for the organization or project), CUSTOMER_NOTICE_MILESTONE_STALE (a unit left packaging or the date changed), CUSTOMER_NOTICE_NO_RECIPIENT, CUSTOMER_NOTICE_EMAIL_UNAVAILABLE. A retry reuses the same notice. Requires an Idempotency-Key.",
+        "description": "Renders the organization's template with the stored customer, project and organization names and queues one email to the stored customer address in the same transaction; the notice becomes sent at the real SMTP acceptance or failed. Refusals: 409 CUSTOMER_NOTICE_NOT_SENDABLE (not pending/prepared/failed), CUSTOMER_NOTICE_DISABLED (off for the organization or project), CUSTOMER_NOTICE_MILESTONE_STALE (a unit left packaging or the date changed), CUSTOMER_NOTICE_NO_RECIPIENT, CUSTOMER_NOTICE_EMAIL_UNAVAILABLE. A retry reuses the same notice. Requires an Idempotency-Key.",
         "parameters": [
           {
             "$ref": "#/components/parameters/ProjectId"
@@ -4462,7 +4462,7 @@
     "/projects/{projectId}/customer-notices/{customerNoticeId}:dismiss": {
       "post": {
         "operationId": "dismissProjectCustomerNotice",
-        "summary": "Dismiss a pending or failed customer notice (#1691)",
+        "summary": "Dismiss a pending, prepared or failed customer notice (#1691)",
         "description": "The notice stays in the history as dismissed. Anything else answers 409 CUSTOMER_NOTICE_NOT_SENDABLE. Requires an Idempotency-Key.",
         "parameters": [
           {
@@ -4484,6 +4484,114 @@
         "responses": {
           "200": {
             "description": "The dismissed notice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerNotice"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices/{customerNoticeId}:prepare-whatsapp": {
+      "post": {
+        "operationId": "prepareProjectCustomerNoticeWhatsApp",
+        "summary": "Prepare a customer notice for WhatsApp (#1691 fase 2)",
+        "description": "Renders the organization's template body with the stored names and seals it with the customer's stored international phone; answers the wa.me link with the message prefilled. The notice becomes prepared and only counts as sent after confirm-whatsapp. Re-preparing a prepared notice re-seals it. Refusals: 409 CUSTOMER_NOTICE_NOT_SENDABLE (not pending/prepared/failed), CUSTOMER_NOTICE_DISABLED, CUSTOMER_NOTICE_MILESTONE_STALE, CUSTOMER_NOTICE_NO_RECIPIENT (reason no_phone: the phone must carry its country code). Requires an Idempotency-Key.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "customerNoticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The prepared notice and its wa.me link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreparedCustomerNoticeWhatsApp"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "401": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "403": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "404": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/customer-notices/{customerNoticeId}:confirm-whatsapp": {
+      "post": {
+        "operationId": "confirmProjectCustomerNoticeWhatsApp",
+        "summary": "Confirm a prepared WhatsApp customer notice was sent (#1691 fase 2)",
+        "description": "The seller's «Ya lo envié»: the notice becomes sent with the confirmation as its real send moment and who confirmed it. Only a prepared WhatsApp notice whose milestone still holds: otherwise 409 CUSTOMER_NOTICE_NOT_SENDABLE (reason not_confirmable) or CUSTOMER_NOTICE_MILESTONE_STALE. Requires an Idempotency-Key.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "customerNoticeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sent notice",
             "content": {
               "application/json": {
                 "schema": {
@@ -10354,6 +10462,7 @@
             "type": "string",
             "enum": [
               "pending",
+              "prepared",
               "queued",
               "sent",
               "failed",
@@ -10364,7 +10473,8 @@
           "channel": {
             "type": "string",
             "enum": [
-              "email"
+              "email",
+              "whatsapp"
             ]
           },
           "recipient": {
@@ -10372,7 +10482,11 @@
           },
           "email": {
             "$ref": "#/components/schemas/CustomerNoticeRendered",
-            "description": "The email as sent (queued/sent/failed) or as it would be sent now (pending)."
+            "description": "The email as sent (queued/sent/failed) or as it would be sent now (pending/prepared/failed)."
+          },
+          "whatsapp": {
+            "$ref": "#/components/schemas/CustomerNoticeWhatsapp",
+            "description": "The WhatsApp message sealed by prepare (prepared, or sent after the seller's confirmation)."
           },
           "requestedAt": {
             "type": "string",
@@ -10385,7 +10499,7 @@
           "sentAt": {
             "type": "string",
             "format": "date-time",
-            "description": "The real SMTP acceptance."
+            "description": "The real SMTP acceptance, or the seller's «Ya lo envié» confirmation for WhatsApp."
           },
           "failureReason": {
             "type": "string"
@@ -10413,7 +10527,8 @@
           "organizationEnabled",
           "projectEnabled",
           "emailDeliveryAvailable",
-          "customerEmailAvailable"
+          "customerEmailAvailable",
+          "customerWhatsappAvailable"
         ],
         "properties": {
           "items": {
@@ -10435,6 +10550,50 @@
             "type": "boolean"
           },
           "customerEmail": {
+            "type": "string"
+          },
+          "customerWhatsappAvailable": {
+            "type": "boolean",
+            "description": "The customer's stored phone is an international number (+ or 00 prefix) usable for WhatsApp."
+          },
+          "customerPhone": {
+            "type": "string"
+          }
+        }
+      },
+      "CustomerNoticeWhatsapp": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "https://wa.me/<digits>?text=… while the notice is prepared."
+          }
+        }
+      },
+      "PreparedCustomerNoticeWhatsApp": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "notice",
+          "whatsappUrl",
+          "message"
+        ],
+        "properties": {
+          "notice": {
+            "$ref": "#/components/schemas/CustomerNotice"
+          },
+          "whatsappUrl": {
+            "type": "string",
+            "description": "https://wa.me/<digits>?text=… to open in the user's WhatsApp"
+          },
+          "message": {
             "type": "string"
           }
         }
