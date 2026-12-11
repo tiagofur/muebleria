@@ -21,6 +21,7 @@ import type {
 } from '@granete/domain';
 import {
   accessoryKitMemberHardwareIds,
+  confirmDrawerFamilyLabels,
   drawerFamilies,
   UNCATEGORIZED_FILTER,
   effectiveVariantLabel,
@@ -143,6 +144,7 @@ export interface HardwareCatalogProps {
     readonly heightCode: string; // #1633: etiqueta de altura
     /** #1633: altura interior mínima de la altura nueva (dato, no la tabla Blum). */
     readonly khMinMm: number;
+    readonly backHeightMm?: number;
     readonly kitCostPerUnit: number;
     readonly widthMm: number;
     readonly depthMm: number;
@@ -822,6 +824,16 @@ export function HardwareCatalog({
                 ? (agregadoId) => {
                     const agr = agregados.find((a) => a.id === agregadoId);
                     if (agr) setSystemHeightFor(agr);
+                  }
+                : undefined
+            }
+            onConfirmLabels={
+              canMutate && onUpdateAgregado
+                ? async (agregadoId) => {
+                    const agr = agregados.find((a) => a.id === agregadoId);
+                    const next = agr ? confirmDrawerFamilyLabels(agr).agregado : null;
+                    if (!next) return;
+                    await onUpdateAgregado(next);
                   }
                 : undefined
             }

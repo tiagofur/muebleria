@@ -89,6 +89,21 @@ describe('HardwareSystemHeightAddModal (#1625 → #1633)', () => {
     });
   });
 
+  it('#1633: la trasera es opcional; si se escribe, viaja y no puede ser 0', async () => {
+    const user = userEvent.setup();
+    const { onSubmit } = setup();
+    await user.type(screen.getByTestId('hardware-system-height-label'), 'Alta 186');
+    await user.type(screen.getByTestId('hardware-system-height-kh'), '186');
+    await user.type(screen.getByTestId('hardware-system-height-back'), '0');
+    expect(screen.getByTestId('hardware-system-height-back')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/La altura de trasera tiene que ser mayor que 0 mm/)).toBeInTheDocument();
+    await user.clear(screen.getByTestId('hardware-system-height-back'));
+    await user.type(screen.getByTestId('hardware-system-height-back'), '167');
+    await user.click(screen.getByTestId('hardware-system-height-submit'));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect((onSubmit.mock.calls[0] as unknown as [Record<string, unknown>])[0]).toMatchObject({ khMinMm: 186, backHeightMm: 167 });
+  });
+
   it('etiqueta o medida que ya tiene la familia: aviso y envío bloqueado', async () => {
     const user = userEvent.setup();
     const { onSubmit } = setup();

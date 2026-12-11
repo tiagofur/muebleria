@@ -25,8 +25,8 @@ const incomplete: DrawerFamilySummary = {
   guideDepthMm: 530,
   availableIn: [],
   heights: [
-    { label: 'M', khMinMm: 108, kit: { id: 'kit-m', code: 'SYS-M', name: 'M', costPerUnit: 420, designsMissing: 0, active: true }, selector: null, labelDerived: true },
-    { label: 'E', khMinMm: 209, kit: { id: 'kit-e', code: 'SYS-E', name: 'E', costPerUnit: 0, designsMissing: 1, active: true }, selector: { id: 'g', code: 'SYS_LATERAL_E', defaultNone: false }, labelDerived: false },
+    { label: 'M', khMinMm: 108, kit: { id: 'kit-m', code: 'SYS-M', name: 'M', costPerUnit: 420, designsMissing: 0, active: true }, selector: null, labelDerived: true, needsLabel: false, backHeightMm: 84 },
+    { label: 'E', khMinMm: 209, kit: { id: 'kit-e', code: 'SYS-E', name: 'E', costPerUnit: 0, designsMissing: 1, active: true }, selector: { id: 'g', code: 'SYS_LATERAL_E', defaultNone: false }, labelDerived: false, needsLabel: false },
   ],
   inserts: [{ key: 'GAL', label: 'Galería' }],
   cells: [
@@ -108,5 +108,61 @@ describe('DrawerFamiliesView (#1633 s2c-2)', () => {
   it('familyMissingText: juegos inexistentes y familia sin alturas', () => {
     expect(familyMissingText({ ...complete, missing: { kits: 2, designs: 0, prices: 0 } })).toBe('2 juego(s) inexistente(s) o inactivo(s)');
     expect(familyMissingText({ ...complete, heights: [] })).toBe('sin alturas');
+  });
+
+  describe('#1633 trasera y «Confirmar etiquetas»', () => {
+    const open = async (props: Partial<Parameters<typeof DrawerFamiliesView>[0]> = {}, family = incomplete) => {
+      const user = userEvent.setup();
+      render(<DrawerFamiliesView families={[family]} onOpenHardware={vi.fn()} {...props} />);
+      await user.click(screen.getByRole('button', { name: `Ver la familia ${family.name}` }));
+      return user;
+    };
+
+    it('muestra la trasera declarada en la fila de su altura', async () => {
+      await open();
+      expect(screen.getByTestId('drawer-family-back-M')).toHaveTextContent('Trasera 84 mm');
+      expect(screen.queryByTestId('drawer-family-back-E')).toBeNull();
+    });
+
+    it('confirma las etiquetas deducidas, anuncia el resultado y lleva el foco al título', async () => {
+      const onConfirm = vi.fn(async () => {});
+      const user = await open({ onConfirmLabels: onConfirm });
+      expect(screen.getByTestId('drawer-family-labels')).toHaveTextContent(
+        'La altura M muestra una etiqueta deducida de su medida Blum.',
+      );
+      await user.click(screen.getByRole('button', { name: 'Confirmar etiquetas' }));
+      expect(onConfirm).toHaveBeenCalledWith('agr');
+      expect(await screen.findByRole('status')).toHaveTextContent('Etiquetas guardadas como dato: M.');
+      expect(screen.getByRole('heading', { name: 'Cajón Sistema' })).toHaveFocus();
+    });
+
+    it('un guardado fallido deja la acción y explica el error', async () => {
+      const user = await open({ onConfirmLabels: vi.fn(async () => Promise.reject(new Error('x'))) });
+      await user.click(screen.getByRole('button', { name: 'Confirmar etiquetas' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('No se pudieron guardar las etiquetas.');
+      expect(screen.getByRole('button', { name: 'Confirmar etiquetas' })).toBeEnabled();
+    });
+
+    it('sin permiso no hay acción; una altura sin letra pide nombre y no se confirma', async () => {
+      const family: DrawerFamilySummary = {
+        ...incomplete,
+        heights: [
+          incomplete.heights[1]!,
+          { ...incomplete.heights[0]!, label: '150 mm', khMinMm: 150, needsLabel: true, backHeightMm: undefined },
+        ],
+      };
+      await open({}, family);
+      expect(screen.queryByRole('button', { name: 'Confirmar etiquetas' })).toBeNull();
+      expect(screen.getByTestId('drawer-family-unnamed')).toHaveTextContent('Una altura no tiene etiqueta');
+      expect(screen.getByTestId('drawer-family-unlabeled-150 mm')).toHaveTextContent('Sin etiqueta');
+    });
+
+    it('familia con todas sus etiquetas: no muestra el bloque', async () => {
+      await open({ onConfirmLabels: vi.fn() }, {
+        ...incomplete,
+        heights: incomplete.heights.map((h) => ({ ...h, labelDerived: false })),
+      });
+      expect(screen.queryByTestId('drawer-family-labels')).toBeNull();
+    });
   });
 });

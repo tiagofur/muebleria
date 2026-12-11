@@ -610,6 +610,9 @@ export function createHardwareKitActions(ctx: CatalogStoreCtx): HardwareKitSlice
       if (!Number.isFinite(req.kitCostPerUnit) || req.kitCostPerUnit < 0) {
         throw new Error(`El precio del juego ${label} no puede ser negativo.`);
       }
+      if (req.backHeightMm !== undefined && !(Number.isFinite(req.backHeightMm) && req.backHeightMm > 0)) {
+        throw new Error(`La altura de trasera de ${label} tiene que ser mayor que 0 mm.`);
+      }
       const slug = heightCodeSlug(label);
       if (!slug) throw new Error(`La etiqueta «${label}» no deja un código de juego válido.`);
       const height = { code: label, khMinMm: req.khMinMm };
@@ -770,6 +773,7 @@ export function createHardwareKitActions(ctx: CatalogStoreCtx): HardwareKitSlice
         hardwareId: kitId,
         commercialKitHardwareId: kitId,
         label, // #1633: la etiqueta se persiste como dato
+        ...(req.backHeightMm !== undefined ? { backHeightMm: req.backHeightMm } : {}),
       };
       // La variante nueva entra en el variant set height EXISTENTE; la
       // altura externa del ensamble sube al máximo de sus variantes.
@@ -816,7 +820,12 @@ export function createHardwareKitActions(ctx: CatalogStoreCtx): HardwareKitSlice
         const eligibility = req.eligibilityGroup;
         const added = await serverApply(agregado.id, {
           hardware: newHardware.map(kitSystemHardwareRow),
-          variant: { nominalDimensionMm: height.khMinMm, kit_hardware_id: kitId, label },
+          variant: {
+            nominalDimensionMm: height.khMinMm,
+            kit_hardware_id: kitId,
+            label,
+            ...(req.backHeightMm !== undefined ? { backHeightMm: req.backHeightMm } : {}),
+          },
           option_group: insertoGroup
             ? {
                 id: insertoGroup.id,

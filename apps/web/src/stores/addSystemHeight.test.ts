@@ -136,6 +136,25 @@ describe('#1625 addSystemHeight — con sesión: una transacción del servidor',
     expect(body.option_group).toMatchObject({ code: 'SYS_LATERAL_ALTA-186', name: 'Insertos Alta 186', kit_hardware_id: kit.id });
   });
 
+  it('#1633: la trasera viaja en la variante y queda en el estado local', async () => {
+    const server = vi.fn().mockResolvedValue({
+      created_codes: [], agregado_id: 'agr-sys', agregado_version: 7, variant_set_id: 'vs-h', height_mm: 186,
+    });
+    const { store } = setup('auth', { addHardwareKitSystemHeight: server });
+    await store.getState().addSystemHeight({
+      agregadoId: 'agr-sys', heightCode: 'Alta 186', khMinMm: 186, backHeightMm: 167, kitCostPerUnit: 610, widthMm: 570, depthMm: 530,
+    });
+    const body = server.mock.calls[0]![1];
+    expect(body.variant).toMatchObject({ nominalDimensionMm: 186, label: 'Alta 186', backHeightMm: 167 });
+    const variants = store.getState().catalog!.agregados![0]!.variantSets![0]!.variants;
+    expect(variants.at(-1)).toMatchObject({ label: 'Alta 186', backHeightMm: 167 });
+    await expect(
+      store.getState().addSystemHeight({
+        agregadoId: 'agr-sys', heightCode: 'X', khMinMm: 300, backHeightMm: 0, kitCostPerUnit: 1, widthMm: 570, depthMm: 530,
+      }),
+    ).rejects.toThrow('La altura de trasera de X tiene que ser mayor que 0 mm.');
+  });
+
   it('#1633: etiqueta o medida repetida (contra las efectivas) se rechaza antes de pedir nada', async () => {
     const server = vi.fn();
     const { store } = setup('auth', { addHardwareKitSystemHeight: server });

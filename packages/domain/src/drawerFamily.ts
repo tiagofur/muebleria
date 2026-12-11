@@ -25,7 +25,11 @@ export interface DrawerFamilyHeight {
   readonly label: string;
   /** La etiqueta se dedujo del nominal (variante previa a #1633, sin dato). */
   readonly labelDerived: boolean;
+  /** Sin etiqueta propia ni letra deducible: se muestra la medida y el taller la nombra. */
+  readonly needsLabel: boolean;
   readonly khMinMm: number;
+  /** Altura de la trasera (mm), informativa; ausente si no se declaró. */
+  readonly backHeightMm?: number;
   /** null: la variante apunta a un juego que no está en el catálogo. */
   readonly kit: DrawerFamilyKit | null;
   readonly selector: { readonly id: string; readonly code: string; readonly defaultNone: boolean } | null;
@@ -99,10 +103,12 @@ export function summarizeDrawerFamily(
     const row: Record<string, DrawerFamilyCell> = {};
     cells.push(row);
     const labelDerived = !(v.label ?? '').trim();
+    const needsLabel = !effectiveVariantLabel(v);
     const label = effectiveVariantLabel(v) || `${v.nominalDimensionMm} mm`;
+    const back = v.backHeightMm && v.backHeightMm > 0 ? { backHeightMm: v.backHeightMm } : {};
     if (!kitHw) {
       kitsMissing += 1;
-      return { label, labelDerived, khMinMm: v.nominalDimensionMm, kit: null, selector: null };
+      return { label, labelDerived, needsLabel, khMinMm: v.nominalDimensionMm, ...back, kit: null, selector: null };
     }
     const kitActive = kitHw.active !== false;
     if (!kitActive) kitsMissing += 1;
@@ -146,7 +152,9 @@ export function summarizeDrawerFamily(
     return {
       label,
       labelDerived,
+      needsLabel,
       khMinMm: v.nominalDimensionMm,
+      ...back,
       kit: {
         id: kitHw.id,
         code: kitHw.code,
@@ -188,4 +196,47 @@ export function drawerFamilies(
   return agregados
     .filter((a) => a.active !== false && isDrawerSystemAgregado(a))
     .map((a) => summarizeDrawerFamily(a, catalog));
+}
+
+/**
+ * #1633 «Confirmar etiquetas»: las alturas guardadas antes de que la etiqueta
+ * fuera un dato muestran la letra Blum deducida de su medida. Confirmar la
+ * persiste como dato (y el marcador de familia, si el ensamble sólo se
+ * reconocía por su código). Una altura sin letra deducible no se toca: su
+ * etiqueta la escribe el taller.
+ */
+export interface DrawerFamilyLabelConfirmation {
+  /** El ensamble con las etiquetas confirmadas; null si no hay nada que confirmar. */
+  readonly agregado: Agregado | null;
+  /** Etiquetas que se confirman, en orden. */
+  readonly confirmed: readonly string[];
+  /** Alturas sin etiqueta y sin letra deducible (necesitan una del taller). */
+  readonly unlabeled: number;
+}
+
+export function confirmDrawerFamilyLabels(agregado: Agregado): DrawerFamilyLabelConfirmation {
+  const confirmed: string[] = [];
+  let unlabeled = 0;
+  const variantSets = (agregado.variantSets ?? []).map((vs) => {
+    if (vs.dimension !== 'height') return vs;
+    return {
+      ...vs,
+      variants: vs.variants.map((v) => {
+        if ((v.label ?? '').trim()) return v;
+        const derived = effectiveVariantLabel(v);
+        if (!derived) {
+          unlabeled += 1;
+          return v;
+        }
+        confirmed.push(derived);
+        return { ...v, label: derived };
+      }),
+    };
+  });
+  if (confirmed.length === 0) return { agregado: null, confirmed, unlabeled };
+  return {
+    agregado: { ...agregado, variantSets, drawerSystem: agregado.drawerSystem ?? {} },
+    confirmed,
+    unlabeled,
+  };
 }

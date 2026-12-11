@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawerFamilies, summarizeDrawerFamily } from './drawerFamily';
+import { confirmDrawerFamilyLabels, drawerFamilies, summarizeDrawerFamily } from './drawerFamily';
 import type { Agregado, Hardware, OptionGroup } from './types';
 
 // #1633 s2c-2 — la vista de familia lee el catálogo: alturas con su juego,
@@ -115,5 +115,45 @@ describe('#1633 summarizeDrawerFamily', () => {
     expect(s2.inserts).toEqual([{ key: 'nombre:galería', label: 'Galería' }]);
     expect(s2.cells[0]!['nombre:galería']?.code).toBe('MBOX-M-GAL-IG');
     expect(s2.cells[1]!['nombre:galería']?.code).toBe('MBOX-E-GAL-IG');
+  });
+});
+
+describe('#1633 trasera y «Confirmar etiquetas»', () => {
+  const legacy: Agregado = {
+    id: 'old', code: 'OLD-CAJON', name: 'Cajón viejo', active: true,
+    variantSets: [{ id: 'vs', dimension: 'height', variants: [
+      { nominalDimensionMm: 108, hardwareId: 'kit-m', backHeightMm: 84 },
+      { nominalDimensionMm: 150, hardwareId: 'kit-x' },
+      { nominalDimensionMm: 209, hardwareId: 'kit-e', label: 'Alta' },
+    ] }],
+  } as Agregado;
+
+  it('el resumen trae la trasera declarada y distingue deducida de sin etiqueta', () => {
+    const s = summarizeDrawerFamily(legacy, { hardware, optionGroups });
+    expect(s.heights.map((h) => [h.label, h.labelDerived, h.needsLabel, h.backHeightMm])).toEqual([
+      ['M', true, false, 84],
+      ['150 mm', true, true, undefined],
+      ['Alta', false, false, undefined],
+    ]);
+  });
+
+  it('persiste sólo las letras deducibles, conserva lo demás y deja el marcador como dato', () => {
+    const r = confirmDrawerFamilyLabels(legacy);
+    expect(r.confirmed).toEqual(['M']);
+    expect(r.unlabeled).toBe(1);
+    const variants = r.agregado!.variantSets![0]!.variants;
+    expect(variants.map((v) => v.label)).toEqual(['M', undefined, 'Alta']);
+    expect(variants[0]!.backHeightMm).toBe(84);
+    expect(variants[0]!.nominalDimensionMm).toBe(108);
+    expect(r.agregado!.drawerSystem).toEqual({});
+    expect(confirmDrawerFamilyLabels(family).agregado!.drawerSystem).toEqual({ brand: 'Blum' });
+  });
+
+  it('nada que confirmar ⇒ agregado null', () => {
+    const r = confirmDrawerFamilyLabels(r0());
+    expect(r).toEqual({ agregado: null, confirmed: [], unlabeled: 0 });
+    function r0(): Agregado {
+      return { ...legacy, variantSets: [{ id: 'vs', dimension: 'height', variants: [{ nominalDimensionMm: 1, hardwareId: 'k', label: 'X' }] }] } as Agregado;
+    }
   });
 });
