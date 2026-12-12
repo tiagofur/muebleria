@@ -53,7 +53,8 @@
     GRIP_STYLE_NONE: 'El proyecto no tiene estilo de agarre: elegilo en la sección Agarre del proyecto.',
     GRIP_STYLE_ZONE_MISMATCH: 'Ese agarre es de otra zona: elegí uno de la zona del mueble (inferiores o alacenas).',
     GRIP_MODE_UNKNOWN: 'El estilo declara un tipo de agarre desconocido: revisalo en Granete Web › Ajustes › Agarres.',
-    GRIP_OVERHANG_INVALID: 'El rebase necesita milímetros mayores a 0: corregilo en Granete Web › Ajustes › Agarres.',
+    GRIP_OVERHANG_INVALID: 'El rebase necesita milímetros enteros mayores a 0.',
+    GRIP_OVERHANG_MODE_MISMATCH: 'Este mueble no usa agarre de rebase: elegí «puerta rebasada» para ese mueble y después ajustá los milímetros.',
     GRIP_RECIPE_CONFLICT: 'La receta del estilo tiene datos en conflicto: revisala en Granete Web › Ajustes › Agarres.',
     GRIP_OVERRIDES_EMPTY: 'No hay muebles para la excepción: seleccioná al menos un mueble.',
     FURNITURE_INSTANCE_UNKNOWN: 'El mueble ya no existe en este proyecto: recargá el inspector.'
@@ -187,6 +188,35 @@
     });
   }
 
+  /** #1585: «Rebase de este mueble: __ mm». El plugin sólo manda la intención
+   * (milímetros enteros > 0, la forma que el servidor vuelve a validar); el
+   * servidor decide si el mueble usa rebase y congela el valor propio. Un
+   * valor igual al vigente no escribe: no hay nada que cambiar. */
+  // El valor que el taller acaba de escribir y el servidor todavía no
+  // confirmó: la tarjeta lo conserva mientras tanto (un repintado del
+  // inspector no debe devolver el campo al valor viejo).
+  var pendingOwnOverhang = {};
+
+  function applyFurnitureOwnOverhang(projectId, furnitureInstanceId, rawValue) {
+    if (!projectId || !furnitureInstanceId) return;
+    var text = rawValue == null ? '' : String(rawValue).trim();
+    var mm = text === '' ? NaN : Number(text);
+    if (!isFinite(mm) || mm <= 0 || Math.floor(mm) !== mm) {
+      deps.showToast('error', GRIP_REASON_TEXT.GRIP_OVERHANG_INVALID);
+      return;
+    }
+    var item = reportItemFor(stateFor(projectId), furnitureInstanceId);
+    var current = item && item.applied ? item.applied.bottomOverhangMm : null;
+    if (current != null && Number(current) === mm) {
+      notify();
+      return;
+    }
+    if (appliedInflight[projectId]) return;
+    pendingOwnOverhang[projectId + '|' + furnitureInstanceId] = mm;
+    applyFurnitureOverrides(projectId, [{ furnitureInstanceId: furnitureInstanceId, overhangMm: mm }]);
+    notify();
+  }
+
   function undo(projectId) {
     if (projectId) callRuby('undo_project_grip', { requestId: 'grip-undo-' + String(Date.now()), projectId: projectId });
   }
@@ -237,6 +267,9 @@
     var projectId = payload.projectId;
     if (appliedInflight[projectId] && payload.requestId !== appliedInflight[projectId]) return;
     delete appliedInflight[projectId];
+    Object.keys(pendingOwnOverhang).forEach(function (key) {
+      if (key.indexOf(projectId + '|') === 0) delete pendingOwnOverhang[key];
+    });
     var record = stateFor(projectId);
     if (payload.status === 'ok') {
       // The mutation answer carries NO report and (for the style PUT) an
@@ -547,6 +580,7 @@
     actions += '</div>';
     if (single) html += singleStyleNote(record, zone);
     html += actions;
+    html += ownOverhangField(item, overrideSnapshot, typed, pendingOwnOverhang[projectId + '|' + instanceId]);
     if (expanded) {
       // Sólo las opciones de la zona del mueble; sin reporte no se adivina.
       html += '<div style="margin-top: var(--space-2);">' + (zone
@@ -561,6 +595,30 @@
       var toggleBtn = body.querySelector('[data-grip-action="toggle-furniture"]');
       if (toggleBtn && toggleBtn.focus) toggleBtn.focus();
     }
+  }
+
+  /** #1585: sólo un mueble cuyo agarre vigente es rebase ofrece sus propios
+   * milímetros; la procedencia («valor propio» / «del estilo») la dice el
+   * servidor en el snapshot congelado, no la adivina el plugin. */
+  function ownOverhangField(item, overrideSnapshot, typed, pendingMm) {
+    if (!item || item.recipeMode !== 'bottom_overhang') return '';
+    var applied = item.applied && item.applied.bottomOverhangMm != null ? Number(item.applied.bottomOverhangMm) : null;
+    var pending = pendingMm != null;
+    if (pending) applied = pendingMm;
+    var ftype = typed && typed.furnitureType;
+    var recipes = overrideSnapshot && overrideSnapshot.recipes ? overrideSnapshot.recipes : {};
+    var own = !!(ftype && recipes[ftype] && recipes[ftype].overhangCustom);
+    return '<div style="margin-top: var(--space-2);">' +
+      '<label for="grip-own-overhang" class="subhead" style="font-size: var(--text-xs); display: block;">Rebase de este mueble</label>' +
+      '<div style="display: flex; gap: var(--space-2); align-items: center;">' +
+      '<input id="grip-own-overhang" type="number" min="1" step="1" inputmode="numeric" style="width: 72px;" ' +
+      'value="' + (applied != null && isFinite(applied) ? esc(String(applied)) : '') + '" aria-describedby="grip-own-overhang-note">' +
+      '<span class="subhead" style="font-size: var(--text-xs);">mm</span>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-grip-action="apply-own-overhang"' + (pending ? ' disabled' : '') + '>' + (pending ? 'Aplicando…' : 'Aplicar') + '</button>' +
+      '</div>' +
+      '<p id="grip-own-overhang-note" class="subhead" style="margin: var(--space-1) 0 0; font-size: var(--text-xs);">' +
+      (own ? 'Valor propio de este mueble.' : 'Es el rebase del estilo; escribí otro para sólo este mueble.') + '</p>' +
+      '</div>';
   }
 
   /** La excepción vigente de UN mueble: {styleId, styleName} del snapshot
@@ -593,6 +651,13 @@
     if (clear) {
       clear.addEventListener('click', function () {
         applyFurnitureOverrides(projectId, [{ furnitureInstanceId: instanceId, gripStyleId: null }]);
+      });
+    }
+    var applyOwn = body.querySelector('[data-grip-action="apply-own-overhang"]');
+    if (applyOwn) {
+      applyOwn.addEventListener('click', function () {
+        var input = body.querySelector('#grip-own-overhang');
+        applyFurnitureOwnOverhang(projectId, instanceId, input ? input.value : '');
       });
     }
     var picks = body.querySelectorAll('[data-grip-pick="furniture"]');
@@ -799,6 +864,7 @@
     renderBatchBlock: renderBatchBlock,
     applyStyle: applyStyle,
     applyFurnitureOverrides: applyFurnitureOverrides,
+    applyFurnitureOwnOverhang: applyFurnitureOwnOverhang,
     undo: undo,
     redo: redo,
     reload: reload,
@@ -807,6 +873,6 @@
     reasonText: reasonText,
     boundProjectId: boundProject,
     // prueba: reset del estado por proyecto entre casos
-    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; focusToggleFor = null; }
+    _resetForTest: function () { pendingOwnOverhang = {}; state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; focusToggleFor = null; }
   };
 })();

@@ -3873,6 +3873,7 @@ type GripSnapshotRecipe struct {
 	Top              *FrozenGripProfile `json:"top,omitempty"`
 	Between          *FrozenGripProfile `json:"between,omitempty"`
 	OverhangMm       *float64           `json:"overhangMm,omitempty"`
+	OverhangCustom   *bool              `json:"overhangCustom,omitempty"`
 	LegacyBottomGola *bool              `json:"legacyBottomGola,omitempty"`
 }
 

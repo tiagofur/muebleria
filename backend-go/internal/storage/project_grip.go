@@ -55,6 +55,11 @@ type ProjectGripWriteMeta struct {
 type FurnitureGripOverrideCommand struct {
 	FurnitureInstanceID string
 	StyleID             *string
+	// OverhangMm (#1585) is the furniture's OWN rebase: set with a StyleID it
+	// is applied over that style's copy; set alone it is applied over the
+	// furniture's current effective grip (its override, else the project's).
+	// Either way the furniture must end up in bottom_overhang mode.
+	OverhangMm *float64
 }
 
 // scanProjectGrip reads the projects row's grip columns.
@@ -303,6 +308,25 @@ func (s *PostgresStore) SetFurnitureGripOverrides(ctx context.Context, projectID
 			return err
 		}
 		for _, override := range overrides {
+			if override.StyleID == nil && override.OverhangMm != nil {
+				// #1585: the furniture's own rebase over its effective grip.
+				ftype, err := s.FurnitureTypeForInstance(txCtx, override.FurnitureInstanceID)
+				if err != nil {
+					return err
+				}
+				base, err := s.GetFurnitureEffectiveGrip(txCtx, projectID, override.FurnitureInstanceID)
+				if err != nil {
+					return err
+				}
+				custom, err := domain.WithCustomOverhang(base, ftype, *override.OverhangMm)
+				if err != nil {
+					return err
+				}
+				if err := s.writeFurnitureGripSnapshot(txCtx, projectID, override.FurnitureInstanceID, custom); err != nil {
+					return err
+				}
+				continue
+			}
 			if override.StyleID == nil {
 				// Clear: the furniture inherits the project again.
 				tag, err := s.db(txCtx).Exec(txCtx,
@@ -333,21 +357,14 @@ func (s *PostgresStore) SetFurnitureGripOverrides(ctx context.Context, projectID
 					Code:    "GRIP_STYLE_ZONE_MISMATCH",
 					Message: "ese estilo es de la otra zona: elige un agarre de la zona del mueble"}
 			}
-			encoded, err := json.Marshal(snapshot)
-			if err != nil {
-				return err
+			if override.OverhangMm != nil {
+				snapshot, err = domain.WithCustomOverhang(snapshot, ftype, *override.OverhangMm)
+				if err != nil {
+					return err
+				}
 			}
-			tag, err := s.db(txCtx).Exec(txCtx,
-				`UPDATE furniture_instances SET grip_snapshot = $3
-				  WHERE id::text = $1 AND project_id::text = $2`,
-				override.FurnitureInstanceID, projectID, encoded)
-			if err != nil {
+			if err := s.writeFurnitureGripSnapshot(txCtx, projectID, override.FurnitureInstanceID, snapshot); err != nil {
 				return err
-			}
-			if tag.RowsAffected() == 0 {
-				return &domain.GripSnapshotValidationError{
-					Code:    "FURNITURE_INSTANCE_UNKNOWN",
-					Message: fmt.Sprintf("el mueble %s no existe en este proyecto", override.FurnitureInstanceID)}
 			}
 		}
 		tag, err := s.db(txCtx).Exec(txCtx,
@@ -374,6 +391,27 @@ func (s *PostgresStore) SetFurnitureGripOverrides(ctx context.Context, projectID
 			},
 		})
 	})
+}
+
+// writeFurnitureGripSnapshot stores one furniture's override copy.
+func (s *PostgresStore) writeFurnitureGripSnapshot(ctx context.Context, projectID, furnitureInstanceID string, snapshot *domain.GripSnapshot) error {
+	encoded, err := json.Marshal(snapshot)
+	if err != nil {
+		return err
+	}
+	tag, err := s.db(ctx).Exec(ctx,
+		`UPDATE furniture_instances SET grip_snapshot = $3
+		  WHERE id::text = $1 AND project_id::text = $2`,
+		furnitureInstanceID, projectID, encoded)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return &domain.GripSnapshotValidationError{
+			Code:    "FURNITURE_INSTANCE_UNKNOWN",
+			Message: fmt.Sprintf("el mueble %s no existe en este proyecto", furnitureInstanceID)}
+	}
+	return nil
 }
 
 // RefreshProjectGrip re-freezes the project's snapshot from ITS style's
@@ -478,6 +516,18 @@ func (s *PostgresStore) RefreshProjectGrip(ctx context.Context, projectID string
 				if len(override.snapshot.Recipes) == len(domain.GripStyleFurnitureTypes) {
 					fresh = domain.ComposeGripSnapshot(override.snapshot, zoneCopy, zone)
 				}
+				// #1585: a furniture's OWN rebase is not the style's value —
+				// re-freezing the style must not erase it. It is re-applied
+				// while the furniture still resolves to a rebase; a type that
+				// changed mode takes the style's fresh recipe.
+				for ftype, previous := range override.snapshot.Recipes {
+					if !previous.OverhangCustom || previous.OverhangMm == nil {
+						continue
+					}
+					if carried, carryErr := domain.WithCustomOverhang(fresh, ftype, *previous.OverhangMm); carryErr == nil {
+						fresh = carried
+					}
+				}
 				encoded, err := json.Marshal(fresh)
 				if err != nil {
 					return err
@@ -581,9 +631,14 @@ func furnitureGripOverrideDetails(overrides []FurnitureGripOverrideCommand) []ma
 	details := make([]map[string]any, 0, len(overrides))
 	for _, override := range overrides {
 		entry := map[string]any{"furniture_instance_id": override.FurnitureInstanceID}
+		if override.OverhangMm != nil {
+			entry["overhang_mm"] = *override.OverhangMm
+		}
 		if override.StyleID != nil {
 			entry["grip_style_id"] = *override.StyleID
 			entry["action"] = "set"
+		} else if override.OverhangMm != nil {
+			entry["action"] = "set_overhang"
 		} else {
 			entry["action"] = "clear"
 		}

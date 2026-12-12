@@ -23718,6 +23718,10 @@
             "type": "number",
             "description": "Whole millimetres > 0 (A4)."
           },
+          "overhangCustom": {
+            "type": "boolean",
+            "description": "#1585: the rebase is this furniture's own value, not the style's («valor propio»). Only on bottom_overhang."
+          },
           "legacyBottomGola": {
             "type": "boolean",
             "description": "#1532: a migrated v1 bottom-gola selection; the A3 edge contract has no bottom gola, so the resolve blocks honestly."
@@ -24010,7 +24014,12 @@
                   "type": "string",
                   "format": "uuid",
                   "nullable": true,
-                  "description": "Null (or absent) clears the override: the furniture inherits the project again."
+                  "description": "Null (or absent) clears the override: the furniture inherits the project again — unless overhangMm is sent."
+                },
+                "overhangMm": {
+                  "type": "number",
+                  "nullable": true,
+                  "description": "#1585: the furniture's OWN rebase in whole millimetres > 0. Alone it is applied over the furniture's effective grip; with gripStyleId, over that style's copy. The furniture must end up in bottom_overhang mode (422 GRIP_OVERHANG_MODE_MISMATCH otherwise; 422 GRIP_OVERHANG_INVALID for a value that is not a whole number > 0). Frozen in the furniture's snapshot with overhangCustom = true."
                 }
               }
             }

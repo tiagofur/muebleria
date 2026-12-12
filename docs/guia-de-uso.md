@@ -868,6 +868,15 @@ aplica al proyecto. El **agarre inferior** (muebles bajos y altos) y el
   mueble muestra el **agarre efectivo y de dónde sale** (heredado del
   proyecto, excepción del mueble o valores congelados de la receta).
 
+**Rebase propio de un mueble (#1585):** en SketchUp, con un mueble seleccionado
+cuyo agarre es «puerta rebasada», la tarjeta **Agarre** muestra **«Rebase de este
+mueble»** con los milímetros vigentes. Escribe otro número entero (por ejemplo
+25 en vez de 20) y pulsa **Aplicar**: sólo ese mueble cambia, el proyecto y los
+demás siguen con el valor del estilo. La tarjeta lo marca como «Valor propio de
+este mueble», y **Volver al del proyecto** lo quita. Si el mueble no usa rebase
+(jaladera o gola) el campo no aparece. «Actualizar a los valores actuales del
+taller» conserva el valor propio. No hay edición en lote: un mueble a la vez.
+
 **Holgura de las puertas (#1806):** la puerta queda **centrada** en el frente
 del mueble: la holgura es la misma en los cuatro lados. Con la fórmula del
 catálogo `PW - 3` / `PH - 3` salen 1.5 mm por lado (puerta de 397 × 717 en un

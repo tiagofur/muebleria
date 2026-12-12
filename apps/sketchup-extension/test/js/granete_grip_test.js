@@ -586,4 +586,89 @@ test('#1682 S6: bloqueado mantiene la lista operable', () => {
   assert.ok(html.includes('radiogroup'), 'la lista sigue disponible');
 });
 
+// #1585 — «Rebase de este mueble: __ mm».
+function overhangItem(extra) {
+  return Object.assign({}, resolvedItem(), {
+    furnitureType: 'superior', recipeMode: 'bottom_overhang',
+    applied: { bottomOverhangMm: 20 },
+    layout: { state: 'resolved', rows: [{ id: 'row-1', heightMm: 700 }] }
+  }, extra || {});
+}
+
+test('#1585: sólo un mueble con agarre de rebase ofrece «Rebase de este mueble»', () => {
+  const rebase = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  const html = openCard(rebase, []).body.innerHTML;
+  assert.ok(html.includes('Rebase de este mueble'), 'el campo aparece en modo rebase');
+  assert.ok(html.includes('value="20"'), 'parte del rebase vigente');
+  assert.ok(html.includes('Es el rebase del estilo'), 'dice que el valor es del estilo');
+  const gola = loaded(okGrip(STYLE_ID, [], [resolvedItem()]), stylesList());
+  assert.ok(!openCard(gola, []).body.innerHTML.includes('Rebase de este mueble'), 'en gola no hay campo');
+  assert.ok(!/OPENING_|GRIP_/.test(html), 'sin códigos internos visibles');
+});
+
+test('#1585: con valor propio la tarjeta lo dice y «Volver al del proyecto» lo borra', () => {
+  const item = overhangItem({ source: 'override', applied: { bottomOverhangMm: 25 } });
+  const state = okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_ID, name: 'Gola negra' }], [item]);
+  state.overrides[0].snapshot.recipes = { superior: { mode: 'bottom_overhang', overhangMm: 25, overhangCustom: true } };
+  const ctx = loaded(state, stylesList());
+  const html = openCard(ctx, []).body.innerHTML;
+  assert.ok(html.includes('value="25"') && html.includes('Valor propio de este mueble.'), 'valor propio visible');
+  assert.ok(html.includes('Volver al del proyecto'), 'volver al del proyecto sigue disponible');
+});
+
+test('#1585: aplicar manda la intención overhangMm, sin estilo y sin calcular nada', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  ctx.bridgeCalls.length = 0;
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '25');
+  assert.strictEqual(ctx.bridgeCalls.length, 1);
+  const call = ctx.bridgeCalls[0];
+  assert.strictEqual(call.action, 'apply_project_grip_furniture');
+  assert.deepStrictEqual(call.payload.overrides, [{ furnitureInstanceId: INSTANCE, overhangMm: 25 }]);
+  assert.strictEqual(call.payload.projectId, PROJECT);
+});
+
+test('#1585: un valor inválido o igual al vigente no escribe', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  ctx.bridgeCalls.length = 0;
+  ['', '0', '-5', '22.5', 'abc'].forEach((bad) => ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, bad));
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '20');
+  assert.strictEqual(ctx.bridgeCalls.length, 0, 'nada viaja al servidor');
+  assert.ok(ctx.toastCalls.length >= 5 && ctx.toastCalls.every((t) => t.kind === 'error' || t.kind === 'info'));
+  assert.ok(ctx.toastCalls[0].text.includes('milímetros enteros mayores a 0'), 'el motivo está en español claro');
+});
+
+test('#1585: el rechazo del servidor se muestra en español, sin código', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  ctx.bridgeCalls.length = 0;
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '25');
+  ctx.grip.onProjectGripApplied({
+    requestId: ctx.bridgeCalls[0].payload.requestId,
+    projectId: PROJECT, status: 'error', httpStatus: 422, reasonCode: 'GRIP_OVERHANG_MODE_MISMATCH',
+    reason: 'GRIP_OVERHANG_MODE_MISMATCH: este mueble no usa agarre de rebase'
+  });
+  const last = ctx.toastCalls[ctx.toastCalls.length - 1];
+  assert.strictEqual(last.kind, 'error');
+  assert.ok(last.text.includes('no usa agarre de rebase') && !/GRIP_/.test(last.text));
+});
+
+test('#1585: mientras el servidor confirma, el campo conserva lo escrito y no vuelve al valor viejo', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  ctx.bridgeCalls.length = 0;
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '25');
+  // Un repintado del inspector antes de la respuesta: el reporte aún dice 20.
+  ctx.grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const pending = ctx.registry['inspector-grip-body'].innerHTML;
+  assert.ok(pending.includes('value="25"') && pending.includes('Aplicando…') && pending.includes(' disabled'), 'conserva 25 y marca aplicando');
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '30');
+  assert.strictEqual(ctx.bridgeCalls.length, 1, 'un segundo clic no manda otra escritura en vuelo');
+  // Respuesta: se limpia lo pendiente y manda el reporte vigente.
+  ctx.grip.onProjectGripApplied({ requestId: ctx.bridgeCalls[0].payload.requestId, projectId: PROJECT, status: 'ok', grip: okGrip(STYLE_ID, [], []) });
+  const get = ctx.bridgeCalls[ctx.bridgeCalls.length - 1];
+  const fresh = okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_ID, name: 'Gola negra' }], [overhangItem({ source: 'override', applied: { bottomOverhangMm: 25 } })]);
+  ctx.grip.onProjectGrip({ requestId: get.payload.requestId, projectId: PROJECT, status: 'ok', grip: fresh, styles: stylesList() });
+  ctx.grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const done = ctx.registry['inspector-grip-body'].innerHTML;
+  assert.ok(done.includes('value="25"') && !done.includes('Aplicando…'), 'ya con el valor del servidor');
+});
+
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-grip.js' }));
