@@ -27,8 +27,13 @@ class CommercialBootstrapTest < Minitest::Test
       @requests = []
     end
 
-    def request(payload)
+    # #1810: the exact HttpAdapter#request signature. A `request(payload)`
+    # fake silently accepted a braceless hash (bound as keywords against the
+    # real adapter), hiding that Q1 never reached the server.
+    def request(payload, authorization_header: nil)
       @requests << payload
+      @authorization_headers ||= []
+      @authorization_headers << authorization_header
       @responses.shift
     end
   end
