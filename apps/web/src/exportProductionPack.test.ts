@@ -427,6 +427,27 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
     );
   });
 
+  it('con las etiquetas congeladas, la pieza se nombra con su código congelado (#1822)', () => {
+    const labels = {
+      releaseBase: { releaseId: 'rel-1' },
+      pieces: [{ partId: 'part-1', manufacturingPartCode: 'MOD-P04' }],
+    } as never;
+    const { drilling } = composeFrozenDrilling(project, frozen(), legacyResolved(), labels);
+    expect(drilling.patterns[0]?.pieceCode).toBe('MOD-P04');
+  });
+
+  it('etiquetas de otra liberación o sin la pieza: falla explícito (#1822)', () => {
+    const otherRelease = {
+      releaseBase: { releaseId: 'rel-9' },
+      pieces: [{ partId: 'part-1', manufacturingPartCode: 'MOD-P04' }],
+    } as never;
+    expect(() => composeFrozenDrilling(project, frozen(), legacyResolved(), otherRelease)).toThrow(/liberación rel-9/);
+    const withoutPiece = { releaseBase: { releaseId: 'rel-1' }, pieces: [] } as never;
+    expect(() => composeFrozenDrilling(project, frozen(), legacyResolved(), withoutPiece)).toThrow(
+      /part-1 no tiene código de etiqueta congelado/,
+    );
+  });
+
   it('fails closed when the released part identity cannot be joined', () => {
     const broken = frozen() as unknown as {
       releaseId: string;

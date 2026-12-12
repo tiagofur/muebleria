@@ -43,6 +43,7 @@ import type {
   RoutingCutDefinition,
 } from '@granete/domain';
 import type { ProjectManufacturingSnapshot } from '@granete/storage';
+import type { ManufacturingLabelProjection } from '@granete/domain';
 import {
   CuttingOutputUnavailableError,
   runWithCuttingOutputAuthority,
@@ -157,7 +158,32 @@ export function composeFrozenDrilling(
   project: Project,
   frozen: FrozenDrillingSource,
   resolved: ProjectDrillingResult,
+  /**
+   * #1822 — the frozen label projection of the SAME release (the codes the
+   * PTX and the labels print). When given, every machined piece is named by
+   * its frozen manufacturing code, not by the live despiece code (the live
+   * despiece misses server-only parts such as the gola strip, which shifts
+   * its Pnn numbering).
+   */
+  labels?: ManufacturingLabelProjection,
 ): ComposedFrozenMachining {
+  if (labels && labels.releaseBase.releaseId !== frozen.releaseId) {
+    throw new Error(
+      `las etiquetas son de la liberación ${labels.releaseBase.releaseId} y el programa congelado de ${frozen.releaseId}`,
+    );
+  }
+  const labelCodeByPart = new Map<string, string>();
+  for (const piece of labels?.pieces ?? []) {
+    if (!labelCodeByPart.has(piece.partId)) labelCodeByPart.set(piece.partId, piece.manufacturingPartCode);
+  }
+  const pieceCodeFor = (partId: string, liveCode: string): string => {
+    if (!labels) return liveCode;
+    const code = labelCodeByPart.get(partId);
+    if (!code) {
+      throw new Error(`la partida liberada ${partId} no tiene código de etiqueta congelado`);
+    }
+    return code;
+  };
   const holesByPart = new Map<string, HoleDefinition[]>();
   const manualByPart = new Map<string, { operationId: string; angleDeg?: number; edge?: string }[]>();
   const routingByPart = new Map<string, {
@@ -275,10 +301,11 @@ export function composeFrozenDrilling(
       throw new Error(`la partida liberada ${link.partId} no tiene ID de taller (#1061)`);
     }
     totalHoles += holes.length;
+    const pieceCode = pieceCodeFor(link.partId, legacy.pieceCode);
     for (const manual of manualByPart.get(link.partId) ?? []) {
       manualOperations.push({
         partId: link.partId,
-        pieceCode: legacy.pieceCode,
+        pieceCode,
         workshopId,
         operation: 'bevel',
         ...manual,
@@ -287,7 +314,7 @@ export function composeFrozenDrilling(
     const route = routingByPart.get(link.partId);
     if (route) {
       routingPatterns.push({
-        pieceCode: legacy.pieceCode,
+        pieceCode,
         cuts: route.cuts,
         openingProfileId: route.openingProfileId,
         boundary: route.boundary,
@@ -295,7 +322,7 @@ export function composeFrozenDrilling(
       });
     }
     return {
-      pieceCode: legacy.pieceCode,
+      pieceCode,
       moduleCode: legacy.moduleCode,
       partName: legacy.partName,
       lengthMm: legacy.lengthMm,

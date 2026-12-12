@@ -422,7 +422,7 @@ export function EngineeringWorkspaceView({
             onExportMachiningKdt={
               canExportProduction
                 ? () => {
-                    void handleExportMachiningKdt(engProject.id);
+                    void handleExportMachiningKdt(engProject.id, engManufacturingLabels ?? undefined);
                   }
                 : undefined
             }

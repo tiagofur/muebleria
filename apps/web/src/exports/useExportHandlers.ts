@@ -629,7 +629,12 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
   // fetch failure or a join/coverage mismatch is a hard error with zero
   // files — never a fallback to live/heuristic data.
   const handleExportMachiningKdt = useCallback(
-    async (projectId?: string) => {
+    async (
+      projectId?: string,
+      // #1822 — the frozen labels of the release: the KDT names each piece by
+      // the SAME code the PTX and the labels print.
+      manufacturingLabels?: import('@granete/domain').ManufacturingLabelProjection,
+    ) => {
       const project =
         projectId != null
           ? projects.find((p) => p.id === projectId)
@@ -675,7 +680,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             `No se puede exportar KDT: ${resolutionIssue.message} Revise el ítem ${resolutionIssue.projectItemId}.`,
           );
         }
-        const composed = composeFrozenDrilling(project, frozen, resolved);
+        const composed = composeFrozenDrilling(project, frozen, resolved, manufacturingLabels);
         const machiningJob: import('@granete/domain').ResolvedMachiningJob = {
           jobId: `${project.id}--kdt`,
           provenance: {
@@ -720,7 +725,8 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             .filter((note): note is string => note !== null)
             .join(' ') || null;
         const downloaded = result.zipped
-          ? `✓ ${result.filesCount} programa${result.filesCount === 1 ? '' : 's'} KDT en ${result.fileName}`
+          ? // #1822 — programs, not files: every program ships with its manifest.
+            `✓ ${result.materialsCount} programa${result.materialsCount === 1 ? '' : 's'} KDT en ${result.fileName}`
           : `✓ ${result.fileName}`;
         toast({
           type: manualNote ? 'warning' : 'success',
