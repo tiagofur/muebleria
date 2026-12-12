@@ -91,7 +91,7 @@ export function previewPartForComponent(
   const thicknessMm = Math.max(input.thicknessMm || T, 1);
 
   // Placement pose (only used on axes/formulas that aren't explicitly set).
-  const placementPose = defaultPoseForPlacement(input.placement, dims, i, quantity);
+  const placementPose = defaultPoseForPlacement(input.placement, dims, i, quantity, { widthMm, lengthMm });
 
   // Spatial: per-axis formula wins, otherwise the placement pose.
   // Inside spatial formulas H = thickness (bom.ts:411 `const H = T`).

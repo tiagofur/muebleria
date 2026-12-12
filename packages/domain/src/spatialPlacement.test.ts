@@ -49,6 +49,19 @@ describe('defaultPoseForPlacement (min-corner anchors)', () => {
     expect(door.rotateZ).toBe(0);
   });
 
+  it('#1806: centers the door in the face — PW-3 leaves 1.5 on each side, PW-4 leaves 2', () => {
+    const d3 = defaultPoseForPlacement('puerta', { PW: 400, PH: 720, PD: 320, T: 15 }, 0, 1, { widthMm: 397, lengthMm: 717 });
+    expect([d3.x, d3.y, d3.z]).toEqual([1.5, 320, 1.5]);
+    const d4 = defaultPoseForPlacement('puerta', dims, 0, 1, { widthMm: dims.PW - 4, lengthMm: dims.PH - 4 });
+    expect([d4.x, d4.z]).toEqual([2, 2]);
+    // A door as big as the face (or no size known) keeps the legacy 2 mm.
+    const full = defaultPoseForPlacement('puerta', dims, 0, 1, { widthMm: dims.PW, lengthMm: dims.PH });
+    expect([full.x, full.z]).toEqual([2, 2]);
+    // Drawer fronts keep their legacy pose.
+    const front = defaultPoseForPlacement('frente_cajon', dims, 0, 1, { widthMm: dims.PW - 3, lengthMm: 200 });
+    expect([front.x, front.z]).toEqual([2, 2]);
+  });
+
   it('anchors trasera/frontal on the LEFT edge (min X)', () => {
     const back = defaultPoseForPlacement('trasera', dims, 0, 1);
     expect(back).toMatchObject({
