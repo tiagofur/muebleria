@@ -11,6 +11,30 @@ export function moduleHasMeasurePresets(module: Module): boolean {
 }
 
 /**
+ * #1821 — measure preset of a line that may carry exact dims. A line with
+ * complete exact dims and NO preset id (born in the design: the design-first
+ * Q1 creates it with the placed dims and no preset) resolves by those dims, so
+ * no preset is demanded. An explicit preset id is still validated (a stale id
+ * fails loudly) and, without exact dims, the preset gate is unchanged. The
+ * server prices the same lines by their dims (#1811).
+ */
+export function resolveLineMeasurePreset(
+  module: Module,
+  measurePresetId: string | undefined,
+  exactDims:
+    | { readonly widthMm: number; readonly heightMm: number; readonly depthMm: number }
+    | undefined,
+): DimensionPreset | undefined {
+  const exactDimsWithoutPreset =
+    exactDims !== undefined &&
+    exactDims.widthMm > 0 &&
+    exactDims.heightMm > 0 &&
+    exactDims.depthMm > 0 &&
+    !measurePresetId?.trim();
+  return exactDimsWithoutPreset ? undefined : resolveModuleMeasurePreset(module, measurePresetId);
+}
+
+/**
  * Resolve the commercial measure preset for a quote line.
  * When the module has presets, measurePresetId is required and must match.
  * When no presets, returns undefined (fixed / default dims path).

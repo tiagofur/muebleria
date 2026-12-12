@@ -257,6 +257,7 @@ export {
   defaultMeasurePresetId,
   moduleHasMeasurePresets,
   pickPresetByMeasureDefaults,
+  resolveLineMeasurePreset,
   resolveModuleMeasurePreset,
   validateModulePresets,
 } from './measurePresets';

@@ -8,6 +8,7 @@
 
 import { ResolutionError, ValidationError } from '../errors';
 import {
+  resolveLineMeasurePreset,
   resolveModuleMeasurePreset,
 } from '../measurePresets';
 import { applyPanelThicknessDim } from '../itemDims';
@@ -1191,22 +1192,8 @@ export function resolveBom(
     // unknown pin (deleted structure without snapshot, etc.).
     const structure = resolveStructureForPin(found, structureRevisionPin);
 
-    // #1821 — a line with complete exact dims and NO preset id (a line born
-    // in the design: the design-first Q1 creates it with the placed dims and
-    // no preset) resolves by those dims; demanding a preset it never had
-    // blocked the browser exports of a released SketchUp obra. The server
-    // prices the same lines by their dims (#1811). An explicit preset id is
-    // still validated (a stale id fails loudly), and without exact dims the
-    // preset gate is unchanged.
-    const exactDimsWithoutPreset =
-      dimsOverride !== undefined &&
-      dimsOverride.widthMm > 0 &&
-      dimsOverride.heightMm > 0 &&
-      dimsOverride.depthMm > 0 &&
-      !measurePresetId?.trim();
-    const preset = exactDimsWithoutPreset
-      ? undefined
-      : resolveModuleMeasurePreset(module, measurePresetId);
+    // #1821 — exact dims without a preset (a line born in the design) need no preset.
+    const preset = resolveLineMeasurePreset(module, measurePresetId, dimsOverride);
     const dims = dimsOverride
       ? {
           width: dimsOverride.widthMm,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ValidationError } from './errors';
 import {
+  resolveLineMeasurePreset,
   defaultMeasurePresetId,
   moduleHasMeasurePresets,
   pickPresetByMeasureDefaults,
@@ -201,5 +202,29 @@ describe('pickPresetByMeasureDefaults (#109 / H14)', () => {
       inferior: { depth: 600 },
     };
     expect(pickPresetByMeasureDefaults(mod, defaults)).toBe('x600');
+  });
+});
+
+describe('#1821 — resolveLineMeasurePreset', () => {
+  const mod = {
+    id: 'm',
+    code: 'MOD-X',
+    name: 'Mueble X',
+    presets: [{ id: 'p1', name: '600', width: 600, height: 720, depth: 560 }],
+  } as unknown as Module;
+  const exact = { widthMm: 400, heightMm: 720, depthMm: 590 };
+
+  it('medidas exactas sin preset: no exige preset', () => {
+    expect(resolveLineMeasurePreset(mod, undefined, exact)).toBeUndefined();
+  });
+  it('preset explícito: lo valida y lo devuelve aunque haya medidas exactas', () => {
+    expect(resolveLineMeasurePreset(mod, 'p1', exact)?.width).toBe(600);
+    expect(() => resolveLineMeasurePreset(mod, 'p-x', exact)).toThrowError(/no es válido/);
+  });
+  it('sin medidas exactas (o incompletas) sigue exigiendo preset', () => {
+    expect(() => resolveLineMeasurePreset(mod, undefined, undefined)).toThrowError(/Elegí un preset/);
+    expect(() =>
+      resolveLineMeasurePreset(mod, undefined, { widthMm: 400, heightMm: 0, depthMm: 590 }),
+    ).toThrowError(/Elegí un preset/);
   });
 });
