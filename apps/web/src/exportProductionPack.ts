@@ -206,9 +206,28 @@ export function composeFrozenDrilling(
       }
     }
   }
-  if (resolved.links.length !== frozen.snapshot.routing.units.reduce((sum, unit) => sum + unit.parts.length, 0)) {
+  // #1822 — a frozen part WITHOUT operations that the live despiece does not
+  // identify (the gola strip: opening strips are resolved by the server engine
+  // only) has nothing to machine, so it is not required here. A frozen part
+  // WITH operations must always be identified — its holes/cuts are never lost.
+  const linkedPartIds = new Set(resolved.links.map((link) => link.partId));
+  let frozenPartsCount = 0;
+  let unmachinedUnlinked = 0;
+  for (const unit of frozen.snapshot.routing.units) {
+    for (const part of unit.parts) {
+      frozenPartsCount += 1;
+      if (linkedPartIds.has(part.partId)) continue;
+      if (part.operations.length > 0) {
+        throw new Error(
+          `la pieza congelada ${part.partId} tiene mecanizado y el despiece no la identifica`,
+        );
+      }
+      unmachinedUnlinked += 1;
+    }
+  }
+  if (resolved.links.length !== frozenPartsCount - unmachinedUnlinked) {
     throw new Error(
-      `el programa congelado cubre ${frozen.snapshot.routing.units.reduce((sum, unit) => sum + unit.parts.length, 0)} piezas y el despiece identifica ${resolved.links.length}`,
+      `el programa congelado cubre ${frozenPartsCount} piezas y el despiece identifica ${resolved.links.length}`,
     );
   }
   let totalHoles = 0;
