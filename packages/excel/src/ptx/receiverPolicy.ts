@@ -263,3 +263,43 @@ export function receiverPolicyUniformKerfMm(policyId: unknown): number | undefin
   if (rip === undefined || crosscut === undefined || rip !== crosscut) return undefined;
   return rip;
 }
+
+/** #1817 — the cut plan's trim margins, in the optimizer's sheet frame. */
+export interface ReceiverPolicyCutTrimMm {
+  readonly topMm: number;
+  readonly bottomMm: number;
+  readonly leftMm: number;
+  readonly rightMm: number;
+}
+
+/**
+ * #1817 — the trim margins a receiver policy pins from the cut-plan geometry,
+ * projected onto the optimizer's trim config: the leading rip band (TRIM_FRIP)
+ * is the bottom margin, the trailing one (TRIM_VRIP) the top; the leading
+ * crosscut band (TRIM_FXCT) the left, the trailing one (TRIM_VXCT) the right —
+ * the same frame the compiler reads back as `trim_geometry_mismatch`.
+ * Undefined unless all four slots are pinned from geometry.
+ */
+export function cutTrimFromReceiverPolicy(policy: PtxReceiverPolicy): ReceiverPolicyCutTrimMm | undefined {
+  const geometry = (field: PtxReceiverMaterialFieldName): number | undefined => {
+    const fieldPolicy = policy.materialFields[field];
+    return fieldPolicy?.source === PTX_RECEIVER_FIELD_SOURCE.FROM_CUTPLAN_GEOMETRY
+      ? optionalReceiverExpectedNumber(policy, field)
+      : undefined;
+  };
+  const bottomMm = geometry('TRIM_FRIP');
+  const topMm = geometry('TRIM_VRIP');
+  const leftMm = geometry('TRIM_FXCT');
+  const rightMm = geometry('TRIM_VXCT');
+  if (bottomMm === undefined || topMm === undefined || leftMm === undefined || rightMm === undefined) {
+    return undefined;
+  }
+  return { topMm, bottomMm, leftMm, rightMm };
+}
+
+/** #1817 — `cutTrimFromReceiverPolicy` keyed by a profile's policy id. */
+export function receiverPolicyCutTrimMm(policyId: unknown): ReceiverPolicyCutTrimMm | undefined {
+  return policyId === HPP250_CAD4_R5_CANDIDATE_POLICY_ID
+    ? cutTrimFromReceiverPolicy(HPP250_CAD4_R5_CANDIDATE_RECEIVER_POLICY)
+    : undefined;
+}

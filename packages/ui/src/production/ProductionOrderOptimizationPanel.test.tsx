@@ -296,12 +296,36 @@ describe('ProductionOrderOptimizationPanel — kerf de la máquina de corte (#18
     ready: true,
     blockerMessage: '',
     sawKerfMm: 4.4,
+    cutTrimMm: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
   };
+  const trimValues = () =>
+    ['Sup:', 'Inf:', 'Izq:', 'Der:'].map((label) => (screen.getByLabelText(label) as HTMLInputElement).value);
   const kerfInput = () => screen.getByLabelText('Disco / Kerf (mm)') as HTMLInputElement;
 
   it('un plan nuevo arranca con el kerf que fija la salida de corte', () => {
     render(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
     expect(kerfInput().value).toBe('4.4');
+  });
+
+  it('un plan nuevo arranca con los refilados que fija la salida de corte', () => {
+    render(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(trimValues()).toEqual(['0', '10', '10', '0']);
+  });
+
+  it('los refilados que llegan después se siembran, pero no pisan uno escrito', () => {
+    const { rerender } = render(
+      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
+    );
+    expect(trimValues()).toEqual(['10', '10', '10', '10']);
+    rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(trimValues()).toEqual(['0', '10', '10', '0']);
+    cleanup();
+    const second = render(
+      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
+    );
+    fireEvent.change(screen.getByLabelText('Sup:'), { target: { value: '5' } });
+    second.rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(trimValues()).toEqual(['5', '10', '10', '10']);
   });
 
   it('la salida que llega después del primer render siembra el kerf una vez', () => {

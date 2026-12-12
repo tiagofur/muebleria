@@ -38,7 +38,7 @@ import { KDT_PANEL_FORMAT_SCHEMA_VERSION } from './kdt/document';
 import { SAW_POSTPROCESSOR_ADAPTER } from './sawAdapter';
 import { serializeMprPerPiece, WOODWOP_MPR_POSTPROCESSOR_ADAPTER } from './woodWopMprAdapter';
 import { ptxPartLabelsFromManufacturingProjection } from '../ptx/partLabels';
-import { receiverPolicyUniformKerfMm } from '../ptx/receiverPolicy';
+import { receiverPolicyCutTrimMm, receiverPolicyUniformKerfMm } from '../ptx/receiverPolicy';
 import type { PtxPartLabelData } from '../ptx/partLabels';
 
 export const KNOWN_MACHINE_PROFILES: readonly ClientMachineProfileData[] = [
@@ -232,6 +232,9 @@ export function resolveManufacturingOutputTarget(
     requiresLongitudinalRipFirst: profile?.dimensions.patternTypePolicy === 'longitudinal-rip-only',
     ...(operation === 'cutting' && receiverPolicyUniformKerfMm(profile?.dimensions.receiverPolicy) !== undefined
       ? { sawKerfMm: receiverPolicyUniformKerfMm(profile?.dimensions.receiverPolicy) }
+      : {}),
+    ...(operation === 'cutting' && receiverPolicyCutTrimMm(profile?.dimensions.receiverPolicy) !== undefined
+      ? { cutTrimMm: receiverPolicyCutTrimMm(profile?.dimensions.receiverPolicy) }
       : {}),
     readiness: { ready: reasons.length === 0, reasons },
   };

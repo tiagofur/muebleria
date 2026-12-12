@@ -29,6 +29,8 @@ import {
   GOLDEN_R4_ROWS,
 } from './cutPlanPtxGoldenR4';
 import {
+  cutTrimFromReceiverPolicy,
+  receiverPolicyCutTrimMm,
   HPP250_CAD4_R5_LAB_RECEIVER_POLICY,
   PTX_RECEIVER_FIELD_SOURCE,
   requiredReceiverNumber,
@@ -547,4 +549,32 @@ describe('#790 HPP250 CAD4 receiver policy compiler wiring', () => {
       ).toBe(true);
     },
   );
+});
+
+describe('#1817 — refilados que fija la política receptora', () => {
+  it('el plan generado con los refilados de la política compila sin trim_geometry_mismatch', () => {
+    // FRIP and FXCT deliberately different: a swapped side mapping fails.
+    const policy: PtxReceiverPolicy = {
+      ...HPP250_CAD4_R5_LAB_RECEIVER_POLICY,
+      materialFields: {
+        ...HPP250_CAD4_R5_LAB_RECEIVER_POLICY.materialFields,
+        TRIM_FRIP: { source: PTX_RECEIVER_FIELD_SOURCE.FROM_CUTPLAN_GEOMETRY, value: 10 },
+        TRIM_FXCT: { source: PTX_RECEIVER_FIELD_SOURCE.FROM_CUTPLAN_GEOMETRY, value: 15 },
+      },
+    };
+    const trim = cutTrimFromReceiverPolicy(policy);
+    expect(trim).toEqual({ topMm: 0, bottomMm: 10, leftMm: 15, rightMm: 0 });
+    const plan = buildGoldenR4Plan({ ...RECEIVER_CONFIG, trim: trim! });
+    expect(() => compileCutPlanToPtxDocument(plan, { ...GOLDEN_R4_OPTIONS, receiverPolicy: policy })).not.toThrow();
+  });
+
+  it('la política productiva HPP250 r5/r6 fija arriba 0, abajo 10, izquierda 10, derecha 0', () => {
+    expect(receiverPolicyCutTrimMm('HPP250-CAD4-R5-CANDIDATE')).toEqual({ topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 });
+    expect(receiverPolicyCutTrimMm('otra')).toBeUndefined();
+  });
+
+  it('con los refilados por defecto (10 en los cuatro lados) el compilador sigue bloqueando', () => {
+    const plan = buildGoldenR4Plan(RECEIVER_MISMATCH_CONFIG);
+    expect(() => compileCutPlanToPtxDocument(plan, RECEIVER_OPTIONS)).toThrow(PtxCompilationError);
+  });
 });

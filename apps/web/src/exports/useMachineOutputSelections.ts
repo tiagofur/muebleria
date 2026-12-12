@@ -319,6 +319,7 @@ export function useMachineOutputSelections({
       profileLabel: resolved.profileLabel,
       requiresLongitudinalRipFirst: resolved.requiresLongitudinalRipFirst,
       ...(resolved.sawKerfMm !== undefined ? { sawKerfMm: resolved.sawKerfMm } : {}),
+      ...(resolved.cutTrimMm !== undefined ? { cutTrimMm: resolved.cutTrimMm } : {}),
       notMachineValidated: resolved.supportStatus !== 'VALIDATED',
       ready: cuttingOutputSelectionState.status === 'configured',
       blockerMessage:
@@ -427,6 +428,7 @@ export function useMachineOutputSelections({
         profileLabel: evaluated.profileLabel,
         requiresLongitudinalRipFirst: evaluated.requiresLongitudinalRipFirst,
         ...(evaluated.sawKerfMm !== undefined ? { sawKerfMm: evaluated.sawKerfMm } : {}),
+        ...(evaluated.cutTrimMm !== undefined ? { cutTrimMm: evaluated.cutTrimMm } : {}),
         notMachineValidated: evaluated.supportStatus !== 'VALIDATED',
         status: evaluated.readiness.ready ? 'configured-ready' : 'configured-blocked',
         ready: evaluated.readiness.ready,

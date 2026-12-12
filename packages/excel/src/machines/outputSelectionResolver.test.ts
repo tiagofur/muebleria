@@ -139,11 +139,13 @@ describe('resolveManufacturingOutputTarget', () => {
     expect(cadmatic.status).toBe('CONFIGURED');
     if (cadmatic.status !== 'CONFIGURED') return;
     expect(cadmatic.sawKerfMm).toBe(4.4);
+    expect(cadmatic.cutTrimMm).toEqual({ topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 });
 
     const generic = resolveManufacturingOutputTarget(cuttingSelection('ptx-generic'), 'cutting');
     expect(generic.status).toBe('CONFIGURED');
     if (generic.status !== 'CONFIGURED') return;
     expect(generic.sawKerfMm).toBeUndefined();
+    expect(generic.cutTrimMm).toBeUndefined();
   });
 
   it('CADmatic 3/5 siguen bloqueados por evidencia ausente y NUNCA caen al genérico', () => {
