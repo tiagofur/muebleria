@@ -192,6 +192,11 @@
    * (milímetros enteros > 0, la forma que el servidor vuelve a validar); el
    * servidor decide si el mueble usa rebase y congela el valor propio. Un
    * valor igual al vigente no escribe: no hay nada que cambiar. */
+  // El valor que el taller acaba de escribir y el servidor todavía no
+  // confirmó: la tarjeta lo conserva mientras tanto (un repintado del
+  // inspector no debe devolver el campo al valor viejo).
+  var pendingOwnOverhang = {};
+
   function applyFurnitureOwnOverhang(projectId, furnitureInstanceId, rawValue) {
     if (!projectId || !furnitureInstanceId) return;
     var text = rawValue == null ? '' : String(rawValue).trim();
@@ -206,7 +211,10 @@
       notify();
       return;
     }
+    if (appliedInflight[projectId]) return;
+    pendingOwnOverhang[projectId + '|' + furnitureInstanceId] = mm;
     applyFurnitureOverrides(projectId, [{ furnitureInstanceId: furnitureInstanceId, overhangMm: mm }]);
+    notify();
   }
 
   function undo(projectId) {
@@ -259,6 +267,9 @@
     var projectId = payload.projectId;
     if (appliedInflight[projectId] && payload.requestId !== appliedInflight[projectId]) return;
     delete appliedInflight[projectId];
+    Object.keys(pendingOwnOverhang).forEach(function (key) {
+      if (key.indexOf(projectId + '|') === 0) delete pendingOwnOverhang[key];
+    });
     var record = stateFor(projectId);
     if (payload.status === 'ok') {
       // The mutation answer carries NO report and (for the style PUT) an
@@ -569,7 +580,7 @@
     actions += '</div>';
     if (single) html += singleStyleNote(record, zone);
     html += actions;
-    html += ownOverhangField(item, overrideSnapshot, typed);
+    html += ownOverhangField(item, overrideSnapshot, typed, pendingOwnOverhang[projectId + '|' + instanceId]);
     if (expanded) {
       // Sólo las opciones de la zona del mueble; sin reporte no se adivina.
       html += '<div style="margin-top: var(--space-2);">' + (zone
@@ -589,9 +600,11 @@
   /** #1585: sólo un mueble cuyo agarre vigente es rebase ofrece sus propios
    * milímetros; la procedencia («valor propio» / «del estilo») la dice el
    * servidor en el snapshot congelado, no la adivina el plugin. */
-  function ownOverhangField(item, overrideSnapshot, typed) {
+  function ownOverhangField(item, overrideSnapshot, typed, pendingMm) {
     if (!item || item.recipeMode !== 'bottom_overhang') return '';
     var applied = item.applied && item.applied.bottomOverhangMm != null ? Number(item.applied.bottomOverhangMm) : null;
+    var pending = pendingMm != null;
+    if (pending) applied = pendingMm;
     var ftype = typed && typed.furnitureType;
     var recipes = overrideSnapshot && overrideSnapshot.recipes ? overrideSnapshot.recipes : {};
     var own = !!(ftype && recipes[ftype] && recipes[ftype].overhangCustom);
@@ -601,7 +614,7 @@
       '<input id="grip-own-overhang" type="number" min="1" step="1" inputmode="numeric" style="width: 72px;" ' +
       'value="' + (applied != null && isFinite(applied) ? esc(String(applied)) : '') + '" aria-describedby="grip-own-overhang-note">' +
       '<span class="subhead" style="font-size: var(--text-xs);">mm</span>' +
-      '<button type="button" class="btn btn-sm btn-secondary" data-grip-action="apply-own-overhang">Aplicar</button>' +
+      '<button type="button" class="btn btn-sm btn-secondary" data-grip-action="apply-own-overhang"' + (pending ? ' disabled' : '') + '>' + (pending ? 'Aplicando…' : 'Aplicar') + '</button>' +
       '</div>' +
       '<p id="grip-own-overhang-note" class="subhead" style="margin: var(--space-1) 0 0; font-size: var(--text-xs);">' +
       (own ? 'Valor propio de este mueble.' : 'Es el rebase del estilo; escribí otro para sólo este mueble.') + '</p>' +
@@ -860,6 +873,6 @@
     reasonText: reasonText,
     boundProjectId: boundProject,
     // prueba: reset del estado por proyecto entre casos
-    _resetForTest: function () { state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; focusToggleFor = null; }
+    _resetForTest: function () { pendingOwnOverhang = {}; state = {}; inflight = {}; appliedInflight = {}; askedFor = {}; boundProjectId = ''; expandedFor = null; focusToggleFor = null; }
   };
 })();

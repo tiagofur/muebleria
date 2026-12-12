@@ -651,4 +651,24 @@ test('#1585: el rechazo del servidor se muestra en español, sin código', () =>
   assert.ok(last.text.includes('no usa agarre de rebase') && !/GRIP_/.test(last.text));
 });
 
+test('#1585: mientras el servidor confirma, el campo conserva lo escrito y no vuelve al valor viejo', () => {
+  const ctx = loaded(okGrip(STYLE_ID, [], [overhangItem()]), stylesList());
+  ctx.bridgeCalls.length = 0;
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '25');
+  // Un repintado del inspector antes de la respuesta: el reporte aún dice 20.
+  ctx.grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const pending = ctx.registry['inspector-grip-body'].innerHTML;
+  assert.ok(pending.includes('value="25"') && pending.includes('Aplicando…') && pending.includes(' disabled'), 'conserva 25 y marca aplicando');
+  ctx.grip.applyFurnitureOwnOverhang(PROJECT, INSTANCE, '30');
+  assert.strictEqual(ctx.bridgeCalls.length, 1, 'un segundo clic no manda otra escritura en vuelo');
+  // Respuesta: se limpia lo pendiente y manda el reporte vigente.
+  ctx.grip.onProjectGripApplied({ requestId: ctx.bridgeCalls[0].payload.requestId, projectId: PROJECT, status: 'ok', grip: okGrip(STYLE_ID, [], []) });
+  const get = ctx.bridgeCalls[ctx.bridgeCalls.length - 1];
+  const fresh = okGrip(STYLE_ID, [{ id: INSTANCE, styleId: STYLE_ID, name: 'Gola negra' }], [overhangItem({ source: 'override', applied: { bottomOverhangMm: 25 } })]);
+  ctx.grip.onProjectGrip({ requestId: get.payload.requestId, projectId: PROJECT, status: 'ok', grip: fresh, styles: stylesList() });
+  ctx.grip.renderFurnitureCard({ furnitureInstanceId: INSTANCE });
+  const done = ctx.registry['inspector-grip-body'].innerHTML;
+  assert.ok(done.includes('value="25"') && !done.includes('Aplicando…'), 'ya con el valor del servidor');
+});
+
 console.log(JSON.stringify({ success: true, testsPassed: testsPassed, module: 'granete-grip.js' }));
