@@ -564,6 +564,12 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 		respondWithInternalError(w, err, "calculate: load catalog")
 		return
 	}
+	// #1811: a line created by the design-first Q1 carries the placed dims and
+	// no preset; without this the preset gate rejects the live estimate.
+	if err := s.Store.MarkDesignDimsAuthoritative(r.Context(), p); err != nil {
+		respondWithInternalError(w, err, "calculate: design dims authority")
+		return
+	}
 
 	// #986: the governed resolve's commercial demand joins the live estimate —
 	// the same derivation the release freeze and the quote snapshots run.

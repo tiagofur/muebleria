@@ -249,6 +249,10 @@ func (s *stubStore) DeleteComponent(_ context.Context, _ string, _ int64) error 
 	return nil
 }
 
+func (s *stubStore) MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error {
+	return nil
+}
+
 func (s *stubStore) DeriveLiveProfileDemand(ctx context.Context, project *domain.Project, catalog domain.Catalog) ([][]engine.HardwareProfileDemandLine, error) {
 	return nil, nil
 }

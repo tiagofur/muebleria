@@ -43,6 +43,11 @@ type ModuleStore interface {
 	// DeriveLiveProfileDemand (#986): per-item profile hardware demand for the
 	// live pricing truth — the same derivation the release freeze persists.
 	DeriveLiveProfileDemand(ctx context.Context, project *domain.Project, catalog domain.Catalog) ([][]engine.HardwareProfileDemandLine, error)
+	// MarkDesignDimsAuthoritative (#1811): flags the quote lines born from the
+	// design (every current unit has origin design, no measure preset, complete
+	// custom dims) so the live estimate prices their exact placed dimensions —
+	// the same authority their design-first Q1 froze.
+	MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error
 	GetModuleByID(ctx context.Context, id string) (*domain.Module, error)
 	CreateModule(ctx context.Context, m *domain.Module) error
 	UpdateModule(ctx context.Context, id string, expectedVersion int64, m *domain.Module) error
