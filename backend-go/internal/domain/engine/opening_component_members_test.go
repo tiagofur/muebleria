@@ -129,3 +129,86 @@ func TestOpeningComponentMemberJoinsBOMAsBoardPart(t *testing.T) {
 		t.Fatalf("strip must resolve the FRENTE material (color de puerta), got %+v", strip)
 	}
 }
+
+// #1816: the italian gola band is a VERTICAL strip — declared depth 15 (the
+// board thickness, seated in the 15 × 70 side notches) and height 70 — so it
+// cuts W × 70 from the 15 mm board, never W × 15. The 3D envelope stays the
+// declared depth × height.
+func golaItalianoVerticalCatalog(catalog domain.Catalog) domain.Catalog {
+	catalog = golaItalianoCatalog(catalog)
+	for i := range catalog.Components {
+		if catalog.Components[i].ID == "comp-tira-gola-it" {
+			catalog.Components[i].ThicknessMm = 15
+		}
+	}
+	return catalog
+}
+
+func TestOpeningVerticalStripCutsDeclaredHeight_1816(t *testing.T) {
+	module, catalog := depthReductionGolaModule()
+	catalog = golaItalianoVerticalCatalog(catalog)
+	catalog.Modules = append(catalog.Modules, module)
+	vertical := &OpeningMembers{ComponentMembers: []OpeningComponentMember{{
+		Key: "strip", ComponentID: "comp-tira-gola-it", DepthMm: 15, HeightMm: 70,
+	}}}
+	choices := map[string]string{"LATERAL": "mat-frente", "INTERIOR": "mat-frente", "FRENTE": "mat-frente"}
+	bom, err := ResolveBomForReleaseWithOpening(module, choices, catalog,
+		&domain.ItemCustomDims{WidthMm: 400, HeightMm: 720, DepthMm: 590}, nil,
+		openingPassFront("top", 30), []ResolvedOpeningBodyModifier{{
+			Effect: OpeningModifierEffectDepthReduction, Role: "horizontal",
+			ProfileID: "profile.gola-it", Boundary: "top", DepthReductionMm: 15, ProfileHeightMm: 70,
+		}}, vertical)
+	if err != nil {
+		t.Fatalf("release BOM with vertical strip: %v", err)
+	}
+	found := false
+	for _, part := range bom.BoardParts {
+		if part.ID == "opening-strip-strip" {
+			found = true
+			if part.LengthMm != 400 || part.WidthMm != 70 {
+				t.Fatalf("vertical strip cut = %g × %g, want 400 × 70", part.LengthMm, part.WidthMm)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the vertical strip must join the cut list")
+	}
+
+	layout, _, err := resolveFurnitureLayoutOpts(module, catalog, &LayoutDims{WidthMm: 400, HeightMm: 720, DepthMm: 590}, choices, resolveOptions{
+		openingMembers: vertical,
+	})
+	if err != nil {
+		t.Fatalf("layout with vertical strip: %v", err)
+	}
+	for _, comp := range layout.Components {
+		if comp.ComponentInstanceID == "opening-strip-strip" {
+			if comp.DimensionsMm != [3]float64{400, 15, 70} {
+				t.Fatalf("vertical strip 3D envelope = %v, want [400 15 70]", comp.DimensionsMm)
+			}
+			return
+		}
+	}
+	t.Fatal("the vertical strip must publish as a 3D component")
+}
+
+func TestOpeningStripCutWidthRule_1816(t *testing.T) {
+	_, catalog := depthReductionGolaModule()
+	horizontal := golaItalianoCatalog(catalog)
+	vertical := golaItalianoVerticalCatalog(catalog)
+	cases := []struct {
+		name    string
+		catalog domain.Catalog
+		strip   OpeningComponentMember
+		want    int
+	}{
+		{"horizontal 40×18 on 18 mm", horizontal, OpeningComponentMember{ComponentID: "comp-tira-gola-it", DepthMm: 40, HeightMm: 18}, 40},
+		{"vertical 15×70 on 15 mm", vertical, OpeningComponentMember{ComponentID: "comp-tira-gola-it", DepthMm: 15, HeightMm: 70}, 70},
+		{"neither matches keeps depth", vertical, OpeningComponentMember{ComponentID: "comp-tira-gola-it", DepthMm: 40, HeightMm: 70}, 40},
+		{"unknown component keeps depth", horizontal, OpeningComponentMember{ComponentID: "missing", DepthMm: 15, HeightMm: 70}, 15},
+	}
+	for _, c := range cases {
+		if got := openingStripCutWidthMm(c.strip, c.catalog); got != c.want {
+			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
+		}
+	}
+}
