@@ -10,6 +10,7 @@ package api
 
 import (
 	"errors"
+	"math"
 	"net/http"
 	"regexp"
 	"strings"
@@ -178,6 +179,8 @@ func (s *Server) HandleProjectFurnitureGrip(w http.ResponseWriter, r *http.Reque
 		Overrides []struct {
 			FurnitureInstanceID string  `json:"furnitureInstanceId"`
 			GripStyleID         *string `json:"gripStyleId"`
+			// #1585: the furniture's own rebase, whole mm > 0.
+			OverhangMm *float64 `json:"overhangMm"`
 		} `json:"overrides"`
 	}
 	if !decodeJSONBody(w, r, &body) {
@@ -204,6 +207,18 @@ func (s *Server) HandleProjectFurnitureGrip(w http.ResponseWriter, r *http.Reque
 			if styleID != "" {
 				command.StyleID = &styleID
 			}
+		}
+		if entry.OverhangMm != nil {
+			// Shape check up front (422, never a half-applied batch); the
+			// «does this furniture use a rebase» check needs the snapshot and
+			// runs in the store, in the same transaction.
+			if *entry.OverhangMm <= 0 || *entry.OverhangMm != math.Trunc(*entry.OverhangMm) {
+				respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeConflict,
+					"el rebase propio necesita milímetros enteros mayores a 0", map[string]any{"reason": "GRIP_OVERHANG_INVALID"})
+				return
+			}
+			value := *entry.OverhangMm
+			command.OverhangMm = &value
 		}
 		commands = append(commands, command)
 	}

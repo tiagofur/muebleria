@@ -82,6 +82,10 @@ type GripSnapshotRecipe struct {
 	TopProfile       *FrozenGripProfile `json:"top,omitempty"`
 	BetweenProfile   *FrozenGripProfile `json:"between,omitempty"`
 	OverhangMm       *float64           `json:"overhangMm,omitempty"`
+	// OverhangCustom marks a rebase the workshop set for ONE furniture
+	// (#1585, A2.3 «custom values») instead of the style's: the provenance
+	// the Inspector shows as «valor propio». Only valid on bottom_overhang.
+	OverhangCustom bool `json:"overhangCustom,omitempty"`
 	// LegacyBottomGola marks a migrated v1 bottom-gola selection (#1532):
 	// the A3 edge contract has no bottom gola, so the resolve blocks with
 	// the honest code instead of reinterpreting it as top or dropping it.
@@ -166,7 +170,13 @@ func ValidateGripSnapshotShape(snapshot *GripSnapshot) error {
 		label := gripFurnitureTypeLabels[ftype]
 		switch recipe.Mode {
 		case GripModeHandle:
+			if recipe.OverhangCustom {
+				return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "el valor propio de rebase de %s sólo existe en un agarre de rebase", label)
+			}
 		case GripModeGola:
+			if recipe.OverhangCustom {
+				return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "el valor propio de rebase de %s sólo existe en un agarre de rebase", label)
+			}
 			if recipe.TopProfile == nil {
 				return invalidGripSnapshot("GRIP_PROFILE_MISSING", "la gola de %s necesita el perfil de arriba congelado", label)
 			}
@@ -319,4 +329,44 @@ func (s *GripSnapshot) GripRecipeFor(ftype string) (*GripSnapshotRecipe, error) 
 			"la copia congelada del agarre no cubre el tipo de mueble %q", ftype)
 	}
 	return &recipe, nil
+}
+
+// WithCustomOverhang returns a copy of base whose recipe for ftype carries the
+// furniture's own rebase (#1585, A2.3 «custom values»). The rebase must be a
+// whole number of millimetres > 0 (A4), and only a furniture whose effective
+// mode is bottom_overhang can carry it — a handle or gola furniture has no
+// rebase to override, and silently switching its mode would hide a decision.
+// base is never mutated: the copy is the furniture's own frozen override.
+func WithCustomOverhang(base *GripSnapshot, ftype string, overhangMm float64) (*GripSnapshot, error) {
+	label := gripFurnitureTypeLabels[ftype]
+	if label == "" {
+		label = ftype
+	}
+	if base == nil {
+		return nil, invalidGripSnapshot("GRIP_STYLE_NONE",
+			"este mueble no tiene un agarre de rebase del que partir: elige un estilo primero")
+	}
+	if overhangMm <= 0 || overhangMm != float64(int64(overhangMm)) {
+		return nil, invalidGripSnapshot("GRIP_OVERHANG_INVALID",
+			"el rebase de %s necesita milímetros enteros mayores a 0", label)
+	}
+	recipe, ok := base.Recipes[ftype]
+	if !ok {
+		return nil, invalidGripSnapshot("GRIP_TYPE_UNCOVERED",
+			"la copia congelada del agarre no cubre el tipo de mueble %q", ftype)
+	}
+	if recipe.Mode != GripModeBottomOverhang {
+		return nil, invalidGripSnapshot("GRIP_OVERHANG_MODE_MISMATCH",
+			"este mueble no usa agarre de rebase: el valor propio sólo aplica cuando su agarre es «puerta rebasada»")
+	}
+	copied := *base
+	copied.Recipes = make(map[string]GripSnapshotRecipe, len(base.Recipes))
+	for key, value := range base.Recipes {
+		copied.Recipes[key] = value
+	}
+	value := overhangMm
+	recipe.OverhangMm = &value
+	recipe.OverhangCustom = true
+	copied.Recipes[ftype] = recipe
+	return &copied, nil
 }
