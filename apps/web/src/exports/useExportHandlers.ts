@@ -14,7 +14,7 @@ import type {
   ProjectTechnicalStatus,
   WorkshopSettings,
 } from '@granete/domain';
-import { canExportProductionForProject } from '@granete/domain';
+import { canExportProductionForProject, canExportProductionForProjectRecord } from '@granete/domain';
 import { resolveCustomerName } from '@granete/ui';
 
 import type { SessionMode } from '../session';
@@ -140,7 +140,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
       if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -176,7 +176,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
       if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -214,7 +214,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -253,7 +253,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -289,7 +289,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -334,7 +334,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -363,7 +363,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -397,7 +397,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -426,7 +426,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
             if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -640,7 +640,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       }
       if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',
@@ -769,7 +769,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       if (!project || !catalog) return;
       if (
         session === 'auth' &&
-        !canExportProductionForProject(actorRole, project.status)
+        !canExportProductionForProjectRecord(actorRole, project)
       ) {
         toast({
           type: 'error',

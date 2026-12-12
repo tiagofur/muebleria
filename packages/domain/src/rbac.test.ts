@@ -12,6 +12,7 @@ import {
   roleCanAccessProjects,
   roleCanDeleteProject,
   canExportProductionForProject,
+  canExportProductionForProjectRecord,
   projectAllowsProductionExport,
   roleCanExportProduction,
   roleCanMarkProduced,
@@ -618,5 +619,29 @@ describe('membership sector enforcement', () => {
   it('fails closed for produccion without memberships sectors', () => {
     expect(roleCanAdvanceStation('produccion', 'cut', [])).toBe(false);
     expect(roleCanAdvanceStation('produccion', 'cut', ['cutting'])).toBe(true);
+  });
+});
+
+describe('#1819 — canExportProductionForProjectRecord', () => {
+  const canonical = {
+    status: 'draft',
+    resolvedProductionRelease: { source: 'canonical' as const, releaseId: 'rel-4', releaseNumber: 4 },
+  };
+  it('una obra del hilo digital liberada exporta aunque su estado legacy siga en draft', () => {
+    expect(canExportProductionForProjectRecord('ingeniero', canonical)).toBe(true);
+    expect(canExportProductionForProjectRecord('produccion', canonical)).toBe(true);
+  });
+  it('el rol sigue mandando: sin rol exportador no hay exportación aunque haya liberación', () => {
+    expect(canExportProductionForProjectRecord('vendedor', canonical)).toBe(false);
+  });
+  it('sin liberación canónica se mantiene la regla legacy del estado', () => {
+    expect(canExportProductionForProjectRecord('ingeniero', { status: 'draft' })).toBe(false);
+    expect(canExportProductionForProjectRecord('ingeniero', { status: 'accepted' })).toBe(true);
+    expect(
+      canExportProductionForProjectRecord('ingeniero', {
+        status: 'draft',
+        resolvedProductionRelease: { source: 'legacy', releaseId: 'legacy-1' },
+      }),
+    ).toBe(false);
   });
 });

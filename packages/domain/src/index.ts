@@ -176,6 +176,7 @@ export {
   roleCanAccessSettings,
   roleCanDeleteProject,
   canExportProductionForProject,
+  canExportProductionForProjectRecord,
   projectAllowsProductionExport,
   roleCanExportProduction,
   roleCanManageUsers,
