@@ -167,3 +167,42 @@ func TestIntersectKeepsChoicesWhenBOMHasNoDemand(t *testing.T) {
 	}
 }
 
+// #1815: once the effective base mode is known, a base role merged from the
+// project defaults that the mode never consumes is dropped (ZOCLO on legs);
+// a role the mode uses, or one the design authored, stays.
+func TestDropUnusedBaseTreatmentChoices_1815(t *testing.T) {
+	item, catalog := consumptionFixture(t)
+	item.MaterialChoices = map[string]string{
+		"INTERIOR": "mat-body", "EDGE": "edge", "HINGE": "hinge",
+		"ZOCLO": "mat-body", "ZOCLO_PERFIL": "hinge", "PATAS": "hinge",
+	}
+	got := DropUnusedBaseTreatmentChoices(item, catalog, baseModeLegs, map[string]string{"INTERIOR": "mat-body"})
+	want := map[string]string{"INTERIOR": "mat-body", "EDGE": "edge", "HINGE": "hinge", "PATAS": "hinge"}
+	if !reflect.DeepEqual(want, got) {
+		t.Fatalf("legs: %+v", got)
+	}
+	got = DropUnusedBaseTreatmentChoices(item, catalog, baseModePlinthBoard, nil)
+	if got["ZOCLO"] != "mat-body" || got["PATAS"] != "hinge" || got["ZOCLO_PERFIL"] != "" {
+		t.Fatalf("plinth_board: %+v", got)
+	}
+	got = DropUnusedBaseTreatmentChoices(item, catalog, baseModeLegs, map[string]string{"ZOCLO": "mat-body"})
+	if got["ZOCLO"] != "mat-body" {
+		t.Fatalf("an authored ZOCLO is design truth and must stay: %+v", got)
+	}
+	// BOM-neutral: the dropped roles never reach the legs BOM.
+	before, err := resolveReleaseUnitOpt(item, catalog, nil, false, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dropped := item
+	dropped.MaterialChoices = DropUnusedBaseTreatmentChoices(item, catalog, baseModeLegs, nil)
+	after, err := resolveReleaseUnitOpt(dropped, catalog, nil, false, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeJSON, _ := json.Marshal(before.BOM)
+	afterJSON, _ := json.Marshal(after.BOM)
+	if string(beforeJSON) != string(afterJSON) {
+		t.Fatal("dropping unused base roles changed the BOM")
+	}
+}
