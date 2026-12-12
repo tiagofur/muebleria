@@ -9,7 +9,7 @@
  *   nesting → DXF R12 (tableros nesteados o piezas sueltas).
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Zap } from 'lucide-react';
 import type {
   MaterialBoard,
@@ -55,6 +55,11 @@ export interface CuttingOutputTargetView {
    * longitudinal rip; the plan generated here must respect it.
    */
   readonly requiresLongitudinalRipFirst?: boolean;
+  /**
+   * #1817: the saw kerf (mm) the selected output's receiver pins. A NEW plan
+   * starts with it; a persisted plan keeps its own.
+   */
+  readonly sawKerfMm?: number;
   /**
    * #1769: the selected output was never validated on the machine — the
    * download must say so where it happens, not only in Settings.
@@ -177,9 +182,20 @@ export function ProductionOrderOptimizationPanel({
   );
   const isNesting = cutStrategy === 'cnc-nesting';
   // Cut Configuration parameters
+  // #1817: a persisted plan keeps its kerf; a NEW plan starts with the kerf
+  // the selected cutting output's receiver pins (the PTX gate rejects any
+  // other), then the optimizer default. The selection may arrive after the
+  // first render: it seeds the field once, never over a value the user typed.
   const [sawKerfMm, setSawKerfMm] = useState<number>(
-    seededPlan?.config.sawKerfMm ?? DEFAULT_CUT_PLAN_CONFIG.sawKerfMm,
+    seededPlan?.config.sawKerfMm ?? cuttingOutputTarget?.sawKerfMm ?? DEFAULT_CUT_PLAN_CONFIG.sawKerfMm,
   );
+  const sawKerfTouched = useRef(false);
+  const machineSawKerfMm = seededPlan ? undefined : cuttingOutputTarget?.sawKerfMm;
+  useEffect(() => {
+    if (machineSawKerfMm !== undefined && !sawKerfTouched.current) {
+      setSawKerfMm(machineSawKerfMm);
+    }
+  }, [machineSawKerfMm]);
   const [trimTopMm, setTrimTopMm] = useState<number>(
     seededPlan?.config.trim.topMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.topMm,
   );
@@ -542,9 +558,12 @@ export function ProductionOrderOptimizationPanel({
                 type="number"
                 min={0}
                 max={15}
-                step={0.5}
+                step={0.1}
                 value={sawKerfMm}
-                onChange={(e) => setSawKerfMm(Number(e.target.value))}
+                onChange={(e) => {
+                  sawKerfTouched.current = true;
+                  setSawKerfMm(Number(e.target.value));
+                }}
                 style={{ width: 75, padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-default)' }}
               />
             </label>

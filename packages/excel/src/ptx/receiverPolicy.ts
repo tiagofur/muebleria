@@ -246,3 +246,20 @@ export function optionalReceiverExpectedNumber(
   }
   return fieldPolicy.value;
 }
+
+/**
+ * #1817 — the single saw kerf a receiver policy pins, keyed by the policy id
+ * a profile dimension declares. The plan generated for that output must use
+ * exactly this kerf (the compiler's `kerf_not_uniform` gate), so the cutting
+ * panel seeds a NEW plan with it. Undefined when the id is unknown or the
+ * policy's rip and crosscut kerfs differ (no single value to seed).
+ */
+export function receiverPolicyUniformKerfMm(policyId: unknown): number | undefined {
+  const policy: PtxReceiverPolicy | undefined =
+    policyId === HPP250_CAD4_R5_CANDIDATE_POLICY_ID ? HPP250_CAD4_R5_CANDIDATE_RECEIVER_POLICY : undefined;
+  if (!policy) return undefined;
+  const rip = optionalReceiverExpectedNumber(policy, 'KERF_RIP');
+  const crosscut = optionalReceiverExpectedNumber(policy, 'KERF_XCT');
+  if (rip === undefined || crosscut === undefined || rip !== crosscut) return undefined;
+  return rip;
+}

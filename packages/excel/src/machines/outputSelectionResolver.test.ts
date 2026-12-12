@@ -134,6 +134,18 @@ describe('resolveManufacturingOutputTarget', () => {
     }
   });
 
+  it('#1817: CADmatic 4 expone el kerf uniforme de su política receptora (4.4); el genérico no fija kerf', () => {
+    const cadmatic = resolveManufacturingOutputTarget(cuttingSelection('ptx-cadmatic-4'), 'cutting');
+    expect(cadmatic.status).toBe('CONFIGURED');
+    if (cadmatic.status !== 'CONFIGURED') return;
+    expect(cadmatic.sawKerfMm).toBe(4.4);
+
+    const generic = resolveManufacturingOutputTarget(cuttingSelection('ptx-generic'), 'cutting');
+    expect(generic.status).toBe('CONFIGURED');
+    if (generic.status !== 'CONFIGURED') return;
+    expect(generic.sawKerfMm).toBeUndefined();
+  });
+
   it('CADmatic 3/5 siguen bloqueados por evidencia ausente y NUNCA caen al genérico', () => {
     for (const profileId of ['ptx-cadmatic-3', 'ptx-cadmatic-5']) {
       const result = evaluateSelectedCuttingOutputReadiness(

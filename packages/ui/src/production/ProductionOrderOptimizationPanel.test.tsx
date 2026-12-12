@@ -287,6 +287,54 @@ describe('ProductionOrderOptimizationPanel — default del taller (F133)', () =>
   });
 });
 
+describe('ProductionOrderOptimizationPanel — kerf de la máquina de corte (#1817)', () => {
+  const hppTarget = {
+    status: 'configured-ready' as const,
+    machineLabel: 'HOLZMA (HOMAG) HPP 250',
+    formatLabel: 'PTX',
+    profileLabel: 'ptx-cadmatic-4@r6',
+    ready: true,
+    blockerMessage: '',
+    sawKerfMm: 4.4,
+  };
+  const kerfInput = () => screen.getByLabelText('Disco / Kerf (mm)') as HTMLInputElement;
+
+  it('un plan nuevo arranca con el kerf que fija la salida de corte', () => {
+    render(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(kerfInput().value).toBe('4.4');
+  });
+
+  it('la salida que llega después del primer render siembra el kerf una vez', () => {
+    const { rerender } = render(
+      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
+    );
+    expect(kerfInput().value).toBe('4');
+    rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(kerfInput().value).toBe('4.4');
+  });
+
+  it('nunca pisa un kerf que el usuario escribió', () => {
+    const { rerender } = render(
+      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
+    );
+    fireEvent.change(kerfInput(), { target: { value: '3.2' } });
+    rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    expect(kerfInput().value).toBe('3.2');
+  });
+
+  it('un plan guardado conserva su kerf aunque la salida fije otro', () => {
+    render(
+      <ProductionOrderOptimizationPanel
+        project={{ ...project(), cutPlan: cutPlanFixture('saw-guillotine') }}
+        catalog={null}
+        cutRows={[]}
+        cuttingOutputTarget={hppTarget}
+      />,
+    );
+    expect(kerfInput().value).toBe('4');
+  });
+});
+
 describe('ProductionOrderOptimizationPanel — programas KDT (#1070)', () => {
   it('el clic sin salida de mecanizado lista nunca queda mudo: botón habilitado que dispara el handler', () => {
     const onExportMachiningKdt = vi.fn();
