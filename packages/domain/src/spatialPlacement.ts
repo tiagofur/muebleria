@@ -28,11 +28,18 @@ export type PlacementDims = {
  * Heuristic pose for a copy of a component by placement slot.
  * Used only when the component has no explicit spatial formulas.
  */
+/** Measures of the board being placed (door width along X, length along Z). */
+export interface DoorBoardSize {
+  readonly widthMm: number;
+  readonly lengthMm: number;
+}
+
 export function defaultPoseForPlacement(
   placement: string,
   dims: PlacementDims,
   copyIndex: number,
   quantity: number,
+  board?: DoorBoardSize,
 ): SpatialPose {
   const { PW, PH, PD, T } = dims;
   const i = copyIndex;
@@ -101,6 +108,19 @@ export function defaultPoseForPlacement(
         rotateY: 180,
       };
     case 'puerta':
+      // Overlay: min depth at PD (thickness grows outside to PD+T). #1806:
+      // the door is CENTERED in the cabinet face, so the reveal is the same on
+      // every side whatever the catalog formula leaves (PW-3 → 1.5 each,
+      // PW-4 → 2 each) — it used to sit at a fixed 2 mm and a PW-3 door left
+      // 2 on one side and 1 on the other.
+      return {
+        ...zero,
+        x: board && board.widthMm < PW ? (PW - board.widthMm) / 2 : 2,
+        y: PD,
+        z: board && board.lengthMm < PH ? (PH - board.lengthMm) / 2 : 2,
+        rotateX: 90,
+        rotateY: 180,
+      };
     case 'frente_cajon':
       // Overlay: min depth at PD (thickness grows outside to PD+T).
       return {

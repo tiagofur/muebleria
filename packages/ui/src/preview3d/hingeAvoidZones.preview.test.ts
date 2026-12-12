@@ -90,7 +90,7 @@ function previewHinges(shelfZ?: string, twoColumns = false) {
 }
 
 describe('#1714 — preview 3D: bisagras del patrón frente a entrepaños', () => {
-  it('el entrepaño mueve sólo la intermedia que pisa (1047 → 998 sobre el largo de la puerta)', () => {
+  it('el entrepaño mueve sólo la intermedia que pisa (1047 → 998.5 sobre el largo de la puerta)', () => {
     const base = previewHinges();
     const moved = previewHinges('1040');
     expect(base.hinges).toHaveLength(5);
@@ -103,7 +103,7 @@ describe('#1714 — preview 3D: bisagras del patrón frente a entrepaños', () =
     const delta = base.hinges
       .map((h, i) => Math.abs(h.localPosition[axis]! - moved.hinges[i]!.localPosition[axis]!))
       .filter((d) => d > 0);
-    expect(delta).toEqual([49]);
+    expect(delta).toEqual([48.5]);
     expect(moved.notices).toEqual([]);
   });
 

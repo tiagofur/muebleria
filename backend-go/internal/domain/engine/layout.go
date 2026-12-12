@@ -1786,7 +1786,7 @@ func expandLayoutInstances(
 				PW: dims.WidthMm, PH: dims.HeightMm, PD: dims.DepthMm,
 				T: effectiveT, B: baseClearance, I: i, N: copies,
 			}
-			pose := defaultPoseForPlacement(placement, float64(dims.WidthMm), float64(dims.HeightMm), float64(dims.DepthMm), t, i, copies)
+			pose := defaultPoseForPlacement(placement, float64(dims.WidthMm), float64(dims.HeightMm), float64(dims.DepthMm), t, i, copies, float64(widthMm), float64(lengthMm))
 
 			x, y, z := pose.x, pose.y, pose.z
 			if xFormula != "" {
@@ -2101,7 +2101,7 @@ type spatialPose struct {
 }
 
 // defaultPoseForPlacement mirrors TS spatialPlacement.ts defaultPoseForPlacement.
-func defaultPoseForPlacement(placement string, pw, ph, pd, t float64, i, quantity int) spatialPose {
+func defaultPoseForPlacement(placement string, pw, ph, pd, t float64, i, quantity int, boardWidth, boardLength float64) spatialPose {
 	zero := spatialPose{}
 	switch placement {
 	case "base":
@@ -2125,7 +2125,20 @@ func defaultPoseForPlacement(placement string, pw, ph, pd, t float64, i, quantit
 		return spatialPose{x: t, y: 0, z: t, rotateX: 90, rotateY: 180}
 	case "frontal":
 		return spatialPose{x: t, y: math.Max(0, pd-t), z: t, rotateX: 90, rotateY: 180}
-	case "puerta", "frente_cajon":
+	case "puerta":
+		// #1806: the door is CENTERED in the cabinet face, so the reveal is the
+		// same on every side whatever the catalog formula leaves (PW-3 → 1.5
+		// each, PW-4 → 2 each). It used to sit at a fixed 2 mm: a PW-3 door
+		// left 2 on one side and 1 on the other. Mirrors TS.
+		x, z := 2.0, 2.0
+		if boardWidth < pw {
+			x = (pw - boardWidth) / 2
+		}
+		if boardLength < ph {
+			z = (ph - boardLength) / 2
+		}
+		return spatialPose{x: x, y: pd, z: z, rotateX: 90, rotateY: 180}
+	case "frente_cajon":
 		return spatialPose{x: 2, y: pd, z: 2, rotateX: 90, rotateY: 180}
 	case "interno":
 		// Interior panels (shelves, dividers) share the base/superior

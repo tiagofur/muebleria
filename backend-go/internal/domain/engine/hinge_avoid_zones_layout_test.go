@@ -93,9 +93,10 @@ func TestHingeAvoidZones_ShelfPushesTheMiddleHinge_1714(t *testing.T) {
 	base, baseCatalog := countRuleDoorCatalog(2100, domain.HingeDemandRole)
 	mod, catalog := withFixedShelf(base, baseCatalog, "1040")
 	res := resolveAvoid(t, mod, catalog, nil)
-	// Shelf 1040..1058 → door-local 1038..1056, ±40 → (998, 1096): the
-	// middle hinge (1047) ties between both edges and takes the lower one.
-	want := []float64{90, 568.5, 998, 1525.5, 2004}
+	// Shelf 1040..1058 → door-local 1038.5..1056.5 (#1806: the PW-3/PH-3
+	// door is centered, z = 1.5), ±40 → (998.5, 1096.5): the middle hinge
+	// (1047) ties between both edges and takes the lower one.
+	want := []float64{90, 568.5, 998.5, 1525.5, 2004}
 	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, want...) {
 		t.Fatalf("layout ys = %v, want %v", ys, want)
 	}
@@ -111,10 +112,10 @@ func TestHingeAvoidZones_InteriorDrawerIsOneObstacle_1714(t *testing.T) {
 	base, baseCatalog := countRuleDoorCatalog(2100, domain.HingeDemandRole)
 	mod, catalog := withInteriorDrawer(base, baseCatalog)
 	res := resolveAvoid(t, mod, catalog, nil)
-	// Drawer box 400..598 → door-local 398..596, ±40 → (358, 636): the
-	// hinge at 568.5 takes the nearer edge 636 (the gap 211..358 is free
-	// too, but farther).
-	want := []float64{90, 636, 1047, 1525.5, 2004}
+	// Drawer box 400..598 → door-local 398.5..596.5 (#1806: z = 1.5), ±40 →
+	// (358.5, 636.5): the hinge at 568.5 takes the nearer edge 636.5 (the gap
+	// 211..358.5 is free too, but farther).
+	want := []float64{90, 636.5, 1047, 1525.5, 2004}
 	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, want...) {
 		t.Fatalf("ys = %v, want %v", ys, want)
 	}
@@ -126,8 +127,8 @@ func TestHingeAvoidZones_FactoryClearance_1714(t *testing.T) {
 	zero := 0.0
 	catalog.ConstructionPolicy = &domain.FactoryConstructionPolicy{DoorHingeAvoidClearanceMm: &zero}
 	res := resolveAvoid(t, mod, catalog, nil)
-	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, 90, 568.5, 1038, 1525.5, 2004) {
-		t.Fatalf("clearance 0: ys = %v, want the shelf's own edge 1038", ys)
+	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, 90, 568.5, 1038.5, 1525.5, 2004) {
+		t.Fatalf("clearance 0: ys = %v, want the shelf's own edge 1038.5", ys)
 	}
 }
 
@@ -140,8 +141,8 @@ func TestHingeAvoidZones_RunsAfterTheGolaTrim_1714(t *testing.T) {
 		t.Fatalf("gola door = %+v, want L 2030", door)
 	}
 	// #1721 spread over 2030 (90/552.5/1015/1477.5/1940), then the shelf
-	// zone (998, 1096) pushes 1015 down to 998.
-	want := []float64{90, 552.5, 998, 1477.5, 1940}
+	// zone (998.5, 1096.5) pushes 1015 down to 998.5.
+	want := []float64{90, 552.5, 998.5, 1477.5, 1940}
 	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, want...) {
 		t.Fatalf("ys = %v, want %v", ys, want)
 	}
@@ -190,7 +191,7 @@ func TestHingeAvoidZones_TwoPatternsOnOneDoorMoveTogether_1714(t *testing.T) {
 	catalog.Agregados = agregados
 	res := resolveAvoid(t, mod, catalog, nil)
 	ys := patternHingeFaceYs(res, "hw-standard")
-	want := []float64{90, 90, 568.5, 568.5, 998, 998, 1525.5, 1525.5, 2004, 2004}
+	want := []float64{90, 90, 568.5, 568.5, 998.5, 998.5, 1525.5, 1525.5, 2004, 2004}
 	if !ysEqual(ys, want...) {
 		t.Fatalf("2P ys = %v, want both columns moved together %v", ys, want)
 	}

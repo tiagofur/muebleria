@@ -812,24 +812,40 @@ func TestEvaluatePartFormulaSupportsBaseClearance(t *testing.T) {
 
 func TestDefaultPoseForPlacementParity(t *testing.T) {
 	// Spot-check the TS parity of the heuristic poses (spatialPlacement.ts).
-	base := defaultPoseForPlacement("base", 600, 720, 560, 18, 0, 1)
+	base := defaultPoseForPlacement("base", 600, 720, 560, 18, 0, 1, 0, 0)
 	if base.x != 18 || base.y != 0 || base.z != 0 || base.rotateY != 90 {
 		t.Fatalf("base pose = %+v", base)
 	}
-	sup := defaultPoseForPlacement("superior", 600, 720, 560, 18, 0, 1)
+	sup := defaultPoseForPlacement("superior", 600, 720, 560, 18, 0, 1, 0, 0)
 	if sup.z != 702 || sup.rotateY != 90 {
 		t.Fatalf("superior pose = %+v", sup)
 	}
-	front := defaultPoseForPlacement("frontal", 600, 720, 560, 18, 0, 1)
+	front := defaultPoseForPlacement("frontal", 600, 720, 560, 18, 0, 1, 0, 0)
 	if front.y != 542 || front.z != 18 || front.rotateX != 90 || front.rotateY != 180 {
 		t.Fatalf("frontal pose = %+v", front)
 	}
-	interno := defaultPoseForPlacement("interno", 600, 720, 560, 18, 2, 3)
+	interno := defaultPoseForPlacement("interno", 600, 720, 560, 18, 2, 3, 0, 0)
 	if interno.z != 550 || interno.x != 18 || interno.y != 18 {
 		t.Fatalf("interno pose = %+v", interno)
 	}
+	// #1806: a door is centered in the face — PW-3 leaves 1.5 on every side,
+	// PW-4 leaves 2 (as before); a door as big as the face keeps the legacy 2.
+	d3 := defaultPoseForPlacement("puerta", 400, 720, 320, 15, 0, 1, 397, 717)
+	if d3.x != 1.5 || d3.z != 1.5 || d3.y != 320 {
+		t.Fatalf("PW-3 door pose = %+v, want x=z=1.5", d3)
+	}
+	d4 := defaultPoseForPlacement("puerta", 600, 720, 560, 18, 0, 1, 596, 716)
+	if d4.x != 2 || d4.z != 2 {
+		t.Fatalf("PW-4 door pose = %+v, want x=z=2", d4)
+	}
+	if full := defaultPoseForPlacement("puerta", 600, 720, 560, 18, 0, 1, 600, 720); full.x != 2 || full.z != 2 {
+		t.Fatalf("door as big as the face = %+v, want the legacy 2", full)
+	}
+	if fc := defaultPoseForPlacement("frente_cajon", 600, 720, 560, 18, 0, 1, 597, 200); fc.x != 2 || fc.z != 2 {
+		t.Fatalf("drawer front keeps its legacy pose, got %+v", fc)
+	}
 	// Multiple left sides spread across the width.
-	lateral := defaultPoseForPlacement("lateral_izquierdo", 600, 720, 560, 18, 1, 2)
+	lateral := defaultPoseForPlacement("lateral_izquierdo", 600, 720, 560, 18, 1, 2, 0, 0)
 	if lateral.x != 582 {
 		t.Fatalf("second lateral x = %v, want 582", lateral.x)
 	}
