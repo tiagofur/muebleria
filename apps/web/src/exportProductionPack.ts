@@ -128,6 +128,22 @@ export function describeManualOperations(operations: readonly ManualFrozenOperat
   return `Quedan fuera del programa de máquina y se hacen a mano: ${pieces.join('; ')}.`;
 }
 
+/**
+ * #1822 — routing cuts (the gola notch on a side panel) left out of a machine
+ * program whose adapter cannot represent them (the KDT Flexdrill writer has no
+ * routing TypeNo). One Spanish line naming each piece, or null when none.
+ */
+export function describeRoutingLeftOut(routing: ProjectRoutingData | undefined): string | null {
+  const patterns = routing?.patterns ?? [];
+  if (patterns.length === 0) return null;
+  const pieces = patterns.map((pattern) => {
+    const id = pattern.workshopId ? ` (${pattern.workshopId})` : '';
+    const count = pattern.cuts.length;
+    return `${pattern.pieceCode}${id}: ${count} rebaje${count === 1 ? '' : 's'} fresado${count === 1 ? '' : 's'}`;
+  });
+  return `La máquina no fresa: quedan fuera del programa y se hacen a mano: ${pieces.join('; ')}.`;
+}
+
 /** Frozen routing triple → tuple, fail-closed on wire shapes that are not 3 finite coordinates. */
 function frozenRoutingTriple(values: ReadonlyArray<number>): [number, number, number] {
   const [a, b, c] = values;

@@ -44,6 +44,7 @@ import {
   buildProductionPackExport,
   composeFrozenDrilling,
   describeManualOperations,
+  describeRoutingLeftOut,
   type ProductionPackPlanPdf,
 } from '../exportProductionPack';
 import { buildReleasedPlanPdf, RELEASE_REQUIRED_MESSAGE, type ReleasedPlanFetcher } from '../exportPlanSheet';
@@ -684,10 +685,12 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             bomFingerprint: frozen.manufacturingFingerprint,
           },
           drilling: composed.drilling,
-          // #1302/§13.3: frozen routing cuts ride the job so the adapter
-          // answers the explicit representability verdict — never dropped here.
-          routing: composed.routing,
+          // #1822 — the KDT writer has no routing representation (the
+          // Flexdrill evidences hole TypeNos only): the frozen routing cuts
+          // stay OUT of its programs and are named in the download notice as
+          // manual work — never dropped silently (#1302/§13.3).
         };
+        const routingLeftOut = describeRoutingLeftOut(composed.routing);
         const result: CuttingDownloadResult = await runWithCuttingOutputAuthority(
           machiningOutputSelectionState,
           {
@@ -712,7 +715,10 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           },
         );
         // #1822 — operations the machine cannot make are named, never dropped silently.
-        const manualNote = describeManualOperations(composed.manualOperations);
+        const manualNote =
+          [describeManualOperations(composed.manualOperations), routingLeftOut]
+            .filter((note): note is string => note !== null)
+            .join(' ') || null;
         const downloaded = result.zipped
           ? `✓ ${result.filesCount} programa${result.filesCount === 1 ? '' : 's'} KDT en ${result.fileName}`
           : `✓ ${result.fileName}`;

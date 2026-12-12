@@ -7,7 +7,7 @@ import {
   optimizeCutPlan,
   type MachineOutputSelection,
 } from '@granete/domain';
-import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, describeManualOperations, type FrozenDrillingSource } from './exportProductionPack';
+import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, describeManualOperations, describeRoutingLeftOut, type FrozenDrillingSource } from './exportProductionPack';
 
 const cadmatic4Selection: MachineOutputSelection = {
   operation: 'cutting',
@@ -435,5 +435,31 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
     };
     broken.snapshot.routing.units[0]!.parts[0]!.partId = 'part-missing';
     expect(() => composeFrozenDrilling(project, broken as never, legacyResolved())).toThrow(/no tiene routing congelado|tiene mecanizado y el despiece no la identifica/);
+  });
+});
+
+describe('describeRoutingLeftOut (#1822)', () => {
+  it('nombra cada pieza con sus rebajes fresados que la máquina no hace', () => {
+    expect(
+      describeRoutingLeftOut({
+        schema: 'muebles.routing-data.v1',
+        patterns: [
+          { pieceCode: 'LAT-IZQ', workshopId: '1-P03', cuts: [{ startMm: [0, 0, 0], sizeMm: [18, 70, 16] }] },
+          {
+            pieceCode: 'LAT-DER',
+            cuts: [
+              { startMm: [0, 0, 0], sizeMm: [18, 70, 16] },
+              { startMm: [0, 1, 0], sizeMm: [18, 70, 16] },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      'La máquina no fresa: quedan fuera del programa y se hacen a mano: LAT-IZQ (1-P03): 1 rebaje fresado; LAT-DER: 2 rebajes fresados.',
+    );
+  });
+  it('sin rebajes no hay aviso', () => {
+    expect(describeRoutingLeftOut(undefined)).toBeNull();
+    expect(describeRoutingLeftOut({ schema: 'muebles.routing-data.v1', patterns: [] })).toBeNull();
   });
 });
