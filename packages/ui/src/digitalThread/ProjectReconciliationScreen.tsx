@@ -425,6 +425,21 @@ export function ProjectReconciliationScreen({
     queryFn: ({ signal }) => api.listProjectProductionReleases(token, projectId, signal),
   });
   const releases: readonly ProductionRelease[] = releasesQuery.data ?? [];
+  // #1820 — the latest release of the EXACT selected pair, if any.
+  const pairRelease =
+    designRevisionId && selectedQuoteRevision
+      ? releases
+          .filter(
+            (release) =>
+              release.design_revision_id === designRevisionId &&
+              release.quote_revision_id === selectedQuoteRevision.id,
+          )
+          .reduce<ProductionRelease | null>(
+            (latest, release) =>
+              latest === null || release.release_number > latest.release_number ? release : latest,
+            null,
+          )
+      : null;
   const contextualRelease = useMemo(
     () => findContextualRelease(releases, quoteRevisionId, designRevisionId),
     [releases, quoteRevisionId, designRevisionId],
@@ -1413,6 +1428,14 @@ export function ProjectReconciliationScreen({
                     setReleasePreflightIssues([]);
                     setReleaseOpen(true);
                   }}
+                  pairRelease={
+                    pairRelease
+                      ? { releaseNumber: pairRelease.release_number, releasedAtLabel: formatWhen(pairRelease.released_at) }
+                      : null
+                  }
+                  {...(pairRelease && onOpenInEngineering
+                    ? { onOpenPairRelease: () => onOpenInEngineering(projectId, pairRelease.id) }
+                    : {})}
                 />
               </div>
 
