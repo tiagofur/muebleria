@@ -7,7 +7,7 @@ import {
   optimizeCutPlan,
   type MachineOutputSelection,
 } from '@granete/domain';
-import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, type FrozenDrillingSource } from './exportProductionPack';
+import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, describeManualOperations, type FrozenDrillingSource } from './exportProductionPack';
 
 const cadmatic4Selection: MachineOutputSelection = {
   operation: 'cutting',
@@ -341,7 +341,7 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
     expect(routing).toBeUndefined();
   });
 
-  it('fails closed on a frozen bevel operation instead of dropping the grip cut (#1327 slice 3)', () => {
+  it('leaves the frozen bevel out of the machine programs and names it as manual (#1327 slice 3 / #1822)', () => {
     const withBevel = frozen();
     (
       withBevel as unknown as {
@@ -354,9 +354,44 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
       holes: [],
       bevel: { startMm: [0, 562, 702], sizeMm: [600, 18, 18], angleDeg: 45, edge: 'top_front' },
     });
-    expect(() => composeFrozenDrilling(project, withBevel, legacyResolved())).toThrow(
-      /OPERATION_NOT_REPRESENTABLE.*bevel-0/,
+    // #1822 — no machine makes the bevel: it stays out of the programs and
+    // is returned as a manual operation, never dropped silently.
+    const { drilling, routing, manualOperations } = composeFrozenDrilling(project, withBevel, legacyResolved());
+    expect(drilling.totalHolesCount).toBe(2);
+    expect(routing).toBeUndefined();
+    expect(manualOperations).toHaveLength(1);
+    expect(manualOperations[0]).toMatchObject({
+      pieceCode: 'MOD-L1',
+      operation: 'bevel',
+      operationId: 'part-1:bevel-0',
+      angleDeg: 45,
+      edge: 'top_front',
+    });
+    expect(manualOperations[0]?.workshopId).toBeTruthy();
+    expect(describeManualOperations(manualOperations)).toMatch(/MOD-L1 .*bisel a 45°/);
+  });
+
+  it('una operación congelada de tipo desconocido sigue bloqueando (#1822)', () => {
+    const withUnknown = frozen();
+    (
+      withUnknown as unknown as {
+        snapshot: { routing: { units: { parts: { operations: { operationId: string; provenance: Record<string, unknown>; operation: string; holes: unknown[] }[] }[] }[] } };
+      }
+    ).snapshot.routing.units[0]!.parts[0]!.operations.push({
+      operationId: 'part-1:laser-0',
+      provenance: {},
+      operation: 'laser',
+      holes: [],
+    });
+    expect(() => composeFrozenDrilling(project, withUnknown, legacyResolved())).toThrow(
+      /OPERATION_NOT_REPRESENTABLE.*laser-0/,
     );
+  });
+
+  it('sin operaciones manuales no hay aviso (#1822)', () => {
+    const { manualOperations } = composeFrozenDrilling(project, frozen(), legacyResolved());
+    expect(manualOperations).toEqual([]);
+    expect(describeManualOperations(manualOperations)).toBeNull();
   });
 
   it('fails closed on a covered-parts count mismatch', () => {

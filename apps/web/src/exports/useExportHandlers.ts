@@ -40,7 +40,12 @@ import {
   buildOptimizerExport,
   downloadOptimizerXlsx,
 } from '../exportOptimizer';
-import { buildProductionPackExport, composeFrozenDrilling, type ProductionPackPlanPdf } from '../exportProductionPack';
+import {
+  buildProductionPackExport,
+  composeFrozenDrilling,
+  describeManualOperations,
+  type ProductionPackPlanPdf,
+} from '../exportProductionPack';
 import { buildReleasedPlanPdf, RELEASE_REQUIRED_MESSAGE, type ReleasedPlanFetcher } from '../exportPlanSheet';
 import { buildCutListCsvExport } from '../exportCutListCsv';
 import { buildCncPilotExport } from '../exportCncPilot';
@@ -706,11 +711,14 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             },
           },
         );
+        // #1822 — operations the machine cannot make are named, never dropped silently.
+        const manualNote = describeManualOperations(composed.manualOperations);
+        const downloaded = result.zipped
+          ? `✓ ${result.filesCount} programa${result.filesCount === 1 ? '' : 's'} KDT en ${result.fileName}`
+          : `✓ ${result.fileName}`;
         toast({
-          type: 'success',
-          message: result.zipped
-            ? `✓ ${result.filesCount} programa${result.filesCount === 1 ? '' : 's'} KDT en ${result.fileName}`
-            : `✓ ${result.fileName}`,
+          type: manualNote ? 'warning' : 'success',
+          message: manualNote ? `${downloaded}. ${manualNote}` : downloaded,
         });
       } catch (err) {
         toast({

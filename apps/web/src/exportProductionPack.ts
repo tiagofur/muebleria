@@ -98,6 +98,34 @@ export interface FrozenDrillingSource {
 export interface ComposedFrozenMachining {
   readonly drilling: ProjectDrillingData;
   readonly routing?: ProjectRoutingData;
+  /**
+   * #1822 — frozen operations no machine adapter represents today (the door's
+   * 45° gola bevel): left OUT of the machine programs and returned here so
+   * every download names them — never a silent drop. Marking them as a manual
+   * process in the despiece/labels is a later step.
+   */
+  readonly manualOperations: readonly ManualFrozenOperation[];
+}
+
+/** #1822 — a frozen operation left out of the machine programs (manual process). */
+export interface ManualFrozenOperation {
+  readonly partId: string;
+  readonly pieceCode: string;
+  readonly workshopId: string;
+  readonly operation: 'bevel';
+  readonly operationId: string;
+  readonly angleDeg?: number;
+  readonly edge?: string;
+}
+
+/** #1822 — one short Spanish line naming the operations left to a manual process. */
+export function describeManualOperations(operations: readonly ManualFrozenOperation[]): string | null {
+  if (operations.length === 0) return null;
+  const pieces = operations.map((op) => {
+    const angle = op.angleDeg !== undefined ? ` a ${op.angleDeg}°` : '';
+    return `${op.pieceCode} (${op.workshopId}): bisel${angle}`;
+  });
+  return `Quedan fuera del programa de máquina y se hacen a mano: ${pieces.join('; ')}.`;
 }
 
 /** Frozen routing triple → tuple, fail-closed on wire shapes that are not 3 finite coordinates. */
@@ -115,6 +143,7 @@ export function composeFrozenDrilling(
   resolved: ProjectDrillingResult,
 ): ComposedFrozenMachining {
   const holesByPart = new Map<string, HoleDefinition[]>();
+  const manualByPart = new Map<string, { operationId: string; angleDeg?: number; edge?: string }[]>();
   const routingByPart = new Map<string, {
     cuts: RoutingCutDefinition[];
     openingProfileId?: string;
@@ -153,10 +182,19 @@ export function composeFrozenDrilling(
           }
           openingProfileId = openingProfileId ?? operation.provenance.openingProfileId;
           boundary = boundary ?? operation.provenance.boundary;
+        } else if (operation.operation === 'bevel') {
+          // #1822 — no machine adapter represents an angled cut today (the
+          // KDT Flexdrill is a drill): the door's grip bevel stays OUT of the
+          // machine programs and is returned as a manual operation, named by
+          // every download — never silently dropped (#1327 slice 3).
+          const manual = manualByPart.get(part.partId) ?? [];
+          manual.push({
+            operationId: operation.operationId,
+            ...(operation.bevel ? { angleDeg: operation.bevel.angleDeg, edge: operation.bevel.edge } : {}),
+          });
+          manualByPart.set(part.partId, manual);
         } else {
-          // #1327 slice 3: a frozen bevel operation has NO pack representation
-          // yet — explicit refusal, never a silent drop of the door's grip cut
-          // (the machine adapters own the angled-cut capability verdict).
+          // Any other unknown frozen operation keeps failing closed.
           throw new Error(
             `OPERATION_NOT_REPRESENTABLE: la operación ${operation.operation} (${operation.operationId}) del programa congelado no es representable en el pack de producción`,
           );
@@ -175,6 +213,7 @@ export function composeFrozenDrilling(
   }
   let totalHoles = 0;
   const routingPatterns: PartRoutingPattern[] = [];
+  const manualOperations: ManualFrozenOperation[] = [];
   // #1061 — the release-unique workshop ID per frozen part: the unit ordinal
   // is the unit's ARRAY POSITION in the frozen snapshot ("the frozen
   // liberation order IS the manufacturing occurrence order", #781) and the
@@ -201,6 +240,15 @@ export function composeFrozenDrilling(
       throw new Error(`la partida liberada ${link.partId} no tiene ID de taller (#1061)`);
     }
     totalHoles += holes.length;
+    for (const manual of manualByPart.get(link.partId) ?? []) {
+      manualOperations.push({
+        partId: link.partId,
+        pieceCode: legacy.pieceCode,
+        workshopId,
+        operation: 'bevel',
+        ...manual,
+      });
+    }
     const route = routingByPart.get(link.partId);
     if (route) {
       routingPatterns.push({
@@ -242,6 +290,7 @@ export function composeFrozenDrilling(
     routing: routingPatterns.length > 0
       ? { schema: 'muebles.routing-data.v1', patterns: routingPatterns }
       : undefined,
+    manualOperations,
   };
 }
 
@@ -364,11 +413,14 @@ export async function buildProductionPackExport(
       // canonical release governs; the legacy chain keeps everything else.
       const composed = frozen
         ? composeFrozenDrilling(project, frozen, resolved)
-        : { drilling: resolved.data };
+        : { drilling: resolved.data, manualOperations: [] };
       zip.file(
         `perforaciones_${baseName}.json`,
         JSON.stringify(composed.drilling, null, 2),
       );
+      // #1822 — operations no machine makes are named, never silently dropped.
+      const manualNote = describeManualOperations(composed.manualOperations);
+      if (manualNote) omissions.push(manualNote);
     } catch (error) {
       // Unresolvable project keeps the rest of the pack intact — surfaced in
       // the omissions note, never silently: a frozen-composition failure is
