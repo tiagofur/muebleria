@@ -139,12 +139,52 @@ func TestOpeningRebaseMovesCountRuleHingesWithTheLiftedDoor(t *testing.T) {
 		t.Fatalf("rebase resolve: %v", err)
 	}
 	door := findComponentByID(res.Layout.Components, "puerta")
-	if door == nil || door.LengthMm != 736 || door.Transform.TranslationMm[2] != -20 {
-		t.Fatalf("rebase door = L %v @ z %v, want 736 @ -20", door.LengthMm, door.Transform.TranslationMm[2])
+	// This fixture keeps the LEGACY seeded shape: the agregado is already 3 mm
+	// smaller than the face (597 × 717) and its door formula subtracts 3 AGAIN
+	// (594 × 714) — the owner's live 394 × 736 (#1806). Centered in that box
+	// the door sits at z = 1.5, so the lifted door measures 735.5.
+	if door == nil || door.LengthMm != 735.5 || door.Transform.TranslationMm[2] != -20 {
+		t.Fatalf("rebase door = L %v @ z %v, want 735.5 @ -20", door.LengthMm, door.Transform.TranslationMm[2])
 	}
-	// The lifted door measures 736: extremes at 90 from its real edges.
-	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, 90, 646) {
-		t.Fatalf("rebase hinge ys = %v, want [90 646]", ys)
+	if ys := patternHingeFaceYs(res, "hw-standard"); !ysEqual(ys, 90, 645.5) {
+		t.Fatalf("rebase hinge ys = %v, want [90 645.5]", ys)
+	}
+}
+
+// #1806: the CORRECT data — the agregado is the whole face (600 × 720) and the
+// door formula (PW-3 / PH-3) subtracts the reveal once — gives the owner's
+// case 3: a 597 × 717 door centered with 1.5 mm on every side, and with the
+// 20 mm rebase 738.5 tall (not 736).
+func TestOpeningRebaseDoorWithOneDeductionIsOwnerCase3_1806(t *testing.T) {
+	mod, catalog := countRuleDoorCatalog(720, domain.HingeDemandRole)
+	catalog.Agregados[0].WidthMm, catalog.Agregados[0].HeightMm = 600, 720
+	choices := map[string]string{
+		"INTERIOR": "mat-1", "FRENTES": "mat-1",
+		domain.HingeDemandRole: "hw-standard",
+	}
+	base, err := ResolveAuthoringLayout(AuthoringResolveInput{
+		Module: mod, Catalog: catalog, OptionChoices: choices,
+		Dims: &LayoutDims{WidthMm: 600, HeightMm: 720, DepthMm: 560},
+	})
+	if err != nil {
+		t.Fatalf("base resolve: %v", err)
+	}
+	door := findComponentByID(base.Layout.Components, "puerta")
+	if door == nil || door.LengthMm != 717 || door.WidthMm != 597 ||
+		door.Transform.TranslationMm[0] != 1.5 || door.Transform.TranslationMm[2] != 1.5 {
+		t.Fatalf("door = %+v, want 597 × 717 at x=z=1.5 (reveal 1.5 on every side)", door)
+	}
+	res, err := ResolveAuthoringLayout(AuthoringResolveInput{
+		Module: mod, Catalog: catalog, OptionChoices: choices,
+		Dims:   &LayoutDims{WidthMm: 600, HeightMm: 720, DepthMm: 560},
+		Fronts: openingPassFront("bottom", -20),
+	})
+	if err != nil {
+		t.Fatalf("rebase resolve: %v", err)
+	}
+	door = findComponentByID(res.Layout.Components, "puerta")
+	if door == nil || door.LengthMm != 738.5 || door.WidthMm != 597 || door.Transform.TranslationMm[2] != -20 {
+		t.Fatalf("rebase door = %+v, want 597 × 738.5 @ z -20", door)
 	}
 }
 

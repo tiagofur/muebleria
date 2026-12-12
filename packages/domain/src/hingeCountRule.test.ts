@@ -534,18 +534,18 @@ describe('#1714 — el patrón esquiva entrepaños y cajones internos (paridad c
     expect(patternYs(catalog, parts, choices)).toEqual([90, 568.5, 1047, 1525.5, 2004]);
   });
 
-  it('el entrepaño en 1040 corre la del medio a 998 (perforación = layout Go)', () => {
+  it('el entrepaño en 1040 corre la del medio a 998.5 (perforación = layout Go)', () => {
     const { module, catalog, choices } = withShelf('1040');
     const parts = resolveBom(module, choices, catalog).boardParts;
-    expect(hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!)).toEqual([[1038, 1056]]);
-    expect(patternYs(catalog, parts, choices)).toEqual([90, 568.5, 998, 1525.5, 2004]);
+    expect(hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!)).toEqual([[1038.5, 1056.5]]);
+    expect(patternYs(catalog, parts, choices)).toEqual([90, 568.5, 998.5, 1525.5, 2004]);
   });
 
   it('la holgura de fábrica viaja en el catálogo (0 → el borde del entrepaño)', () => {
     const fixture = withShelf('1040');
     const catalog: Catalog = { ...fixture.catalog, constructionPolicy: { doorHingeAvoidClearanceMm: 0 } };
     const parts = resolveBom(fixture.module, fixture.choices, catalog).boardParts;
-    expect(patternYs(catalog, parts, fixture.choices)).toEqual([90, 568.5, 1038, 1525.5, 2004]);
+    expect(patternYs(catalog, parts, fixture.choices)).toEqual([90, 568.5, 1038.5, 1525.5, 2004]);
   });
 
   it('el cajón interno es UN obstáculo (unión de sus tableros), no dos finos', () => {
@@ -553,9 +553,10 @@ describe('#1714 — el patrón esquiva entrepaños y cajones internos (paridad c
     const parts = resolveBom(module, choices, catalog).boardParts;
     const obstacles = hingeAvoidObstaclesForDoor(parts.find((p) => p.id === DOOR_ID)!, parts, catalog.agregados!);
     // Mismos números que el layout Go (TestHingeAvoidZones_InteriorDrawerIsOneObstacle_1714):
-    // caja 400..598 → 398..596 local, ±40 → (358, 636): 568.5 va a 636.
-    expect(obstacles).toEqual([[398, 596]]);
-    expect(patternYs(catalog, parts, choices)).toEqual([90, 636, 1047, 1525.5, 2004]);
+    // caja 400..598 → 398.5..596.5 local (#1806: la puerta PW-3/PH-3 va centrada, z = 1.5),
+    // ±40 → (358.5, 636.5): 568.5 va a 636.5.
+    expect(obstacles).toEqual([[398.5, 596.5]]);
+    expect(patternYs(catalog, parts, choices)).toEqual([90, 636.5, 1047, 1525.5, 2004]);
   });
 
   it('la compra no cambia: la línea de banda sigue en 5', () => {

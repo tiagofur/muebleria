@@ -617,6 +617,7 @@ function expandComponentInstances(
         { PW, PH, PD, T },
         i,
         instance.quantity,
+        { widthMm, lengthMm },
       );
 
       const x = xFormula?.trim()

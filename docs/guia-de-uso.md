@@ -868,6 +868,14 @@ aplica al proyecto. El **agarre inferior** (muebles bajos y altos) y el
   mueble muestra el **agarre efectivo y de dónde sale** (heredado del
   proyecto, excepción del mueble o valores congelados de la receta).
 
+**Holgura de las puertas (#1806):** la puerta queda **centrada** en el frente
+del mueble: la holgura es la misma en los cuatro lados. Con la fórmula del
+catálogo `PW - 3` / `PH - 3` salen 1.5 mm por lado (puerta de 397 × 717 en un
+mueble de 400 × 720); con `PW - 4`, 2 mm. Si ves 2 mm de un lado y 4 del otro,
+revisá que el agregado de la puerta no tenga medidas propias que ya descuenten
+la holgura (déjalas en 0 para que tome las del mueble): la fórmula de la puerta
+ya descuenta una vez. Los frentes de cajón no cambian.
+
 **Reparto de las golas (#1706):** el sistema no pone una gola C en cada
 junta — una C abre los **dos** frentes que toca. Contando los frentes
 desde abajo, las C van de a pares (entre el 1º y el 2º, entre el 3º y el
