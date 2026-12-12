@@ -75,12 +75,12 @@ func TestMapDesignPricingPlacements_DropsUnitsAbsentFromWorkingCopy(t *testing.T
 }
 
 func TestCommercialProjectionParametersPriceable_FailsClosedOutsideCompleteDimensions(t *testing.T) {
-	if !commercialProjectionParametersPriceable(map[string]any{}) {
+	if !commercialProjectionParametersPriceable(map[string]any{}, nil) {
 		t.Fatal("empty parameters should use the catalog definition")
 	}
 	if !commercialProjectionParametersPriceable(map[string]any{
 		"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560),
-	}) {
+	}, nil) {
 		t.Fatal("complete dimensions should be priceable")
 	}
 	for _, parameters := range []map[string]any{
@@ -88,9 +88,45 @@ func TestCommercialProjectionParametersPriceable_FailsClosedOutsideCompleteDimen
 		{"shelfCount": float64(3)},
 		{"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560), "hasBack": false},
 	} {
-		if commercialProjectionParametersPriceable(parameters) {
+		if commercialProjectionParametersPriceable(parameters, nil) {
 			t.Fatalf("parameters %#v must fail closed", parameters)
 		}
+	}
+}
+
+// #1809: the plugin writes every typed default into the working item. A
+// value equal to the module's declared default IS the catalog composition the
+// engine prices; any other value or an undeclared key still fails closed.
+func TestCommercialProjectionParametersPriceable_TypedDefaults_1809(t *testing.T) {
+	definitions := []domain.FurnitureParameterDefinition{
+		{Name: "tornillosPiso", Type: "number", DefaultValue: float64(4)},
+		{Name: "tornillosRespaldo", Type: "number", DefaultValue: 2},
+		{Name: "hasBack", Type: "boolean", DefaultValue: true},
+		{Name: "sinDefault", Type: "number"},
+	}
+	dims := func(extra map[string]any) map[string]any {
+		out := map[string]any{"widthMm": float64(400), "heightMm": float64(720), "depthMm": float64(590)}
+		for k, v := range extra {
+			out[k] = v
+		}
+		return out
+	}
+	if !commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4), "tornillosRespaldo": float64(2), "hasBack": true}), definitions) {
+		t.Fatal("typed values equal to their defaults must be priceable (the owner's MOD-BAJ-1P-IZQ)")
+	}
+	for name, parameters := range map[string]map[string]any{
+		"value differs from default": dims(map[string]any{"tornillosPiso": float64(6)}),
+		"boolean differs":            dims(map[string]any{"hasBack": false}),
+		"undeclared key":             dims(map[string]any{"shelfCount": float64(3)}),
+		"declared without default":   dims(map[string]any{"sinDefault": float64(1)}),
+		"incomplete dimensions":      {"widthMm": float64(400), "tornillosPiso": float64(4)},
+	} {
+		if commercialProjectionParametersPriceable(parameters, definitions) {
+			t.Fatalf("%s: %#v must fail closed", name, parameters)
+		}
+	}
+	if commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4)}), nil) {
+		t.Fatal("a module without definitions cannot vouch for a typed value")
 	}
 }
 
