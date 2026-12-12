@@ -371,6 +371,10 @@ class ModelBindingTest < Minitest::Test
     assert_equal 'connected', status['state']
     assert_equal 'Cocina García', status['binding']['projectName']
     assert_equal REVISION_R1, status['authoritativeBaseRevisionId']
+    # #1810: the dialog's quote gate matches the host reconciliation identity
+    # against this binding, schemaVersion included.
+    assert_equal mb::SCHEMA_VERSION, status['binding']['schemaVersion']
+    assert_equal REVISION_R1, status['binding']['baseRevisionId']
   end
 
   def test_bind_retry_is_idempotent_same_target_same_binding

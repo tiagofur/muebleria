@@ -695,7 +695,12 @@ module Granete
             {
               'projectId' => stored.project_id,
               'designId' => stored.design_id,
-              'baseRevisionId' => stored.base_revision_id
+              'baseRevisionId' => stored.base_revision_id,
+              # #1810: the dialog's quote gate compares the host reconciliation
+              # identity (projectId/designId/baseRevisionId/schemaVersion) with
+              # this binding; without schemaVersion «Emitir cotización» could
+              # never enable.
+              'schemaVersion' => stored.schema_version
             }.tap do |display|
               if validation
                 display['organizationName'] = validation.organization['name']

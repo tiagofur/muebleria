@@ -30,12 +30,17 @@ module Granete
             headers = { 'Idempotency-Key' => idempotency_key }
             auth = @auth_provider.authorization_header
             headers['Authorization'] = auth if auth
-            response = @transport.request(
-              'method' => 'POST',
-              'path' => "/projects/#{project_id}/designs/#{design_id}/quote-revisions",
-              'headers' => headers,
-              'body' => { 'workingVersion' => working_version, 'workingFingerprint' => working_fingerprint }
-            )
+            # #1810: braces are load-bearing (same as CommercialProjection#fetch):
+            # a braceless trailing hash binds as keywords against
+            # HttpAdapter#request(payload, authorization_header:) and fails with
+            # «wrong number of arguments (given 0, expected 1)» — Q1 never left.
+            response = @transport.request({
+                                            'method' => 'POST',
+                                            'path' => "/projects/#{project_id}/designs/#{design_id}/quote-revisions",
+                                            'headers' => headers,
+                                            'body' => { 'workingVersion' => working_version,
+                                                        'workingFingerprint' => working_fingerprint }
+                                          })
             status = response['status'].to_i
             if status == 201
               return parse!(response['body'], project_id, design_id, working_version,
