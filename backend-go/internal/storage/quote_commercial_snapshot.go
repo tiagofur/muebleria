@@ -182,6 +182,7 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		if !ok || !moduleOK {
 			return nil, fmt.Errorf("%w: no se pudo congelar el contexto comercial de la unidad %s", domain.ErrQuoteUnitUnfreezable, items[i].FurnitureInstanceID)
 		}
+		authoredChoices := items[i].MaterialChoices
 		items[i].MaterialChoices = engine.EffectiveOptionChoices(items[i].MaterialChoices, levelChoices)
 		// #826: project-level defaults merge blindly. Design-first quotes
 		// freeze only roles the definition consumes so the frozen truth stays
@@ -215,6 +216,17 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 			return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 		}
 		items[i].PricingContext.BaseMode = engine.ResolveBaseModeWithContext(module, baseContext)
+		if intersectConsumable {
+			// #1815: with the effective base mode now known, a base role the
+			// project defaults merged (e.g. ZOCLO on legs) that the unit can
+			// never consume is not frozen — it would differ from the design
+			// revision forever and block production approval.
+			items[i].MaterialChoices = engine.DropUnusedBaseTreatmentChoices(domain.DesignRevisionItem{
+				FurnitureInstanceID: items[i].FurnitureInstanceID, FurnitureDefinitionID: items[i].FurnitureDefinitionID,
+				DefinitionVersion: items[i].DefinitionVersion, Parameters: items[i].Parameters,
+				MaterialChoices: items[i].MaterialChoices,
+			}, catalog, items[i].PricingContext.BaseMode, authoredChoices)
+		}
 		clearance := engine.ResolveBaseClearanceWithContext(module, baseContext)
 		items[i].PricingContext.BaseClearanceMm = &clearance
 		if baseContext != nil && baseContext.PlinthSides != nil {

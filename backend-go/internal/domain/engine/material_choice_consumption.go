@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
@@ -113,4 +114,52 @@ func catalogModuleByID(id string, catalog domain.Catalog) (domain.Module, error)
 		}
 	}
 	return domain.Module{}, fmt.Errorf("catalog module %s not found", id)
+}
+
+// baseModeUsesRole reports whether the effective base mode itself consumes a
+// base-treatment role (same rules as applyBaseTreatment /
+// applyBaseModeToHardwareLines): the synthesized melamine plinth (ZOCLO) only
+// in plinth_board, the purchased strip (ZOCLO_PERFIL) only in plinth_strip,
+// and legs (PATAS) under every mode that stands on legs.
+func baseModeUsesRole(mode, role string) bool {
+	switch role {
+	case zocloBoardRole:
+		return mode == baseModePlinthBoard
+	case zocloStripRole:
+		return mode == baseModePlinthStrip
+	case patasRole:
+		return mode == baseModeLegs || mode == baseModePlinthBoard || mode == baseModePlinthStrip
+	}
+	return true
+}
+
+// DropUnusedBaseTreatmentChoices (#1815) completes IntersectConsumedOptionChoices
+// once the caller KNOWS the effective base mode (the design-first Q1 resolves
+// it per unit). A base-treatment role merged from the project-level defaults
+// is dropped when the effective base mode never consumes it, the module does
+// not carry its own part/line for it, and the design item did not author it:
+// e.g. «Material de Zoclo» on a unit standing on legs. Such a role cannot
+// reach the BOM, so dropping it is BOM-neutral, and keeping it made the frozen
+// Q1 differ from the design revision forever (a commercial change that no
+// requote could clear). Authored roles are design truth and always stay.
+func DropUnusedBaseTreatmentChoices(item domain.DesignRevisionItem, catalog domain.Catalog, baseMode string, authored map[string]string) map[string]string {
+	// A unit the release resolver cannot resolve here (e.g. a fixed module
+	// with base synthesis) falls back to the base-mode rule alone: the
+	// dropped role is one the design never authored, so the frozen Q1 can
+	// only converge on the design revision, and pricing reads the project
+	// defaults from the pricing project, never from these frozen choices.
+	consumed, err := ResolveConsumedOptionRoles(item, catalog)
+	if err != nil {
+		consumed = nil
+	}
+	out := make(map[string]string, len(item.MaterialChoices))
+	for role, id := range item.MaterialChoices {
+		if baseTreatmentRoles[role] && strings.TrimSpace(authored[role]) == "" && !baseModeUsesRole(baseMode, role) {
+			if _, own := consumed[role]; !own {
+				continue
+			}
+		}
+		out[role] = id
+	}
+	return out
 }

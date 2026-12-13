@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/domain/engine"
 )
 
 // #394 / DT-10: explicit re-quote workflow over the exact #393
@@ -154,6 +155,14 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 	for _, id := range draft.IncorporatedInstanceIDs {
 		incorporated[id] = true
 	}
+	designChoicesByInstance := make(map[string]map[string]string, len(inputs.Design.Items))
+	for _, designItem := range inputs.Design.Items {
+		designChoicesByInstance[designItem.FurnitureInstanceID] = designItem.MaterialChoices
+	}
+	catalogForBaseRoles, err := s.GetFullCatalog(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for i, item := range draft.Items {
 		sourceUnit, existedInQuote := sourceUnitByInstance[item.FurnitureInstanceID]
 		quoteLineID := sourceUnit.QuoteLineID
@@ -187,6 +196,17 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 		}
 		for groupCode, finishID := range item.OptionFinishes {
 			optionFinishes[groupCode] = finishID
+		}
+		if existedInQuote && sourceUnit.PricingContext != nil {
+			// #1815: a base role carried from the base revision (a Q1 that
+			// froze the project's «Material de Zoclo» on a unit on legs) that
+			// the frozen base mode never consumes and the design never chose
+			// is not carried: the strict resolve rejects it and it would keep
+			// the requote differing from the design revision.
+			materialChoices = engine.DropUnusedBaseTreatmentChoices(domain.DesignRevisionItem{
+				FurnitureInstanceID: item.FurnitureInstanceID, FurnitureDefinitionID: item.FurnitureDefinitionID,
+				DefinitionVersion: item.DefinitionVersion, Parameters: item.Parameters, MaterialChoices: materialChoices,
+			}, catalogForBaseRoles, sourceUnit.PricingContext.BaseMode, designChoicesByInstance[item.FurnitureInstanceID])
 		}
 		items[i] = CreateQuoteRevisionItemCommand{
 			FurnitureInstanceID:   item.FurnitureInstanceID,
