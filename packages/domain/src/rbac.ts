@@ -4,6 +4,7 @@
  */
 
 import type { ItemFloorStatus, UserRole } from './types';
+import { releaseAuthorityOf, type ReleaseAuthorityInput } from './releaseAuthority';
 import {
   PRODUCTION_SECTORS,
   sectorForFloorStatus,
@@ -247,6 +248,24 @@ export function canExportProductionForProject(
   status: string | null | undefined,
 ): boolean {
   return roleCanExportProduction(role) && projectAllowsProductionExport(status);
+}
+
+/**
+ * #1819 — the production export gate for a project record: the exporting
+ * role AND either the legacy accepted/produced status OR a canonical
+ * production release. A Digital Thread obra (quote accepted → revision
+ * approved → released) never advances the legacy `status`, so the status
+ * alone kept it in `draft` and blocked every export of a released obra. The
+ * canonical release is the manufacturing authority (the same one
+ * `projectAllowsProductionAccess` honours); commercial acceptance is a
+ * precondition of creating it.
+ */
+export function canExportProductionForProjectRecord(
+  role: string | null | undefined,
+  project: ReleaseAuthorityInput & { readonly status?: string | null },
+): boolean {
+  if (!roleCanExportProduction(role)) return false;
+  return projectAllowsProductionExport(project.status) || releaseAuthorityOf(project)?.source === 'canonical';
 }
 
 export function roleCanAccessSettings(role: string | null | undefined): boolean {
