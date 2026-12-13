@@ -7,6 +7,7 @@ import {
 } from '@granete/domain';
 import {
   CheckCircle2,
+  ClipboardCheck,
   Factory,
   FileText,
   History,
@@ -374,6 +375,15 @@ export interface ReleasePanelProps {
   readonly error: CommandErrorView | null;
   readonly preflightIssues: ManufacturingPreflightResult['issues'];
   readonly onOpenReview: () => void;
+  /**
+   * #1820 — the latest release of the EXACT selected pair (design revision +
+   * accepted quote), when one exists. The pair is then already released: the
+   * main action is to continue in Engineering; releasing the same pair again
+   * (re-resolving the BOM with the current engine) stays an explicit
+   * secondary command.
+   */
+  readonly pairRelease?: { readonly releaseNumber: number; readonly releasedAtLabel: string } | null;
+  readonly onOpenPairRelease?: () => void;
 }
 
 export function ReleasePanel({
@@ -386,8 +396,11 @@ export function ReleasePanel({
   error,
   preflightIssues,
   onOpenReview,
+  pairRelease = null,
+  onOpenPairRelease,
 }: ReleasePanelProps): ReactNode {
   const canOpenReview = canRelease && revisionApproved && quoteAccepted;
+  const released = pairRelease !== null;
   return (
     <section className="pd-card pr-panel" data-testid="release-panel" aria-labelledby="release-title">
       <div className="pd-card__header">
@@ -397,8 +410,20 @@ export function ReleasePanel({
         </div>
       </div>
 
+      {released ? (
+        <p className="pr-panel__released" data-testid="release-pair-released">
+          <CheckCircle2 size={14} />{' '}
+          <strong>
+            Liberada · liberación {pairRelease.releaseNumber} · {pairRelease.releasedAtLabel}
+          </strong>
+          {' '}— este par de revisión y cotización ya está en fabricación.
+        </p>
+      ) : null}
+
       <p className="pr-panel__hint" data-testid="release-hint">
-        {revisionApproved
+        {released
+          ? 'Seguí en Ingeniería con esta liberación. Volver a liberar el mismo par crea una liberación nueva y recalcula el BOM con el motor actual.'
+          : revisionApproved
           ? preflightReady === false
             ? 'El preflight autoritativo bloquea esta revisión: corregí los problemas antes de liberar.'
             : 'La revisión aprobada puede liberarse con un comando explícito y separado de la aprobación.'
@@ -422,15 +447,26 @@ export function ReleasePanel({
         </ul>
       )}
 
+      {released && onOpenPairRelease ? (
+        <button
+          type="button"
+          className="btn btn--primary"
+          data-testid="release-pair-open-engineering"
+          onClick={onOpenPairRelease}
+        >
+          <ClipboardCheck size={14} />
+          <span>Abrir Ingeniería</span>
+        </button>
+      ) : null}
       <button
         type="button"
-        className="btn btn--primary"
+        className={released ? 'btn' : 'btn btn--primary'}
         data-testid="open-release-review-btn"
         disabled={!canOpenReview || preflightReady === false}
         onClick={onOpenReview}
       >
         <Factory size={14} />
-        <span>Crear liberación de producción</span>
+        <span>{released ? 'Volver a liberar este par' : 'Crear liberación de producción'}</span>
       </button>
       {!canRelease && (
         <p className="pr-panel__why" data-testid="release-permission-hint">

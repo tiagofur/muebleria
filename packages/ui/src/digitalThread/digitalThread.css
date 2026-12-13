@@ -1168,6 +1168,20 @@
   color: var(--text-secondary);
 }
 
+/* Issue 1820 — the selected pair is already released. */
+.pr-panel__released {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--success-50);
+  color: var(--success-700);
+  font-size: var(--text-sm, 13px);
+}
+
 .pr-panel__hint--danger {
   color: var(--danger-700);
   font-weight: 600;
