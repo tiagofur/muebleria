@@ -733,3 +733,22 @@ func openingFrontsBottomBoundary(fronts []OpeningResolvedFront) bool {
 	}
 	return false
 }
+
+// openingStripCutWidthMm (#1816): an opening strip is cut from its catalog
+// component's board, so of the two declared section measures (depth along
+// furniture Y, height along Z) the one equal to the board thickness IS the
+// thickness and the other is the cut width. A horizontal strip (depth 40,
+// height 18 on an 18 mm board) cuts 40 wide; a vertical one — the italian
+// gola band seated in the 15 × 70 side notches, 15 mm board — cuts 70 wide.
+// When neither matches (or the thickness is unknown) the historical rule
+// stands: the declared depth.
+func openingStripCutWidthMm(strip OpeningComponentMember, catalog domain.Catalog) int {
+	width := strip.DepthMm
+	if comp, found := findComponent(catalog, strip.ComponentID); found && comp.ThicknessMm > 0 {
+		thickness := float64(comp.ThicknessMm)
+		if math.Abs(strip.DepthMm-thickness) < 0.5 && math.Abs(strip.HeightMm-thickness) >= 0.5 {
+			width = strip.HeightMm
+		}
+	}
+	return int(math.Round(width))
+}
