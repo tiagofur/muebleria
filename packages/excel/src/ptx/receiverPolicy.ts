@@ -246,3 +246,60 @@ export function optionalReceiverExpectedNumber(
   }
   return fieldPolicy.value;
 }
+
+/**
+ * #1817 — the single saw kerf a receiver policy pins, keyed by the policy id
+ * a profile dimension declares. The plan generated for that output must use
+ * exactly this kerf (the compiler's `kerf_not_uniform` gate), so the cutting
+ * panel seeds a NEW plan with it. Undefined when the id is unknown or the
+ * policy's rip and crosscut kerfs differ (no single value to seed).
+ */
+export function receiverPolicyUniformKerfMm(policyId: unknown): number | undefined {
+  const policy: PtxReceiverPolicy | undefined =
+    policyId === HPP250_CAD4_R5_CANDIDATE_POLICY_ID ? HPP250_CAD4_R5_CANDIDATE_RECEIVER_POLICY : undefined;
+  if (!policy) return undefined;
+  const rip = optionalReceiverExpectedNumber(policy, 'KERF_RIP');
+  const crosscut = optionalReceiverExpectedNumber(policy, 'KERF_XCT');
+  if (rip === undefined || crosscut === undefined || rip !== crosscut) return undefined;
+  return rip;
+}
+
+/** #1817 — the cut plan's trim margins, in the optimizer's sheet frame. */
+export interface ReceiverPolicyCutTrimMm {
+  readonly topMm: number;
+  readonly bottomMm: number;
+  readonly leftMm: number;
+  readonly rightMm: number;
+}
+
+/**
+ * #1817 — the trim margins a receiver policy pins from the cut-plan geometry,
+ * projected onto the optimizer's trim config: the leading rip band (TRIM_FRIP)
+ * is the bottom margin, the trailing one (TRIM_VRIP) the top; the leading
+ * crosscut band (TRIM_FXCT) the left, the trailing one (TRIM_VXCT) the right —
+ * the same frame the compiler reads back as `trim_geometry_mismatch`.
+ * Undefined unless all four slots are pinned from geometry.
+ */
+export function cutTrimFromReceiverPolicy(policy: PtxReceiverPolicy): ReceiverPolicyCutTrimMm | undefined {
+  const geometry = (field: PtxReceiverMaterialFieldName): number | undefined => {
+    const fieldPolicy = policy.materialFields[field];
+    return fieldPolicy?.source === PTX_RECEIVER_FIELD_SOURCE.FROM_CUTPLAN_GEOMETRY
+      ? optionalReceiverExpectedNumber(policy, field)
+      : undefined;
+  };
+  const bottomMm = geometry('TRIM_FRIP');
+  const topMm = geometry('TRIM_VRIP');
+  const leftMm = geometry('TRIM_FXCT');
+  const rightMm = geometry('TRIM_VXCT');
+  if (bottomMm === undefined || topMm === undefined || leftMm === undefined || rightMm === undefined) {
+    return undefined;
+  }
+  return { topMm, bottomMm, leftMm, rightMm };
+}
+
+/** #1817 — `cutTrimFromReceiverPolicy` keyed by a profile's policy id. */
+export function receiverPolicyCutTrimMm(policyId: unknown): ReceiverPolicyCutTrimMm | undefined {
+  return policyId === HPP250_CAD4_R5_CANDIDATE_POLICY_ID
+    ? cutTrimFromReceiverPolicy(HPP250_CAD4_R5_CANDIDATE_RECEIVER_POLICY)
+    : undefined;
+}

@@ -56,6 +56,18 @@ export type ResolvedManufacturingOutputTarget =
        * a longitudinal rip — the optimizer must run rip-first for it.
        */
       readonly requiresLongitudinalRipFirst?: boolean;
+      /**
+       * #1817: the single saw kerf (mm) the selected profile's receiver pins;
+       * a new cut plan for this output must use it.
+       */
+      readonly sawKerfMm?: number;
+      /** #1817: the trim margins (mm) the selected profile's receiver pins. */
+      readonly cutTrimMm?: {
+        readonly topMm: number;
+        readonly bottomMm: number;
+        readonly leftMm: number;
+        readonly rightMm: number;
+      };
       readonly readiness: { readonly ready: boolean; readonly reasons: readonly AdapterBlockReason[] };
     };
 

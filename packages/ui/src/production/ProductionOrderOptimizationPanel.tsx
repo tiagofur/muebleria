@@ -9,7 +9,7 @@
  *   nesting → DXF R12 (tableros nesteados o piezas sueltas).
  */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Zap } from 'lucide-react';
 import type {
   MaterialBoard,
@@ -55,6 +55,21 @@ export interface CuttingOutputTargetView {
    * longitudinal rip; the plan generated here must respect it.
    */
   readonly requiresLongitudinalRipFirst?: boolean;
+  /**
+   * #1817: the saw kerf (mm) the selected output's receiver pins. A NEW plan
+   * starts with it; a persisted plan keeps its own.
+   */
+  readonly sawKerfMm?: number;
+  /**
+   * #1817: the trim margins (mm) the selected output's receiver pins (the
+   * PTX gate rejects any other). Same seeding rule as the kerf.
+   */
+  readonly cutTrimMm?: {
+    readonly topMm: number;
+    readonly bottomMm: number;
+    readonly leftMm: number;
+    readonly rightMm: number;
+  };
   /**
    * #1769: the selected output was never validated on the machine — the
    * download must say so where it happens, not only in Settings.
@@ -177,21 +192,46 @@ export function ProductionOrderOptimizationPanel({
   );
   const isNesting = cutStrategy === 'cnc-nesting';
   // Cut Configuration parameters
+  // #1817: a persisted plan keeps its kerf; a NEW plan starts with the kerf
+  // the selected cutting output's receiver pins (the PTX gate rejects any
+  // other), then the optimizer default. The selection may arrive after the
+  // first render: it seeds the field once, never over a value the user typed.
   const [sawKerfMm, setSawKerfMm] = useState<number>(
-    seededPlan?.config.sawKerfMm ?? DEFAULT_CUT_PLAN_CONFIG.sawKerfMm,
+    seededPlan?.config.sawKerfMm ?? cuttingOutputTarget?.sawKerfMm ?? DEFAULT_CUT_PLAN_CONFIG.sawKerfMm,
   );
+  const sawKerfTouched = useRef(false);
+  const machineSawKerfMm = seededPlan ? undefined : cuttingOutputTarget?.sawKerfMm;
+  useEffect(() => {
+    if (machineSawKerfMm !== undefined && !sawKerfTouched.current) {
+      setSawKerfMm(machineSawKerfMm);
+    }
+  }, [machineSawKerfMm]);
   const [trimTopMm, setTrimTopMm] = useState<number>(
-    seededPlan?.config.trim.topMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.topMm,
+    seededPlan?.config.trim.topMm ?? cuttingOutputTarget?.cutTrimMm?.topMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.topMm,
   );
   const [trimBottomMm, setTrimBottomMm] = useState<number>(
-    seededPlan?.config.trim.bottomMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.bottomMm,
+    seededPlan?.config.trim.bottomMm ?? cuttingOutputTarget?.cutTrimMm?.bottomMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.bottomMm,
   );
   const [trimLeftMm, setTrimLeftMm] = useState<number>(
-    seededPlan?.config.trim.leftMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.leftMm,
+    seededPlan?.config.trim.leftMm ?? cuttingOutputTarget?.cutTrimMm?.leftMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.leftMm,
   );
   const [trimRightMm, setTrimRightMm] = useState<number>(
-    seededPlan?.config.trim.rightMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.rightMm,
+    seededPlan?.config.trim.rightMm ?? cuttingOutputTarget?.cutTrimMm?.rightMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.rightMm,
   );
+  // #1817: the receiver's trims seed a NEW plan exactly like the kerf.
+  const trimTouched = useRef(false);
+  const machineCutTrim = seededPlan ? undefined : cuttingOutputTarget?.cutTrimMm;
+  const machineCutTrimKey = machineCutTrim
+    ? `${machineCutTrim.topMm}/${machineCutTrim.bottomMm}/${machineCutTrim.leftMm}/${machineCutTrim.rightMm}`
+    : '';
+  useEffect(() => {
+    if (!machineCutTrim || trimTouched.current) return;
+    setTrimTopMm(machineCutTrim.topMm);
+    setTrimBottomMm(machineCutTrim.bottomMm);
+    setTrimLeftMm(machineCutTrim.leftMm);
+    setTrimRightMm(machineCutTrim.rightMm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not identity
+  }, [machineCutTrimKey]);
   const [allowRotationNoGrain, setAllowRotationNoGrain] = useState<boolean>(
     seededPlan?.config.allowRotationNoGrain ?? DEFAULT_CUT_PLAN_CONFIG.allowRotationNoGrain,
   );
@@ -542,9 +582,12 @@ export function ProductionOrderOptimizationPanel({
                 type="number"
                 min={0}
                 max={15}
-                step={0.5}
+                step={0.1}
                 value={sawKerfMm}
-                onChange={(e) => setSawKerfMm(Number(e.target.value))}
+                onChange={(e) => {
+                  sawKerfTouched.current = true;
+                  setSawKerfMm(Number(e.target.value));
+                }}
                 style={{ width: 75, padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-default)' }}
               />
             </label>
@@ -560,7 +603,10 @@ export function ProductionOrderOptimizationPanel({
                 min={0}
                 max={50}
                 value={trimTopMm}
-                onChange={(e) => setTrimTopMm(Number(e.target.value))}
+                onChange={(e) => {
+                  trimTouched.current = true;
+                  setTrimTopMm(Number(e.target.value));
+                }}
                 style={{ width: 50, padding: '3px 4px' }}
               />
             </label>
@@ -571,7 +617,10 @@ export function ProductionOrderOptimizationPanel({
                 min={0}
                 max={50}
                 value={trimBottomMm}
-                onChange={(e) => setTrimBottomMm(Number(e.target.value))}
+                onChange={(e) => {
+                  trimTouched.current = true;
+                  setTrimBottomMm(Number(e.target.value));
+                }}
                 style={{ width: 50, padding: '3px 4px' }}
               />
             </label>
@@ -582,7 +631,10 @@ export function ProductionOrderOptimizationPanel({
                 min={0}
                 max={50}
                 value={trimLeftMm}
-                onChange={(e) => setTrimLeftMm(Number(e.target.value))}
+                onChange={(e) => {
+                  trimTouched.current = true;
+                  setTrimLeftMm(Number(e.target.value));
+                }}
                 style={{ width: 50, padding: '3px 4px' }}
               />
             </label>
@@ -593,7 +645,10 @@ export function ProductionOrderOptimizationPanel({
                 min={0}
                 max={50}
                 value={trimRightMm}
-                onChange={(e) => setTrimRightMm(Number(e.target.value))}
+                onChange={(e) => {
+                  trimTouched.current = true;
+                  setTrimRightMm(Number(e.target.value));
+                }}
                 style={{ width: 50, padding: '3px 4px' }}
               />
             </label>
