@@ -7,7 +7,7 @@ import {
   optimizeCutPlan,
   type MachineOutputSelection,
 } from '@granete/domain';
-import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, type FrozenDrillingSource } from './exportProductionPack';
+import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, describeManualOperations, describeRoutingLeftOut, type FrozenDrillingSource } from './exportProductionPack';
 
 const cadmatic4Selection: MachineOutputSelection = {
   operation: 'cutting',
@@ -341,7 +341,7 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
     expect(routing).toBeUndefined();
   });
 
-  it('fails closed on a frozen bevel operation instead of dropping the grip cut (#1327 slice 3)', () => {
+  it('leaves the frozen bevel out of the machine programs and names it as manual (#1327 slice 3 / #1822)', () => {
     const withBevel = frozen();
     (
       withBevel as unknown as {
@@ -354,9 +354,44 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
       holes: [],
       bevel: { startMm: [0, 562, 702], sizeMm: [600, 18, 18], angleDeg: 45, edge: 'top_front' },
     });
-    expect(() => composeFrozenDrilling(project, withBevel, legacyResolved())).toThrow(
-      /OPERATION_NOT_REPRESENTABLE.*bevel-0/,
+    // #1822 — no machine makes the bevel: it stays out of the programs and
+    // is returned as a manual operation, never dropped silently.
+    const { drilling, routing, manualOperations } = composeFrozenDrilling(project, withBevel, legacyResolved());
+    expect(drilling.totalHolesCount).toBe(2);
+    expect(routing).toBeUndefined();
+    expect(manualOperations).toHaveLength(1);
+    expect(manualOperations[0]).toMatchObject({
+      pieceCode: 'MOD-L1',
+      operation: 'bevel',
+      operationId: 'part-1:bevel-0',
+      angleDeg: 45,
+      edge: 'top_front',
+    });
+    expect(manualOperations[0]?.workshopId).toBeTruthy();
+    expect(describeManualOperations(manualOperations)).toMatch(/MOD-L1 .*bisel a 45°/);
+  });
+
+  it('una operación congelada de tipo desconocido sigue bloqueando (#1822)', () => {
+    const withUnknown = frozen();
+    (
+      withUnknown as unknown as {
+        snapshot: { routing: { units: { parts: { operations: { operationId: string; provenance: Record<string, unknown>; operation: string; holes: unknown[] }[] }[] }[] } };
+      }
+    ).snapshot.routing.units[0]!.parts[0]!.operations.push({
+      operationId: 'part-1:laser-0',
+      provenance: {},
+      operation: 'laser',
+      holes: [],
+    });
+    expect(() => composeFrozenDrilling(project, withUnknown, legacyResolved())).toThrow(
+      /OPERATION_NOT_REPRESENTABLE.*laser-0/,
     );
+  });
+
+  it('sin operaciones manuales no hay aviso (#1822)', () => {
+    const { manualOperations } = composeFrozenDrilling(project, frozen(), legacyResolved());
+    expect(manualOperations).toEqual([]);
+    expect(describeManualOperations(manualOperations)).toBeNull();
   });
 
   it('fails closed on a covered-parts count mismatch', () => {
@@ -369,6 +404,50 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
     expect(() => composeFrozenDrilling(project, broken as never, legacyResolved())).toThrow(/cubierta|cubre/);
   });
 
+  it('una pieza congelada sin mecanizado que el despiece no identifica (tira de gola) no bloquea (#1822)', () => {
+    const withStrip = frozen() as unknown as {
+      snapshot: { routing: { units: { parts: { partId: string; operations: unknown[] }[] }[] } };
+    };
+    withStrip.snapshot.routing.units[0]!.parts.push({ partId: 'opening-strip-strip', operations: [] });
+    const { drilling } = composeFrozenDrilling(project, withStrip as never, legacyResolved());
+    expect(drilling.totalPiecesCount).toBe(1);
+    expect(drilling.totalHolesCount).toBe(2);
+  });
+
+  it('una pieza congelada CON mecanizado que el despiece no identifica sigue bloqueando (#1822)', () => {
+    const withMachined = frozen() as unknown as {
+      snapshot: { routing: { units: { parts: { partId: string; operations: unknown[] }[] }[] } };
+    };
+    withMachined.snapshot.routing.units[0]!.parts.push({
+      partId: 'part-sin-despiece',
+      operations: [{ operationId: 'x:drill-0', provenance: {}, operation: 'drill', holes: [] }],
+    });
+    expect(() => composeFrozenDrilling(project, withMachined as never, legacyResolved())).toThrow(
+      /part-sin-despiece tiene mecanizado/,
+    );
+  });
+
+  it('con las etiquetas congeladas, la pieza se nombra con su código congelado (#1822)', () => {
+    const labels = {
+      releaseBase: { releaseId: 'rel-1' },
+      pieces: [{ partId: 'part-1', manufacturingPartCode: 'MOD-P04' }],
+    } as never;
+    const { drilling } = composeFrozenDrilling(project, frozen(), legacyResolved(), labels);
+    expect(drilling.patterns[0]?.pieceCode).toBe('MOD-P04');
+  });
+
+  it('etiquetas de otra liberación o sin la pieza: falla explícito (#1822)', () => {
+    const otherRelease = {
+      releaseBase: { releaseId: 'rel-9' },
+      pieces: [{ partId: 'part-1', manufacturingPartCode: 'MOD-P04' }],
+    } as never;
+    expect(() => composeFrozenDrilling(project, frozen(), legacyResolved(), otherRelease)).toThrow(/liberación rel-9/);
+    const withoutPiece = { releaseBase: { releaseId: 'rel-1' }, pieces: [] } as never;
+    expect(() => composeFrozenDrilling(project, frozen(), legacyResolved(), withoutPiece)).toThrow(
+      /part-1 no tiene código de etiqueta congelado/,
+    );
+  });
+
   it('fails closed when the released part identity cannot be joined', () => {
     const broken = frozen() as unknown as {
       releaseId: string;
@@ -376,6 +455,32 @@ describe('composeFrozenDrilling (#995 export bridge K1)', () => {
       snapshot: { routing: { units: { parts: { partId: string }[] }[] } };
     };
     broken.snapshot.routing.units[0]!.parts[0]!.partId = 'part-missing';
-    expect(() => composeFrozenDrilling(project, broken as never, legacyResolved())).toThrow(/no tiene routing congelado/);
+    expect(() => composeFrozenDrilling(project, broken as never, legacyResolved())).toThrow(/no tiene routing congelado|tiene mecanizado y el despiece no la identifica/);
+  });
+});
+
+describe('describeRoutingLeftOut (#1822)', () => {
+  it('nombra cada pieza con sus rebajes fresados que la máquina no hace', () => {
+    expect(
+      describeRoutingLeftOut({
+        schema: 'muebles.routing-data.v1',
+        patterns: [
+          { pieceCode: 'LAT-IZQ', workshopId: '1-P03', cuts: [{ startMm: [0, 0, 0], sizeMm: [18, 70, 16] }] },
+          {
+            pieceCode: 'LAT-DER',
+            cuts: [
+              { startMm: [0, 0, 0], sizeMm: [18, 70, 16] },
+              { startMm: [0, 1, 0], sizeMm: [18, 70, 16] },
+            ],
+          },
+        ],
+      }),
+    ).toBe(
+      'La máquina no fresa: quedan fuera del programa y se hacen a mano: LAT-IZQ (1-P03): 1 rebaje fresado; LAT-DER: 2 rebajes fresados.',
+    );
+  });
+  it('sin rebajes no hay aviso', () => {
+    expect(describeRoutingLeftOut(undefined)).toBeNull();
+    expect(describeRoutingLeftOut({ schema: 'muebles.routing-data.v1', patterns: [] })).toBeNull();
   });
 });

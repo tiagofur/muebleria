@@ -389,7 +389,10 @@ export interface ShellViewCtx {
   readonly cuttingOutputTarget?: CuttingOutputTargetView | null;
   /** #1005 K3 — machining (KDT) target summary + project-level export. */
   readonly machiningOutputTarget?: CuttingOutputTargetView | null;
-  readonly handleExportMachiningKdt: (projectId?: string | undefined) => Promise<void>;
+  readonly handleExportMachiningKdt: (
+    projectId?: string | undefined,
+    manufacturingLabels?: import('@granete/domain').ManufacturingLabelProjection,
+  ) => Promise<void>;
   readonly resolveCuttingOutputTarget?: (
     cutPlan: import('@granete/domain').CutPlan,
   ) => CuttingOutputTargetView | null;

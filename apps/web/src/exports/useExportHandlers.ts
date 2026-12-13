@@ -40,7 +40,13 @@ import {
   buildOptimizerExport,
   downloadOptimizerXlsx,
 } from '../exportOptimizer';
-import { buildProductionPackExport, composeFrozenDrilling, type ProductionPackPlanPdf } from '../exportProductionPack';
+import {
+  buildProductionPackExport,
+  composeFrozenDrilling,
+  describeManualOperations,
+  describeRoutingLeftOut,
+  type ProductionPackPlanPdf,
+} from '../exportProductionPack';
 import { buildReleasedPlanPdf, RELEASE_REQUIRED_MESSAGE, type ReleasedPlanFetcher } from '../exportPlanSheet';
 import { buildCutListCsvExport } from '../exportCutListCsv';
 import { buildCncPilotExport } from '../exportCncPilot';
@@ -623,7 +629,12 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
   // fetch failure or a join/coverage mismatch is a hard error with zero
   // files — never a fallback to live/heuristic data.
   const handleExportMachiningKdt = useCallback(
-    async (projectId?: string) => {
+    async (
+      projectId?: string,
+      // #1822 — the frozen labels of the release: the KDT names each piece by
+      // the SAME code the PTX and the labels print.
+      manufacturingLabels?: import('@granete/domain').ManufacturingLabelProjection,
+    ) => {
       const project =
         projectId != null
           ? projects.find((p) => p.id === projectId)
@@ -669,7 +680,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             `No se puede exportar KDT: ${resolutionIssue.message} Revise el ítem ${resolutionIssue.projectItemId}.`,
           );
         }
-        const composed = composeFrozenDrilling(project, frozen, resolved);
+        const composed = composeFrozenDrilling(project, frozen, resolved, manufacturingLabels);
         const machiningJob: import('@granete/domain').ResolvedMachiningJob = {
           jobId: `${project.id}--kdt`,
           provenance: {
@@ -679,10 +690,12 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             bomFingerprint: frozen.manufacturingFingerprint,
           },
           drilling: composed.drilling,
-          // #1302/§13.3: frozen routing cuts ride the job so the adapter
-          // answers the explicit representability verdict — never dropped here.
-          routing: composed.routing,
+          // #1822 — the KDT writer has no routing representation (the
+          // Flexdrill evidences hole TypeNos only): the frozen routing cuts
+          // stay OUT of its programs and are named in the download notice as
+          // manual work — never dropped silently (#1302/§13.3).
         };
+        const routingLeftOut = describeRoutingLeftOut(composed.routing);
         const result: CuttingDownloadResult = await runWithCuttingOutputAuthority(
           machiningOutputSelectionState,
           {
@@ -706,11 +719,18 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             },
           },
         );
+        // #1822 — operations the machine cannot make are named, never dropped silently.
+        const manualNote =
+          [describeManualOperations(composed.manualOperations), routingLeftOut]
+            .filter((note): note is string => note !== null)
+            .join(' ') || null;
+        const downloaded = result.zipped
+          ? // #1822 — programs, not files: every program ships with its manifest.
+            `✓ ${result.materialsCount} programa${result.materialsCount === 1 ? '' : 's'} KDT en ${result.fileName}`
+          : `✓ ${result.fileName}`;
         toast({
-          type: 'success',
-          message: result.zipped
-            ? `✓ ${result.filesCount} programa${result.filesCount === 1 ? '' : 's'} KDT en ${result.fileName}`
-            : `✓ ${result.fileName}`,
+          type: manualNote ? 'warning' : 'success',
+          message: manualNote ? `${downloaded}. ${manualNote}` : downloaded,
         });
       } catch (err) {
         toast({

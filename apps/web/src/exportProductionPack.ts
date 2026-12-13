@@ -43,6 +43,7 @@ import type {
   RoutingCutDefinition,
 } from '@granete/domain';
 import type { ProjectManufacturingSnapshot } from '@granete/storage';
+import type { ManufacturingLabelProjection } from '@granete/domain';
 import {
   CuttingOutputUnavailableError,
   runWithCuttingOutputAuthority,
@@ -98,6 +99,50 @@ export interface FrozenDrillingSource {
 export interface ComposedFrozenMachining {
   readonly drilling: ProjectDrillingData;
   readonly routing?: ProjectRoutingData;
+  /**
+   * #1822 — frozen operations no machine adapter represents today (the door's
+   * 45° gola bevel): left OUT of the machine programs and returned here so
+   * every download names them — never a silent drop. Marking them as a manual
+   * process in the despiece/labels is a later step.
+   */
+  readonly manualOperations: readonly ManualFrozenOperation[];
+}
+
+/** #1822 — a frozen operation left out of the machine programs (manual process). */
+export interface ManualFrozenOperation {
+  readonly partId: string;
+  readonly pieceCode: string;
+  readonly workshopId: string;
+  readonly operation: 'bevel';
+  readonly operationId: string;
+  readonly angleDeg?: number;
+  readonly edge?: string;
+}
+
+/** #1822 — one short Spanish line naming the operations left to a manual process. */
+export function describeManualOperations(operations: readonly ManualFrozenOperation[]): string | null {
+  if (operations.length === 0) return null;
+  const pieces = operations.map((op) => {
+    const angle = op.angleDeg !== undefined ? ` a ${op.angleDeg}°` : '';
+    return `${op.pieceCode} (${op.workshopId}): bisel${angle}`;
+  });
+  return `Quedan fuera del programa de máquina y se hacen a mano: ${pieces.join('; ')}.`;
+}
+
+/**
+ * #1822 — routing cuts (the gola notch on a side panel) left out of a machine
+ * program whose adapter cannot represent them (the KDT Flexdrill writer has no
+ * routing TypeNo). One Spanish line naming each piece, or null when none.
+ */
+export function describeRoutingLeftOut(routing: ProjectRoutingData | undefined): string | null {
+  const patterns = routing?.patterns ?? [];
+  if (patterns.length === 0) return null;
+  const pieces = patterns.map((pattern) => {
+    const id = pattern.workshopId ? ` (${pattern.workshopId})` : '';
+    const count = pattern.cuts.length;
+    return `${pattern.pieceCode}${id}: ${count} rebaje${count === 1 ? '' : 's'} fresado${count === 1 ? '' : 's'}`;
+  });
+  return `La máquina no fresa: quedan fuera del programa y se hacen a mano: ${pieces.join('; ')}.`;
 }
 
 /** Frozen routing triple → tuple, fail-closed on wire shapes that are not 3 finite coordinates. */
@@ -113,8 +158,34 @@ export function composeFrozenDrilling(
   project: Project,
   frozen: FrozenDrillingSource,
   resolved: ProjectDrillingResult,
+  /**
+   * #1822 — the frozen label projection of the SAME release (the codes the
+   * PTX and the labels print). When given, every machined piece is named by
+   * its frozen manufacturing code, not by the live despiece code (the live
+   * despiece misses server-only parts such as the gola strip, which shifts
+   * its Pnn numbering).
+   */
+  labels?: ManufacturingLabelProjection,
 ): ComposedFrozenMachining {
+  if (labels && labels.releaseBase.releaseId !== frozen.releaseId) {
+    throw new Error(
+      `las etiquetas son de la liberación ${labels.releaseBase.releaseId} y el programa congelado de ${frozen.releaseId}`,
+    );
+  }
+  const labelCodeByPart = new Map<string, string>();
+  for (const piece of labels?.pieces ?? []) {
+    if (!labelCodeByPart.has(piece.partId)) labelCodeByPart.set(piece.partId, piece.manufacturingPartCode);
+  }
+  const pieceCodeFor = (partId: string, liveCode: string): string => {
+    if (!labels) return liveCode;
+    const code = labelCodeByPart.get(partId);
+    if (!code) {
+      throw new Error(`la partida liberada ${partId} no tiene código de etiqueta congelado`);
+    }
+    return code;
+  };
   const holesByPart = new Map<string, HoleDefinition[]>();
+  const manualByPart = new Map<string, { operationId: string; angleDeg?: number; edge?: string }[]>();
   const routingByPart = new Map<string, {
     cuts: RoutingCutDefinition[];
     openingProfileId?: string;
@@ -153,10 +224,19 @@ export function composeFrozenDrilling(
           }
           openingProfileId = openingProfileId ?? operation.provenance.openingProfileId;
           boundary = boundary ?? operation.provenance.boundary;
+        } else if (operation.operation === 'bevel') {
+          // #1822 — no machine adapter represents an angled cut today (the
+          // KDT Flexdrill is a drill): the door's grip bevel stays OUT of the
+          // machine programs and is returned as a manual operation, named by
+          // every download — never silently dropped (#1327 slice 3).
+          const manual = manualByPart.get(part.partId) ?? [];
+          manual.push({
+            operationId: operation.operationId,
+            ...(operation.bevel ? { angleDeg: operation.bevel.angleDeg, edge: operation.bevel.edge } : {}),
+          });
+          manualByPart.set(part.partId, manual);
         } else {
-          // #1327 slice 3: a frozen bevel operation has NO pack representation
-          // yet — explicit refusal, never a silent drop of the door's grip cut
-          // (the machine adapters own the angled-cut capability verdict).
+          // Any other unknown frozen operation keeps failing closed.
           throw new Error(
             `OPERATION_NOT_REPRESENTABLE: la operación ${operation.operation} (${operation.operationId}) del programa congelado no es representable en el pack de producción`,
           );
@@ -168,13 +248,33 @@ export function composeFrozenDrilling(
       }
     }
   }
-  if (resolved.links.length !== frozen.snapshot.routing.units.reduce((sum, unit) => sum + unit.parts.length, 0)) {
+  // #1822 — a frozen part WITHOUT operations that the live despiece does not
+  // identify (the gola strip: opening strips are resolved by the server engine
+  // only) has nothing to machine, so it is not required here. A frozen part
+  // WITH operations must always be identified — its holes/cuts are never lost.
+  const linkedPartIds = new Set(resolved.links.map((link) => link.partId));
+  let frozenPartsCount = 0;
+  let unmachinedUnlinked = 0;
+  for (const unit of frozen.snapshot.routing.units) {
+    for (const part of unit.parts) {
+      frozenPartsCount += 1;
+      if (linkedPartIds.has(part.partId)) continue;
+      if (part.operations.length > 0) {
+        throw new Error(
+          `la pieza congelada ${part.partId} tiene mecanizado y el despiece no la identifica`,
+        );
+      }
+      unmachinedUnlinked += 1;
+    }
+  }
+  if (resolved.links.length !== frozenPartsCount - unmachinedUnlinked) {
     throw new Error(
-      `el programa congelado cubre ${frozen.snapshot.routing.units.reduce((sum, unit) => sum + unit.parts.length, 0)} piezas y el despiece identifica ${resolved.links.length}`,
+      `el programa congelado cubre ${frozenPartsCount} piezas y el despiece identifica ${resolved.links.length}`,
     );
   }
   let totalHoles = 0;
   const routingPatterns: PartRoutingPattern[] = [];
+  const manualOperations: ManualFrozenOperation[] = [];
   // #1061 — the release-unique workshop ID per frozen part: the unit ordinal
   // is the unit's ARRAY POSITION in the frozen snapshot ("the frozen
   // liberation order IS the manufacturing occurrence order", #781) and the
@@ -201,10 +301,20 @@ export function composeFrozenDrilling(
       throw new Error(`la partida liberada ${link.partId} no tiene ID de taller (#1061)`);
     }
     totalHoles += holes.length;
+    const pieceCode = pieceCodeFor(link.partId, legacy.pieceCode);
+    for (const manual of manualByPart.get(link.partId) ?? []) {
+      manualOperations.push({
+        partId: link.partId,
+        pieceCode,
+        workshopId,
+        operation: 'bevel',
+        ...manual,
+      });
+    }
     const route = routingByPart.get(link.partId);
     if (route) {
       routingPatterns.push({
-        pieceCode: legacy.pieceCode,
+        pieceCode,
         cuts: route.cuts,
         openingProfileId: route.openingProfileId,
         boundary: route.boundary,
@@ -212,7 +322,7 @@ export function composeFrozenDrilling(
       });
     }
     return {
-      pieceCode: legacy.pieceCode,
+      pieceCode,
       moduleCode: legacy.moduleCode,
       partName: legacy.partName,
       lengthMm: legacy.lengthMm,
@@ -242,6 +352,7 @@ export function composeFrozenDrilling(
     routing: routingPatterns.length > 0
       ? { schema: 'muebles.routing-data.v1', patterns: routingPatterns }
       : undefined,
+    manualOperations,
   };
 }
 
@@ -364,11 +475,14 @@ export async function buildProductionPackExport(
       // canonical release governs; the legacy chain keeps everything else.
       const composed = frozen
         ? composeFrozenDrilling(project, frozen, resolved)
-        : { drilling: resolved.data };
+        : { drilling: resolved.data, manualOperations: [] };
       zip.file(
         `perforaciones_${baseName}.json`,
         JSON.stringify(composed.drilling, null, 2),
       );
+      // #1822 — operations no machine makes are named, never silently dropped.
+      const manualNote = describeManualOperations(composed.manualOperations);
+      if (manualNote) omissions.push(manualNote);
     } catch (error) {
       // Unresolvable project keeps the rest of the pack intact — surfaced in
       // the omissions note, never silently: a frozen-composition failure is
