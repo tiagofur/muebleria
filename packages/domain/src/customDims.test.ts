@@ -158,6 +158,35 @@ describe('resolveBom dimsOverride', () => {
   });
 });
 
+describe('#1821 — línea nacida en el diseño: medidas exactas sin preset', () => {
+  const exact = { widthMm: 400, heightMm: 720, depthMm: 590 };
+
+  it('se resuelve por sus medidas exactas sin exigir un preset', () => {
+    const catalog = parametricCatalog();
+    const mod = parametricModule(PRESETS);
+    const bom = resolveBom(mod, { INTERIOR: 'mat' }, catalog, undefined, undefined, undefined, exact);
+    const front = bom.boardParts[0]!;
+    expect(front.widthMm).toBe(400);
+    expect(front.lengthMm).toBe(720);
+  });
+
+  it('un preset explícito inexistente sigue fallando aunque haya medidas exactas', () => {
+    const catalog = parametricCatalog();
+    const mod = parametricModule(PRESETS);
+    expect(() =>
+      resolveBom(mod, { INTERIOR: 'mat' }, catalog, 'p-no-existe', undefined, undefined, exact),
+    ).toThrowError(/no es válido/);
+  });
+
+  it('sin medidas exactas ni preset, la exigencia del preset no cambia', () => {
+    const catalog = parametricCatalog();
+    const mod = parametricModule(PRESETS);
+    expect(() => resolveBom(mod, { INTERIOR: 'mat' }, catalog, undefined)).toThrowError(
+      /Elegí un preset de medida/,
+    );
+  });
+});
+
 describe('fingerprint de producción', () => {
   it('customDims cambia el fingerprint (diseño ⇒ stale)', () => {
     const base = computeProductionDesignFingerprint(projectWith({ measurePresetId: 'p600' }));

@@ -16,7 +16,7 @@ import { expandHingeCountRulePositions } from './agregados';
 import { avoidHingeZoneYs, hingeAvoidObstaclesForDoor } from './hingeAvoidZones';
 import { doorHingeAvoidClearanceMm } from './factoryConstructionPolicy';
 import { placementsForCopy, resolvePlacementHardwareId, rowCopyOfPart } from './hardwarePlacement';
-import { resolveModuleMeasurePreset } from './measurePresets';
+import { resolveLineMeasurePreset } from './measurePresets';
 import {
   deriveJointHardwarePlacements,
   type DerivedJointPlacement,
@@ -481,7 +481,7 @@ export function resolveProjectDrilling(
     // (customDims → preset → module.externalDims → structure.externalDims).
     try {
       const structure = catalog.structures?.find((s) => s.id === module.structureId);
-      const preset = resolveModuleMeasurePreset(module, item.measurePresetId);
+      const preset = resolveLineMeasurePreset(module, item.measurePresetId, item.customDims);
       const dims = item.customDims
         ? { width: item.customDims.widthMm, height: item.customDims.heightMm, depth: item.customDims.depthMm }
         : preset

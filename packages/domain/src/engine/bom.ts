@@ -8,6 +8,7 @@
 
 import { ResolutionError, ValidationError } from '../errors';
 import {
+  resolveLineMeasurePreset,
   resolveModuleMeasurePreset,
 } from '../measurePresets';
 import { applyPanelThicknessDim } from '../itemDims';
@@ -1191,7 +1192,8 @@ export function resolveBom(
     // unknown pin (deleted structure without snapshot, etc.).
     const structure = resolveStructureForPin(found, structureRevisionPin);
 
-    const preset = resolveModuleMeasurePreset(module, measurePresetId);
+    // #1821 — exact dims without a preset (a line born in the design) need no preset.
+    const preset = resolveLineMeasurePreset(module, measurePresetId, dimsOverride);
     const dims = dimsOverride
       ? {
           width: dimsOverride.widthMm,

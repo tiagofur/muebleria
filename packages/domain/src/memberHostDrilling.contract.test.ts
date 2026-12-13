@@ -353,3 +353,37 @@ describe('memberHostDrilling — dedupe y fail-closed en el pipeline (#1429 slic
     expect(issues[0]!.message).toContain('lateral_derecho');
   });
 });
+
+// #1821 — a line born in the design carries exact dims and NO preset; the
+// module offering presets must not make the member-host projection demand one.
+describe('memberHostDrilling — línea nacida en el diseño (#1821)', () => {
+  it('medidas exactas sin preset en un módulo con presets: proyecta sin issues', () => {
+    const w = fixture.module.widthMm;
+    const h = fixture.module.heightMm;
+    const d = fixture.module.depthMm;
+    const withPresets: Module = {
+      ...modMbox,
+      presets: [{ id: 'p-std', name: 'Estándar', width: w, height: h, depth: d }],
+    };
+    const resultado = resolveProjectDrilling({
+      project: {
+        ...project,
+        items: [
+          {
+            ...project.items[0]!,
+            moduleId: withPresets.id,
+            customDims: { widthMm: w, heightMm: h, depthMm: d },
+          },
+        ],
+      },
+      catalog: {
+        ...catalog,
+        modules: [...catalog.modules.filter((m) => m.id !== modMbox.id), withPresets],
+      },
+      generatedAt: '2026-12-12T00:00:00.000Z',
+    });
+    expect(resultado.resolutionIssues.map((i) => `${i.code}: ${i.message}`)).toEqual([]);
+    const conMemberHost = resultado.patterns.some((p) => p.holes.length > 0);
+    expect(conMemberHost).toBe(true);
+  });
+});
