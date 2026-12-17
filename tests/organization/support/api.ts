@@ -78,11 +78,24 @@ async function seedDistinctModule(token: string, id: string, tenant: 'A' | 'B'):
 }
 
 /** Walks the real MFA enrollment HTTP flow and returns a code provider. */
-async function enrollMFA(client: GraneteApiClient, token: string): Promise<TotpProvider> {
+async function enrollMFA(client: GraneteApiClient, token: string): Promise<{ provider: TotpProvider; secret: string }> {
   const begun = await client.beginMFAEnrollment(token, {});
-  const provider = new TotpProvider(secretFromProvisioningUri(begun.provisioning_uri));
+  const secret = secretFromProvisioningUri(begun.provisioning_uri);
+  const provider = new TotpProvider(secret);
   await client.verifyMFAEnrollment(token, begun.factor_id, { code: provider.next() });
-  return provider;
+  return { provider, secret };
+}
+
+/**
+ * #1830 A2: specs that provision organizations from the platform console must
+ * answer the platform_admin step-up of owner A. The global setup enrolled the
+ * factor; this resumes its code provider past the counters already spent.
+ */
+export function platformOwnerTotp(): TotpProvider {
+  return new TotpProvider(
+    required('ORGANIZATION_GATE_PLATFORM_TOTP_SECRET'),
+    Number(required('ORGANIZATION_GATE_PLATFORM_TOTP_LAST')),
+  );
 }
 
 export async function prepareAuthoritativeOrganizations(): Promise<void> {
@@ -94,8 +107,11 @@ export async function prepareAuthoritativeOrganizations(): Promise<void> {
   // #460 SEC-7: entitlement updates are platform_admin step-up gated. The
   // platform owner enrolls MFA once here and verifies a fresh code for the
   // scope; nothing sensitive runs on the plain session.
-  const platformTotp = await enrollMFA(client, aOwner.token);
+  const { provider: platformTotp, secret: platformTotpSecret } = await enrollMFA(client, aOwner.token);
   await client.requestMFAStepUp(aOwner.token, { scope: 'platform_admin', method: 'totp', code: platformTotp.next() });
+  // Playwright hands globalSetup's process.env to every worker.
+  process.env.ORGANIZATION_GATE_PLATFORM_TOTP_SECRET = platformTotpSecret;
+  process.env.ORGANIZATION_GATE_PLATFORM_TOTP_LAST = String(platformTotp.lastCounter);
   for (const [token, organizationId] of [
     [aOwner.token, aOwner.organization.id],
     [aOwner.token, bOwner.organization.id],

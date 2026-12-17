@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { putWorkingCopyCurrent, required } from './support/api';
+import { platformOwnerTotp, putWorkingCopyCurrent, required } from './support/api';
 
 async function login(page: Page, email: string, organizationSlug: string): Promise<void> {
   await page.goto('/');
@@ -91,6 +91,13 @@ test.describe.serial('Gate A #462 browser gaps', () => {
     await expect(page.getByRole('status')).toHaveCount(0);
 
     releaseRequest();
+    // #1830 A2: the held request was answered with the platform_admin
+    // step-up challenge; the verified retry reuses the same Idempotency-Key
+    // and still reports success only after the commit.
+    await expect(page.getByTestId('step-up-modal')).toBeVisible();
+    await expect(page.getByRole('status')).toHaveCount(0);
+    await page.getByLabel(/Código de autenticación/).fill(platformOwnerTotp().next());
+    await page.getByRole('button', { name: /Verificar/ }).click();
     await expect(page.getByRole('status')).toHaveText('✓ Organización activa y lista para operar');
     const card = page.getByRole('article').filter({ hasText: 'Gate A Browser Provisioned' });
     await expect(card).toContainText('/gate-a-browser-provisioned');

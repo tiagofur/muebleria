@@ -136,43 +136,54 @@ func (s *Server) reserveMFAAttempt(userID, purpose string) (func(err error), boo
 // commands on them require re-login to a ver5 session by design.
 func (s *Server) RequireStepUp(scope string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		claims := claimsFromRequest(r)
-		if claims == nil || claims.UserID == "" {
-			respondWithError(w, http.StatusUnauthorized, "unauthorized")
+		if !s.enforceStepUp(w, r, scope) {
 			return
 		}
-		if claims.Sid == "" {
-			respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpRequired,
-				"Confirmá tu identidad para continuar.", map[string]any{"scope": scope})
-			return
-		}
-		enabled, err := s.Store.CountEnabledMFAFactors(r.Context(), claims.UserID)
-		if err != nil {
-			respondWithInternalError(w, err, "step-up factor count")
-			return
-		}
-		if enabled == 0 {
-			respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeMfaRequired,
-				"Necesitás configurar autenticación en dos pasos antes de esta acción.", map[string]any{"scope": scope})
-			return
-		}
-		freshness, err := s.Store.GetMFAStepUpFreshness(r.Context(), claims.Sid, claims.UserID, scope)
-		if err != nil {
-			respondWithInternalError(w, err, "step-up freshness")
-			return
-		}
-		if freshness.Valid {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if freshness.Expired {
-			respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpExpired,
-				"La confirmación de identidad expiró. Verificá tu código de nuevo.", map[string]any{"scope": scope})
-			return
-		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// enforceStepUp is the RequireStepUp check for a single request: it reports
+// whether the session holds a fresh step-up for scope and, when it does not,
+// renders the typed refusal. Middlewares that only require step-up for some
+// requests of a route (#1830, platform provisioning) call it directly.
+func (s *Server) enforceStepUp(w http.ResponseWriter, r *http.Request, scope string) bool {
+	claims := claimsFromRequest(r)
+	if claims == nil || claims.UserID == "" {
+		respondWithError(w, http.StatusUnauthorized, "unauthorized")
+		return false
+	}
+	if claims.Sid == "" {
 		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpRequired,
 			"Confirmá tu identidad para continuar.", map[string]any{"scope": scope})
-	})
+		return false
+	}
+	enabled, err := s.Store.CountEnabledMFAFactors(r.Context(), claims.UserID)
+	if err != nil {
+		respondWithInternalError(w, err, "step-up factor count")
+		return false
+	}
+	if enabled == 0 {
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeMfaRequired,
+			"Necesitás configurar autenticación en dos pasos antes de esta acción.", map[string]any{"scope": scope})
+		return false
+	}
+	freshness, err := s.Store.GetMFAStepUpFreshness(r.Context(), claims.Sid, claims.UserID, scope)
+	if err != nil {
+		respondWithInternalError(w, err, "step-up freshness")
+		return false
+	}
+	if freshness.Valid {
+		return true
+	}
+	if freshness.Expired {
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpExpired,
+			"La confirmación de identidad expiró. Verificá tu código de nuevo.", map[string]any{"scope": scope})
+		return false
+	}
+	respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpRequired,
+		"Confirmá tu identidad para continuar.", map[string]any{"scope": scope})
+	return false
 }
 
 // mfaCommandRouter adapts the colon-command segments

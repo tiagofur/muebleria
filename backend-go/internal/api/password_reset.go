@@ -150,6 +150,13 @@ func (s *Server) HandleIssueMembershipPasswordReset(w http.ResponseWriter, r *ht
 		return
 	}
 	issuance, err := s.Store.IssuePasswordResetToken(r.Context(), member.UserID, "admin", &claims.UserID, storage.PasswordResetTokenTTL, clientIP(r), RequestIDFromContext(r.Context()))
+	if errors.Is(err, storage.ErrAdminPasswordResetOutOfScope) {
+		// #1830: the password belongs to the person, not to this workshop.
+		// A fellow admin, a platform admin or someone with access to another
+		// organization recovers it through the self-service email reset.
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeForbidden, "esta persona es administradora o tiene acceso fuera de este taller: debe restablecer su contraseña con «¿Olvidaste tu contraseña?»", nil)
+		return
+	}
 	if err != nil {
 		respondWithInternalError(w, err, "issue password reset")
 		return

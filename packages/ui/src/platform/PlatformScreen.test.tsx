@@ -163,7 +163,7 @@ describe('PlatformScreen audit UX', () => {
     expect(keys[0]).toMatch(/^web:/);
   });
 
-  it('provisions through the canonical command and confirms only authoritative readiness', async () => {
+  it('provisions through the canonical command behind platform step-up and confirms only authoritative readiness', async () => {
     const requests: Array<{ url: string; init?: RequestInit }> = [];
     const bootstrapUser = {
       id: '22222222-2222-4222-8222-222222222222',
@@ -186,12 +186,28 @@ describe('PlatformScreen audit UX', () => {
       status,
       headers: { 'Content-Type': 'application/json' },
     });
+    let provisionAttempts = 0;
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       requests.push({ url, init });
       if (url.endsWith('/platform/organizations')) return jsonOk([organization]);
       if (url.endsWith('/platform/users')) return jsonOk([bootstrapUser]);
+      if (url.endsWith('/auth/mfa/step-up')) {
+        return jsonOk({ scope: 'platform_admin', method: 'totp', expires_at: '2026-09-02T12:00:00Z' });
+      }
       if (url.endsWith('/organizations') && init?.method === 'POST') {
+        provisionAttempts += 1;
+        // #1830: platform provisioning is step-up gated.
+        if (provisionAttempts === 1) {
+          return jsonOk({
+            code: 'STEP_UP_REQUIRED',
+            message: 'Confirmá tu identidad para continuar.',
+            fieldErrors: {},
+            requestId: '',
+            retryable: false,
+            details: { scope: 'platform_admin' },
+          }, 403);
+        }
         return jsonOk({
           organization: provisioned,
           readiness: {
@@ -215,7 +231,17 @@ describe('PlatformScreen audit UX', () => {
     await actor.selectOptions(await screen.findByLabelText(/Administrador inicial/), bootstrapUser.id);
     await actor.click(screen.getByRole('button', { name: /^Crear Organización$/ }));
 
+    expect(await screen.findByTestId('step-up-modal')).toBeTruthy();
+    expect(screen.queryByText('✓ Organización activa y lista para operar')).toBeNull();
+    await actor.type(screen.getByLabelText(/Código de autenticación/i), '123456');
+    await actor.click(screen.getByRole('button', { name: /Verificar/i }));
+
     expect(await screen.findByText('✓ Organización activa y lista para operar')).toBeTruthy();
+    expect(provisionAttempts).toBe(2);
+    const provisionKeys = requests
+      .filter(({ url, init }) => url.endsWith('/organizations') && init?.method === 'POST')
+      .map(({ init }) => new Headers(init?.headers).get('Idempotency-Key'));
+    expect(provisionKeys[0]).toBe(provisionKeys[1]);
     const request = requests.find(({ url, init }) => url.endsWith('/organizations') && init?.method === 'POST');
     expect(request).toBeTruthy();
     expect(JSON.parse(String(request?.init?.body))).toEqual(expect.objectContaining({

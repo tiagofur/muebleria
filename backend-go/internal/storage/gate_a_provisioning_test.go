@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/tiagofur/muebles-backend/internal/api"
-	"github.com/tiagofur/muebles-backend/internal/auth"
+	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
 func TestGateAProvisioningRealPostgresRollsBackEveryMaterialFailure(t *testing.T) {
@@ -139,12 +139,10 @@ func gateAProvisioningHTTP(t *testing.T, fx *rlsFixture) (http.Handler, string) 
 		ON CONFLICT (id) DO NOTHING`, platformUserID, platformEmail); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(platformUserID, platformEmail, auth.TokenContext{
-		PlatformAdmin: true,
-	}, secret)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// #1830 A2: platform provisioning needs a fresh platform_admin step-up,
+	// which only a ver5 session can hold.
+	token := platformStepUpToken(t, fx, platformUserID, platformEmail,
+		"d0000000-0000-0000-0000-0000000018b1", secret, domain.StepUpScopePlatformAdmin)
 	return api.RegisterRoutes(api.NewServer(fx.store, secret, nil, 1000, 1000)), token
 }
 

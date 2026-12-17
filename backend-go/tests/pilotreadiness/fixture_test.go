@@ -564,6 +564,18 @@ func buildFixture() (*fixture, error) {
 		return nil, fmt.Errorf("platform admin login: %w", err)
 	}
 	f.platform = pilotUser{id: login.User.ID, email: platformUser.Email, token: login.Token}
+	// #1830 A2: platform provisioning requires a fresh platform_admin
+	// step-up. The provider is cached so later tests reuse the one factor.
+	platformMFA, err := f.enablePilotMFAErr(f.platform)
+	if err != nil {
+		f.close()
+		return nil, fmt.Errorf("platform admin MFA: %w", err)
+	}
+	f.mfaProviders = map[string]*pilotTOTP{f.platform.id: platformMFA}
+	if err := f.pilotStepUpErr(f.platform, platformMFA, "platform_admin"); err != nil {
+		f.close()
+		return nil, fmt.Errorf("platform admin step-up: %w", err)
+	}
 
 	// The two conceptual pilot organizations.
 	if f.a, err = f.createPilotOrg("Piloto Alfa", "pilot-a", "owner-a@pilot-readiness.test",
@@ -659,6 +671,16 @@ func (p *pilotTOTP) nextCounter(current int64) (int64, bool) {
 
 func (p *pilotTOTP) nextWith(t testing.TB, now func() time.Time, wait func(time.Duration)) string {
 	t.Helper()
+	code, err := p.nextCode(now, wait)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
+
+// nextCode is nextWith without a testing.TB, for fixture construction
+// (buildFixture runs before any test owns a *testing.T).
+func (p *pilotTOTP) nextCode(now func() time.Time, wait func(time.Duration)) (string, error) {
 	for attempt := 0; attempt < 2; attempt++ {
 		at := now()
 		current := auth.TOTPCounter(at)
@@ -670,14 +692,13 @@ func (p *pilotTOTP) nextWith(t testing.TB, now func() time.Time, wait func(time.
 		}
 		if ok {
 			p.last = candidate
-			return auth.TOTPCode(p.raw, candidate)
+			return auth.TOTPCode(p.raw, candidate), nil
 		}
 		// Every verifier-accepted counter has been used. Waiting for the next
 		// real boundary is the only honest way to make another code available.
 		wait(untilBoundary + pilotTOTPRolloverGuard)
 	}
-	t.Fatal("pilotTOTP: verifier window remained exhausted after waiting for the next interval")
-	return ""
+	return "", errors.New("pilotTOTP: verifier window remained exhausted after waiting for the next interval")
 }
 
 func TestPilotTOTPNextCounterUsesFreshVerifierWindow(t *testing.T) {
@@ -754,54 +775,77 @@ func (p *pilotTOTP) next(t *testing.T) string {
 // the current TOTP. Returns a code provider for further step-ups.
 func (f *fixture) enablePilotMFA(t *testing.T, user pilotUser) *pilotTOTP {
 	t.Helper()
+	provider, err := f.enablePilotMFAErr(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return provider
+}
+
+func (f *fixture) enablePilotMFAErr(user pilotUser) (*pilotTOTP, error) {
 	var begun struct {
 		FactorID        string `json:"factor_id"`
 		ProvisioningUri string `json:"provisioning_uri"`
 	}
 	if err := f.request(&begun, http.MethodPost, "/api/auth/mfa/totp:begin", user.token, map[string]string{"label": "pilot test"}, http.StatusCreated); err != nil {
-		t.Fatalf("mfa begin: %v", err)
+		return nil, fmt.Errorf("mfa begin: %w", err)
 	}
 	parsed, err := url.Parse(begun.ProvisioningUri)
 	if err != nil {
-		t.Fatalf("provisioning uri: %v", err)
+		return nil, fmt.Errorf("provisioning uri: %w", err)
 	}
 	encodedSecret := parsed.Query().Get("secret")
 	if encodedSecret == "" {
-		t.Fatalf("provisioning uri without secret: %s", begun.ProvisioningUri)
+		return nil, fmt.Errorf("provisioning uri without secret: %s", begun.ProvisioningUri)
 	}
 	rawSecret, err := base32NoPad.DecodeString(encodedSecret)
 	if err != nil {
-		t.Fatalf("provisioning secret: %v", err)
+		return nil, fmt.Errorf("provisioning secret: %w", err)
 	}
 	provider := newPilotTOTP(rawSecret)
+	code, err := provider.nextCode(time.Now, time.Sleep)
+	if err != nil {
+		return nil, err
+	}
 	var verified struct {
 		Status        string   `json:"status"`
 		RecoveryCodes []string `json:"recovery_codes"`
 	}
 	if err := f.request(&verified, http.MethodPost, "/api/auth/mfa/totp/"+begun.FactorID+":verify", user.token,
-		map[string]string{"code": provider.next(t)}, http.StatusOK); err != nil {
-		t.Fatalf("mfa verify: %v", err)
+		map[string]string{"code": code}, http.StatusOK); err != nil {
+		return nil, fmt.Errorf("mfa verify: %w", err)
 	}
 	if verified.Status != "enabled" || len(verified.RecoveryCodes) == 0 {
-		t.Fatalf("mfa verify response: %+v", verified)
+		return nil, fmt.Errorf("mfa verify response: %+v", verified)
 	}
-	return provider
+	return provider, nil
 }
 
 // pilotStepUp verifies a fresh TOTP for exactly one scope over HTTP.
 func (f *fixture) pilotStepUp(t *testing.T, user pilotUser, provider *pilotTOTP, scope string) {
 	t.Helper()
+	if err := f.pilotStepUpErr(user, provider, scope); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *fixture) pilotStepUpErr(user pilotUser, provider *pilotTOTP, scope string) error {
+	code, err := provider.nextCode(time.Now, time.Sleep)
+	if err != nil {
+		return err
+	}
 	var response struct {
 		Scope     string `json:"scope"`
 		ExpiresAt string `json:"expires_at"`
 	}
 	if err := f.request(&response, http.MethodPost, "/api/auth/mfa/step-up", user.token,
-		map[string]string{"scope": scope, "method": "totp", "code": provider.next(t)}, http.StatusOK); err != nil {
-		t.Fatalf("step-up %s: %v", scope, err)
+		map[string]string{"scope": scope, "method": "totp", "code": code}, http.StatusOK); err != nil {
+		return fmt.Errorf("step-up %s: %w", scope, err)
 	}
 	if response.Scope != scope {
-		t.Fatalf("step-up scope %q, want %q", response.Scope, scope)
+		return fmt.Errorf("step-up scope %q, want %q", response.Scope, scope)
 	}
+	return nil
 }
 
 var base32NoPad = base32.StdEncoding.WithPadding(base32.NoPadding)

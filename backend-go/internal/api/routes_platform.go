@@ -33,7 +33,9 @@ func registerPlatformRoutes(server *Server, mux *http.ServeMux, authMW func(http
 	// service across Platform, Factory and the admin CLI. #460 SEC-7: the
 	// lifecycle transitions and entitlement changes are platform_admin
 	// step-up gated (before their idempotency wrappers).
-	mux.Handle("POST /api/organizations", authMW(server.RequireIdempotency("organizations.provision", http.HandlerFunc(server.HandleProvisionOrganization))))
+	// #1830 A2: platform provisioning (not factory self-service) needs the
+	// same platform_admin step-up, gated before idempotency.
+	mux.Handle("POST /api/organizations", authMW(server.RequirePlatformProvisioningStepUp(server.RequireIdempotency("organizations.provision", http.HandlerFunc(server.HandleProvisionOrganization)))))
 	mux.Handle("GET /api/organizations/{id}/readiness", platformMW(http.HandlerFunc(server.HandleOrganizationReadiness)))
 	mux.Handle("GET /api/organizations/{id}/offboarding-preview", platformMW(http.HandlerFunc(server.HandleOrganizationOffboardingPreview)))
 	mux.Handle("GET /api/organizations/{id}/entitlements", platformMW(http.HandlerFunc(server.HandleOrganizationEntitlements)))
