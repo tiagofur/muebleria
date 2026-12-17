@@ -684,6 +684,35 @@ desnuda los ids de las filas hijas. Pruebas:
 `backend-go/internal/api/middleware_test.go`
 (`TestAuthMiddleware_FlushesRendered4xxWhenCommitRolledBack`).
 
+### Transacción por request (comportamiento implementado)
+
+Toda request autenticada corre en **una** transacción de tenant que abre
+`AuthMiddleware` (`backend-go/internal/api/middleware.go`, `WithinTenantTx`). El
+handler escribe en un buffer (`captureWriter`), y lo que se decide al final depende
+del status que rindió:
+
+| Status rendido | Qué pasa con la transacción |
+| --- | --- |
+| 2xx/3xx | `COMMIT` |
+| **4xx** | **`COMMIT`**: lo que el handler ya escribió queda persistido |
+| 5xx | `ROLLBACK` y respuesta genérica |
+| `COMMIT` falla con un 4xx ya rendido | se entrega el 4xx (no se escribió nada) |
+
+Consecuencias para quien escribe un handler o un método de storage:
+
+- **Valida antes de escribir.** Un 409/412/400 que se devuelve después del primer
+  `INSERT`/`UPDATE` deja esa escritura confirmada. El `Rollback` de un `beginTx`
+  anidado no hace nada dentro de la transacción del request.
+- Un comando de varios pasos que puede rechazar a mitad de camino usa
+  `ExecuteIdempotent`, que abre un `SAVEPOINT` y lo revierte en ≥400, o su propio
+  savepoint.
+- Nunca hagas I/O irreversible (borrar archivos, enviar emails) antes del commit:
+  regístralo con `storage.OnCommit` o usa el outbox.
+- La conexión queda tomada mientras dura el handler (pool de 10), incluida la lectura
+  del body. Las subidas grandes compiten con el resto de la API.
+
+Deuda conocida: [review 2026-12-17](history/backend-review-2026-12-17.md), A5 y M13.
+
 ### Commands
 
 Acciones sensibles usan endpoints/servicios explícitos:

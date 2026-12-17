@@ -41,6 +41,7 @@ juicios de diseño (Judgment Days) y baselines fundacionales del proyecto Granet
 ### 3.2 Auditorías y revisiones integrales
 | Directorio / Documento | Fecha | Commit auditado | Descripción / Acceso |
 | --- | --- | --- | --- |
+| [`backend-review-2026-12-17.md`](backend-review-2026-12-17.md) | 2026-12-17 | `c567f83b` | Review integral del backend Go: 13 hallazgos altos (auth, pérdida de datos, planta), 17 medios. Cada corrección requiere su issue. |
 | [`muebles-audit-360-20260903/`](muebles-audit-360-20260903/audit/README.md) | 2026-09-03 | `316df57c` | Auditoría 360° con evidencias JSON y dashboard web (`index.html`). |
 | [`review-perfect-app-2026-07-29.md`](review-perfect-app-2026-07-29.md) | 2026-07-29 | Snapshot | Revisión de usabilidad y estabilidad de la app de escritorio/web. |
 | [`issues-101-102-103.md`](issues-101-102-103.md) | 2026-07-17 | Snapshot | Análisis y resolución de issues fundacionales #101, #102 y #103. |
