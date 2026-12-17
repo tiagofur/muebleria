@@ -47,7 +47,9 @@ type stubStore struct {
 	passwordResetErr  error
 	orgTeam           []storage.OrgTeamMember
 	issuedResetUserID string
-	issuedResetVia    string
+	// issueResetErr (#1830) is what the admin reset issuance returns.
+	issueResetErr  error
+	issuedResetVia string
 	// Hardware 3D assets (#667 M1)
 	assetSessionResult           *storage.HardwareAssetUploadSessionResult
 	assetSession                 *domain.HardwareAssetUploadSession

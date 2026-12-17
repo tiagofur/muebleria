@@ -312,6 +312,36 @@ describe('UsersScreen (roles canónicos, contracts/roles.json)', () => {
     expect(mutation.init?.body).toBeUndefined();
   });
 
+  it('explains the self-service path when the server refuses an admin reset (#1830)', async () => {
+    const jsonOk = (body: unknown) =>
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes(':issue-password-reset')) {
+          return new Response(
+            JSON.stringify({ code: 'FORBIDDEN', message: 'fuera de alcance', fieldErrors: {}, requestId: 'req-1830', retryable: false, details: {} }),
+            { status: 403, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        if (url.endsWith('/org/memberships')) return jsonOk(teamDirectory([member]));
+        return jsonOk([]);
+      }),
+    );
+    const user = userEvent.setup();
+    renderUsers('factory');
+
+    await user.click(await screen.findByRole('button', { name: 'Restablecer contraseña de Ana Pérez' }));
+
+    expect(await screen.findByText(/Ana Pérez es administrador o tiene acceso fuera de este taller/)).toBeTruthy();
+    expect(screen.getByText(/¿Olvidaste tu contraseña\?/)).toBeTruthy();
+    expect(screen.queryByText(/Enlace de restablecimiento creado/)).toBeNull();
+  });
+
   it('resends an expired invitation with version and idempotency, exposing only the rotated link', async () => {
     const requests: Array<{ url: string; init?: RequestInit }> = [];
     const invitation = {

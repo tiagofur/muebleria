@@ -176,6 +176,9 @@ func (s *stubStore) EnqueueEmail(_ context.Context, email storage.OutboundEmail)
 }
 
 func (s *stubStore) IssuePasswordResetToken(_ context.Context, userID, issuedVia string, _ *string, _ time.Duration, _, _ string) (*storage.PasswordResetIssuance, error) {
+	if s.issueResetErr != nil {
+		return nil, s.issueResetErr
+	}
 	s.issuedResetUserID, s.issuedResetVia = userID, issuedVia
 	return &storage.PasswordResetIssuance{Token: "reset-token-raw", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }

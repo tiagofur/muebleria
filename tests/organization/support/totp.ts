@@ -46,9 +46,17 @@ export function secretFromProvisioningUri(uri: string): string {
  * window; a third waits for the next interval (bounded, gate-only).
  */
 export class TotpProvider {
-  #last = -1;
+  #last: number;
 
-  constructor(private readonly secret: string) {}
+  /** `lastCounter` resumes a provider whose codes another process already
+   * spent (the global setup hands its high-water mark to the specs). */
+  constructor(private readonly secret: string, lastCounter = -1) {
+    this.#last = lastCounter;
+  }
+
+  get lastCounter(): number {
+    return this.#last;
+  }
 
   next(): string {
     const current = Math.floor(Date.now() / 30_000);

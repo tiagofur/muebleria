@@ -197,6 +197,28 @@ func TestIssuePasswordResetAuthorityAndTarget(t *testing.T) {
 		}
 	})
 
+	t.Run("out-of-scope target is a typed 403 without a token (#1830)", func(t *testing.T) {
+		store := &stubStore{getOrgByID: factory, orgTeam: []storage.OrgTeamMember{member}, issueResetErr: storage.ErrAdminPasswordResetOutOfScope}
+		server := NewServer(store, "secret", nil, 1, 1)
+		req := withClaims(httptest.NewRequest(http.MethodPost, "/api/org/memberships/m-1:issue-password-reset", nil), "admin-1", string(domain.RoleAdmin))
+		claimsFromRequest(req).OrgID = "org-1"
+		req.SetPathValue("membershipId", "m-1")
+		rec := httptest.NewRecorder()
+		server.HandleIssueMembershipPasswordReset(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "token") && strings.Contains(rec.Body.String(), "reset-token-raw") {
+			t.Fatalf("refusal must not carry a credential: %s", rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `"FORBIDDEN"`) || !strings.Contains(rec.Body.String(), "Olvidaste tu contraseña") {
+			t.Fatalf("refusal must be typed and point to self-service: %s", rec.Body.String())
+		}
+		if len(store.cancelledEmails) != 0 {
+			t.Fatalf("a refused issuance must not cancel the pending self-service email, got %v", store.cancelledEmails)
+		}
+	})
+
 	t.Run("suspended member is rejected", func(t *testing.T) {
 		suspended := member
 		suspended.MembershipID = "m-2"

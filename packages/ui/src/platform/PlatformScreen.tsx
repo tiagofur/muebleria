@@ -220,7 +220,10 @@ export function PlatformScreen({
     setSubmitting(true);
     setModalError(null);
     try {
-      const result = await api.provisionOrganization(token, {
+      // #1830: platform provisioning needs a fresh platform_admin step-up;
+      // the retry after verification reuses the same Idempotency-Key.
+      const result = await stepUp.run('platform_admin', 'crear la organización', (key) =>
+        api.provisionOrganization(token, {
           name: newName.trim(),
           slug: newSlug.trim().toLowerCase(),
           type: newType,
@@ -229,7 +232,8 @@ export function PlatformScreen({
           license_expires_at: newExpiry ? new Date(`${newExpiry}T23:59:59Z`).toISOString() : null,
           library_type: newLibraryType,
           ...(cloneFromOrgId ? { clone_catalog_from: cloneFromOrgId } : {}),
-      });
+        }, key));
+      if (!result) return;
       if (result.organization.status !== 'active' || !result.readiness.ready) {
         throw new Error('La organización no alcanzó el estado listo para operar.');
       }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -287,19 +288,25 @@ func TestPostgresSensitiveIdempotencyReceiptStoresOnlySealedBody(t *testing.T) {
 	}
 	req := storage.IdempotencyRequest{ScopeKey: scope, Fingerprint: "sensitive", SealBody: seal, OpenBody: open}
 	first, replayed, err := executeIdempotentAsPlatform(t, one, req, func(context.Context) (storage.IdempotencyResponse, error) {
-		return storage.IdempotencyResponse{Status: http.StatusCreated, Body: plain}, nil
+		// #1830 M2: a credential cookie in the headers is sealed too.
+		header := http.Header{"Set-Cookie": {"granete_refresh=raw-cookie-must-not-persist; HttpOnly"}}
+		return storage.IdempotencyResponse{Status: http.StatusCreated, Header: header, Body: plain}, nil
 	})
 	if err != nil || replayed || string(first.Body) != string(plain) {
 		t.Fatalf("first=%s replay=%v err=%v", first.Body, replayed, err)
 	}
 	var persisted []byte
+	var persistedHeaders string
 	if err := runConnectStoreSQL(t, one.Pool, storage.TenantActor{UserID: idempotencyPlatformUser}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT body FROM api_idempotency_receipts WHERE scope_key=$1`, scope).Scan(&persisted)
+		return tx.QueryRow(ctx, `SELECT body, headers::text FROM api_idempotency_receipts WHERE scope_key=$1`, scope).Scan(&persisted, &persistedHeaders)
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Contains(persisted, []byte("raw-token-must-not-persist")) {
 		t.Fatal("raw token persisted in receipt")
+	}
+	if strings.Contains(persistedHeaders, "raw-cookie-must-not-persist") || strings.Contains(persistedHeaders, "Set-Cookie") {
+		t.Fatalf("receipt headers persisted in cleartext: %s", persistedHeaders)
 	}
 	second, replayed, err := executeIdempotentAsPlatform(t, two, req, func(context.Context) (storage.IdempotencyResponse, error) {
 		t.Fatal("replay executed mutation")
@@ -307,6 +314,9 @@ func TestPostgresSensitiveIdempotencyReceiptStoresOnlySealedBody(t *testing.T) {
 	})
 	if err != nil || !replayed || string(second.Body) != string(plain) {
 		t.Fatalf("replay=%v body=%s err=%v", replayed, second.Body, err)
+	}
+	if got := second.Header.Get("Set-Cookie"); got != "granete_refresh=raw-cookie-must-not-persist; HttpOnly" {
+		t.Fatalf("replayed Set-Cookie = %q, want the original cookie", got)
 	}
 	cleanupConnectStoreFixture(t, `DELETE FROM api_idempotency_receipts WHERE scope_key=$1`, scope)
 }

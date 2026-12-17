@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/mail"
@@ -31,7 +32,24 @@ var (
 	// tokens alike: the requester holds a high-entropy credential, so there
 	// is no oracle value in distinguishing the failure modes.
 	ErrPasswordResetTokenInvalid = errors.New("password reset token invalid")
+	// ErrAdminPasswordResetOutOfScope (#1830): the admin path refuses a
+	// target whose identity carries authority outside the actor's workshop
+	// (platform admin, another workshop, a fellow admin) or an actor who is
+	// not the live admin of the current organization. The database function
+	// issue_password_reset_token (migration 000202) is the authority.
+	ErrAdminPasswordResetOutOfScope = errors.New("admin password reset out of scope")
 )
+
+// adminPasswordResetOutOfScopeMessage is the RAISE message of 000202.
+const adminPasswordResetOutOfScopeMessage = "admin_password_reset_out_of_scope"
+
+func mapPasswordResetIssueError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "42501" && pgErr.Message == adminPasswordResetOutOfScopeMessage {
+		return ErrAdminPasswordResetOutOfScope
+	}
+	return fmt.Errorf("issue password reset token: %w", err)
+}
 
 // PasswordResetIssuance is the raw one-time token plus its expiry. The raw
 // token crosses this boundary exactly once; only the hash is ever stored.
@@ -76,7 +94,7 @@ func (s *PostgresStore) IssuePasswordResetToken(ctx context.Context, userID, iss
 
 	if _, err = tx.Exec(txCtx, `SELECT issue_password_reset_token($1,$2,$3,$4,$5,$6,$7)`,
 		userID, hashResetToken(raw), issuedVia, issuedBy, expiresAt, ip, requestID); err != nil {
-		return nil, fmt.Errorf("issue password reset token: %w", err)
+		return nil, mapPasswordResetIssueError(err)
 	}
 	actor := userID
 	if issuedBy != nil {

@@ -29,7 +29,10 @@ completa) para explorar todo antes de cargar tus propios datos.
   llega un correo con un enlace que **vence en una hora y sirve una sola
   vez** (revisá spam). Si la pantalla dice que el servidor todavía no envía
   correos, pedile el enlace a tu admin del taller (Usuarios → Restablecer
-  contraseña).
+  contraseña). El admin **no** puede crear ese enlace si sos administrador
+  del taller, admin de plataforma o tenés acceso a otro taller: tu
+  contraseña sirve en todos esos lugares, así que la recuperás sólo por
+  email.
 
 Roles y qué ven (los 8 roles canónicos de `contracts/roles.json`):
 

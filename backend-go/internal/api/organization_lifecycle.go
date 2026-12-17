@@ -77,7 +77,7 @@ func (s *Server) HandleProvisionOrganization(w http.ResponseWriter, r *http.Requ
 	// tenant when the request uses platform-owned provisioning fields. A
 	// platform administrator may still use the deliberately narrower factory
 	// self-service contract while working inside a factory.
-	platformProvisioning := claims.PlatformAdmin && (claims.OrgID == "" || body.BootstrapAdminUserID != nil || body.Entitlements != nil || body.CloneCatalogFrom != nil)
+	platformProvisioning := isPlatformProvisioning(claims, body)
 	if platformProvisioning {
 		if body.BootstrapAdminUserID == nil || strings.TrimSpace(*body.BootstrapAdminUserID) == "" {
 			respondWithError(w, http.StatusBadRequest, "bootstrap_admin_user_id es obligatorio")

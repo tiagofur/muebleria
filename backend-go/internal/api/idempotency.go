@@ -31,6 +31,10 @@ var sensitiveIdempotencyOperations = map[string]bool{
 	// same credential class as a reset token, so its replayed receipt must be
 	// sealed like every other live credential body.
 	"auth.regenerate-mfa-recovery": true,
+	// #1830 M2: the support-session response carries a live support JWT
+	// (up to auth.SupportTokenTTL) that must not sit in cleartext for the
+	// 24 h receipt lifetime. Sealing also covers the response headers.
+	"platform.start-support-session": true,
 }
 
 func idempotencyReceiptCipher(secret string) (func([]byte) ([]byte, error), func([]byte) ([]byte, error), error) {

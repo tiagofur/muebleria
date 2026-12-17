@@ -162,6 +162,8 @@ func createGateATeamOrganization(t *testing.T, slug, organizationType string) pi
 			Ready bool `json:"ready"`
 		} `json:"readiness"`
 	}
+	// #1830 A2: platform provisioning needs a fresh platform_admin step-up.
+	fx.pilotStepUp(t, fx.platform, fx.mfaFor(t, fx.platform), "platform_admin")
 	fx.decode(t, http.MethodPost, "/api/organizations", fx.platform.token, map[string]any{
 		"name": "Gate A " + organizationType, "slug": slug, "type": organizationType,
 		"license_plan": "trial", "bootstrap_admin_user_id": owner.ID,

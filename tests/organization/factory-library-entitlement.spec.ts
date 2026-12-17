@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient, type PlatformOrganization } from '@granete/storage';
-import { required } from './support/api';
+import { platformOwnerTotp, required } from './support/api';
 
 async function login(page: Page, email: string, organizationName: string): Promise<void> {
   await page.goto('/');
@@ -62,6 +62,10 @@ test.describe.serial('Factory Library Entitlement E2E (#1382)', () => {
     if (entitlementAdmin.memberships.length !== 0) {
       throw new Error('entitlement admin must be dedicated: it starts with no memberships');
     }
+
+    // #1830: platform provisioning needs a fresh platform_admin step-up of
+    // the gate owner, whose factor the global setup enrolled.
+    await client.requestMFAStepUp(adminToken, { scope: 'platform_admin', method: 'totp', code: platformOwnerTotp().next() });
 
     // Provision a standard organization
     const standardResult = await client.provisionOrganization(adminToken, {

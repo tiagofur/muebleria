@@ -568,6 +568,13 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
       });
       showToast('Enlace de restablecimiento creado. Cualquier enlace anterior ya no sirve.');
     } catch (error) {
+      // #1830: la contraseña es de la persona, no del taller. Si administra
+      // este taller, tiene acceso a otro o es admin de plataforma, el servidor
+      // rechaza el enlace y la persona usa «¿Olvidaste tu contraseña?».
+      if (error instanceof GraneteApiError && error.code === 'FORBIDDEN') {
+        setActionError(`${u.name || u.email} es administrador o tiene acceso fuera de este taller: tiene que restablecer su contraseña con «¿Olvidaste tu contraseña?» en la pantalla de ingreso.`);
+        return;
+      }
       setActionError(mutationError(error, 'No se pudo emitir el enlace de restablecimiento. Revisá tu conexión e intentá de nuevo.'));
     } finally {
       setActionId(null);

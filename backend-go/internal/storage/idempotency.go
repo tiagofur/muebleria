@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -98,6 +99,10 @@ func (s *PostgresStore) ExecuteIdempotent(
 		if err := json.Unmarshal(headersJSON, &header); err != nil {
 			return IdempotencyResponse{}, false, err
 		}
+		header, err = openReceiptHeaders(header, req.OpenBody)
+		if err != nil {
+			return IdempotencyResponse{}, false, err
+		}
 		if owned {
 			if err := tx.Commit(ctx); err != nil {
 				return IdempotencyResponse{}, false, err
@@ -159,7 +164,11 @@ func (s *PostgresStore) ExecuteIdempotent(
 		}
 		return response, false, nil
 	}
-	headersJSON, err := json.Marshal(response.Header)
+	storedHeader, err := sealReceiptHeaders(response.Header, req.SealBody)
+	if err != nil {
+		return IdempotencyResponse{}, false, err
+	}
+	headersJSON, err := json.Marshal(storedHeader)
 	if err != nil {
 		return IdempotencyResponse{}, false, err
 	}
@@ -182,4 +191,50 @@ func (s *PostgresStore) ExecuteIdempotent(
 		}
 	}
 	return response, false, nil
+}
+
+// sealedReceiptHeader holds the sealed copy of a sensitive receipt's
+// response headers (#1830 M2). A credential-bearing command may answer with a
+// Set-Cookie (the Web refresh secret on invitation acceptance), so its headers
+// get the same AES-GCM sealing as its body instead of 24 h in cleartext jsonb.
+// The stored value stays an http.Header shape so receipts written before this
+// change still replay.
+const sealedReceiptHeader = "X-Granete-Sealed-Headers"
+
+func sealReceiptHeaders(header http.Header, seal func([]byte) ([]byte, error)) (http.Header, error) {
+	if seal == nil || len(header) == 0 {
+		return header, nil
+	}
+	raw, err := json.Marshal(header)
+	if err != nil {
+		return nil, err
+	}
+	sealed, err := seal(raw)
+	if err != nil {
+		return nil, err
+	}
+	return http.Header{sealedReceiptHeader: {base64.StdEncoding.EncodeToString(sealed)}}, nil
+}
+
+func openReceiptHeaders(header http.Header, open func([]byte) ([]byte, error)) (http.Header, error) {
+	values, ok := header[sealedReceiptHeader]
+	if !ok {
+		return header, nil
+	}
+	if open == nil || len(values) != 1 {
+		return nil, errors.New("sealed idempotency receipt headers cannot be opened")
+	}
+	sealed, err := base64.StdEncoding.DecodeString(values[0])
+	if err != nil {
+		return nil, err
+	}
+	raw, err := open(sealed)
+	if err != nil {
+		return nil, err
+	}
+	var opened http.Header
+	if err := json.Unmarshal(raw, &opened); err != nil {
+		return nil, err
+	}
+	return opened, nil
 }
