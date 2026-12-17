@@ -69,11 +69,12 @@ test.describe.serial('Password reset (#1178) admin-issued browser E2E', () => {
       name: 'Reset Admin',
     }, 'browser-gate-reset-admin-accept');
 
-    // 'admin' role for the target too: the workspace shell needs the
-    // member's role to load business data; a bare 'user' gets 403 on the
-    // first workspace read, which is correct RBAC but not this spec's subject.
+    // A business role for the target: the workspace shell needs it to load
+    // business data (a bare 'user' gets 403 on the first workspace read). It
+    // must not be 'admin': #1830 refuses an admin-issued reset for another
+    // admin of the workshop, who recovers through self-service instead.
     const targetInvitation = await client.createInvitation(
-      ownerInStore.token, { email: TARGET_EMAIL, roles: ['admin'] }, 'browser-gate-reset-target-invite',
+      ownerInStore.token, { email: TARGET_EMAIL, roles: ['vendedor'] }, 'browser-gate-reset-target-invite',
     );
     await client.acceptInvitation({
       token: targetInvitation.invitation_token,

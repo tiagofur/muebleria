@@ -91,11 +91,16 @@ async function enrollMFA(client: GraneteApiClient, token: string): Promise<{ pro
  * answer the platform_admin step-up of owner A. The global setup enrolled the
  * factor; this resumes its code provider past the counters already spent.
  */
+let sharedPlatformOwnerTotp: TotpProvider | undefined;
+
 export function platformOwnerTotp(): TotpProvider {
-  return new TotpProvider(
+  // One provider per worker (the organization config runs a single worker):
+  // specs sharing it never replay a counter the server already accepted.
+  sharedPlatformOwnerTotp ??= new TotpProvider(
     required('ORGANIZATION_GATE_PLATFORM_TOTP_SECRET'),
     Number(required('ORGANIZATION_GATE_PLATFORM_TOTP_LAST')),
   );
+  return sharedPlatformOwnerTotp;
 }
 
 export async function prepareAuthoritativeOrganizations(): Promise<void> {
