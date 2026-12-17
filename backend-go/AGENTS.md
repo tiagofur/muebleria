@@ -43,14 +43,51 @@ PTX/máquinas (receiver adapters) y export de packs viven fuera de este mapa
 dominial: `internal/api` (endpoints), `packages/excel` (adapters) y los docs de
 `docs/machines/`. Consúltalos solo si tu issue los nombra.
 
+### Paquetes transversales (fuera de la tabla dominial)
+
+| Paquete | Qué contiene | Cuándo leerlo |
+| --- | --- | --- |
+| `internal/auth` | JWT (keyring HS256 con `kid`, audiencias por cliente), refresh credentials, TOTP/MFA keyring | Tokens, sesiones, MFA |
+| `internal/application` | Servicios de aplicación: compilador de librerías, releases Standard (build/diff/validate/references), overlays, provisión de organizaciones y demo, migraciones de datos (`opening_grip_*`, `hardware_kit_link_*`) | Comandos de varios pasos que no son un handler ni una query |
+| `internal/config` | `LoadConfig`: todas las variables de entorno, validadas fail-closed al arrancar | Nueva variable de entorno (documentarla también en `docs/deployment.md` §8) |
+| `internal/mail`, `internal/emailoutbox` | Transporte SMTP/log y worker del outbox durable de email | Emails de reset/invitación |
+| `cmd/server` | Arranque: migraciones con `MIGRATION_DATABASE_URL`, cierre de ese pool, readiness RLS, servidor HTTP con el rol runtime | Orden de arranque, shutdown |
+| `cmd/admin` | CLI operativa (`create`, `reset-password`, `create-platform-admin`, `grant-membership`, `create-org`, `seed`, `clean-media`, `clean-demo-data`, migraciones de datos) | Operaciones manuales; nunca desde código de request |
+| `db/migration` | SQL embebido en el binario (`db/embed.go`), aplicado por `storage.RunMigrations` | Ver §Migraciones |
+
+## Migraciones
+
+- Nombre `NNNNNN_descripcion.up.sql` (6 dígitos, el siguiente libre). Sólo los
+  `.up.sql` se embeben y se aplican; el `.down.sql` es para rollback manual
+  con el rol de migración (ver `docs/postgresql-rls-operations.md`).
+- Cada migración corre en **su propia transacción** junto con su fila en
+  `schema_migrations`; si falla, el backend no arranca y no queda nada a medias.
+- Nunca edites una migración ya publicada en `main`: una versión aplicada no
+  se vuelve a ejecutar, así que el cambio no llegaría a ninguna base existente.
+- **Choque de número**: el runner no detecta dos archivos con la misma
+  versión. Si dos ramas crean `000202_*`, en una base existente la segunda se
+  salta para siempre sin error. Antes de publicar, rebasa sobre `origin/main`
+  y renumera si hace falta.
+- No hay lock entre procesos: no arranques dos backends a la vez contra la
+  misma base cuando hay migraciones pendientes.
+- El arranque da **30 s en total** para todas las migraciones pendientes. Una
+  migración de datos pesada debe ir por lotes o como comando de `cmd/admin`.
+- Toda tabla nueva: fila en `rls_policy_inventory`, `ENABLE`/`FORCE ROW LEVEL
+  SECURITY`, policies e índice organization-first. La readiness de arranque
+  falla si falta algo (`internal/storage/rls_readiness.go`).
+
 ## Presupuestos y reglas de estructura
 
 - ~500 líneas soft por archivo de producción (fuera de `generated/`); un
   dominio = un handler + un storage. Excepciones vigentes: `engine/layout.go`,
   `engine/authoring_*.go` (motor puro, un solo dominio cada uno),
-  `storage/projects.go` (1.246, single-domain: sus helpers de ítems están
+  `storage/projects.go` (single-domain: sus helpers de ítems están
   entretejidos con las transacciones), `storage/seed.go` (no-goal del plan
-  #1017) y `api/hardware_assets.go`.
+  #1017) y `api/hardware_assets.go`. Cualquier otro archivo sobre presupuesto
+  (hoy ~35, p. ej. `storage/hardware_assets.go`, `storage/production_releases.go`,
+  `api/furniture_catalog.go`, `api/catalog_handlers.go`, `api/middleware.go`)
+  **no** es excepción: le aplica la extracción al tocar. Lista viva:
+  `find internal -name '*.go' -not -name '*_test.go' -not -path '*generated*' | xargs wc -l | sort -rn | awk '$1>500' | head -40`.
 - **Lo nuevo no entra a monolitos**: una función/handler/ruta nueva nace
   directamente en el archivo dueño de su dominio.
 - **Extracción al tocar** (regla operativa local ratificada para este ámbito en
@@ -73,15 +110,37 @@ dominial: `internal/api` (endpoints), `packages/excel` (adapters) y los docs de
 ```bash
 # Por commit (rápido, sin DB):
 cd backend-go && gofmt -l internal/ && go vet ./... && go build ./... && go test ./internal/api/ ./internal/domain/...
-# Por fase / cuando tocas storage (PostgreSQL desechable, NUNCA la DB persistente):
-bash scripts/backend-test.sh ./...
+# Por fase / cuando tocas storage (PostgreSQL desechable, NUNCA la DB persistente).
+# internal/storage tarda más que el timeout por defecto de go test (10 min):
+# sin -timeout el paquete muere con "test timed out" aunque nada falle.
+bash scripts/backend-test.sh -timeout=60m ./...
+# Sólo un dominio de storage (lo habitual):
+bash scripts/backend-test.sh -timeout=30m -run 'TestStock|TestPurchaseOrder' ./internal/storage
+# Como CI (4 shards, uno por invocación, índice desde 1):
+scripts/backend-test-storage-shard.sh 4 1 lpt backend-go/testdata/storage-2026-10-03.timings
 # Impacto conservador antes de publicar:
 python3 scripts/verify_affected.py --base origin/main --plan
 ```
 
+CI no ejecuta `gofmt` ni `go vet` sobre el backend: el primer comando de la
+lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que tocas
+(no reformatees archivos ajenos en un PR de dominio). `golangci-lint run
+--tests=false ./...` sirve como revisión opcional (errcheck/unused/staticcheck).
+
 `internal/api` testea con stub (`stub_<dominio>_test.go`) sin DB. La suite de
 `internal/storage` exige PostgreSQL real en contenedor desechable
 (`GRANETE_TEST_DATABASE=1`); infra ausente = `BLOCKED`/`NOT_RUN`, jamás PASS.
+
+## Trampas conocidas del runtime
+
+- La transacción del request **hace commit también con 4xx**: valida antes de
+  escribir o usa savepoint (`docs/architecture.md` §9, "Transacción por request").
+- I/O irreversible (archivos, emails) sólo tras el commit: `storage.OnCommit` o el
+  outbox, nunca dentro del handler antes de responder.
+- Campos que se ocultan en un GET (costos redactados, manufactura) deben
+  restaurarse desde `existing` en el PUT; si no, el round-trip los pisa.
+- Snapshot de deuda abierta: [`docs/history/backend-review-2026-12-17.md`](../docs/history/backend-review-2026-12-17.md).
+  No autoriza cambios; cada corrección va por su issue.
 
 ## Invariantes que aquí no se relajan
 

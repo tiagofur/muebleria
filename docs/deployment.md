@@ -356,12 +356,14 @@ Después de restaurar, verificar manualmente:
 1. Abrir la aplicación en el navegador y verificar que carga.
 2. Iniciar sesión como admin.
 3. Revisar que las imágenes de catálogo aparezcan (no broken images).
-4. Si hay URLs huérfanas (archivos perdidos), limpiarlas:
-
-```bash
-docker compose -f docker-compose.prod.yml exec backend \
-  /app/admin clean-media --apply
-```
+4. Si hay URLs huérfanas (archivos perdidos), **no** ejecutes `admin clean-media
+   --apply` todavía. El comando busca los archivos en `MEDIA_DIR/<nombre>`, pero la
+   media vive particionada por organización (`MEDIA_DIR/<orgId>/<nombre>`, ADR-0004).
+   Por eso toma cada imagen sana como faltante y, con `--apply`, vacía las URLs de
+   imagen del catálogo de **todas** las organizaciones (ver
+   `docs/history/backend-review-2026-12-17.md`, hallazgo A7). El dry-run tampoco
+   sirve como inventario por el mismo motivo: lista todo como colgante. Hasta que se
+   corrija, resuelve los huérfanos a mano o restaurando la media desde el backup.
 
 ### 6.3 Qué cubre y qué NO cubre el restore
 
@@ -408,7 +410,12 @@ umount /mnt/usb
 | `POSTGRES_USER` | Sí | `granete_prod` | Usuario PostgreSQL |
 | `POSTGRES_PASSWORD` | Sí | — | Contraseña PostgreSQL (requerida) |
 | `POSTGRES_DB` | Sí | `granete_prod` | Nombre de la base de datos |
+| `APP_DATABASE_PASSWORD` | Sí | — | Contraseña del login de runtime `granete_app` (sin superuser ni `BYPASSRLS`). Distinta de `POSTGRES_PASSWORD`; ver [PostgreSQL RLS operations](postgresql-rls-operations.md) |
+| `DATABASE_URL` / `MIGRATION_DATABASE_URL` | Fijado | (compose) | `docker-compose.prod.yml` los arma: runtime = `granete_app`, migraciones = `POSTGRES_USER`. El backend corre migraciones con el segundo, cierra ese pool y sirve HTTP sólo con el primero |
 | `JWT_SECRET` | Sí | — | Secreto JWT, >= 32 bytes (requerida) |
+| `JWT_KEYRING` | No | — | JSON `{"active_kid":"k1","keys":{...}}` para rotar claves sin downtime (ADR-0007). Al migrar desde `JWT_SECRET` solo, registrar el secreto viejo bajo el kid `legacy` |
+| `JWT_ISSUER` | No | `granete-api` | Issuer de los tokens ver5 |
+| `MFA_ENCRYPTION_KEYS` | Sí | — | Keyring dedicado (#460 SEC-7) que cifra secretos TOTP y verificadores de códigos de recuperación. Forma de rotación `{"active_kid":"k1","keys":{"k1":"<base64 32B>"}}`; también acepta `MFA_ENCRYPTION_KEY` (una sola clave base64). Quitar un kid obliga a re-enrolar a sus usuarios. Sin él el backend no arranca |
 | `REFRESH_TOKEN_PEPPER` | Sí | — | Pepper independiente >= 32 bytes para HMAC-SHA-256 de refresh credentials; rotarlo revoca refresh y requiere re-login coordinado |
 | `MEDIA_SIGNING_KEY` | Sí | — | Key independiente >= 32 bytes (#460 SEC-3) para firmar media grants `media_read` de 3 minutos por recurso exacto; rotarla sólo invalida grants en vuelo |
 | `CORS_ALLOWED_ORIGINS` | Sí | — | Orígenes CORS permitidos, separados por coma; exactos, nunca `*` (el middleware refleja el origin y emite `Access-Control-Allow-Credentials: true` sólo para los exactos) |
@@ -423,6 +430,9 @@ umount /mnt/usb
 | `SMTP_FROM` | Con `SMTP_HOST` | — | Remitente, p. ej. `Granete <no-reply@tu-dominio.com>` (el dominio debe estar verificado en el proveedor: SPF/DKIM) |
 | `APP_PUBLIC_URL` | Con `SMTP_HOST` | — | Origen https de la web usado en los enlaces de los emails; nunca se deriva del Host de la request |
 | `GRANETE_EMAIL_TIMEZONE` | No | `UTC` | Zona IANA para las fechas de vencimiento impresas en los emails |
+| `GRANETE_EMAIL_OUTBOX_POLL_INTERVAL` | No | `10s` | Intervalo de sondeo del outbox de email, duración Go entre `1s` y `5m`; fuera de rango el backend no arranca |
+| `GRANETE_TRUSTED_PROXIES` | No | `172.16.0.0/12` (compose) | CIDRs/IPs de proxies cuyo `X-Forwarded-For`/`X-Real-IP` se acepta (SEC-8, #1191). Vacío = no confía en nadie. Si Caddy queda fuera de este rango, todos los visitantes comparten un solo bucket de rate limit (bloqueo de login de todo el sitio) y la auditoría registra la IP de Caddy. Una entrada inválida impide el arranque |
+| `HARDWARE_ASSET_MAX_SKP_BYTES` / `_GLB_BYTES` / `_THUMBNAIL_BYTES` | No | defaults del paquete | Topes de subida por representación de assets 3D de herrajes (#667). Valores inválidos o ≤ 0 se ignoran en silencio y rige el default |
 | `MEDIA_DIR` | No | `/data/media` | Ruta del directorio de media dentro del contenedor |
 | `PORT` | No | `8080` | Puerto del backend |
 
@@ -446,8 +456,13 @@ entregas: `SELECT kind, status, attempts, last_error, created_at, sent_at FROM e
 ```bash
 JWT_SECRET=$(openssl rand -base64 48)
 REFRESH_TOKEN_PEPPER=$(openssl rand -base64 48)
+MEDIA_SIGNING_KEY=$(openssl rand -base64 48)
+MFA_ENCRYPTION_KEYS="{\"active_kid\":\"k1\",\"keys\":{\"k1\":\"$(openssl rand -base64 32)\"}}"
 POSTGRES_PASSWORD=$(openssl rand -base64 32)
+APP_DATABASE_PASSWORD=$(openssl rand -base64 32)
 ```
+
+Cada secreto es independiente: nunca reutilizar el mismo valor en dos variables.
 
 **Nota sobre `sslmode`**: La conexión entre el backend y PostgreSQL dentro de Docker usa `sslmode=disable` porque ambos contenedores están en la misma red interna. Esto es seguro. Para conexiones externas a la base de datos (psql desde el host), usar `sslmode=require`.
 
@@ -456,7 +471,7 @@ POSTGRES_PASSWORD=$(openssl rand -base64 32)
 ## 9. Seguridad
 
 - **Firewall**: Solo puertos 22, 80, 443 abiertos (UFW).
-- **Secretos**: Nunca en el repositorio. `JWT_SECRET`, `REFRESH_TOKEN_PEPPER` y `POSTGRES_PASSWORD` generados independientemente con `openssl rand`.
+- **Secretos**: Nunca en el repositorio. `JWT_SECRET`, `REFRESH_TOKEN_PEPPER`, `MEDIA_SIGNING_KEY`, `MFA_ENCRYPTION_KEYS`, `POSTGRES_PASSWORD` y `APP_DATABASE_PASSWORD` generados independientemente con `openssl rand`.
 - **Permisos**: `.env` con `chmod 600`, backups con `chmod 700` en directorio.
 - **TLS**: Certificados automáticos via Caddy/ACME. HSTS habilitado (1 año).
 - **CORS**: Allowlist explícita, nunca wildcard.
