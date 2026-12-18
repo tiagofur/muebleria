@@ -26,9 +26,9 @@ func (s *PostgresStore) LockCatalogCodes(ctx context.Context, sortedCodes []stri
 // LockHardwareForUpdate (#1633 «Editar familia») row-locks the given hardware
 // rows of the caller's organization (FOR UPDATE, in id order) and returns
 // their current versions. A handler that locks BEFORE its first write can
-// then update those rows with the returned versions without losing a race:
-// the auth middleware commits 4xx responses, so a version conflict found
-// AFTER an earlier write would leave a half edit behind. Missing ids are
+// then update those rows with the returned versions without losing a race
+// (a conflict found after an earlier write is still rolled back by the
+// request scope since #1833, but the lock keeps it from happening). Missing ids are
 // simply absent from the map (the caller answers 422 before writing).
 func (s *PostgresStore) LockHardwareForUpdate(ctx context.Context, ids []string) (map[string]int64, error) {
 	versions := make(map[string]int64, len(ids))

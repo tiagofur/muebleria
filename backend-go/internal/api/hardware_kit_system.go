@@ -91,9 +91,9 @@ func (s *Server) HandleHardwareKitSystemCreate(w http.ResponseWriter, r *http.Re
 		existingAgregadoCodes[a.Code] = true
 	}
 
-	// #1596: resolve the eligibility target BEFORE the first insert — a 4xx
-	// after sibling rows were written would COMMIT a half system (the
-	// middleware commits 4xx). The resolved group (id + version) rides in the
+	// #1596: resolve the eligibility target BEFORE the first insert, so a
+	// refusal is decided before any write (since #1833 the middleware also
+	// rolls a 4xx back). The resolved group (id + version) rides in the
 	// plan; the member append happens later in the same transaction.
 	var groups []domain.OptionGroup
 	if len(plan.optionGroups) > 0 || plan.eligibility != nil {
@@ -183,8 +183,8 @@ func (s *Server) HandleHardwareKitSystemCreate(w http.ResponseWriter, r *http.Re
 	}
 
 	// Resolve every visual/piece asset binding BEFORE the first insert: an
-	// invalid asset must fail the request 4xx-clean, never after sibling rows
-	// were written (a 4xx commits the middleware transaction).
+	// invalid asset must fail the request 4xx-clean, before sibling rows are
+	// written (since #1833 the middleware also rolls a 4xx back).
 	for i := range plan.hardware {
 		h := &plan.hardware[i]
 		h.Active = true

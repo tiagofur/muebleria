@@ -116,6 +116,8 @@ func main() {
 	// credential behind this explicit dev opt-in; config already refused the
 	// production combination, so the flag reaching here can only be dev.
 	serverAPI.DevLogPasswordResetLink = cfg.DevLogPasswordResetLink
+	// #1833 M12: the demo seed endpoint is refused in production.
+	serverAPI.Production = cfg.Production
 	// #1646: outbound email. With SMTP configured, reset links and
 	// invitations are enqueued in the durable outbox (same transaction as
 	// their credential) and this worker delivers them with retries. Without

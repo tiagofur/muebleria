@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -35,12 +36,18 @@ var (
 	// #958 — overrides writes are refused while a rebase carries unresolved
 	// conflicts: the resolution flow operates on the overrides stored at
 	// rebase time, and a mid-resolution write would diverge the merge result.
-	ErrOverlayInRebaseConflict      = errors.New("overlay has unresolved rebase conflicts: resolve them before editing overrides")
+	ErrOverlayInRebaseConflict = errors.New("overlay has unresolved rebase conflicts: resolve them before editing overrides")
+	// #1833 M5: a customized path whose base value two resources of the
+	// same release disagree on has no single base to merge against.
+	ErrRebaseBaseAmbiguous = errors.New("rebase base value is ambiguous")
+	// #1833 A6: the conflict belongs to a rebase the overlay already left.
+	ErrOverlayConflictStale = errors.New("conflict belongs to a rebase that is no longer pending")
 )
 
 // OverlayStore defines the storage contract required by OverlayService.
 type OverlayStore interface {
 	GetOverlayByID(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error)
+	LockOverlayForUpdate(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error)
 	GetActiveOverlayByLibrary(ctx context.Context, organizationID, libraryID uuid.UUID) (*domain.LibraryOverlay, error)
 	CreateOverlay(ctx context.Context, overlay *domain.LibraryOverlay) (*domain.LibraryOverlay, error)
 	UpdateOverlayOverrides(ctx context.Context, id uuid.UUID, expectedVersion int64, overrides json.RawMessage, customResourceIDs []uuid.UUID) error
@@ -50,6 +57,7 @@ type OverlayStore interface {
 	UpdateOverlayBaseRelease(ctx context.Context, id uuid.UUID, newBaseReleaseID uuid.UUID, overrides json.RawMessage, status string) error
 	ReplaceOverlayPendingConflicts(ctx context.Context, overlayID uuid.UUID, conflicts []domain.LibraryOverlayConflict) error
 	ListOverlayConflicts(ctx context.Context, overlayID uuid.UUID, statusFilter string) ([]domain.LibraryOverlayConflict, error)
+	ListResolvedConflictBatch(ctx context.Context, conflict domain.LibraryOverlayConflict) ([]domain.LibraryOverlayConflict, error)
 	GetOverlayConflictByID(ctx context.Context, conflictID uuid.UUID) (*domain.LibraryOverlayConflict, error)
 	ResolveOverlayConflict(ctx context.Context, conflictID uuid.UUID, action domain.ResolutionAction, resolvedValue any, resolvedBy *uuid.UUID) error
 	CountPendingConflicts(ctx context.Context, overlayID uuid.UUID) (int, error)
@@ -330,7 +338,12 @@ func (s *OverlayService) ExecuteRebase(
 	orgID uuid.UUID,
 	targetReleaseID uuid.UUID,
 ) (*RebaseResult, error) {
-	overlay, err := s.store.GetOverlayByID(ctx, overlayID)
+	// #1833 M4: lock the overlay for the whole rebase. The overrides merged
+	// below are the ones a concurrent overrides write cannot change until
+	// this request commits; the rebase's writes bump the version, so a client
+	// still holding the pre-rebase version gets a conflict instead of
+	// overwriting the merged result.
+	overlay, err := s.store.LockOverlayForUpdate(ctx, overlayID)
 	if err != nil {
 		return nil, err
 	}
@@ -367,16 +380,26 @@ func (s *OverlayService) ExecuteRebase(
 		return nil, fmt.Errorf("load new base manifest: %w", err)
 	}
 
-	// Extract flattened parameter values
-	oldBaseValues := s.extractManifestValues(ctx, oldManifest)
-	newBaseValues := s.extractManifestValues(ctx, newManifest)
+	// Extract flattened parameter values. #1833 M5: an unreadable blob or
+	// definition fails the rebase instead of silently dropping its values.
+	oldBaseValues, oldAmbiguous, err := s.extractManifestValues(ctx, oldManifest)
+	if err != nil {
+		return nil, fmt.Errorf("read old base values: %w", err)
+	}
+	newBaseValues, newAmbiguous, err := s.extractManifestValues(ctx, newManifest)
+	if err != nil {
+		return nil, fmt.Errorf("read new base values: %w", err)
+	}
 
-	// Flatten customer overrides
-	customValues := make(map[string]any)
-	if len(overlay.Overrides) > 0 && string(overlay.Overrides) != "{}" {
-		var rawMap map[string]any
-		if err := json.Unmarshal(overlay.Overrides, &rawMap); err == nil {
-			domain.FlattenMap("", rawMap, customValues)
+	// Flatten customer overrides. #1833 M5: unreadable overrides fail the
+	// rebase; merging them as {} would silently drop every customization.
+	customValues, err := flattenOverrides(overlay.Overrides)
+	if err != nil {
+		return nil, fmt.Errorf("read overlay overrides: %w", err)
+	}
+	for path := range customValues {
+		if oldAmbiguous[path] || newAmbiguous[path] {
+			return nil, fmt.Errorf("%w: %s", ErrRebaseBaseAmbiguous, path)
 		}
 	}
 
@@ -394,6 +417,13 @@ func (s *OverlayService) ExecuteRebase(
 	result := domain.ExecuteThreeWayRebase(input)
 
 	if result.HasConflicts {
+		// #1833 A6: one rebase is one batch. Every conflict carries the same
+		// stamp (the store also writes NOW(), fixed per transaction), and the
+		// consolidation applies only this batch's resolutions.
+		batchAt := time.Now().UTC()
+		for i := range result.Conflicts {
+			result.Conflicts[i].CreatedAt = batchAt
+		}
 		// Record conflicts in storage and set overlay status to rebase_conflict
 		if err := s.store.ReplaceOverlayPendingConflicts(ctx, overlay.ID, result.Conflicts); err != nil {
 			return nil, fmt.Errorf("store rebase conflicts: %w", err)
@@ -454,6 +484,16 @@ func (s *OverlayService) ResolveConflict(ctx context.Context, params ResolveConf
 	if conflict.OverlayID != params.OverlayID || conflict.OrganizationID != params.OrgID {
 		return nil, ErrUnauthorizedOverlayAccess
 	}
+	// #1833: resolutions of one overlay are serialized by its row lock, so
+	// two people resolving the last two conflicts cannot both see one still
+	// pending and leave the overlay unconsolidated.
+	overlay, err := s.store.LockOverlayForUpdate(ctx, params.OverlayID)
+	if err != nil {
+		return nil, err
+	}
+	if conflict.Status == "pending" && (overlay.Status != "rebase_conflict" || overlay.BaseReleaseID != conflict.OldBaseReleaseID) {
+		return nil, ErrOverlayConflictStale
+	}
 
 	// Apply pure resolution calculation
 	var actorID uuid.UUID
@@ -476,26 +516,21 @@ func (s *OverlayService) ResolveConflict(ctx context.Context, params ResolveConf
 	}
 
 	if pendingCount == 0 {
-		// All conflicts resolved! Consolidate merged overrides and reactivate overlay.
-		overlay, err := s.store.GetOverlayByID(ctx, params.OverlayID)
-		if err != nil {
-			return nil, fmt.Errorf("get overlay: %w", err)
-		}
-
-		allResolved, err := s.store.ListOverlayConflicts(ctx, params.OverlayID, "resolved")
+		// All conflicts resolved! Consolidate merged overrides and reactivate
+		// overlay. #1833 A6: only THIS rebase's resolutions apply; conflicts
+		// resolved in earlier rebases are history and would bring back old
+		// values or drop current overrides.
+		batchResolved, err := s.store.ListResolvedConflictBatch(ctx, *conflict)
 		if err != nil {
 			return nil, fmt.Errorf("list resolved conflicts: %w", err)
 		}
 
-		flattened := make(map[string]any)
-		if len(overlay.Overrides) > 0 && string(overlay.Overrides) != "{}" {
-			var rawMap map[string]any
-			if err := json.Unmarshal(overlay.Overrides, &rawMap); err == nil {
-				domain.FlattenMap("", rawMap, flattened)
-			}
+		flattened, err := flattenOverrides(overlay.Overrides)
+		if err != nil {
+			return nil, fmt.Errorf("read overlay overrides: %w", err)
 		}
 
-		for _, rc := range allResolved {
+		for _, rc := range batchResolved {
 			if rc.ResolutionAction != nil && *rc.ResolutionAction == domain.ResolutionAdoptUpstream {
 				delete(flattened, rc.Path)
 			} else if rc.ResolvedValue != nil {
@@ -517,11 +552,34 @@ func (s *OverlayService) ResolveConflict(ctx context.Context, params ResolveConf
 	return conflict, nil
 }
 
-// extractManifestValues parses definition blobs for resources in a release manifest to extract key-value parameters.
-func (s *OverlayService) extractManifestValues(ctx context.Context, manifest *domain.LibraryManifest) map[string]any {
+// flattenOverrides reads an overlay's stored overrides as flat paths. An
+// empty overlay is {}; anything that is not a JSON object is an error
+// (#1833 M5), never a silent {}.
+func flattenOverrides(raw json.RawMessage) (map[string]any, error) {
+	flattened := make(map[string]any)
+	if len(raw) == 0 || string(raw) == "{}" || string(raw) == "null" {
+		return flattened, nil
+	}
+	var rawMap map[string]any
+	if err := json.Unmarshal(raw, &rawMap); err != nil {
+		return nil, err
+	}
+	domain.FlattenMap("", rawMap, flattened)
+	return flattened, nil
+}
+
+// extractManifestValues parses the definition blobs of a release manifest
+// into flat parameter paths. Overrides are factory-level paths (not keyed by
+// resource), so every resource contributes to one map; #1833 M5 makes that
+// explicit instead of letting the last resource silently win: a path two
+// resources give DIFFERENT values is returned as ambiguous, and the rebase
+// refuses to merge a customized path against an ambiguous base. A missing or
+// unreadable blob is an error.
+func (s *OverlayService) extractManifestValues(ctx context.Context, manifest *domain.LibraryManifest) (map[string]any, map[string]bool, error) {
 	values := make(map[string]any)
+	ambiguous := make(map[string]bool)
 	if manifest == nil {
-		return values
+		return values, ambiguous, nil
 	}
 
 	for _, ref := range manifest.Resources {
@@ -529,39 +587,57 @@ func (s *OverlayService) extractManifestValues(ctx context.Context, manifest *do
 			continue
 		}
 		blob, err := s.store.GetResourceBlob(ctx, ref.DefinitionHash)
-		if err != nil || blob == nil || len(blob.Content) == 0 {
-			continue
+		if err != nil {
+			return nil, nil, fmt.Errorf("resource %s definition %s: %w", ref.Kind+"/"+ref.ID.String(), ref.DefinitionHash, err)
+		}
+		if blob == nil || len(blob.Content) == 0 {
+			return nil, nil, fmt.Errorf("resource %s definition %s is empty", ref.Kind+"/"+ref.ID.String(), ref.DefinitionHash)
 		}
 
 		var parsed map[string]any
 		if err := json.Unmarshal(blob.Content, &parsed); err != nil {
-			continue
+			return nil, nil, fmt.Errorf("resource %s definition %s is not a JSON object: %w", ref.Kind+"/"+ref.ID.String(), ref.DefinitionHash, err)
 		}
 
+		resourceValues := make(map[string]any)
 		// If blob contains nested parameters/rules, flatten them
 		if params, ok := parsed["parameters"].(map[string]any); ok {
-			domain.FlattenMap("parameters", params, values)
+			domain.FlattenMap("parameters", params, resourceValues)
 		}
 		if rules, ok := parsed["rules"].(map[string]any); ok {
-			domain.FlattenMap("rules", rules, values)
+			domain.FlattenMap("rules", rules, resourceValues)
 		}
 		if joint, ok := parsed["joint"].(map[string]any); ok {
-			domain.FlattenMap("joint", joint, values)
+			domain.FlattenMap("joint", joint, resourceValues)
 		}
 		if hardware, ok := parsed["hardware"].(map[string]any); ok {
-			domain.FlattenMap("hardware", hardware, values)
+			domain.FlattenMap("hardware", hardware, resourceValues)
 		}
 		// Also flatten root keys if not structured in namespaces
 		for k, v := range parsed {
 			if k != "parameters" && k != "rules" && k != "joint" && k != "hardware" && k != "id" && k != "code" {
 				if childMap, ok := v.(map[string]any); ok {
-					domain.FlattenMap(k, childMap, values)
+					domain.FlattenMap(k, childMap, resourceValues)
 				} else {
-					values[k] = v
+					resourceValues[k] = v
 				}
 			}
 		}
+
+		for path, value := range resourceValues {
+			if existing, seen := values[path]; seen && !rebaseBaseValuesEqual(existing, value) {
+				ambiguous[path] = true
+				continue
+			}
+			values[path] = value
+		}
 	}
 
-	return values
+	return values, ambiguous, nil
+}
+
+func rebaseBaseValuesEqual(a, b any) bool {
+	left, errA := json.Marshal(a)
+	right, errB := json.Marshal(b)
+	return errA == nil && errB == nil && string(left) == string(right)
 }

@@ -259,6 +259,10 @@ func (s *Server) RequireIdempotency(operation string, next http.Handler) http.Ha
 			respondWithInternalError(w, err, "durable idempotency")
 			return
 		}
+		// #1833 A5: the command already rolled its own 4xx back to its
+		// savepoint, and its receipt (replayable 4xx included) must commit
+		// with the request. The request scope must not roll it back too.
+		storage.KeepRequestWrites(r.Context())
 		// Stores may return a receipt shared with another concurrent replay.
 		// Never mutate its header map while decorating this response.
 		response.Header = response.Header.Clone()

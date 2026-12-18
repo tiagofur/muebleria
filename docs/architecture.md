@@ -687,31 +687,41 @@ desnuda los ids de las filas hijas. Pruebas:
 ### Transacción por request (comportamiento implementado)
 
 Toda request autenticada corre en **una** transacción de tenant que abre
-`AuthMiddleware` (`backend-go/internal/api/middleware.go`, `WithinTenantTx`). El
-handler escribe en un buffer (`captureWriter`), y lo que se decide al final depende
-del status que rindió:
+`AuthMiddleware` (`backend-go/internal/api/middleware.go`, `WithinTenantTx`). Entre
+la configuración del tenant y el handler, el middleware abre un savepoint del request
+(`storage.BeginRequestScope`, #1833). El handler escribe en un buffer
+(`captureWriter`), y lo que se decide al final depende del status que rindió:
 
 | Status rendido | Qué pasa con la transacción |
 | --- | --- |
-| 2xx/3xx | `COMMIT` |
-| **4xx** | **`COMMIT`**: lo que el handler ya escribió queda persistido |
-| 5xx | `ROLLBACK` y respuesta genérica |
-| `COMMIT` falla con un 4xx ya rendido | se entrega el 4xx (no se escribió nada) |
+| 2xx/3xx | `RELEASE` del savepoint y `COMMIT` |
+| 4xx | `ROLLBACK TO SAVEPOINT`: no queda nada de lo que escribió el handler; se confirman sólo la evidencia de fallo encolada y el recibo de un comando idempotente |
+| 5xx | `ROLLBACK` de todo y respuesta genérica (salvo la evidencia de fallo de un comando idempotente) |
+| Un statement abortó la transacción y el handler rindió 4xx | el rollback al savepoint la recupera; se entrega el 4xx |
+
+Antes de #1833 un 4xx hacía `COMMIT`: un `UpdateStructure` con 412 dejaba el
+snapshot de revisión huérfano, una cotización con una línea inválida dejaba las
+líneas anteriores y un `POST /api/seed` con 409 dejaba el seed a medias.
 
 Consecuencias para quien escribe un handler o un método de storage:
 
-- **Valida antes de escribir.** Un 409/412/400 que se devuelve después del primer
-  `INSERT`/`UPDATE` deja esa escritura confirmada. El `Rollback` de un `beginTx`
-  anidado no hace nada dentro de la transacción del request.
-- Un comando de varios pasos que puede rechazar a mitad de camino usa
-  `ExecuteIdempotent`, que abre un `SAVEPOINT` y lo revierte en ≥400, o su propio
-  savepoint.
+- **Validá antes de escribir** igual: es más claro y evita trabajo, aunque un
+  rechazo tardío ya no deja escrituras.
+- **Lo que tiene que sobrevivir a un rechazo va por `storage.RecordFailureEvidence`.**
+  Hoy: la auditoría de un MFA o step-up fallido (`mfa_verification_failed`,
+  `step_up_failed`). Dentro de un request la escritura se encola y corre después
+  del rollback, con el actor con que se encoló; fuera de uno corre en el momento.
+- `RequireIdempotency` maneja su propio savepoint y guarda un recibo reproducible
+  también para sus 4xx: marca el request con `storage.KeepRequestWrites` para que
+  el savepoint del request no lo revierta.
 - Nunca hagas I/O irreversible (borrar archivos, enviar emails) antes del commit:
-  regístralo con `storage.OnCommit` o usa el outbox.
+  registralo con `storage.OnCommit` o usá el outbox.
 - La conexión queda tomada mientras dura el handler (pool de 10), incluida la lectura
   del body. Las subidas grandes compiten con el resto de la API.
 
-Deuda conocida: [review 2026-12-17](history/backend-review-2026-12-17.md), A5 y M13.
+Pruebas: `backend-go/internal/storage/request_scope_test.go`,
+`backend-go/tests/pilotreadiness/request_scope_http_test.go`.
+Deuda conocida: [review 2026-12-17](history/backend-review-2026-12-17.md), M13.
 
 ### Commands
 

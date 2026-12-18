@@ -191,12 +191,15 @@ una base con datos para probar o expandir:
 docker compose -f docker-compose.prod.yml exec backend /app/admin seed
 #   o, desde el repo:  cd backend-go && go run ./cmd/admin seed
 
-# Por API (requiere sesión de taller con rol que muta catálogo):
+# Por API, sólo fuera de producción (requiere sesión de taller con rol que
+# muta catálogo). Con GRANETE_ENV=production responde 403 (#1833):
 curl -X POST https://TU_HOST/api/seed -H "Authorization: Bearer <token>"
 ```
 
 El seed es idempotente (si la organización ya tiene tableros, no duplica) y
 sembría UNA organización: `admin seed --org <slug>` (por defecto la inicial).
+Al terminar, `admin seed` asigna dueño (el primer admin activo) sólo a la obra
+y los clientes que creó el seed; una obra o cliente real sin dueño queda igual.
 Para un taller piloto real NO lo corras: el flujo canónico es clonar el
 catálogo base desde la consola de plataforma.
 
@@ -204,7 +207,9 @@ catálogo base desde la consola de plataforma.
 Dry-run por defecto — reporta exactamente qué borraría sin tocar nada; con
 `--apply` elimina todos los rows del seed (catálogo demo, clientes "Cliente
 Plantilla"/"Cliente Demo", obra "Demo plantilla", template "Cocina estándar
-3 m") en la organización indicada —o en todas—. Cualquier row demo que data
+3 m") en la organización indicada —o en todas—. La obra, los clientes y la
+plantilla se reconocen por el id que les dio el seed, no por el nombre: una obra
+real de un cliente que se llame "Cliente Demo" no se toca. Cualquier row demo que data
 REAL referencie (obras, plantillas o módulos del usuario) se conserva y se
 reporta como skipped. Ejemplo de ciclo completo sobre una base de prueba:
 

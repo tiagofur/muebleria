@@ -494,6 +494,14 @@ func (s *Server) HandleRebaseLibraryOverlay(w http.ResponseWriter, r *http.Reque
 			respondWithError(w, http.StatusNotFound, "target release not found")
 			return
 		}
+		if errors.Is(err, application.ErrRebaseBaseAmbiguous) {
+			// #1833 M5: two resources of a release disagree on a value the
+			// factory customized; the rebase refuses instead of guessing.
+			respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeConflict,
+				"dos recursos de la librería traen valores distintos para un parámetro que la fábrica personalizó: no se puede rebasar sin ambigüedad",
+				map[string]any{"reason": err.Error()})
+			return
+		}
 		respondWithInternalError(w, err, "rebase library overlay")
 		return
 	}
@@ -643,6 +651,11 @@ func (s *Server) HandleResolveLibraryOverlayConflict(w http.ResponseWriter, r *h
 		}
 		if errors.Is(err, storage.ErrOverlayConflictAlreadyResolved) {
 			respondWithError(w, http.StatusBadRequest, "conflict is already resolved")
+			return
+		}
+		if errors.Is(err, application.ErrOverlayConflictStale) {
+			respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict,
+				"este conflicto es de un rebase que ya no está pendiente: recargá la librería", nil)
 			return
 		}
 		if errors.Is(err, domain.ErrInvalidResolutionAction) || errors.Is(err, domain.ErrCustomValueRequired) {

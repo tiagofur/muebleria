@@ -136,3 +136,54 @@ func TestCleanDemoData(t *testing.T) {
 		t.Fatal("clientes demo sobrevivieron sin referencias")
 	}
 }
+
+// #1833 M12: lo demo se reconoce por el id que le dio el seed, nunca por el
+// nombre. Una obra real de un cliente que se llama "Cliente Demo" (o de un
+// cliente real llamado como la obra demo) no es demo y sobrevive la limpieza.
+func TestCleanDemoData_RealRowsNamedLikeDemoSurvive(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	store := &storage.PostgresStore{Pool: pool}
+	if err := store.RunMigrations(context.Background()); err != nil {
+		t.Fatalf("run migrations: %v", err)
+	}
+	ctx := storage.WithOrgCtx(context.Background(), storage.InitialOrganizationID)
+	if err := store.SeedCatalog(ctx); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(context.Background(), sql, args...); err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+	}
+	count := func(sql string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+			t.Fatalf("count %q: %v", sql, err)
+		}
+		return n
+	}
+	org := storage.InitialOrganizationID
+	exec(`INSERT INTO customers (id, organization_id, name, active) VALUES ('c0000000-0000-0000-0000-000000001833', $1, 'Cliente Demo', true)`, org)
+	exec(`INSERT INTO projects (id, organization_id, name, customer_id, currency, margin_factor, labor_fixed_cost, status)
+	      VALUES ('c0000000-0000-0000-0000-0000000018b1', $1, 'Cocina de la señora Demo', 'c0000000-0000-0000-0000-000000001833', 'MXN', 1.35, 0, 'draft')`, org)
+	exec(`INSERT INTO projects (id, organization_id, name, customer_id, currency, margin_factor, labor_fixed_cost, status)
+	      VALUES ('c0000000-0000-0000-0000-0000000018b2', $1, 'Demo plantilla', 'c0000000-0000-0000-0000-000000001833', 'MXN', 1.35, 0, 'draft')`, org)
+
+	if _, err := store.CleanDemoData(ctx, org, true); err != nil {
+		t.Fatalf("clean apply: %v", err)
+	}
+	if n := count(`SELECT COUNT(*) FROM projects WHERE id IN ('c0000000-0000-0000-0000-0000000018b1','c0000000-0000-0000-0000-0000000018b2')`); n != 2 {
+		t.Fatalf("la limpieza borró obras reales por el nombre de su cliente u obra: quedan %d de 2", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM customers WHERE id = 'c0000000-0000-0000-0000-000000001833'`); n != 1 {
+		t.Fatal("la limpieza borró un cliente real llamado como el demo")
+	}
+	if n := count(`SELECT COUNT(*) FROM projects WHERE id = ANY($1::uuid[])`, storage.DemoSeedProjectIDs(org)); n != 0 {
+		t.Fatalf("la obra demo sembrada sobrevivió: %d", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM customers WHERE id = ANY($1::uuid[])`, storage.DemoSeedCustomerIDs(org)); n != 0 {
+		t.Fatalf("los clientes demo sembrados sobrevivieron: %d", n)
+	}
+}

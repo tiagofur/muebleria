@@ -45,6 +45,8 @@ type ManufacturingLibraryStore interface {
 	UpdateOverlayBaseRelease(ctx context.Context, id uuid.UUID, newBaseReleaseID uuid.UUID, overrides json.RawMessage, status string) error
 	ReplaceOverlayPendingConflicts(ctx context.Context, overlayID uuid.UUID, conflicts []domain.LibraryOverlayConflict) error
 	ListOverlayConflicts(ctx context.Context, overlayID uuid.UUID, statusFilter string) ([]domain.LibraryOverlayConflict, error)
+	ListResolvedConflictBatch(ctx context.Context, conflict domain.LibraryOverlayConflict) ([]domain.LibraryOverlayConflict, error)
+	LockOverlayForUpdate(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error)
 	GetOverlayConflictByID(ctx context.Context, conflictID uuid.UUID) (*domain.LibraryOverlayConflict, error)
 	ResolveOverlayConflict(ctx context.Context, conflictID uuid.UUID, action domain.ResolutionAction, resolvedValue any, resolvedBy *uuid.UUID) error
 	CountPendingConflicts(ctx context.Context, overlayID uuid.UUID) (int, error)

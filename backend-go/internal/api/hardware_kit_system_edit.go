@@ -21,8 +21,8 @@ const maxDrawerFamilyNameLength = 200
 // brand, line) and the EXISTING heights (label, minimum, back height, kit
 // price, order) in one transaction.
 //
-// The auth middleware commits 4xx responses (only 5xx roll back), so every
-// 4xx is decided before the first write: the payload, the ensamble version
+// Every 4xx is decided before the first write (since #1833 the middleware
+// also rolls a refused request back): the payload, the ensamble version
 // (If-Match) and the heights against the family's. The kits are row-locked
 // (FOR UPDATE) BEFORE writing, so their price updates use versions nobody can
 // change underneath; the only race-prone write — the ensamble's If-Match
