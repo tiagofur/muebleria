@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { gateOwnerSketchupToken, required } from './support/api';
 
 const CUSTOMER_ID = 'c0000000-0000-4000-8000-000000000075';
 
@@ -131,13 +131,8 @@ test.describe.serial('Project authoring surface (#1375) Browser E2E', () => {
     );
     proyectarDesignId = design.id;
 
-    // Login as SketchUp extension client
-    const sketchupSession = await client.login({
-      email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),
-      password: required('ORGANIZATION_GATE_PASSWORD'),
-      transport: 'sketchup',
-      org: required('ORGANIZATION_GATE_ORG_A_SLUG'),
-    });
+    // The SketchUp extension credential, from the device flow (#1830).
+    const sketchupSession = await gateOwnerSketchupToken();
 
     // 1. Model binding validation returns capabilities: can_edit_working_copy = false
     const validateRes = await fetch(

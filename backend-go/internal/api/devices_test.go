@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
@@ -124,6 +125,18 @@ func TestDeviceToken_MintedBearerPassesSessionRegistryMiddleware(t *testing.T) {
 	}
 	if body.AccessExpiresAt.IsZero() || body.AccessExpiresAt.After(time.Now().Add(31*24*time.Hour)) {
 		t.Fatalf("access expiry must carry the registry-capped server clock value: %v", body.AccessExpiresAt)
+	}
+	// #460 SEC-6 / #1830: the device flow is the only source of an extension
+	// bearer, and that bearer is short-lived and read-only by client class.
+	minted, err := authority.Validate(body.AccessToken)
+	if err != nil {
+		t.Fatalf("validate minted bearer: %v", err)
+	}
+	if minted.Client != auth.ExtensionClient || minted.Transport != "sketchup" {
+		t.Fatalf("minted bearer client=%q transport=%q, want the extension class", minted.Client, minted.Transport)
+	}
+	if remaining := time.Until(minted.ExpiresAt.Time); remaining <= 0 || remaining > auth.SketchUpAccessTokenTTL {
+		t.Fatalf("minted bearer TTL = %v, want <= %v", remaining, auth.SketchUpAccessTokenTTL)
 	}
 
 	users := sessionRegistryFixture()

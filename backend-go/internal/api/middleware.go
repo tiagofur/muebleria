@@ -754,8 +754,8 @@ func extensionClientMayAccess(method, path string) bool {
 }
 
 var extensionTokenMayPostPaths = map[string]struct{}{
-	// Renew the session before expiry (existing behavior).
-	"/api/auth/refresh": {},
+	// #1830: /api/auth/refresh is NOT here. The extension renews its bearer
+	// only through /api/auth/devices/token with its device secret.
 	// #477 rich authoring resolve: semantic authoring intent is a structured
 	// body, so it cannot ride the query string (the negative proof forbids
 	// ?shelf.../?hinge... keys). The resolve is stateless and creates no

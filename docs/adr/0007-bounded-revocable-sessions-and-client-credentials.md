@@ -130,10 +130,9 @@ and session from either the mobile body or the Web cookie. Web login and
 invitation acceptance emit the first credential exclusively as the
 `granete_web_refresh` cookie; React consumes the cookie flow in SEC-4B. The
 legacy no-body access-bearer refresh branch remains a finite runtime-only
-compatibility bridge now RESTRICTED to the credential classes without an
-opaque family — SketchUp extension tokens and support sessions — until SEC-6;
-web/mobile bearers are denied there, and it is not the canonical OpenAPI
-operation.
+compatibility bridge for **support sessions only** (#1830 closed it for
+SketchUp, see §13); web, mobile and SketchUp bearers are denied there, and it
+is not the canonical OpenAPI operation.
 
 Pepper rotation cannot re-key stored HMACs because the raw secrets do not
 exist server-side. Rotate it as a credential-boundary event: revoke affected
@@ -233,9 +232,10 @@ Path=/api/auth`, host-only (no `Domain`), and `Secure` in production. It never
 appears in a Web response body, URL, log or client store; the Web JSON carries
 only the access token plus server-clock `access_expires_at` /
 `absolute_session_expires_at` metadata so SEC-4B can schedule refresh without
-decoding JWTs. Mobile keeps the body contract untouched until SEC-5; SketchUp
-and support keep the (now transport-restricted) bodyless bearer bridge until
-SEC-6; invitation acceptance is Web onboarding today and therefore cookie-based.
+decoding JWTs. Mobile keeps the body contract untouched until SEC-5; support
+keeps the (now transport-restricted) bodyless bearer bridge, and SketchUp
+renews only from its device secret (§13); invitation acceptance is Web
+onboarding today and therefore cookie-based.
 
 The cookie expiry is the auth session's `absolute_expires_at` — never
 `now + TTL` — so every `Set-Cookie` in a family preserves the original login
@@ -260,7 +260,7 @@ neither; CORS alone is not trusted as the defense. `Access-Control-Allow-Credent
 true` is emitted only next to an exactly reflected allowed origin. Presenting
 a JSON body together with the Web cookie is rejected as credential mixing
 (fail closed), and the refresh dispatcher precedence is total: body → mobile,
-bodyless+cookie → Web, bodyless+bearer → SketchUp/support only.
+bodyless+cookie → Web, bodyless+bearer → support only (#1830).
 
 **Fail-closed configuration.** `GRANETE_ENV` is an explicit deployment signal
 (`docker-compose.prod.yml` pins it to `production`, not overridable via `.env`).
@@ -484,6 +484,32 @@ never triggers the refresh path (regression proof).
 `mfa_factor_removed`, `mfa_recovery_codes_generated`, `mfa_recovery_code_used`,
 `mfa_verification_failed`, `step_up_succeeded`, `step_up_failed` — all
 secret-free by construction and covered by a redaction proof.
+
+### 13. The SketchUp credential comes only from the device flow (#1830)
+
+SEC-6 made the device flow the extension's real authority: an anonymous
+enrollment approved by a stepped-up (`device_enrollment`) web session, a
+one-time exchange for a device secret, and short (15-minute) read-only
+bearers minted from that secret by `POST /api/auth/devices/token`. The two
+paths that predated it stayed open after SEC-6 and are now closed:
+
+- **No password login for SketchUp.** `LoginTransport` is `web | mobile`;
+  `POST /api/auth/login` with `transport: "sketchup"` answers 400 and issues
+  no session or token. A stolen password therefore never yields an extension
+  credential without a device approved behind MFA step-up.
+- **No bearer refresh for SketchUp.** The bodyless bearer bridge of
+  `POST /api/auth/refresh` serves support sessions only, and the extension's
+  read-only allowlist no longer includes `/api/auth/refresh`. A SketchUp
+  bearer is renewed only by minting a new one from the device secret, which a
+  device revocation cuts.
+
+The extension already used only the device flow, so no client changes. Test
+harnesses that need an extension bearer obtain it through the same device
+flow (pilot readiness and the browser gate), never through a password.
+
+Whether revoking a SketchUp *session* also revokes its *device* (the next
+`devices/token` call opens a new session today), the device secret's own
+expiry, and an admin view of a member's devices remain open under #1830 (M3).
 
 ## Alternatives considered
 

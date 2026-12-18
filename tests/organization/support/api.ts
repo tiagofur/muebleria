@@ -91,6 +91,30 @@ async function enrollMFA(client: GraneteApiClient, token: string): Promise<{ pro
  * answer the platform_admin step-up of owner A. The global setup enrolled the
  * factor; this resumes its code provider past the counters already spent.
  */
+let gateOwnerDeviceSecret: string | undefined;
+
+/**
+ * #1830: SketchUp has no password login. Specs that act as the extension get
+ * their bearer the way the extension does: owner A approves a device
+ * enrollment from a stepped-up web session, the device secret is exchanged
+ * once per worker, and every call mints a fresh short-lived bearer from it.
+ */
+export async function gateOwnerSketchupToken(): Promise<{ token: string }> {
+  const client = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
+  if (!gateOwnerDeviceSecret) {
+    const owner = await login(required('ORGANIZATION_GATE_A_OWNER_EMAIL'), required('ORGANIZATION_GATE_ORG_A_SLUG'));
+    const enrolled = await client.enrollDevice({ client_type: 'sketchup', display_name: 'Browser gate SketchUp' });
+    await client.requestMFAStepUp(owner.token, {
+      scope: 'device_enrollment', method: 'totp', code: await platformOwnerTotp().nextFresh(),
+    });
+    await client.approveDeviceEnrollment(owner.token, { code: enrolled.code });
+    const exchanged = await client.exchangeDeviceEnrollment({ enrollment_id: enrolled.id });
+    gateOwnerDeviceSecret = exchanged.device_secret;
+  }
+  const minted = await client.requestDeviceToken({ device_secret: gateOwnerDeviceSecret });
+  return { token: minted.access_token };
+}
+
 let sharedPlatformOwnerTotp: TotpProvider | undefined;
 
 export function platformOwnerTotp(): TotpProvider {

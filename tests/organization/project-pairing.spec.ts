@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
-import { GATE_MODULE_A_ID, putWorkingCopyCurrent, required } from './support/api';
+import { GATE_MODULE_A_ID, gateOwnerSketchupToken, putWorkingCopyCurrent, required } from './support/api';
 
 const PROJECT_ID = '77777777-3333-4777-8777-333333333333';
 const QUOTE_LINE_ID = '88888888-3333-4888-8888-333333333333';
@@ -143,12 +143,8 @@ test.describe.serial('SketchUp pairing handoff (#499 Slice 2) Browser E2E', () =
     // 4. Consume the code through the REAL extension-credential boundary.
     const apiBase = required('ORGANIZATION_API_BASE');
     const client = new GraneteApiClient(apiBase);
-    const extensionSession = await client.login({
-      email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),
-      password: required('ORGANIZATION_GATE_PASSWORD'),
-      transport: 'sketchup',
-      org: required('ORGANIZATION_GATE_ORG_A_SLUG'),
-    });
+    // The SketchUp extension credential, from the device flow (#1830).
+    const extensionSession = await gateOwnerSketchupToken();
     const exchanged = await client.exchangeDesignPairingGrant(extensionSession.token, { code });
     // Slice 1 contract: exact design + authoritative working-copy base R1.
     expect(exchanged.design.id).toBe(seeded.designId);
@@ -203,12 +199,7 @@ test.describe.serial('SketchUp pairing handoff (#499 Slice 2) Browser E2E', () =
       transport: 'web',
       org: required('ORGANIZATION_GATE_ORG_A_SLUG'),
     });
-    const extension = await client.login({
-      email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),
-      password: required('ORGANIZATION_GATE_PASSWORD'),
-      transport: 'sketchup',
-      org: required('ORGANIZATION_GATE_ORG_A_SLUG'),
-    });
+    const extension = await gateOwnerSketchupToken();
 
     await loginToA(page);
 

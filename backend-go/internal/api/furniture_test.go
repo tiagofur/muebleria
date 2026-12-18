@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -320,69 +321,31 @@ func parameterByName(params []workshopFurnitureParameter, name string) *workshop
 	return nil
 }
 
-func TestLoginIssuesExtensionTokenAndLicenseBlock(t *testing.T) {
+// #1830: SketchUp has no password login. The extension's bearer comes only
+// from the device flow (TestDeviceToken_MintedBearerPassesSessionRegistryMiddleware),
+// so a stolen password never yields an extension credential.
+func TestPasswordLoginRefusesSketchupTransport(t *testing.T) {
 	hash, err := auth.HashPassword("secret123")
 	if err != nil {
 		t.Fatalf("hash password: %v", err)
 	}
-	u := &domain.User{
-		ID: "u1", Email: "u@example.com", Name: "U", AccountStatus: domain.AccountStatusActive,
-		PasswordHash: hash}
-	server := &Server{
-		Store: &stubStore{
-			getUserByEmail: u,
-			membershipsByUser: map[string][]domain.MembershipWithOrg{
-				"u1": {{
-					Membership: domain.Membership{
-						ID: "u1:org-1", OrganizationID: "org-1", UserID: "u1",
-						Roles: []domain.UserRole{domain.RoleUser}, Status: domain.MembershipStatusActive, CredentialVersion: 1,
-					},
-					Organization: domain.Organization{
-						ID: "org-1", Name: "T", Slug: "t",
-						Type:        domain.OrganizationTypeFactory,
-						LicensePlan: domain.LicensePlanTrial,
-						Status:      domain.OrganizationStatusActive, CredentialVersion: 1,
-					},
-				}},
-			},
-		},
-		JWTSecret: furnitureTestSecret,
-	}
-
+	store := &stubStore{getUserByEmail: &domain.User{
+		ID: "u1", Email: "u@example.com", Name: "U", AccountStatus: domain.AccountStatusActive, PasswordHash: hash,
+	}}
+	server := &Server{Store: store, JWTSecret: furnitureTestSecret}
 	body, _ := json.Marshal(map[string]string{
 		"email": "u@example.com", "password": "secret123", "transport": "sketchup",
 	})
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body))
-	server.HandleLogin(rec, req)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
+	server.HandleLogin(rec, httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body=%s)", rec.Code, rec.Body.String())
 	}
-	var resp struct {
-		Token   string        `json:"token"`
-		License LicenseDTO    `json:"license"`
-		User    PublicUserDTO `json:"user"`
+	if strings.Contains(rec.Body.String(), `"token"`) || !strings.Contains(rec.Body.String(), "código de dispositivo") {
+		t.Fatalf("refusal must carry no token and point to device pairing: %s", rec.Body.String())
 	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode: %v", err)
-	}
-	claims, err := mustAuthority(furnitureTestSecret).Validate(resp.Token)
-	if err != nil {
-		t.Fatalf("validate issued token: %v", err)
-	}
-	if claims.Client != auth.ExtensionClient {
-		t.Fatalf("claims.Client = %q, want %q", claims.Client, auth.ExtensionClient)
-	}
-	// #460 SEC-6: the extension ACCESS bearer is short-lived (15 min); the
-	// workshop-spanning policy lives in the registry session bound and the
-	// durable device secret, not in this token.
-	remaining := time.Until(claims.ExpiresAt.Time)
-	if remaining <= 0 || remaining > auth.SketchUpAccessTokenTTL {
-		t.Fatalf("extension token TTL = %v, want <= %v", remaining, auth.SketchUpAccessTokenTTL)
-	}
-	if resp.License.Plan != "trial" || resp.License.Status != string(domain.LicenseStatusActive) {
-		t.Fatalf("license block = %+v", resp.License)
+	if len(store.authSessions) != 0 {
+		t.Fatalf("a refused login must not create a session (rows=%d)", len(store.authSessions))
 	}
 }
 
@@ -407,8 +370,10 @@ func TestExtensionTokenIsReadOnly(t *testing.T) {
 	if got := send(http.MethodDelete, "/api/projects/1"); got != http.StatusForbidden {
 		t.Fatalf("DELETE with extension token = %d, want 403", got)
 	}
-	if got := send(http.MethodPost, "/api/auth/refresh"); got != http.StatusOK {
-		t.Fatalf("POST refresh with extension token = %d, want 200", got)
+	// #1830: the extension renews only from its device secret, never through
+	// the bearer refresh bridge.
+	if got := send(http.MethodPost, "/api/auth/refresh"); got != http.StatusForbidden {
+		t.Fatalf("POST refresh with extension token = %d, want 403", got)
 	}
 
 	// Web tokens keep full access.

@@ -187,12 +187,13 @@ func TestWebRefreshCookieLoginAttributesAndTransportMatrix(t *testing.T) {
 		t.Fatal("mobile login must not set the web refresh cookie")
 	}
 
-	// --- SketchUp login: neither body secret nor web cookie -------------------
-	_, sketchupRaw, sketchupResp := fx.doWithHeaders(t, http.MethodPost, "/api/auth/login", "", map[string]string{
+	// --- SketchUp has no password login (#1830): refused, nothing issued ------
+	sketchupStatus, sketchupRaw, sketchupResp := fx.doWithHeaders(t, http.MethodPost, "/api/auth/login", "", map[string]string{
 		"email": fx.a.admin.email, "password": pilotPassword, "org": fx.a.slug, "transport": "sketchup",
 	}, nil)
-	if findSetCookie(t, sketchupResp) != nil || strings.Contains(string(sketchupRaw), "refresh_token") {
-		t.Fatal("sketchup login must emit neither a web cookie nor a body refresh secret")
+	if sketchupStatus != http.StatusBadRequest || findSetCookie(t, sketchupResp) != nil ||
+		strings.Contains(string(sketchupRaw), "refresh_token") || strings.Contains(string(sketchupRaw), `"token"`) {
+		t.Fatalf("sketchup password login must be refused with no credential: status=%d body=%s", sketchupStatus, sketchupRaw)
 	}
 }
 
