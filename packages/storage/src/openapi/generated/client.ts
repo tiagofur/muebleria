@@ -120,6 +120,8 @@ import type {
   MeResponse,
   MediaAuthorizeRequest,
   MediaAuthorizeResponse,
+  MembershipDeviceDirectory,
+  MembershipDeviceRevokeResponse,
   MembershipMutationResponse,
   MembershipOffboardingPreview,
   MembershipSectorMutationResponse,
@@ -312,6 +314,8 @@ export abstract class GeneratedGraneteApiClient {
   requestMFAStepUp(token: string, body: MFAStepUpRequest, signal?: AbortSignal): Promise<MFAStepUpResponse> { return this.request("POST", "/auth/mfa/step-up", { schema: "MFAStepUpResponse", token, bodySchema: "MFAStepUpRequest", body, signal }); }
   listMembershipSessions(token: string, membershipId: string, signal?: AbortSignal): Promise<SessionDirectory> { return this.request("GET", `/org/memberships/${encodeURIComponent(membershipId)}/sessions`, { schema: "SessionDirectory", token, signal }); }
   revokeMembershipSession(token: string, membershipId: string, sessionId: string, body: RevokeSessionRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<SessionRevokeResponse> { return this.request("POST", `/org/memberships/${encodeURIComponent(membershipId)}/sessions/${encodeURIComponent(sessionId)}/revoke`, { schema: "SessionRevokeResponse", token, bodySchema: "RevokeSessionRequest", body, idempotencyKey: key, signal }); }
+  listMembershipDevices(token: string, membershipId: string, signal?: AbortSignal): Promise<MembershipDeviceDirectory> { return this.request("GET", `/org/memberships/${encodeURIComponent(membershipId)}/devices`, { schema: "MembershipDeviceDirectory", token, signal }); }
+  revokeMembershipDevice(token: string, membershipId: string, deviceId: string, body: RevokeSessionRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<MembershipDeviceRevokeResponse> { return this.request("POST", `/org/memberships/${encodeURIComponent(membershipId)}/devices/${encodeURIComponent(deviceId)}/revoke`, { schema: "MembershipDeviceRevokeResponse", token, bodySchema: "RevokeSessionRequest", body, idempotencyKey: key, signal }); }
   listPlatformUserSessions(token: string, userId: string, signal?: AbortSignal): Promise<SessionDirectory> { return this.request("GET", `/platform/users/${encodeURIComponent(userId)}/sessions`, { schema: "SessionDirectory", token, signal }); }
   revokePlatformUserSession(token: string, userId: string, sessionId: string, body: RevokeSessionRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<SessionRevokeResponse> { return this.request("POST", `/platform/users/${encodeURIComponent(userId)}/sessions/${encodeURIComponent(sessionId)}/revoke`, { schema: "SessionRevokeResponse", token, bodySchema: "RevokeSessionRequest", body, idempotencyKey: key, signal }); }
   authorizeMedia(token: string, body: MediaAuthorizeRequest, signal?: AbortSignal): Promise<MediaAuthorizeResponse> { return this.request("POST", "/media:authorize", { schema: "MediaAuthorizeResponse", token, bodySchema: "MediaAuthorizeRequest", body, signal }); }

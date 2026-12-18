@@ -26,6 +26,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Dominio | Rutas | Handlers | Store | Storage | Prueba focal |
 | --- | --- | --- | --- | --- | --- |
 | Auth/sesiones (SEC-1/2/6/7) | `routes_auth.go` | `auth_session_handlers.go`, `server.go`, `dto_user.go`, `audit.go` | `AuthStore` | `auth*.go`, `session_registry*` | `login_org_test.go`, `session_registry_test.go`, `mfa_test.go` |
+| Dispositivos SketchUp (SEC-6, #1830 M3) | `routes_auth.go`, `routes_org.go` | `devices.go`, `membership_devices.go` | `AuthStore` | `devices.go`, `device_directory.go`; migración 000203 (triggers de revocación) | `devices_test.go`, `storage/device_lifecycle_test.go`, `pilotreadiness/sketchup_bridge_test.go` |
 | Platform/orgs/soporte | `routes_platform.go` | `platform.go` | `OrgStore` | `organizations.go`, `support_sessions.go`, `security_audit.go` | `platform_test.go`, `organization_lifecycle_test.go` |
 | Org team/invitaciones | `routes_org.go` | `orgteam.go` | `OrgStore` | `org_team.go`, `memberships.go` | `orgteam_capabilities_test.go` |
 | Biblioteca/librerías mfg | `routes_library.go` | `manufacturing_library*.go`, `overlay_handlers.go` | `ManufacturingLibraryStore` | `manufacturing_library*.go`, `library_overlay*` | `manufacturing_library_test.go`, `overlay_handlers_test.go` |

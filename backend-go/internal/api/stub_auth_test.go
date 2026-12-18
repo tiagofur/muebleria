@@ -43,6 +43,17 @@ func (s *stubStore) RevokeAuthDevice(ctx context.Context, cmd storage.RevokeDevi
 	return nil
 }
 
+func (s *stubStore) ListMembershipAuthDevices(_ context.Context, _, _, _ string) ([]storage.MembershipDeviceEntry, error) {
+	return s.membershipDevices, nil
+}
+
+func (s *stubStore) RevokeMembershipAuthDevice(_ context.Context, cmd storage.RevokeMembershipDeviceCommand) (*storage.MembershipDeviceRevocation, error) {
+	if s.revokeMembershipDevice != nil {
+		return s.revokeMembershipDevice(cmd)
+	}
+	return nil, storage.ErrDeviceNotFound
+}
+
 // MFA / step-up stubs (#460 SEC-7): the default answers model a user with no
 // factors and no grants so step-up-gated routes fail closed exactly like a
 // fresh account; specific tests override the hooks they need.

@@ -66,6 +66,13 @@ const ExtensionTokenTTL = 30 * 24 * time.Hour
 // extension re-mints from the secret stored in the OS secure storage.
 const SketchUpAccessTokenTTL = 15 * time.Minute
 
+// DeviceIdleTTL bounds an UNUSED device secret (#1830 M3). Every successful
+// token mint refreshes last_seen_at, so a workstation in daily use never
+// expires; a secret nobody presented for this long (a lost laptop, an
+// extension whose local logout left the server row open) can no longer mint
+// and the person enrolls the device again.
+const DeviceIdleTTL = 90 * 24 * time.Hour
+
 // DummyHash is a valid bcrypt hash used only to equalize login timing when the
 // user does not exist (issue #19 account enumeration).
 // Generated once for the fixed string "dummy-password-for-timing".

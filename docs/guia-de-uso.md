@@ -939,8 +939,13 @@ entregar el diseño al taller desde ahí.
 
 ### 8d.1 Insertar el diseño en SketchUp
 
-1. Instalá la extensión Granete (**Extensions → Abrir Granete**) e iniciá
-   sesión con tu cuenta.
+1. Instalá la extensión Granete (**Extensions → Abrir Granete**) y vinculá
+   el equipo: la extensión muestra un código de 6 caracteres que aprobás en
+   la web (**CONFIG → Dispositivos**, te pide confirmar tu identidad). SketchUp
+   no inicia sesión con tu contraseña.
+   - Un equipo que no usa Granete durante **90 días** vence y hay que
+     vincularlo de nuevo. Revocarlo en **Dispositivos** lo desvincula al
+     instante.
 2. Abrí **Biblioteca** en el panel: trae los muebles de tu taller.
 3. Insertá el mueble: el motor dibuja tableros, herrajes y aperturas.
    Cada clic en el modelo coloca **un** mueble y el panel vuelve a la lista
@@ -1208,6 +1213,14 @@ seccionadora, el plan de corte se genera y se descarga para esa máquina.
 ## 11. Administración
 
 - **Usuarios** (solo admin): aprobar registros, asignar roles, desactivar.
+- **Dispositivos de un miembro** (Usuarios → **Dispositivos**): ves los
+  equipos de SketchUp que vinculó, su última actividad y cuándo vencen por
+  inactividad. **Revocar** pide confirmar tu identidad y un motivo; SketchUp
+  deja de funcionar en ese equipo hasta que la persona lo vincule de nuevo.
+  No podés revocar el equipo de alguien que también trabaja en otra
+  organización ni el de un administrador de la plataforma: lo desvincula la
+  persona desde su perfil. **Revocar sesiones** y **Finalizar acceso** (si
+  era su única organización) también desvinculan sus equipos.
 - **Invitar miembro:** con email configurado en el servidor, Granete le manda
   la invitación por correo al colaborador y te lo confirma en pantalla; el
   enlace para copiar por WhatsApp queda igual como respaldo. Sin email

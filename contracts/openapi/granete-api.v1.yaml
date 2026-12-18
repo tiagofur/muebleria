@@ -2360,6 +2360,94 @@
         }
       }
     },
+    "/org/memberships/{membershipId}/devices": {
+      "get": {
+        "operationId": "listMembershipDevices",
+        "summary": "List a member's SketchUp devices",
+        "description": "#1830 M3. Organization admin (team:revoke_sessions). Metadata only; revocable says whether this admin may revoke each device.",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member's devices, open first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipDeviceDirectory"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/org/memberships/{membershipId}/devices/{deviceId}/revoke": {
+      "post": {
+        "operationId": "revokeMembershipDevice",
+        "summary": "Revoke a member's SketchUp device",
+        "description": "#1830 M3. Requires a fresh organization_admin step-up. Revokes the device secret and cuts its live session in one transaction. 403 FORBIDDEN when the device belongs to a platform admin or to someone who still belongs to another organization.",
+        "parameters": [
+          {
+            "name": "membershipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The device is revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MembershipDeviceRevokeResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/platform/users/{userId}/sessions": {
       "get": {
         "operationId": "listPlatformUserSessions",
@@ -13844,7 +13932,8 @@
           "id",
           "client_type",
           "display_name",
-          "created_at"
+          "created_at",
+          "status"
         ],
         "properties": {
           "id": {
@@ -13877,6 +13966,30 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "revoke_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the device was revoked (#1830 M3): owner_revoked, session_revoked, membership_left or the organization admin's reason."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired"
+            ],
+            "description": "#1830 M3: expired means the secret went unused for the idle window and can no longer mint; the person enrolls the device again."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the idle window closes if the secret is not used again (server clock). Null once revoked."
           }
         },
         "additionalProperties": false
@@ -13892,6 +14005,110 @@
             "items": {
               "$ref": "#/components/schemas/AuthDeviceView"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MembershipDeviceView": {
+        "type": "object",
+        "required": [
+          "id",
+          "client_type",
+          "display_name",
+          "created_at",
+          "status",
+          "revocable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "client_type": {
+            "type": "string",
+            "enum": [
+              "sketchup"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_seen_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoke_reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the device was revoked (#1830 M3): owner_revoked, session_revoked, membership_left or the organization admin's reason."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "revoked",
+              "expired"
+            ],
+            "description": "#1830 M3: expired means the secret went unused for the idle window and can no longer mint; the person enrolls the device again."
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the idle window closes if the secret is not used again (server clock). Null once revoked."
+          },
+          "revocable": {
+            "type": "boolean",
+            "description": "Whether the calling admin may revoke it: never a platform admin's device nor one of a person who still belongs to another organization (#1830 M3)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "MembershipDeviceDirectory": {
+        "type": "object",
+        "required": [
+          "devices"
+        ],
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MembershipDeviceView"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MembershipDeviceRevokeResponse": {
+        "type": "object",
+        "required": [
+          "device",
+          "revoked"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/MembershipDeviceView"
+          },
+          "revoked": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
