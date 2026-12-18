@@ -27,6 +27,9 @@ type ProjectStore interface {
 	// transition (#718). Business IDs are server-owned and the surrounding
 	// RequireIdempotency transaction owns commit + replay receipt.
 	BootstrapProjectDesign(ctx context.Context, cmd storage.BootstrapProjectDesignCommand) (*storage.BootstrapProjectDesignResult, error)
+	// LockProjectAggregate (#1832) row-locks the project for the rest of the
+	// request transaction and returns its aggregate_revision.
+	LockProjectAggregate(ctx context.Context, id string) (int64, error)
 	UpdateProject(ctx context.Context, id string, p *domain.Project) error
 	// UpdateProjectWithInlineCustomer is the atomic "editar cotización + nuevo
 	// cliente" transition (#714): row lock + base-view verification, then the

@@ -11,6 +11,7 @@ import type {
 import {
   createSeedWorkspace,
   ProjectInlineUpdateHttpError,
+  ProjectRevisionConflictError,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -2094,5 +2095,32 @@ describe('projectStore — ejecución física (#301)', () => {
     }));
     store.getState().setPartExecutions('proj-phys', doneParts, project.moduleUnits!);
     expect(store.getState().projects[0]!.items[0]?.floorStatus).toBe('edged');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #1832 — stale save
+// ---------------------------------------------------------------------------
+
+describe('projectStore — save refused as stale (#1832)', () => {
+  it('reloads the server copy, keeps it unsaved and tells the user', async () => {
+    const server = makeProject({ name: 'Editado en otra pestaña' });
+    const reloadProject = vi.fn(async () => server);
+    const { deps, savedProjects, toasts } = makeDeps({
+      saveProject: async (p) => {
+        savedProjects.push(p);
+        throw new ProjectRevisionConflictError(p.id);
+      },
+      reloadProject,
+    });
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makeProject()]);
+
+    store.getState().saveCutPlan('proj-1', { sheets: [] } as never);
+    await vi.waitFor(() => expect(reloadProject).toHaveBeenCalledWith('proj-1'));
+    await vi.waitFor(() => expect(store.getState().projects[0]?.name).toBe('Editado en otra pestaña'));
+
+    expect(savedProjects).toHaveLength(1); // the reloaded copy is not re-saved
+    expect(toasts.some((t) => t.type === 'error' && /cambió en el servidor/.test(t.message))).toBe(true);
   });
 });

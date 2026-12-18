@@ -188,9 +188,17 @@ se mantiene abierto para corregirlo sin perder tus cambios.
    "Desde plantilla". Si tu rol no ve costos (vendedor sin el permiso de
    Ajustes), la plantilla no te muestra margen ni MO, y la cotización nueva
    toma los de la plantilla (o, sin plantilla, los defaults del taller): los
-   pone el servidor, no lo que mande la pantalla.
+   pone el servidor, no lo que mande la pantalla. Al guardar, el margen y la
+   MO de la cotización quedan como estaban; si la enviás o aceptás, el precio
+   lo congela el servidor con esos costos.
 5. Estados: **Borrador → Enviar (cotizado) → Aceptar**. Al aceptar se congela
    el diseño para producción.
+   - **Si dos personas editan la misma cotización** (u otra pestaña, o
+     SketchUp agrega muebles): el primero que guarda gana. Al segundo le
+     aparece "La cotización cambió en el servidor…", se carga la versión
+     actual y repite su último cambio sobre ella; nada se pisa en silencio.
+   - La **fecha de instalación** y el **responsable técnico** los fijan
+     ingeniería, producción o gerencia; para el resto se ven en sólo lectura.
 6. **Anticipo y estado comercial** (Herramientas → Ciclo de vida): **Registrar
    anticipo** pide monto (mayor a cero) y, si querés, referencia y nota; el
    **Estado comercial** se elige en su selector. Los dos los registra el

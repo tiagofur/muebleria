@@ -337,6 +337,23 @@ func (s *stubStore) GetProjectByID(context.Context, string) (*domain.Project, er
 	return s.projectReturnedByID, s.projectGetByIDErr
 }
 
+func (s *stubStore) LockProjectAggregate(ctx context.Context, id string) (int64, error) {
+	if s.lockProjectAggregateErr != nil {
+		return 0, s.lockProjectAggregateErr
+	}
+	p, err := s.GetProjectByID(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if p == nil {
+		return 0, errors.New("project not found")
+	}
+	if p.AggregateRevision == 0 {
+		return 1, nil
+	}
+	return p.AggregateRevision, nil
+}
+
 func (s *stubStore) UpdateProject(_ context.Context, _ string, p *domain.Project) error {
 	if s.updateProjectErr != nil {
 		return s.updateProjectErr

@@ -1031,6 +1031,7 @@ export function ProjectsScreen({
         customers={customers}
         workshopSettings={workshopSettings}
         canAssignOwner={canAssignOwner}
+        canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow}
         assignableOwners={assignableOwners}
         showCosts={showCosts}
         canMutate={canMutateCommercialDraft}

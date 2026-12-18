@@ -49,6 +49,8 @@ export interface ProjectModalsContainerProps {
   readonly customers: readonly Customer[];
   readonly workshopSettings?: WorkshopSettings | null;
   readonly canAssignOwner?: boolean;
+  /** #1832 — passes through to ProjectMetaModal. */
+  readonly canUpdateTechnicalWorkflow?: boolean;
   readonly assignableOwners?: readonly {
     readonly id: string;
     readonly name: string;
@@ -167,6 +169,7 @@ export function ProjectModalsContainer({
   customers,
   workshopSettings,
   canAssignOwner,
+  canUpdateTechnicalWorkflow,
   assignableOwners,
   showCosts,
   canMutate,
@@ -243,6 +246,7 @@ export function ProjectModalsContainer({
         canAssignOwner={canAssignOwner ?? false}
         assignableOwners={assignableOwners ?? []}
         showCosts={showCosts ?? false}
+        canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow ?? false}
       />
 
       <ProjectAddItemModal

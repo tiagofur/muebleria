@@ -233,6 +233,14 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 	if liveLineCount != len(usedLines) {
 		return nil, fmt.Errorf("%w: existen líneas comerciales ajenas al working copy exacto", domain.ErrInvalidRevisionSnapshot)
 	}
+	// #1832: new quote lines are aggregate content. Bump the aggregate
+	// revision so a web editor holding the previous version cannot replace
+	// the line set (and drop these lines) with its stale copy.
+	if len(createdLines) > 0 {
+		if _, err := s.db(ctx).Exec(ctx, `UPDATE projects SET aggregate_revision = aggregate_revision + 1, updated_at = CURRENT_TIMESTAMP WHERE id = $1`, cmd.ProjectID); err != nil {
+			return nil, err
+		}
+	}
 
 	// #1263: the design's opening resolves ONCE here — the same engine
 	// resolution the design opening endpoint serves — and its lines join the

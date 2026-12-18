@@ -114,6 +114,7 @@ import {
   breakdownFromApi,
   newIdempotencyKey,
   ProjectInlineUpdateHttpError,
+  ProjectRevisionConflictError,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -287,6 +288,11 @@ export interface ProjectStoreDeps {
   ) => Promise<DeliveryCommitmentOutcome>;
   /** Persists a single project (PUT). */
   readonly saveProject: (project: Project) => Promise<void>;
+  /**
+   * #1832 — reads the authoritative copy of one project after a save was
+   * refused as stale (ProjectRevisionConflictError). Absent in local mode.
+   */
+  readonly reloadProject?: (projectId: string) => Promise<Project | null>;
   /** Deletes a project by id. */
   readonly deleteProject: (projectId: string) => Promise<void>;
   /** Persists a new project template. */
@@ -771,6 +777,7 @@ export function createProjectStore(options: InternalOptions) {
   const persistUpdateProjectWithInlineCustomer =
     options.deps.updateProjectWithInlineCustomer;
   const persistSaveProject = options.deps.saveProject;
+  const reloadProjectFromServer = options.deps.reloadProject;
   const commercialCommands = {
     available: options.deps.canRunCommercialCommands,
     recordDeposit: options.deps.recordProjectDeposit,
@@ -850,6 +857,31 @@ export function createProjectStore(options: InternalOptions) {
   }
 
   /**
+   * #1832 (A4): someone else saved this project after we read it; the server
+   * wrote nothing. Replace the local copy with the server's (a plain set, so
+   * it is not re-saved) and say so — the user repeats the last change on the
+   * current version instead of overwriting it.
+   */
+  function recoverFromRevisionConflict(
+    set: (partial: Partial<ProjectState>) => void,
+    get: () => ProjectState,
+    err: ProjectRevisionConflictError,
+  ): void {
+    toast({ type: 'error', message: err.message });
+    if (!reloadProjectFromServer) return;
+    reloadProjectFromServer(err.projectId)
+      .then((fresh) => {
+        if (!fresh) return;
+        set({
+          projects: get().projects.map((p) => (p.id === fresh.id ? fresh : p)),
+        });
+      })
+      .catch((reloadErr: unknown) => {
+        console.error('Error al recargar la cotización:', reloadErr);
+      });
+  }
+
+  /**
    * Projects updater (reducer style). Saves only projects whose reference
    * changed vs previous list (#15). Replaces App.tsx `patchProjects` wrapper.
    */
@@ -867,6 +899,10 @@ export function createProjectStore(options: InternalOptions) {
     for (const p of nextProjects) {
       if (prevById.get(p.id) !== p) {
         persistSaveProject(p).catch((err: unknown) => {
+          if (err instanceof ProjectRevisionConflictError) {
+            recoverFromRevisionConflict(set, get, err);
+            return;
+          }
           console.error('Error al guardar proyecto:', err);
           // F118 S2: a save that fails because the session ended must expire
           // the session, and must not toast on the login screen after logout.
@@ -1165,6 +1201,10 @@ export function createProjectStore(options: InternalOptions) {
       });
 
       persistSaveProject(updatedProject).catch((err) => {
+        if (err instanceof ProjectRevisionConflictError) {
+          recoverFromRevisionConflict(set, get, err);
+          return;
+        }
         console.error('Error al guardar proyecto:', err);
         toast({
           type: 'error',

@@ -19,7 +19,7 @@ import (
 
 func (s *PostgresStore) ListProjects(ctx context.Context) ([]domain.Project, error) {
 	query := `
-		SELECT id, name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, committed_delivery_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, material_planning, authoring_surface, dev_mode_marked_at, organization_id, sales_organization_id, manufacturing_organization_id, created_at, updated_at
+		SELECT id, name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, committed_delivery_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, material_planning, authoring_surface, dev_mode_marked_at, organization_id, sales_organization_id, manufacturing_organization_id, created_at, updated_at, aggregate_revision
 		FROM projects
 		WHERE organization_id = $1 OR sales_organization_id = $1 OR manufacturing_organization_id = $1
 		ORDER BY updated_at DESC;
@@ -58,7 +58,7 @@ func (s *PostgresStore) ListProjects(ctx context.Context) ([]domain.Project, err
 		var materialPlanning []byte
 		var authoringSurface string
 		var orgID, salesOrgID, mfgOrgID *string
-		err := rows.Scan(&p.ID, &p.Name, &p.CustomerID, &createdBy, &ownerID, &engineerID, &techStatus, &surveyCompletedAt, &installDate, &deliveryDate, &p.Currency, &p.MarginFactor, &p.LaborFixedCost, &p.Status, &commercialStatus, &notes, &kitchenLayout, &planEditSession, &installationChecklist, &nestingImport, &measureDefaults, &engineeringLog, &materialsRelease, &cutPlan, &designRevisions, &approvals, &productionRelease, &changeOrders, &partInstances, &moduleUnits, &materialPlanning, &authoringSurface, &p.DevModeMarkedAt, &orgID, &salesOrgID, &mfgOrgID, &p.CreatedAt, &p.UpdatedAt)
+		err := rows.Scan(&p.ID, &p.Name, &p.CustomerID, &createdBy, &ownerID, &engineerID, &techStatus, &surveyCompletedAt, &installDate, &deliveryDate, &p.Currency, &p.MarginFactor, &p.LaborFixedCost, &p.Status, &commercialStatus, &notes, &kitchenLayout, &planEditSession, &installationChecklist, &nestingImport, &measureDefaults, &engineeringLog, &materialsRelease, &cutPlan, &designRevisions, &approvals, &productionRelease, &changeOrders, &partInstances, &moduleUnits, &materialPlanning, &authoringSurface, &p.DevModeMarkedAt, &orgID, &salesOrgID, &mfgOrgID, &p.CreatedAt, &p.UpdatedAt, &p.AggregateRevision)
 		if err != nil {
 			return nil, err
 		}
@@ -237,18 +237,23 @@ func (s *PostgresStore) loadProjectLevelChoices(ctx context.Context, projectID s
 		FROM project_level_choices
 		WHERE project_id = $1;
 	`
+	// #1832: fail closed. An empty map read from a failed query used to be
+	// round-tripped by the next aggregate PUT, erasing every project default.
 	rows, err := s.db(ctx).Query(ctx, query, projectID)
 	if err != nil {
-		// Table may not exist yet on old DBs mid-migrate — treat as empty.
-		return map[string]string{}, nil
+		return nil, fmt.Errorf("load project level choices: %w", err)
 	}
 	defer rows.Close()
 	out := make(map[string]string)
 	for rows.Next() {
 		var code, choiceID string
-		if err := rows.Scan(&code, &choiceID); err == nil {
-			out[code] = choiceID
+		if err := rows.Scan(&code, &choiceID); err != nil {
+			return nil, fmt.Errorf("scan project level choice: %w", err)
 		}
+		out[code] = choiceID
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate project level choices: %w", err)
 	}
 	return out, nil
 }
@@ -391,23 +396,30 @@ func (s *PostgresStore) loadProjectItems(ctx context.Context, projectID string) 
 		if err != nil {
 			return nil, err
 		}
-		func() {
+		// #1832: a choice row that fails to scan, or a broken iteration,
+		// aborts the read. Returning a partial line here used to let the
+		// next aggregate PUT persist that partial line and erase choices.
+		if err := func() error {
 			defer cRows.Close()
 			items[i].OptionChoices = make(map[string]string)
 			for cRows.Next() {
 				var code, choiceID string
 				var finishID *string
-				if err := cRows.Scan(&code, &choiceID, &finishID); err == nil {
-					items[i].OptionChoices[code] = choiceID
-					if finishID != nil && *finishID != "" {
-						if items[i].OptionFinishes == nil {
-							items[i].OptionFinishes = make(map[string]string)
-						}
-						items[i].OptionFinishes[code] = *finishID
+				if err := cRows.Scan(&code, &choiceID, &finishID); err != nil {
+					return fmt.Errorf("scan project item choice: %w", err)
+				}
+				items[i].OptionChoices[code] = choiceID
+				if finishID != nil && *finishID != "" {
+					if items[i].OptionFinishes == nil {
+						items[i].OptionFinishes = make(map[string]string)
 					}
+					items[i].OptionFinishes[code] = *finishID
 				}
 			}
-		}()
+			return cRows.Err()
+		}(); err != nil {
+			return nil, err
+		}
 	}
 	return items, nil
 }
@@ -536,7 +548,7 @@ func (s *PostgresStore) DigitalThreadContextByProject(ctx context.Context, proje
 
 func (s *PostgresStore) GetProjectByID(ctx context.Context, id string) (*domain.Project, error) {
 	query := `
-			SELECT id, name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, committed_delivery_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, installation, material_planning, quality, costing, site_survey, authoring_surface, dev_mode_marked_at, organization_id, sales_organization_id, manufacturing_organization_id, created_at, updated_at
+			SELECT id, name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, committed_delivery_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, installation, material_planning, quality, costing, site_survey, authoring_surface, dev_mode_marked_at, organization_id, sales_organization_id, manufacturing_organization_id, created_at, updated_at, aggregate_revision
 			FROM projects
 			WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2);
 		`
@@ -571,7 +583,7 @@ func (s *PostgresStore) GetProjectByID(ctx context.Context, id string) (*domain.
 	var siteSurvey []byte
 	var authoringSurface string
 	var orgID, salesOrgID, mfgOrgID *string
-	err := row.Scan(&p.ID, &p.Name, &p.CustomerID, &createdBy, &ownerID, &engineerID, &techStatus, &surveyCompletedAt, &installDate, &deliveryDate, &p.Currency, &p.MarginFactor, &p.LaborFixedCost, &p.Status, &commercialStatus, &notes, &kitchenLayout, &planEditSession, &installationChecklist, &nestingImport, &measureDefaults, &engineeringLog, &materialsRelease, &cutPlan, &designRevisions, &approvals, &productionRelease, &changeOrders, &partInstances, &moduleUnits, &installation, &materialPlanning, &quality, &costing, &siteSurvey, &authoringSurface, &p.DevModeMarkedAt, &orgID, &salesOrgID, &mfgOrgID, &p.CreatedAt, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.Name, &p.CustomerID, &createdBy, &ownerID, &engineerID, &techStatus, &surveyCompletedAt, &installDate, &deliveryDate, &p.Currency, &p.MarginFactor, &p.LaborFixedCost, &p.Status, &commercialStatus, &notes, &kitchenLayout, &planEditSession, &installationChecklist, &nestingImport, &measureDefaults, &engineeringLog, &materialsRelease, &cutPlan, &designRevisions, &approvals, &productionRelease, &changeOrders, &partInstances, &moduleUnits, &installation, &materialPlanning, &quality, &costing, &siteSurvey, &authoringSurface, &p.DevModeMarkedAt, &orgID, &salesOrgID, &mfgOrgID, &p.CreatedAt, &p.UpdatedAt, &p.AggregateRevision)
 	if err != nil {
 		return nil, err
 	}
@@ -902,18 +914,18 @@ func createProjectTx(ctx context.Context, tx pgx.Tx, p *domain.Project) error {
 		query := `
 				INSERT INTO projects (id, name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, authoring_surface, organization_id, sales_organization_id, manufacturing_organization_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
-				RETURNING created_at, updated_at;
+				RETURNING created_at, updated_at, aggregate_revision;
 			`
 		err = tx.QueryRow(ctx, query, p.ID, p.Name, p.CustomerID, createdBy, owner, engineer, techStatus, p.SurveyCompletedAt, nullDateArg(p.InstallationScheduledDate), p.Currency, p.MarginFactor, p.LaborFixedCost, p.Status, commercialStatusArg(p.CommercialStatus), p.Notes, nullKitchenLayout(p.KitchenLayout), nullKitchenLayout(p.PlanEditSession), nullKitchenLayout(p.InstallationChecklist), nullKitchenLayout(p.NestingImport), nullKitchenLayout(p.MeasureDefaults), nullKitchenLayout(p.EngineeringLog), nullKitchenLayout(p.MaterialsRelease), nullKitchenLayout(p.CutPlan), jsonbSliceArg(p.DesignRevisions), jsonbSliceArg(p.Approvals), jsonbStructArg(p.ProductionRelease), jsonbSliceArg(p.ChangeOrders), jsonbSliceArg(p.PartInstances), jsonbSliceArg(p.ModuleUnits), string(domain.NormalizeAuthoringSurface(string(p.AuthoringSurface))), OrgFromCtx(ctx), salesOrg, mfgOrg).
-			Scan(&p.CreatedAt, &p.UpdatedAt)
+			Scan(&p.CreatedAt, &p.UpdatedAt, &p.AggregateRevision)
 	} else {
 		query := `
 				INSERT INTO projects (name, customer_id, created_by, owner_user_id, assigned_engineer_id, technical_status, survey_completed_at, installation_scheduled_date, currency, margin_factor, labor_fixed_cost, status, commercial_status, notes, kitchen_layout, plan_edit_session, installation_checklist, nesting_import, measure_defaults, engineering_log, materials_release, cut_plan, design_revisions, approvals, production_release, change_orders, part_instances, module_units, authoring_surface, organization_id, sales_organization_id, manufacturing_organization_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
-				RETURNING id, created_at, updated_at;
+				RETURNING id, created_at, updated_at, aggregate_revision;
 			`
 		err = tx.QueryRow(ctx, query, p.Name, p.CustomerID, createdBy, owner, engineer, techStatus, p.SurveyCompletedAt, nullDateArg(p.InstallationScheduledDate), p.Currency, p.MarginFactor, p.LaborFixedCost, p.Status, commercialStatusArg(p.CommercialStatus), p.Notes, nullKitchenLayout(p.KitchenLayout), nullKitchenLayout(p.PlanEditSession), nullKitchenLayout(p.InstallationChecklist), nullKitchenLayout(p.NestingImport), nullKitchenLayout(p.MeasureDefaults), nullKitchenLayout(p.EngineeringLog), nullKitchenLayout(p.MaterialsRelease), nullKitchenLayout(p.CutPlan), jsonbSliceArg(p.DesignRevisions), jsonbSliceArg(p.Approvals), jsonbStructArg(p.ProductionRelease), jsonbSliceArg(p.ChangeOrders), jsonbSliceArg(p.PartInstances), jsonbSliceArg(p.ModuleUnits), string(domain.NormalizeAuthoringSurface(string(p.AuthoringSurface))), OrgFromCtx(ctx), salesOrg, mfgOrg).
-			Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
+			Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt, &p.AggregateRevision)
 	}
 	if err != nil {
 		return fmt.Errorf("error creating project: %w", err)
@@ -965,7 +977,7 @@ func (s *PostgresStore) AddProjectItem(ctx context.Context, projectID string, it
 	}
 
 	// Actualizar project updatedAt
-	_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2)`, projectID, OrgFromCtx(ctx))
+	_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = CURRENT_TIMESTAMP, aggregate_revision = aggregate_revision + 1 WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2)`, projectID, OrgFromCtx(ctx))
 	if err != nil {
 		return err
 	}
@@ -998,7 +1010,7 @@ func (s *PostgresStore) RemoveProjectItem(ctx context.Context, projectID string,
 		return err
 	}
 
-	_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2)`, projectID, OrgFromCtx(ctx))
+	_, err = tx.Exec(ctx, `UPDATE projects SET updated_at = CURRENT_TIMESTAMP, aggregate_revision = aggregate_revision + 1 WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2)`, projectID, OrgFromCtx(ctx))
 	if err != nil {
 		return err
 	}
@@ -1018,6 +1030,28 @@ func (s *PostgresStore) UpdateProject(ctx context.Context, id string, p *domain.
 	}
 
 	return tx.Commit(ctx)
+}
+
+// LockProjectAggregate (#1832) takes the row lock the aggregate PUT holds
+// until its request transaction commits, and returns the stored aggregate
+// revision. The handler calls it BEFORE reading the stored project it
+// restores server-owned fields from, so a command that commits in between
+// (a floor scan, a deposit, the technical workflow) cannot be overwritten by
+// a copy read without the lock. Outside a request transaction the lock lasts
+// only for this statement.
+func (s *PostgresStore) LockProjectAggregate(ctx context.Context, id string) (int64, error) {
+	var revision int64
+	err := s.db(ctx).QueryRow(ctx, `
+		SELECT aggregate_revision FROM projects
+		WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2)
+		FOR UPDATE`, id, OrgFromCtx(ctx)).Scan(&revision)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, fmt.Errorf("project not found")
+		}
+		return 0, err
+	}
+	return revision, nil
 }
 
 // ErrProjectConcurrentUpdate means the project's customer assignment moved
@@ -1139,7 +1173,7 @@ func updateProjectTx(ctx context.Context, tx pgx.Tx, id string, p *domain.Projec
 			    owner_user_id = $9, assigned_engineer_id = $10, technical_status = $11, survey_completed_at = $12, installation_scheduled_date = $13,
 			    kitchen_layout = $14, plan_edit_session = $15, installation_checklist = $16, nesting_import = $17, measure_defaults = $18, engineering_log = $19, cut_plan = $20,
 			    design_revisions = $21, approvals = $22, production_release = $23, change_orders = $24, part_instances = $25, module_units = $26,
-			    authoring_surface = $27, updated_at = CURRENT_TIMESTAMP
+			    authoring_surface = $27, updated_at = CURRENT_TIMESTAMP, aggregate_revision = aggregate_revision + 1
 			WHERE id = $28 AND (organization_id = $29 OR sales_organization_id = $29 OR manufacturing_organization_id = $29);
 		`
 	tag, err := tx.Exec(ctx, query, p.Name, p.CustomerID, p.Currency, p.MarginFactor, p.LaborFixedCost, p.Status, commercialStatusArg(p.CommercialStatus), p.Notes, owner, engineer, techStatus, p.SurveyCompletedAt, nullDateArg(p.InstallationScheduledDate), nullKitchenLayout(p.KitchenLayout), nullKitchenLayout(p.PlanEditSession), nullKitchenLayout(p.InstallationChecklist), nullKitchenLayout(p.NestingImport), nullKitchenLayout(p.MeasureDefaults), nullKitchenLayout(p.EngineeringLog), nullKitchenLayout(p.CutPlan), jsonbSliceArg(p.DesignRevisions), jsonbSliceArg(p.Approvals), jsonbStructArg(p.ProductionRelease), jsonbSliceArg(p.ChangeOrders), jsonbSliceArg(p.PartInstances), jsonbSliceArg(p.ModuleUnits), string(domain.NormalizeAuthoringSurface(string(p.AuthoringSurface))), id, OrgFromCtx(ctx))

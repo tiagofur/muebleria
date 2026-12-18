@@ -16,6 +16,9 @@ type updateProjectRequest struct {
 	InlineCustomerName       string     `json:"inline_customer_name,omitempty"`
 	InlineCustomerReplaces   *string    `json:"inline_customer_replaces,omitempty"`
 	ExpectedProjectUpdatedAt *time.Time `json:"expected_project_updated_at,omitempty"`
+	// ExpectedAggregateRevision (#1832) is the aggregate_revision the client
+	// edited. When present a stale value is answered with 412.
+	ExpectedAggregateRevision *int64 `json:"expected_aggregate_revision,omitempty"`
 }
 
 type updateProjectResponse struct {

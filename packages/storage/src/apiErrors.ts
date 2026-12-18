@@ -36,6 +36,21 @@ export class ModuleVersionUnknownError extends Error {
 }
 
 /**
+ * #1832 (A4): the project was saved by someone else (another tab, another
+ * person, SketchUp adding lines) after this session read it. The server
+ * refused the save with 412 and wrote nothing. Recovery: reload the project
+ * and repeat the last change — never resend the stale aggregate.
+ */
+export class ProjectRevisionConflictError extends Error {
+  constructor(readonly projectId: string) {
+    super(
+      'La cotización cambió en el servidor (otra pestaña, otra persona o SketchUp). Se cargó la versión actual: repetí tu último cambio.',
+    );
+    this.name = 'ProjectRevisionConflictError';
+  }
+}
+
+/**
  * #1084 (#443 slice 1): a hardware save was refused BEFORE the wire because
  * this session has no server version for the herraje. Fail-closed — a blind
  * write could clobber a concurrent catalog change. Recovery: reload the
