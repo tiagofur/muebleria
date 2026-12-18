@@ -96,7 +96,7 @@ test.describe.serial('Gate A #462 browser gaps', () => {
     // and still reports success only after the commit.
     await expect(page.getByTestId('step-up-modal')).toBeVisible();
     await expect(page.getByRole('status')).toHaveCount(0);
-    await page.getByLabel(/Código de autenticación/).fill(platformOwnerTotp().next());
+    await page.getByLabel(/Código de autenticación/).fill(await platformOwnerTotp().nextFresh());
     await page.getByRole('button', { name: /Verificar/ }).click();
     await expect(page.getByRole('status')).toHaveText('✓ Organización activa y lista para operar');
     const card = page.getByRole('article').filter({ hasText: 'Gate A Browser Provisioned' });

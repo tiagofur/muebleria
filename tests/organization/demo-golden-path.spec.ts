@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import { expect, test, type Page } from '@playwright/test';
 import { APIWorkspaceRepository, GraneteApiClient } from '@granete/storage';
 import { allowLoggedOutSessionProbe, collectBrowserErrors } from './support/browserErrors';
-import { putWorkingCopyCurrent, required } from './support/api';
+import { gateOwnerSketchupToken, putWorkingCopyCurrent, required } from './support/api';
 
 /**
  * [P0][DEMO] Canonical golden-path regression (#644, test-only) —
@@ -97,12 +97,8 @@ async function loginOwner(): Promise<{ token: string }> {
 }
 
 async function loginExtension(): Promise<{ token: string }> {
-  return new GraneteApiClient(required('ORGANIZATION_API_BASE')).login({
-    email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),
-    password: required('ORGANIZATION_GATE_PASSWORD'),
-    transport: 'sketchup',
-    org: required('ORGANIZATION_GATE_ORG_A_SLUG'),
-  });
+  // #1830: the extension bearer comes from the device flow, never a password.
+  return gateOwnerSketchupToken();
 }
 
 /** Material provenance of one physical unit at one lifecycle surface. */

@@ -251,13 +251,12 @@ func TestSelectOrgKeepsStableSessionID(t *testing.T) {
 // ORIGINAL absolute origin, so the upgrade cannot extend the session.
 func TestRefreshVer4UpgradesToVer5PreservingAbsoluteOrigin(t *testing.T) {
 	server, st := loginTestServer(t)
-	started := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
-	// SEC-4A: the bodyless bearer bridge is the SketchUp/support compatibility
-	// path; the upgrade mechanism is proven with the extension transport.
-	legacy, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", auth.TokenContext{
-		Roles: []string{"vendedor"}, OrgID: "org-1", MembershipID: "u1:org-1",
-		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1, AuthStartedAt: started,
-	}, "unit-test-secret-0123456789abcdef")
+	started := time.Now().UTC().Add(-30 * time.Minute).Truncate(time.Second)
+	// #1830: the bodyless bearer bridge serves support sessions only, so the
+	// upgrade mechanism is proven with a support token.
+	legacy, err := auth.GenerateLegacySupportTokenFrom("u1", "u@example.com", auth.SupportClaims{
+		OrgID: "org-1", SessionID: "support-session-1", OrganizationCredentialVersion: 1,
+	}, started, "unit-test-secret-0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,15 +283,15 @@ func TestRefreshVer4UpgradesToVer5PreservingAbsoluteOrigin(t *testing.T) {
 	if session == nil {
 		t.Fatal("upgraded refresh must register the session")
 	}
-	if want := started.Add(auth.ExtensionTokenTTL); !session.AbsoluteExpiresAt.Equal(want) {
-		t.Fatalf("registry absolute expiry = %s, want original origin + sketchup TTL (%s)", session.AbsoluteExpiresAt, want)
+	if want := started.Add(auth.SupportTokenTTL); !session.AbsoluteExpiresAt.Equal(want) {
+		t.Fatalf("registry absolute expiry = %s, want original origin + support TTL (%s)", session.AbsoluteExpiresAt, want)
 	}
 }
 
-// SEC-4A: the legacy bodyless bearer bridge is restricted to the credential
-// classes without an opaque refresh family (SketchUp/support). A web bearer —
-// ver4 or ver5 — must be denied so web sessions only rotate through the
-// cookie flow.
+// SEC-4A / #1830: the bodyless bearer bridge serves support sessions only. A
+// web bearer — ver4 or ver5 — must be denied so web sessions only rotate
+// through the cookie flow, and a SketchUp bearer must be denied so the
+// extension renews only from its device secret.
 func TestRefreshLegacyBridgeDeniesWebAndMobileBearers(t *testing.T) {
 	server, _ := loginTestServer(t)
 	started := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
@@ -303,7 +302,14 @@ func TestRefreshLegacyBridgeDeniesWebAndMobileBearers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, token := range map[string]string{"ver4 web": legacyWeb} {
+	legacySketchup, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", auth.TokenContext{
+		Roles: []string{"vendedor"}, OrgID: "org-1", MembershipID: "u1:org-1",
+		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1, AuthStartedAt: started,
+	}, "unit-test-secret-0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{"ver4 web": legacyWeb, "ver4 sketchup": legacySketchup} {
 		claims, err := mustAuthority("unit-test-secret-0123456789abcdef").Validate(token)
 		if err != nil {
 			t.Fatalf("validate %s: %v", name, err)

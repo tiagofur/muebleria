@@ -1104,9 +1104,8 @@ type EndSupportSessionResponse struct {
 type LoginTransport string
 
 const (
-	LoginTransportWeb      LoginTransport = "web"
-	LoginTransportMobile   LoginTransport = "mobile"
-	LoginTransportSketchup LoginTransport = "sketchup"
+	LoginTransportWeb    LoginTransport = "web"
+	LoginTransportMobile LoginTransport = "mobile"
 )
 
 type FactoryOrganization struct {

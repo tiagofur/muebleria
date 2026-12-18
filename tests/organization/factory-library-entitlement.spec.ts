@@ -65,7 +65,7 @@ test.describe.serial('Factory Library Entitlement E2E (#1382)', () => {
 
     // #1830: platform provisioning needs a fresh platform_admin step-up of
     // the gate owner, whose factor the global setup enrolled.
-    await client.requestMFAStepUp(adminToken, { scope: 'platform_admin', method: 'totp', code: platformOwnerTotp().next() });
+    await client.requestMFAStepUp(adminToken, { scope: 'platform_admin', method: 'totp', code: await platformOwnerTotp().nextFresh() });
 
     // Provision a standard organization
     const standardResult = await client.provisionOrganization(adminToken, {

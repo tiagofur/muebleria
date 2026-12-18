@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { gateOwnerSketchupToken, required } from './support/api';
 
 /**
  * #1599 — a project created from SketchUp with the library developer mode ON
@@ -11,6 +11,8 @@ import { required } from './support/api';
  */
 
 async function ownerToken(transport: 'sketchup' | 'web'): Promise<string> {
+  // #1830: the extension bearer comes from the device flow, never a password.
+  if (transport === 'sketchup') return (await gateOwnerSketchupToken()).token;
   const client = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
   const owner = await client.login({
     email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),

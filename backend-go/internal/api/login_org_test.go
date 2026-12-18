@@ -553,23 +553,21 @@ func TestSelectOrg_PreservesAbsoluteAuthStart(t *testing.T) {
 func TestRefresh_PreservesAbsoluteAuthStart(t *testing.T) {
 	server, _ := loginTestServer(t)
 	started := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	// SEC-4A: the bodyless bearer bridge is the SketchUp/support compatibility
-	// path; the absolute-origin preservation is proven with that transport.
-	token, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", auth.TokenContext{
-		Roles:                         []string{string(domain.RoleVendedor)},
-		OrgID:                         "org-1",
-		MembershipID:                  "u1:org-1",
-		MembershipCredentialVersion:   1,
-		OrganizationCredentialVersion: 1,
-		AuthStartedAt:                 started,
-	}, server.JWTSecret)
+	// #1830: the bodyless bearer bridge serves support sessions only; the
+	// absolute-origin preservation is proven with a support token.
+	token, err := auth.GenerateLegacySupportTokenFrom("u1", "u@example.com", auth.SupportClaims{
+		OrgID: "org-1", SessionID: "support-session-1", OrganizationCredentialVersion: 1,
+	}, started, server.JWTSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	supportClaims, err := server.tokenAuthority().Validate(token)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/refresh", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	AuthMiddleware(mustAuthority(server.JWTSecret), server.Store)(http.HandlerFunc(server.HandleRefresh)).ServeHTTP(rec, req)
+	server.HandleRefresh(rec, req.WithContext(context.WithValue(req.Context(), UserContextKey, supportClaims)))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
@@ -584,11 +582,8 @@ func TestRefresh_PreservesAbsoluteAuthStart(t *testing.T) {
 	if !claims.AuthStartedAt.Time.Equal(started) {
 		t.Fatalf("auth_started_at = %s, want %s", claims.AuthStartedAt.Time, started)
 	}
-	// #460 SEC-6: the bridge re-mints a SHORT sketchup bearer rolling from
-	// the mint instant (capped by the session absolute bound); the
-	// auth_started_at CLAIM is what must stay preserved, not the expiry.
-	remaining := time.Until(claims.ExpiresAt.Time)
-	if remaining <= 0 || remaining > auth.SketchUpAccessTokenTTL {
-		t.Fatalf("bridge expiry = %s, want a fresh bearer of at most %v (remaining %v)", claims.ExpiresAt.Time, auth.SketchUpAccessTokenTTL, remaining)
+	// The re-minted support bearer never outlives the support origin.
+	if claims.Support == nil || claims.ExpiresAt.Time.After(started.Add(auth.SupportTokenTTL)) {
+		t.Fatalf("bridge must re-mint a support bearer bounded by the origin: support=%v exp=%s", claims.Support, claims.ExpiresAt.Time)
 	}
 }

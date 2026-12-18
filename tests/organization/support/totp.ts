@@ -58,6 +58,16 @@ export class TotpProvider {
     return this.#last;
   }
 
+  /** Like next(), but waits for the next interval instead of throwing when
+   * every counter of the verifier window was already spent. */
+  async nextFresh(): Promise<string> {
+    const current = Math.floor(Date.now() / 30_000);
+    if (Math.max(this.#last + 1, current) > current + 1) {
+      await new Promise((resolve) => setTimeout(resolve, (current + 1) * 30_000 - Date.now() + 1_000));
+    }
+    return this.next();
+  }
+
   next(): string {
     const current = Math.floor(Date.now() / 30_000);
     let candidate = this.#last + 1;

@@ -16,7 +16,6 @@ const transportTestSecret = "transport-test-secret-0123456789ab"
 func TestLoginTransportBoundaryAcceptsCanonicalTransports(t *testing.T) {
 	for _, transport := range []openapi.LoginTransport{
 		openapi.LoginTransportWeb, openapi.LoginTransportMobile,
-		openapi.LoginTransportSketchup,
 	} {
 		t.Run(string(transport), func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(fmt.Sprintf(`{"email":"a@b.test","password":"secret123","transport":%q}`, transport)))

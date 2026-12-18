@@ -189,7 +189,13 @@ func decodeLoginCredentials(w http.ResponseWriter, r *http.Request) (loginCreden
 	}
 	transport := *wire.Transport
 	switch transport {
-	case openapi.LoginTransportWeb, openapi.LoginTransportMobile, openapi.LoginTransportSketchup:
+	case openapi.LoginTransportWeb, openapi.LoginTransportMobile:
+	case "sketchup":
+		// #1830: SketchUp has no password login. The extension pairs through
+		// the device flow and mints its bearer from the device secret, so a
+		// stolen password alone never yields an extension credential.
+		respondWithError(w, http.StatusBadRequest, "SketchUp no inicia sesión con contraseña: vinculá la extensión con el código de dispositivo")
+		return loginCredentials{}, false
 	default:
 		respondWithError(w, http.StatusBadRequest, "invalid auth transport")
 		return loginCredentials{}, false
@@ -606,8 +612,12 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// #1830: the bodyless bearer bridge serves support sessions only. A
+	// SketchUp bearer is never renewed here — the extension mints a new one
+	// from its device secret (/api/auth/devices/token), which a session or
+	// device revocation cuts. Web and mobile rotate their opaque families.
 	transport := authTransportFromClaims(claims)
-	if claims.Support == nil && transport != openapi.AuthTransportSketchup {
+	if claims.Support == nil {
 		respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeRefreshInvalid,
 			"La credencial de renovación no es válida. Iniciá sesión de nuevo.", nil)
 		return
@@ -621,9 +631,8 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Preserve the token kind (extension keeps read-only client + long TTL)
-	// and the live organization scope; the middleware already refreshed the
-	// membership roles into claims.
+	// Preserve the live organization scope; the middleware already refreshed
+	// the membership roles into claims.
 	tc := auth.TokenContext{
 		Roles: claims.Roles, OrgID: claims.OrgID, MembershipID: claims.MembershipID,
 		MembershipCredentialVersion:   claims.MembershipCredentialVersion,
@@ -639,20 +648,10 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 	if tc.SessionID == "" {
 		cmd := storage.CreateAuthSessionCommand{
 			UserID:            u.ID,
-			MembershipID:      tc.MembershipID,
-			OrganizationID:    tc.OrgID,
-			ClientType:        sessionClientType(string(transport)),
-			AbsoluteExpiresAt: claims.AuthStartedAt.Time.Add(auth.TransportSessionTTL(string(transport))),
-			DeviceHint:        sanitizeDeviceHint(r.UserAgent()),
-		}
-		if claims.Support != nil {
-			cmd = storage.CreateAuthSessionCommand{
-				UserID:            u.ID,
-				OrganizationID:    claims.Support.OrgID,
-				SupportSessionID:  claims.Support.SessionID,
-				ClientType:        domain.SessionClientSupport,
-				AbsoluteExpiresAt: claims.AuthStartedAt.Time.Add(auth.SupportTokenTTL),
-			}
+			OrganizationID:    claims.Support.OrgID,
+			SupportSessionID:  claims.Support.SessionID,
+			ClientType:        domain.SessionClientSupport,
+			AbsoluteExpiresAt: claims.AuthStartedAt.Time.Add(auth.SupportTokenTTL),
 		}
 		upgraded, createErr := s.createAuthSession(r.Context(), cmd)
 		if createErr != nil {
@@ -665,12 +664,7 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 		absoluteExpiry = s.authSessionAbsoluteExpiry(r.Context(), claims)
 	}
 
-	var token string
-	if claims.Support != nil {
-		token, err = s.tokenAuthority().IssueSupportTokenFrom(u.ID, u.Email, *claims.Support, claims.AuthStartedAt.Time, tc.SessionID)
-	} else {
-		token, err = s.tokenAuthority().IssueTransportToken(u.ID, u.Email, tc, string(transport))
-	}
+	token, err := s.tokenAuthority().IssueSupportTokenFrom(u.ID, u.Email, *claims.Support, claims.AuthStartedAt.Time, tc.SessionID)
 	if err != nil {
 		respondWithInternalError(w, err, "refresh: generate token")
 		return

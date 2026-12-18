@@ -871,8 +871,9 @@ bounded by the session's absolute expiry, rotated through the same SEC-2A
 family with strict reuse detection, and guarded by the CSRF boundary
 (exact allowed `Origin` + required `X-Granete-CSRF: 1` header) with
 exact-origin credentialed CORS. Web login/refresh/invitation responses carry
-no refresh secret in JSON; mobile keeps the body contract; SketchUp/support
-keep the bodyless bearer bridge, now transport-restricted; a bodyless refresh
+no refresh secret in JSON; mobile keeps the body contract; support keeps the
+bodyless bearer bridge, now transport-restricted, while SketchUp renews only
+from its device secret and has no password login (#1830, ADR-0007 §13); a bodyless refresh
 with neither web cookie nor bearer answers the terminal `REFRESH_INVALID`
 (#1447) instead of falling into the bridge. The React cutover
 is implemented (SEC-4B): the Web access bearer is a 15-minute rolling mint
