@@ -34,7 +34,11 @@ func (s *Server) HandleProjectReconciliation(w http.ResponseWriter, r *http.Requ
 	}
 
 	var payload openapi.ReconcileProjectDesignRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "cuerpo de solicitud inválido", nil)
 		return
 	}

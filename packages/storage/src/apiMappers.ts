@@ -2235,6 +2235,7 @@ function customDimsFromApi(raw: unknown): { customDims?: ProjectItem['customDims
 
 export function projectToApi(p: Project): Record<string, unknown> {
   return {
+    ...(p.sourceTemplateId ? { source_template_id: p.sourceTemplateId } : {}),
     id: p.id,
     name: p.name,
     customer_id: p.customerId,

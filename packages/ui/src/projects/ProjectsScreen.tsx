@@ -214,6 +214,8 @@ export interface ProjectsScreenProps {
   readonly canCaptureSurvey?: boolean;
   readonly canVerifySurvey?: boolean;
   readonly canApproveSurvey?: boolean;
+  /** #1831 — engineer assignment / technical status moves (server-enforced). */
+  readonly canUpdateTechnicalWorkflow?: boolean;
   /** Transversal workspace navigation for the overview panel (OC-091). */
   readonly overviewNav?: ProjectOverviewNav;
   /** F029: project-wide option defaults (empty keys inherit on each line). */
@@ -533,6 +535,7 @@ export function ProjectsScreen({
   canCaptureSurvey = false,
   canVerifySurvey = false,
   canApproveSurvey = false,
+  canUpdateTechnicalWorkflow = false,
   overviewNav,
   onUpdateProjectLevelChoices,
   onUpdateMeasureDefaults,
@@ -895,6 +898,7 @@ export function ProjectsScreen({
           canCaptureSurvey={canCaptureSurvey}
           canVerifySurvey={canVerifySurvey}
           canApproveSurvey={canApproveSurvey}
+          canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow}
           overviewNav={overviewNav}
           onUpdateProjectLevelChoices={onUpdateProjectLevelChoices}
           canMutate={canMutateCommercialDraft}

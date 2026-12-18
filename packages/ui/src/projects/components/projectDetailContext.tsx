@@ -323,6 +323,8 @@ export interface ProjectDetailContextValue {
   readonly canCaptureSurvey?: boolean;
   readonly canVerifySurvey?: boolean;
   readonly canApproveSurvey?: boolean;
+  /** #1831 — engineer assignment / technical status moves. */
+  readonly canUpdateTechnicalWorkflow?: boolean;
   /** Transversal workspace navigation from the overview panel (OC-091). */
   readonly overviewNav?: ProjectOverviewNav;
 

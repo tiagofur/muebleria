@@ -812,6 +812,22 @@ export function roleCanSuperviseFloor(role: string | null | undefined): boolean 
   return role === 'admin' || role === 'gerente_ventas' || role === 'gerente_produccion' || role === 'ingeniero';
 }
 
+/**
+ * #1831 — engineer assignment and technical status of a project (review,
+ * approval for production, workshop, installation). Not vendedor nor almacén.
+ * Parity with Go RoleCanUpdateTechnicalWorkflow through
+ * contracts/fixtures/technicalWorkflowTransitions.contract.json.
+ */
+export function roleCanUpdateTechnicalWorkflow(role: string | null | undefined): boolean {
+  return (
+    role === 'admin' ||
+    role === 'gerente_ventas' ||
+    role === 'gerente_produccion' ||
+    role === 'ingeniero' ||
+    role === 'produccion'
+  );
+}
+
 export function roleCanAppendProjectEvent(
   role: string | null | undefined,
   type: string,

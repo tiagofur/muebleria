@@ -82,3 +82,35 @@ func RedactProjectsList(list []Project) {
 		RedactProjectCosts(&list[i])
 	}
 }
+
+// RedactModuleCosts strips the labor cost of a module template (#1831).
+func RedactModuleCosts(m *Module) {
+	if m == nil {
+		return
+	}
+	m.BaseLaborCost = 0
+}
+
+// RedactModulesList applies RedactModuleCosts to each row.
+func RedactModulesList(list []Module) {
+	for i := range list {
+		RedactModuleCosts(&list[i])
+	}
+}
+
+// RedactProjectTemplateCosts strips margin and fixed labor of a project
+// template (#1831); same fields RedactProjectCosts hides on a project.
+func RedactProjectTemplateCosts(t *ProjectTemplate) {
+	if t == nil {
+		return
+	}
+	t.MarginFactor = 0
+	t.LaborFixedCost = 0
+}
+
+// RedactProjectTemplatesList applies RedactProjectTemplateCosts to each row.
+func RedactProjectTemplatesList(list []ProjectTemplate) {
+	for i := range list {
+		RedactProjectTemplateCosts(&list[i])
+	}
+}

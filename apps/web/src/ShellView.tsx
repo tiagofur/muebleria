@@ -433,6 +433,7 @@ export interface ShellViewCtx {
   readonly canCaptureSurvey: boolean;
   readonly canVerifySurvey: boolean;
   readonly canApproveSurvey: boolean;
+  readonly canUpdateTechnicalWorkflow: boolean;
   readonly overviewNav: ProjectOverviewNav;
   /** #305 — OC-090 exception-first list (owner/manager home). */
   readonly opsExceptions: readonly OpsException[];
@@ -764,6 +765,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     canCaptureSurvey,
     canVerifySurvey,
     canApproveSurvey,
+    canUpdateTechnicalWorkflow,
     overviewNav,
     opsExceptions,
     deliveryRisk,
@@ -2625,6 +2627,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           canCaptureSurvey={canCaptureSurvey}
           canVerifySurvey={canVerifySurvey}
           canApproveSurvey={canApproveSurvey}
+          canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow}
           overviewNav={overviewNav}
           autoPresentId={presentId}
           photos={selectedProjectId ? projectActions.photos[selectedProjectId] : undefined}

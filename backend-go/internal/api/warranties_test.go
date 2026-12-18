@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,18 +15,38 @@ import (
 
 type warrantiesTestStore struct {
 	stubStore
+	projects      map[string]*domain.Project
+	listOwner     string
 	tickets       map[string]*domain.WarrantyTicket
 	photos        map[string][]domain.WarrantyTicketPhoto
 	createdTicket *domain.WarrantyTicket
 	updatedTicket *domain.WarrantyTicket
 }
 
-func (s *warrantiesTestStore) ListWarrantyTickets(_ context.Context, projectID, _, _ string) ([]domain.WarrantyTicket, error) {
+func (s *warrantiesTestStore) GetProjectByID(_ context.Context, id string) (*domain.Project, error) {
+	if p, ok := s.projects[id]; ok {
+		return p, nil
+	}
+	if s.projects == nil {
+		return &domain.Project{ID: id, OwnerUserID: "v-owner", CustomerID: "cust-1"}, nil
+	}
+	return nil, errors.New("project not found")
+}
+
+func (s *warrantiesTestStore) ListWarrantyTickets(_ context.Context, projectID, _, _, ownerUserID string) ([]domain.WarrantyTicket, error) {
+	s.listOwner = ownerUserID
 	var list []domain.WarrantyTicket
 	for _, t := range s.tickets {
-		if projectID == "" || t.ProjectID == projectID {
-			list = append(list, *t)
+		if projectID != "" && t.ProjectID != projectID {
+			continue
 		}
+		if ownerUserID != "" {
+			p, _ := s.GetProjectByID(context.Background(), t.ProjectID)
+			if p == nil || p.OwnerUserID != ownerUserID {
+				continue
+			}
+		}
+		list = append(list, *t)
 	}
 	return list, nil
 }
@@ -75,16 +96,22 @@ func (s *warrantiesTestStore) AddWarrantyTicketPhoto(_ context.Context, photo *d
 	return nil
 }
 
-func (s *warrantiesTestStore) DeleteWarrantyTicketPhoto(_ context.Context, ticketID, photoID string) error {
+func (s *warrantiesTestStore) DeleteWarrantyTicketPhoto(_ context.Context, ticketID, photoID string) (string, error) {
 	photos := s.photos[ticketID]
 	var remaining []domain.WarrantyTicketPhoto
+	mediaFile, found := "", false
 	for _, p := range photos {
 		if p.ID != photoID {
 			remaining = append(remaining, p)
+			continue
 		}
+		mediaFile, found = p.MediaFile, true
+	}
+	if !found {
+		return "", errors.New("warranty ticket photo not found")
 	}
 	s.photos[ticketID] = remaining
-	return nil
+	return mediaFile, nil
 }
 
 func TestHandleWarrantyTickets_CreateAndList(t *testing.T) {
@@ -118,6 +145,7 @@ func TestHandleWarrantyTickets_CreateAndList(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPost, "/api/warranties", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	srv.HandleWarrantyTickets(w, req)
@@ -143,6 +171,7 @@ func TestHandleWarrantyTickets_CreateAndList(t *testing.T) {
 
 	// Now list tickets
 	listReq := httptest.NewRequest(http.MethodGet, "/api/warranties?project_id=proj-100", nil)
+	listReq = withClaims(listReq, "admin-1", "admin")
 	listW := httptest.NewRecorder()
 
 	srv.HandleWarrantyTickets(listW, listReq)
@@ -189,6 +218,7 @@ func TestHandleWarrantyTicketByID_UpdateAndResolve(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodPatch, "/api/warranties/ticket-1", bytes.NewReader(patchBody))
 	req.SetPathValue("id", "ticket-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	srv.HandleWarrantyTicketByID(w, req)
@@ -227,14 +257,15 @@ func TestHandleWarrantyTicketPhotos(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]any{
 		"kind":          "issue_report",
-		"url":           "https://example.com/photo.jpg",
-		"thumbnail_url": "https://example.com/photo_thumb.jpg",
+		"url":           "https://images.example.com/photo.jpg",
+		"thumbnail_url": "https://images.example.com/photo_thumb.jpg",
 		"caption":       "Detalle del rayón",
 	})
 
 	req := httptest.NewRequest(http.MethodPost, "/api/warranties/ticket-1/photos", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.SetPathValue("id", "ticket-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	srv.HandleWarrantyTicketPhotos(w, req)

@@ -116,6 +116,7 @@ describe('InternalCommsPanel', () => {
         assignableOwners={assignableOwners}
         onSendMessage={vi.fn()}
         onUpdateTechnicalWorkflow={onUpdate}
+        canUpdateTechnicalWorkflow
       />,
     );
 
@@ -149,6 +150,26 @@ describe('InternalCommsPanel', () => {
 
 
 
+describe('InternalCommsPanel — technical workflow permission (#1831)', () => {
+  it('shows the technical state read-only when the actor cannot move it', () => {
+    const onUpdate = vi.fn();
+    render(
+      <InternalCommsPanel
+        project={dummyProject}
+        messages={dummyMessages}
+        assignableOwners={assignableOwners}
+        onSendMessage={vi.fn()}
+        onUpdateTechnicalWorkflow={onUpdate}
+      />,
+    );
+    expect(screen.queryByLabelText(/Asignar responsable técnico/i)).toBeNull();
+    expect(screen.getByRole('note').textContent).toMatch(/Solo ingeniería, producción o gerencia/);
+    expect(screen.queryAllByRole('button').filter((b) => b.classList.contains('btn--primary'))).toHaveLength(0);
+    // Messages stay available to everyone who can open the project.
+    expect(screen.getByRole('button', { name: /Enviar Mensaje/i })).toBeTruthy();
+  });
+});
+
 describe('InternalCommsPanel — primary button vocabulary (F111)', () => {
   it('uses global .btn .btn--primary for primary technical transitions', () => {
     render(
@@ -158,6 +179,7 @@ describe('InternalCommsPanel — primary button vocabulary (F111)', () => {
         assignableOwners={assignableOwners}
         onSendMessage={vi.fn()}
         onUpdateTechnicalWorkflow={vi.fn()}
+        canUpdateTechnicalWorkflow
       />,
     );
 

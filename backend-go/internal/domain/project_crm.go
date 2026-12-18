@@ -28,6 +28,10 @@ type ProjectPhoto struct {
 	CreatedBy    string            `json:"created_by,omitempty"`
 	CreatedAt    time.Time         `json:"created_at"`
 	UpdatedAt    time.Time         `json:"updated_at"`
+	// MediaFile is the server-issued file name of an uploaded photo (#1831).
+	// Only the multipart upload sets it and only it drives file deletion;
+	// never serialized, never accepted from a client.
+	MediaFile string `json:"-"`
 }
 
 // ShowcasePhotoItem is a photo enriched with project and customer names for commercial portfolio presentation.
@@ -42,6 +46,9 @@ type ShowcasePhotoItem struct {
 	Caption      string            `json:"caption,omitempty"`
 	IsShowcase   bool              `json:"is_showcase"`
 	CreatedAt    time.Time         `json:"created_at"`
+	// OwnerUserID is the project's portfolio owner, used server-side to hide
+	// other sellers' customer names (#1831). Never serialized.
+	OwnerUserID string `json:"-"`
 }
 
 // TechnicalStatus represents the engineering and production stage of a project.
@@ -146,6 +153,8 @@ type WarrantyTicketPhoto struct {
 	ThumbnailURL string            `json:"thumbnail_url"`
 	Caption      string            `json:"caption,omitempty"`
 	CreatedAt    time.Time         `json:"created_at"`
+	// MediaFile: see ProjectPhoto.MediaFile (#1831).
+	MediaFile string `json:"-"`
 }
 
 // WarrantyTicket is a post-sale warranty or repair ticket.

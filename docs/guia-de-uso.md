@@ -185,7 +185,10 @@ se mantiene abierto para corregirlo sin perder tus cambios.
    opciones; el default del proyecto (botón de opciones de proyecto) baja a
    todas las líneas que no lo pisen.
 4. **Plantillas:** guardá una cotización como plantilla o empezá una nueva
-   "Desde plantilla".
+   "Desde plantilla". Si tu rol no ve costos (vendedor sin el permiso de
+   Ajustes), la plantilla no te muestra margen ni MO, y la cotización nueva
+   toma los de la plantilla (o, sin plantilla, los defaults del taller): los
+   pone el servidor, no lo que mande la pantalla.
 5. Estados: **Borrador → Enviar (cotizado) → Aceptar**. Al aceptar se congela
    el diseño para producción.
 6. **Anticipo y estado comercial** (Herramientas → Ciclo de vida): **Registrar
@@ -1202,6 +1205,30 @@ seccionadora, el plan de corte se genera y se descarga para esa máquina.
 4. Mientras la salida no esté probada en tu máquina, el recuadro dice
    **Candidato — no validado en máquina**. La descarga del PTX y la del pack de
    producción lo repiten. Probá el archivo en la máquina antes de cortar.
+
+### 9.3 Fotos de obra, garantías y comunicación interna — quién puede qué
+
+Todo se ve sólo si podés abrir la obra: los vendedores, en las de su cartera;
+almacén no entra a estas herramientas.
+
+- **Fotos de obra:** las ve quien abre la obra; las suben, editan y borran
+  ventas y administración. Las fotos propias se suben como archivo; un enlace
+  sólo se acepta si es una imagen externa `https://`. Borrar una foto borra
+  únicamente su propio archivo, nunca el de otra pantalla (catálogo, otra
+  obra).
+- **Galería de obras instaladas:** un vendedor ve el nombre del cliente sólo
+  en las obras de su cartera; en las demás, la foto sin cliente.
+- **Garantías:** abren un ticket administración, gerencias y vendedores; el
+  número, el estado inicial ("abierto") y el cliente los pone el servidor
+  desde la obra. Lo editan además los técnicos de producción. Borrar un
+  ticket es de gerencia y queda registrado en la auditoría.
+- **Comunicación interna:** escribe cualquiera que abra la obra; el remitente
+  es siempre tu usuario.
+- **Estado técnico** (responsable técnico y transiciones): lo mueven
+  administración, gerencias, ingeniería y producción, sólo hacia los pasos que
+  ofrece la pantalla. Vendedores lo ven en sólo lectura. **Liberar sin la
+  carga completa** es de supervisión de planta. La fecha de relevamiento la
+  pone el servidor al marcarlo.
 
 ## 10. Vitrina y clientes
 

@@ -44,6 +44,11 @@ export interface InternalCommsPanelProps {
     installationScheduledDate?: string;
     comment?: string;
   }) => Promise<void> | void;
+  /**
+   * #1831 — engineer assignment and technical status moves are server-gated
+   * (not vendedor/almacén). Without it the panel shows the state read-only.
+   */
+  readonly canUpdateTechnicalWorkflow?: boolean;
 }
 
 export function InternalCommsPanel({
@@ -53,6 +58,7 @@ export function InternalCommsPanel({
   currentUserId,
   onSendMessage,
   onUpdateTechnicalWorkflow,
+  canUpdateTechnicalWorkflow = false,
 }: InternalCommsPanelProps) {
   const [activeFilter, setActiveFilter] = useState<'all' | ProjectInternalMessageType>('all');
   const [messageType, setMessageType] = useState<ProjectInternalMessageType>('comment');
@@ -192,7 +198,7 @@ export function InternalCommsPanel({
             </div>
             <div className="internal-comms__role-info">
               <span className="internal-comms__role-label">Responsable Técnico / Ingeniero</span>
-              {assignableOwners.length > 0 ? (
+              {canUpdateTechnicalWorkflow && assignableOwners.length > 0 ? (
                 <select
                   className="internal-comms__role-select"
                   value={project.assignedEngineerId ?? ''}
@@ -238,7 +244,11 @@ export function InternalCommsPanel({
         {/* Workflow Action Transitions */}
         <div className="internal-comms__workflow-actions">
           <span className="internal-comms__role-label">Transiciones de Estado Técnico:</span>
-          {showCommentInputForStatus ? (
+          {!canUpdateTechnicalWorkflow ? (
+            <p className="internal-comms__role-name" role="note">
+              Solo ingeniería, producción o gerencia cambian el estado técnico.
+            </p>
+          ) : showCommentInputForStatus ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
               <input
                 type="text"

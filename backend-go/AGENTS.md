@@ -37,7 +37,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Comercial (quotes) | `routes_commercial.go` | `quote*.go` (api) | `QuoteReleaseStore` | `quote*.go`, `reconciliation` | `quote_lifecycle_test.go`, `quote_requote_test.go` |
 | Releases/ingeniería | `routes_production.go` | `production_release*.go` (api) | `QuoteReleaseStore` | `production_release*.go` | `production_release_test.go`, `production_release_authority_test.go` |
 | Planta (piso/ejecución/MP/calidad/instalación/costing/survey) | `routes_production.go` (`registerManufacturingRoutes`) | `partExecutions.go`, `materialPlanning*`, `jobCosting.go`, etc. | `ProductionActivityStore`, `OperationsStore` | `part_executions*`, `material_planning*`, … | `partExecutions_test.go`, `materialPlanningQuality_test.go`, `jobCosting_test.go` |
-| Compras/almacén/CRM | `routes_operations.go` | `photos.go`, `internal_messages*`, `warranties*`, `purchaseOrders*`, `stock*` | `OperationsStore`, `ProjectWorkflowStore` | archivos homónimos | `purchaseOrders_test.go`, `stock_test.go`, `warranties_test.go` |
+| Compras/almacén/CRM | `routes_operations.go` | `photos.go`, `photo_upload.go`, `internal_messages*`, `warranties*`, `purchaseOrders*`, `stock*`; puerta rol + obra + cartera en `project_access.go` (#1831) | `OperationsStore`, `ProjectWorkflowStore` | archivos homónimos; migración 000204 (`media_file`) | `purchaseOrders_test.go`, `stock_test.go`, `warranties_test.go`, `after_sales_access_test.go`, `storage/photo_media_ownership_test.go`, `pilotreadiness/photo_media_ownership_http_test.go` |
 | Utilidades (plantillas/settings/seed/media) | `routes_workspace.go`, `routes_media.go` | `workspace_handlers.go`, `media*.go` | `SeedSettingsStore` | `workshop_settings*`, `media*`, `seed.go` | `workspace_handlers_test.go`, `media_test.go` |
 
 PTX/máquinas (receiver adapters) y export de packs viven fuera de este mapa
@@ -138,6 +138,12 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
   escribir o usa savepoint (`docs/architecture.md` §9, "Transacción por request").
 - I/O irreversible (archivos, emails) sólo tras el commit: `storage.OnCommit` o el
   outbox, nunca dentro del handler antes de responder.
+- Un archivo de medios se borra sólo por la columna que lo declara propio
+  (`media_file` de las fotos, `storage_key` de artefactos), nunca derivando la
+  ruta de una URL que el cliente pudo mandar (#1831).
+- Un handler que decodifica JSON con su propio mapeo de errores llama a
+  `limitJSONBody` antes y a `bodyTooLarge` en el error (413); `decodeJSONBody`
+  ya lo hace solo.
 - Campos que se ocultan en un GET (costos redactados, manufactura) deben
   restaurarse desde `existing` en el PUT; si no, el round-trip los pisa.
 - Snapshot de deuda abierta: [`docs/history/backend-review-2026-12-17.md`](../docs/history/backend-review-2026-12-17.md).

@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"mime/multipart"
@@ -56,7 +57,7 @@ func (m *photosTestStore) CreateProjectPhoto(_ context.Context, photo *domain.Pr
 	return nil
 }
 
-func (m *photosTestStore) UpdateProjectPhoto(_ context.Context, photoID string, caption string, isShowcase bool, stage domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
+func (m *photosTestStore) UpdateProjectPhoto(_ context.Context, _ string, photoID string, caption string, isShowcase bool, stage domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
 	p := domain.ProjectPhoto{
 		ID:         photoID,
 		ProjectID:  "proj-1",
@@ -70,9 +71,12 @@ func (m *photosTestStore) UpdateProjectPhoto(_ context.Context, photoID string, 
 	return &p, nil
 }
 
-func (m *photosTestStore) DeleteProjectPhoto(_ context.Context, photoID string) error {
+func (m *photosTestStore) DeleteProjectPhoto(_ context.Context, projectID, photoID string) (string, error) {
+	if m.singlePhoto == nil || m.singlePhoto.ID != photoID || m.singlePhoto.ProjectID != projectID {
+		return "", sql.ErrNoRows
+	}
 	m.deletedPhotoID = photoID
-	return nil
+	return m.singlePhoto.MediaFile, nil
 }
 
 func TestProjectPhotos_List(t *testing.T) {
@@ -101,6 +105,7 @@ func TestProjectPhotos_List(t *testing.T) {
 	server := &Server{Store: mockStore}
 	req := httptest.NewRequest(http.MethodGet, "/api/projects/proj-1/photos", nil)
 	req.SetPathValue("id", "proj-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectPhotos(w, req)
@@ -128,7 +133,7 @@ func TestProjectPhotos_UploadJSON(t *testing.T) {
 	server := &Server{Store: mockStore}
 	body := map[string]any{
 		"stage":       "in_workshop",
-		"url":         "https://example.com/photo.jpg",
+		"url":         "https://images.example.com/photo.jpg",
 		"caption":     "Ensamble en banco",
 		"is_showcase": true,
 	}
@@ -137,6 +142,7 @@ func TestProjectPhotos_UploadJSON(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/projects/proj-1/photos", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
 	req.SetPathValue("id", "proj-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectPhotos(w, req)
@@ -178,6 +184,7 @@ func TestProjectPhotos_UploadMultipart(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/projects/proj-1/photos", &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.SetPathValue("id", "proj-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectPhotos(w, req)
@@ -207,6 +214,7 @@ func TestProjectPhotos_PatchAndDelete(t *testing.T) {
 		},
 	}
 
+	mockStore.projectReturnedByID = &domain.Project{ID: "proj-1", Name: "Cocina Demo"}
 	server := &Server{Store: mockStore}
 
 	// 1. PATCH
@@ -218,7 +226,9 @@ func TestProjectPhotos_PatchAndDelete(t *testing.T) {
 	raw, _ := json.Marshal(patchBody)
 	req := httptest.NewRequest(http.MethodPatch, "/api/projects/proj-1/photos/photo-99", bytes.NewReader(raw))
 	req.Header.Set("Content-Type", "application/json")
+	req.SetPathValue("id", "proj-1")
 	req.SetPathValue("photoId", "photo-99")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectPhotoByID(w, req)
@@ -232,7 +242,9 @@ func TestProjectPhotos_PatchAndDelete(t *testing.T) {
 
 	// 2. DELETE
 	delReq := httptest.NewRequest(http.MethodDelete, "/api/projects/proj-1/photos/photo-99", nil)
+	delReq.SetPathValue("id", "proj-1")
 	delReq.SetPathValue("photoId", "photo-99")
+	delReq = withClaims(delReq, "admin-1", "admin")
 	delW := httptest.NewRecorder()
 
 	server.HandleProjectPhotoByID(delW, delReq)
@@ -250,6 +262,7 @@ func TestHandleShowcasePhotos(t *testing.T) {
 	server := &Server{Store: mockStore}
 
 	req := httptest.NewRequest(http.MethodGet, "/api/showcase/photos?only_showcase=true", nil)
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleShowcasePhotos(w, req)

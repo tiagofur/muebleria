@@ -95,6 +95,9 @@ func (s *Server) HandleProjects(w http.ResponseWriter, r *http.Request) {
 		if p.Currency == "" {
 			p.Currency = "MXN"
 		}
+		if !s.applyServerOwnedCreateCosts(w, r, &p, req.SourceTemplateID) {
+			return
+		}
 
 		// #712: "nueva cotización + nuevo cliente" runs as ONE server-side
 		// transaction. The customer id is minted and persisted by the server,
@@ -144,6 +147,9 @@ func (s *Server) HandleProjects(w http.ResponseWriter, r *http.Request) {
 type createProjectRequest struct {
 	domain.Project
 	InlineCustomerName string `json:"inline_customer_name,omitempty"`
+	// SourceTemplateID (#1831) names the template a create-from-template
+	// started from; see applyServerOwnedCreateCosts. Never persisted.
+	SourceTemplateID string `json:"source_template_id,omitempty"`
 }
 
 // createProjectResponse embeds the created project (same flat shape clients

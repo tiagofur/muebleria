@@ -171,6 +171,9 @@ func (s *Server) HandleProjectTemplates(w http.ResponseWriter, r *http.Request) 
 			respondWithInternalError(w, err, "handler")
 			return
 		}
+		if !s.actorCanViewCosts(r) {
+			domain.RedactProjectTemplatesList(list)
+		}
 		respondWithJSON(w, http.StatusOK, list)
 
 	case http.MethodPost:
@@ -223,6 +226,9 @@ func (s *Server) HandleProjectTemplateByID(w http.ResponseWriter, r *http.Reques
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "template not found")
 			return
+		}
+		if !s.actorCanViewCosts(r) {
+			domain.RedactProjectTemplateCosts(t)
 		}
 		respondWithJSON(w, http.StatusOK, t)
 

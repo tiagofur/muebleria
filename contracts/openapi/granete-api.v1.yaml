@@ -22361,7 +22361,8 @@
             "type": "string"
           },
           "base_labor_cost": {
-            "type": "number"
+            "type": "number",
+            "description": "Module labor cost. Read as 0 by an actor without cost visibility (COST-01/02: vendedor/user without VendedorCanViewCosts, almacén) — #1831."
           },
           "width_mm": {
             "type": "integer"

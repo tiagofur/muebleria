@@ -960,13 +960,10 @@ func (f *fixture) createPilotOrg(name, slug, ownerEmail, currency string, margin
 	}
 	o.media.name, o.media.url = mediaName, mediaURL
 
-	var photo struct {
-		ID string `json:"id"`
-	}
-	err = f.request(&photo, http.MethodPost, "/api/projects/"+proj.ID+"/photos", tok, map[string]any{
-		"url": mediaURL, "caption": "fixture photo",
-	}, http.StatusCreated)
-	if err != nil {
+	// #1831: a project photo's own file is attached only by the multipart
+	// upload, which records it in project_photos.media_file (a JSON photo is
+	// an external https image and owns no file).
+	if _, _, err := f.uploadProjectPhotoErr(tok, proj.ID); err != nil {
 		return o, fmt.Errorf("photo %s: %w", slug, err)
 	}
 

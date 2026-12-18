@@ -233,6 +233,7 @@ export interface ProjectDetailViewProps {
   readonly canCaptureSurvey?: boolean;
   readonly canVerifySurvey?: boolean;
   readonly canApproveSurvey?: boolean;
+  readonly canUpdateTechnicalWorkflow?: boolean;
   /** Transversal workspace navigation for the overview panel (OC-091). */
   readonly overviewNav?: ProjectOverviewNav;
   readonly onUpdateProjectLevelChoices?: (
@@ -874,6 +875,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
     canCaptureSurvey = false,
     canVerifySurvey = false,
     canApproveSurvey = false,
+    canUpdateTechnicalWorkflow = false,
     overviewNav,
     onUpdateProjectLevelChoices,
     onRestoreVersion,
@@ -955,6 +957,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
     canCaptureSurvey,
     canVerifySurvey,
     canApproveSurvey,
+    canUpdateTechnicalWorkflow,
     overviewNav,
       exportMenu,
       exportBlockMessage,

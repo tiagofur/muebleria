@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "schemaId": "granete.technicalWorkflowTransitions.v1",
+  "comment": "#1831 — paridad TS↔Go de las transiciones del flujo técnico de una obra. TS: getAvailableTechnicalTransitions (packages/domain/src/crm/technicalWorkflow.ts) decide los botones; Go: AvailableTechnicalTransitions (internal/domain/after_sales_rbac.go) rechaza cualquier otro destino en PATCH /api/projects/{id}/technical-workflow. updateRoles: quién puede mover el flujo (TS roleCanUpdateTechnicalWorkflow ↔ Go RoleCanUpdateTechnicalWorkflow); los demás roles no.",
+  "transitions": {
+    "pending_assignment": [
+      "in_review",
+      "approved_for_production"
+    ],
+    "in_review": [
+      "approved_for_production",
+      "changes_requested"
+    ],
+    "changes_requested": [
+      "in_review",
+      "approved_for_production"
+    ],
+    "approved_for_production": [
+      "in_workshop",
+      "changes_requested"
+    ],
+    "in_workshop": [
+      "ready_to_install",
+      "changes_requested"
+    ],
+    "ready_to_install": [
+      "installed",
+      "in_workshop"
+    ],
+    "installed": [
+      "completed",
+      "ready_to_install"
+    ],
+    "completed": [
+      "installed"
+    ]
+  },
+  "allRoles": [
+    "admin",
+    "user",
+    "vendedor",
+    "gerente_ventas",
+    "gerente_produccion",
+    "ingeniero",
+    "produccion",
+    "almacen"
+  ],
+  "updateRoles": [
+    "admin",
+    "gerente_ventas",
+    "gerente_produccion",
+    "ingeniero",
+    "produccion"
+  ]
+}

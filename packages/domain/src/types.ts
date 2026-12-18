@@ -1649,6 +1649,12 @@ export interface Project {
 
   readonly marginFactor: number;
   readonly laborFixedCost: number;
+  /**
+   * Transient (#1831): the template a new project was created from. Sent only
+   * on create so the server can copy the template's cost fields for an actor
+   * that cannot see costs (their template GET is redacted). Never persisted.
+   */
+  readonly sourceTemplateId?: string;
   readonly status: ProjectStatus;
   /**
    * Commercial outcome status separating commercial pipeline from physical manufacturing (OC-011).
