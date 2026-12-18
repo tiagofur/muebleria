@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -293,13 +294,34 @@ func splitDeviceSecret(raw string) (deviceID, secret string, ok bool) {
 	return deviceID, secret, true
 }
 
-type deviceView struct {
-	ID          string     `json:"id"`
-	ClientType  string     `json:"client_type"`
-	DisplayName string     `json:"display_name"`
-	CreatedAt   time.Time  `json:"created_at"`
-	LastSeenAt  *time.Time `json:"last_seen_at"`
-	RevokedAt   *time.Time `json:"revoked_at"`
+func formatDeviceTime(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	v := t.UTC().Format(time.RFC3339Nano)
+	return &v
+}
+
+// authDeviceView projects a device for its owner or an organization admin.
+// Status and expires_at come from the server clock and auth.DeviceIdleTTL
+// (#1830 M3) so the UI never re-derives the idle window.
+func authDeviceView(id, clientType, displayName string, createdAt time.Time, lastSeenAt, revokedAt *time.Time, revokeReason *string, now time.Time) openapi.AuthDeviceView {
+	idleSince := createdAt
+	if lastSeenAt != nil {
+		idleSince = *lastSeenAt
+	}
+	view := openapi.AuthDeviceView{
+		ID: id, ClientType: clientType, DisplayName: displayName,
+		CreatedAt:  createdAt.UTC().Format(time.RFC3339Nano),
+		LastSeenAt: formatDeviceTime(lastSeenAt), RevokedAt: formatDeviceTime(revokedAt),
+		RevokeReason: revokeReason,
+		Status:       domain.DeviceStatus(revokedAt, idleSince, auth.DeviceIdleTTL, now),
+	}
+	if revokedAt == nil {
+		expires := idleSince.Add(auth.DeviceIdleTTL)
+		view.ExpiresAt = formatDeviceTime(&expires)
+	}
+	return view
 }
 
 // HandleListMyDevices returns the caller's devices. Metadata only: the
@@ -315,14 +337,12 @@ func (s *Server) HandleListMyDevices(w http.ResponseWriter, r *http.Request) {
 		respondWithInternalError(w, err, "device-list")
 		return
 	}
-	views := make([]deviceView, 0, len(devices))
+	now := time.Now()
+	views := make([]openapi.AuthDeviceView, 0, len(devices))
 	for _, d := range devices {
-		views = append(views, deviceView{
-			ID: d.ID, ClientType: d.ClientType, DisplayName: d.DisplayName,
-			CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt, RevokedAt: d.RevokedAt,
-		})
+		views = append(views, authDeviceView(d.ID, d.ClientType, d.DisplayName, d.CreatedAt, d.LastSeenAt, d.RevokedAt, d.RevokeReason, now))
 	}
-	respondWithJSON(w, http.StatusOK, map[string][]deviceView{"devices": views})
+	respondWithJSON(w, http.StatusOK, openapi.AuthDeviceDirectory{Devices: views})
 }
 
 type revokeDeviceRequest struct {

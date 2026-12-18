@@ -28,6 +28,7 @@ import {
 import { EmptyState, Modal, PageHeader, PageLoading, StatusChips } from '../common';
 import { AdminTransferModal, RolePermissionPreview } from './TeamLifecyclePanels';
 import { TeamOffboardingModal } from './TeamOffboardingModal';
+import { MemberDevicesModal, type MemberDevicesTarget } from './MemberDevicesModal';
 import '../catalogs/catalogs.css';
 import './users.css';
 import {
@@ -173,6 +174,7 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
   const [suspendReason, setSuspendReason] = useState('');
   const [revokeSessionsMember, setRevokeSessionsMember] = useState<UserRow | null>(null);
   const [revokeSessionsReason, setRevokeSessionsReason] = useState('');
+  const [devicesMember, setDevicesMember] = useState<MemberDevicesTarget | null>(null);
   const [resetLink, setResetLink] = useState<PasswordResetIssuanceResponse | null>(null);
   const [transferSource, setTransferSource] = useState<UserRow | null>(null);
   const [transferTargetId, setTransferTargetId] = useState('');
@@ -874,6 +876,15 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
                         >
                           Revocar sesiones
                         </button> : null}
+                        {canRevokeSessions ? <button
+                          type="button"
+                          className="btn btn--ghost btn--small"
+                          onClick={() => setDevicesMember({ membership_id: u.membership_id, label: u.name || u.email })}
+                          disabled={isWorking}
+                          aria-label={`Ver dispositivos de SketchUp de ${u.name || u.email}`}
+                        >
+                          Dispositivos
+                        </button> : null}
                         {canRevokeSessions && u.membership_status === 'active' ? <button
                           type="button"
                           className="btn btn--ghost btn--small"
@@ -1127,7 +1138,7 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
         size="sm"
       >
         <div className="users-modal-stack">
-          <p className="users-modal-copy">La persona deberá volver a iniciar sesión en este taller. Indicá el motivo.</p>
+          <p className="users-modal-copy">La persona deberá volver a iniciar sesión en este taller. Si usaba SketchUp con este taller, ese equipo queda desvinculado y tendrá que vincularlo de nuevo. Indicá el motivo.</p>
           <div>
             <label className="label" htmlFor="revoke-sessions-reason">Motivo *</label>
             <textarea id="revoke-sessions-reason" className="input" required value={revokeSessionsReason} onChange={(event) => setRevokeSessionsReason(event.target.value)} />
@@ -1138,6 +1149,15 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
           </div>
         </div>
       </Modal>
+
+      <MemberDevicesModal
+        api={api}
+        token={token}
+        member={devicesMember}
+        runStepUp={(label, action) => stepUp.run('organization_admin', label, action)}
+        onClose={() => setDevicesMember(null)}
+        onRevoked={(name) => showToast(`Dispositivo ${name} revocado`)}
+      />
 
       {/* PASSWORD RESET LINK MODAL (#1178) */}
       <Modal

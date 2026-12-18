@@ -3,19 +3,13 @@ import { CheckCircle, RefreshCw, ShieldCheck, Smartphone } from 'lucide-react';
 import { GraneteApiClient, type AuthDeviceView } from '@granete/storage';
 import { PageHeader, submitBusyLabel } from '../common';
 import { MFAEnrollmentHint, useStepUp } from '../security';
+import { deviceLifecycleDetail, deviceStatusLabel, formatDeviceDate } from './deviceStatus';
 import './settings.css';
 
 export type DevicesScreenProps = {
   readonly baseUrl: string;
   readonly token: string;
 };
-
-function formatWhen(iso: string | null | undefined): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('es-AR', { day: '2-digit', month: 'short', year: 'numeric' });
-}
 
 /** DevicesScreen — #460 SEC-6: approval + directory of the user's own device
  * credentials. Presentational fetches follow the SalesNetworkSection pattern:
@@ -178,7 +172,8 @@ export function DevicesScreen({ baseUrl, token }: DevicesScreenProps): ReactNode
           <p className="settings-hint" style={{ margin: 0 }}>
             Granete utiliza credenciales seguras por dispositivo.
             Nunca compartas estos códigos. Cada instalación de SketchUp requiere su propia aprobación individual y
-            podés revocarla desde esta pantalla en cualquier momento.
+            podés revocarla desde esta pantalla en cualquier momento. Un dispositivo que no se usa durante 90 días
+            vence y hay que vincularlo de nuevo.
           </p>
         </div>
 
@@ -213,21 +208,24 @@ export function DevicesScreen({ baseUrl, token }: DevicesScreenProps): ReactNode
         ) : (
           <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
             {devices.map((device) => {
-              const revoked = device.revoked_at != null;
+              const revoked = device.status === 'revoked';
+              const inactive = device.status !== 'active';
+              const statusLabel = deviceStatusLabel(device);
               return (
                 <li
                   key={device.id}
-                  style={{ padding: 12, border: '1px solid var(--border-subtle)', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 12, opacity: revoked ? 0.7 : 1 }}
+                  style={{ padding: 12, border: '1px solid var(--border-subtle)', borderRadius: 4, display: 'flex', alignItems: 'center', gap: 12, opacity: inactive ? 0.7 : 1 }}
                 >
-                  <Smartphone size={18} color={revoked ? 'var(--text-muted)' : 'var(--brand-600)'} aria-hidden />
+                  <Smartphone size={18} color={inactive ? 'var(--text-muted)' : 'var(--brand-600)'} aria-hidden />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>
                       {device.display_name}
-                      {revoked ? <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> · revocado</span> : null}
+                      {statusLabel ? <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> · {statusLabel}</span> : null}
                     </div>
                     <div className="settings-hint" style={{ margin: 0 }}>
-                      SketchUp · vinculado {formatWhen(device.created_at)} · última actividad {formatWhen(device.last_seen_at)}
+                      SketchUp · vinculado {formatDeviceDate(device.created_at)} · última actividad {formatDeviceDate(device.last_seen_at)}
                     </div>
+                    <div className="settings-hint" style={{ margin: 0 }}>{deviceLifecycleDetail(device)}</div>
                   </div>
                   {revoked ? null : (
                     <button

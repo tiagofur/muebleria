@@ -1385,16 +1385,41 @@ type DeviceTokenResponse struct {
 }
 
 type AuthDeviceView struct {
-	ID          string  `json:"id"`
-	ClientType  string  `json:"client_type"`
-	DisplayName string  `json:"display_name"`
-	CreatedAt   string  `json:"created_at"`
-	LastSeenAt  *string `json:"last_seen_at,omitempty"`
-	RevokedAt   *string `json:"revoked_at,omitempty"`
+	ID           string  `json:"id"`
+	ClientType   string  `json:"client_type"`
+	DisplayName  string  `json:"display_name"`
+	CreatedAt    string  `json:"created_at"`
+	LastSeenAt   *string `json:"last_seen_at,omitempty"`
+	RevokedAt    *string `json:"revoked_at,omitempty"`
+	RevokeReason *string `json:"revoke_reason,omitempty"`
+	Status       string  `json:"status"`
+	ExpiresAt    *string `json:"expires_at,omitempty"`
 }
 
 type AuthDeviceDirectory struct {
 	Devices []AuthDeviceView `json:"devices"`
+}
+
+type MembershipDeviceView struct {
+	ID           string  `json:"id"`
+	ClientType   string  `json:"client_type"`
+	DisplayName  string  `json:"display_name"`
+	CreatedAt    string  `json:"created_at"`
+	LastSeenAt   *string `json:"last_seen_at,omitempty"`
+	RevokedAt    *string `json:"revoked_at,omitempty"`
+	RevokeReason *string `json:"revoke_reason,omitempty"`
+	Status       string  `json:"status"`
+	ExpiresAt    *string `json:"expires_at,omitempty"`
+	Revocable    bool    `json:"revocable"`
+}
+
+type MembershipDeviceDirectory struct {
+	Devices []MembershipDeviceView `json:"devices"`
+}
+
+type MembershipDeviceRevokeResponse struct {
+	Device  MembershipDeviceView `json:"device"`
+	Revoked bool                 `json:"revoked"`
 }
 
 type DeviceRevokeRequest struct {

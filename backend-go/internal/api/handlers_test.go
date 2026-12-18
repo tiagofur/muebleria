@@ -25,6 +25,9 @@ import (
 // instead of silently passing. This mirrors the httptest.ResponseRecorder style
 // of middleware_test.go and avoids any database dependency.
 type stubStore struct {
+	// #1830 M3 organization-admin device directory.
+	membershipDevices      []storage.MembershipDeviceEntry
+	revokeMembershipDevice func(cmd storage.RevokeMembershipDeviceCommand) (*storage.MembershipDeviceRevocation, error)
 	// #1665 plan scene source and the args it was asked for.
 	planSceneSource *storage.PlanSceneSource
 	planSceneErr    error

@@ -13,6 +13,11 @@ func registerOrgRoutes(server *Server, mux *http.ServeMux, authRL, authMW func(h
 	mux.Handle("GET /api/org/memberships/{membershipId}", authMW(http.HandlerFunc(server.HandleOrgTeamMember)))
 	mux.Handle("GET /api/org/team/summary", authMW(http.HandlerFunc(server.HandleOrgTeamSummary)))
 	mux.Handle("GET /api/org/memberships/{membershipId}/sessions", noStoreMiddleware(rejectSessionQueryToken(authMW(http.HandlerFunc(server.HandleListMembershipSessions)))))
+	// #1830 M3: a member's SketchUp devices. Revoking one cuts the device
+	// secret (not just a session), so it takes a fresh organization_admin
+	// step-up like the mass session revocation.
+	mux.Handle("GET /api/org/memberships/{membershipId}/devices", noStoreMiddleware(rejectSessionQueryToken(authMW(http.HandlerFunc(server.HandleListMembershipDevices)))))
+	mux.Handle("POST /api/org/memberships/{membershipId}/devices/{deviceId}/revoke", noStoreMiddleware(rejectSessionQueryToken(authMW(server.RequireStepUp(domain.StepUpScopeOrganizationAdmin, server.RequireIdempotency("org.revoke-membership-device", http.HandlerFunc(server.HandleRevokeMembershipDevice)))))))
 	mux.Handle("POST /api/org/memberships/{membershipId}/sessions/{sessionId}/revoke", noStoreMiddleware(rejectSessionQueryToken(authMW(server.RequireIdempotency("org.revoke-membership-session", http.HandlerFunc(server.HandleRevokeMembershipSession))))))
 	// #460 SEC-7: membership commands that change authority or cut access
 	// wholesale (role changes, admin transfer, offboarding, mass session

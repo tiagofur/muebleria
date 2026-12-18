@@ -17,6 +17,9 @@ type AuthStore interface {
 	ResolveDeviceToken(ctx context.Context, cmd storage.DeviceTokenCommand, execute func(ctx context.Context, result storage.DeviceTokenResult) error) error
 	ListAuthDevicesByUser(ctx context.Context, userID string) ([]domain.AuthDevice, error)
 	RevokeAuthDevice(ctx context.Context, cmd storage.RevokeDeviceCommand) error
+	// Organization-admin device directory (#1830 M3).
+	ListMembershipAuthDevices(ctx context.Context, actorUserID, organizationID, membershipID string) ([]storage.MembershipDeviceEntry, error)
+	RevokeMembershipAuthDevice(ctx context.Context, cmd storage.RevokeMembershipDeviceCommand) (*storage.MembershipDeviceRevocation, error)
 
 	// Auth MFA / step-up (#460 SEC-7)
 	CreateMFAEnrollment(ctx context.Context, cmd storage.CreateMFAEnrollmentCommand) (*domain.MFAFactor, error)

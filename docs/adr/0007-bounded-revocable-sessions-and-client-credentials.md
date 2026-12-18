@@ -507,9 +507,39 @@ The extension already used only the device flow, so no client changes. Test
 harnesses that need an extension bearer obtain it through the same device
 flow (pilot readiness and the browser gate), never through a password.
 
-Whether revoking a SketchUp *session* also revokes its *device* (the next
-`devices/token` call opens a new session today), the device secret's own
-expiry, and an admin view of a member's devices remain open under #1830 (M3).
+### 14. Device lifecycle (#1830 M3)
+
+Because the device secret is the only thing that mints SketchUp bearers,
+every control that cuts SketchUp access cuts the device (migration 000203):
+
+- **Session revocation revokes the device.** A trigger on `auth_sessions`
+  revokes the open device whose `current_session_id` is a SketchUp session
+  that transitions to revoked, whatever the path (own session directory,
+  organization admin, mass membership revocation, platform staff, password
+  reset). Without it the extension would mint a fresh session from its secret
+  on the next call. Web and mobile revocations never touch devices.
+- **Idle expiry.** A secret not presented for `auth.DeviceIdleTTL` (90 days)
+  no longer mints; every successful mint restarts the window. The bound is
+  derived from `last_seen_at`/`created_at`, so no sweeper runs and the row
+  stays listed with `status: expired` and `expires_at`. The person enrolls
+  the device again.
+- **Organization-admin directory.** `GET /api/org/memberships/{id}/devices`
+  and `POST .../devices/{deviceId}/revoke` (capability `team:revoke_sessions`,
+  revocation behind an `organization_admin` step-up, a reason, idempotency and
+  a `device_revoked_by_organization_admin` audit row) go through two narrow
+  SECURITY DEFINER functions; `auth_devices` RLS stays self-or-platform. A
+  device is an identity credential that crosses organizations, so revocation
+  is confined like the admin password reset (#1830 A1): never a platform
+  admin's device, never one of a person who still belongs to another
+  organization. The directory says so per device with `revocable`.
+- **Leaving the last organization.** A trigger on `memberships` revokes the
+  person's open devices when a membership becomes `left` and no other
+  non-left membership remains (platform staff excluded). Suspension is
+  reversible and keeps the device: the live membership re-read already cuts
+  the scoped bearer.
+
+Every device revocation records `revoked_by`, `revoke_reason` and an audit
+event, and cuts the device's live registry session in the same transaction.
 
 ## Alternatives considered
 

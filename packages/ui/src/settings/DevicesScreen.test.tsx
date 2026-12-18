@@ -20,6 +20,8 @@ const device = {
   created_at: '2026-09-01T12:00:00Z',
   last_seen_at: '2026-09-01T14:30:00Z',
   revoked_at: null,
+  status: 'active',
+  expires_at: '2026-11-30T14:30:00Z',
 };
 
 type Responder = (url: string, init?: RequestInit) => Response;
@@ -96,7 +98,7 @@ describe('DevicesScreen (#460 SEC-6)', () => {
 
   it('revokes an active device and keeps revoked ones visible without a second action', async () => {
     const user = userEvent.setup();
-    const revokedDevice = { ...device, revoked_at: '2026-09-01T15:00:00Z' };
+    const revokedDevice = { ...device, revoked_at: '2026-09-01T15:00:00Z', status: 'revoked', expires_at: null, revoke_reason: 'owner_revoked' };
     let revoked = false;
     stubFetch((url, init) => {
       if (url.endsWith('/auth/devices/revoke')) {
@@ -113,8 +115,20 @@ describe('DevicesScreen (#460 SEC-6)', () => {
     render(<DevicesScreen baseUrl="http://test" token="token-1" />);
 
     await user.click(await screen.findByRole('button', { name: /Revocar/i }));
-    expect(await screen.findByText(/revocado/i)).toBeTruthy();
+    expect(await screen.findByText(/Revocado el .* desde el perfil de la persona/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Revocar/i })).toBeNull();
+  });
+
+  it('words the server-owned idle lifecycle: expiry date for active, re-pair hint for expired (#1830 M3)', async () => {
+    const expiredDevice = { ...device, id: '10000000-0000-0000-0000-000000000002', display_name: 'PC vieja', status: 'expired' };
+    stubFetch((url) => {
+      if (url.endsWith('/auth/devices')) return jsonResponse({ devices: [device, expiredDevice] });
+      return jsonResponse({}, 500);
+    });
+    render(<DevicesScreen baseUrl="http://test" token="token-1" />);
+    expect(await screen.findByText(/Vence por inactividad el/)).toBeTruthy();
+    expect(screen.getByText(/vencido por inactividad/)).toBeTruthy();
+    expect(screen.getByText(/hay que vincularlo de nuevo desde SketchUp/)).toBeTruthy();
   });
 
   it('surfaces a load failure instead of presenting an empty directory', async () => {

@@ -23,7 +23,7 @@ var (
 	ErrDeviceRevoked      = errors.New("device revoked")
 )
 
-const deviceColumns = `id, user_id, client_type, display_name, credential_hash, current_session_id, last_seen_at, revoked_at, credential_version, metadata, created_at, updated_at, version`
+const deviceColumns = `id, user_id, client_type, display_name, credential_hash, current_session_id, last_seen_at, revoked_at, revoke_reason, credential_version, metadata, created_at, updated_at, version`
 const enrollmentColumns = `id, code, user_id, client_type, display_name, status, expires_at, created_at, updated_at, version`
 
 // DeviceEnrollmentCommand creates an anonymous pending enrollment. There is
@@ -102,7 +102,7 @@ type RevokeDeviceCommand struct {
 func scanAuthDevice(row pgx.Row) (*domain.AuthDevice, error) {
 	var d domain.AuthDevice
 	if err := row.Scan(&d.ID, &d.UserID, &d.ClientType, &d.DisplayName, &d.CredentialHash,
-		&d.CurrentSessionID, &d.LastSeenAt, &d.RevokedAt, &d.CredentialVersion, &d.Metadata,
+		&d.CurrentSessionID, &d.LastSeenAt, &d.RevokedAt, &d.RevokeReason, &d.CredentialVersion, &d.Metadata,
 		&d.CreatedAt, &d.UpdatedAt, &d.Version); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeviceNotFound
@@ -351,8 +351,14 @@ func (s *PostgresStore) ResolveDeviceToken(ctx context.Context, cmd DeviceTokenC
 		if _, err := tx.Exec(txCtx, `SELECT set_config('app.device_secret_hash', $1, true)`, hex.EncodeToString(hash[:])); err != nil {
 			return fmt.Errorf("set device secret scope: %w", err)
 		}
+		// #1830 M3: a secret unused for auth.DeviceIdleTTL no longer mints.
+		// The row stays open (and listed as expired); re-enrollment issues a
+		// new device.
 		device, err := scanAuthDevice(s.db(txCtx).QueryRow(txCtx,
-			`SELECT `+deviceColumns+` FROM auth_devices WHERE id = $1::uuid AND revoked_at IS NULL`, cmd.DeviceID))
+			`SELECT `+deviceColumns+` FROM auth_devices
+			 WHERE id = $1::uuid AND revoked_at IS NULL
+			   AND COALESCE(last_seen_at, created_at) > NOW() - make_interval(secs => $2)`,
+			cmd.DeviceID, auth.DeviceIdleTTL.Seconds()))
 		if err != nil {
 			return err
 		}
@@ -516,7 +522,8 @@ func (s *PostgresStore) RevokeAuthDevice(ctx context.Context, cmd RevokeDeviceCo
 	return s.WithinTenantTx(ctx, TenantActor{UserID: cmd.OwnerUser}, func(txCtx context.Context) error {
 		revoked, err := s.db(txCtx).Exec(txCtx, `
 			UPDATE auth_devices
-			SET revoked_at = NOW(), updated_at = NOW(), version = version + 1
+			SET revoked_at = NOW(), revoked_by = $2::uuid, revoke_reason = 'owner_revoked',
+				updated_at = NOW(), version = version + 1
 			WHERE id = $1::uuid AND user_id = $2::uuid AND revoked_at IS NULL`,
 			cmd.DeviceID, cmd.OwnerUser)
 		if err != nil {
