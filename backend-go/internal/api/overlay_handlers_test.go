@@ -924,7 +924,7 @@ func TestHandleResolveLibraryOverlayConflict(t *testing.T) {
 		OrganizationID: orgA,
 		LibraryID:      uuid.New(),
 		BaseReleaseID:  oldRelID,
-		Status:         "pending_review",
+		Status:         "rebase_conflict",
 		Overrides:      json.RawMessage(`{"parameters.panelThickness": 18.0}`),
 	}
 

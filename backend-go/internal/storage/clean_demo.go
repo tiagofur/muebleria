@@ -12,9 +12,10 @@ import (
 // existe para recuperar bases de prueba —o cualquier instalación— donde el
 // seed corrió y ya no se quiere esa basura.
 //
-// Identificación: por códigos/nombres EXACTOS del seed. Los clones de
-// catálogo (CloneCatalog) preservan los códigos, así que la limpieza también
-// funciona por-org tras clonar.
+// Identificación: el catálogo por códigos EXACTOS del seed (los clones de
+// catálogo con CloneCatalog preservan los códigos, así que la limpieza también
+// funciona por-org tras clonar); la obra, los clientes y la plantilla demo por
+// el id que les dio el seed (#1833 M12), nunca por nombre.
 //
 // Seguridad:
 //   - dry-run por defecto: todo corre en una transacción que se revierte;
@@ -26,10 +27,27 @@ import (
 // Deben reflejar internal/storage/seed.go. TestCleanDemoData pinea esta
 // lista contra el seed real: el ciclo seed→clean→seed debe dejar la base
 // como si el seed nunca hubiera corrido.
+// #1833 M12: obras, clientes y plantillas demo se identifican por el id que
+// les da el seed (SeededIDForOrg, más el id fijo histórico de antes de #964),
+// nunca por nombre: una obra real de un cliente que se llame "Cliente Demo"
+// no es demo.
+func demoSeedRowIDs(orgID string, fixed ...string) []string {
+	ids := make([]string, 0, 2*len(fixed))
+	for _, f := range fixed {
+		ids = append(ids, SeededIDForOrg(orgID, f), f)
+	}
+	return ids
+}
+
+// DemoSeedProjectIDs are the ids the demo seed gives its project in orgID.
+func DemoSeedProjectIDs(orgID string) []string { return demoSeedRowIDs(orgID, seedProj) }
+
+// DemoSeedCustomerIDs are the ids the demo seed gives its customers in orgID.
+func DemoSeedCustomerIDs(orgID string) []string {
+	return demoSeedRowIDs(orgID, seedCustPlantilla1, seedCustPlantilla2)
+}
+
 var (
-	demoCustomerNames  = []string{"Cliente Plantilla", "Cliente Demo"}
-	demoProjectName    = "Demo plantilla"
-	demoTemplateName   = "Cocina estándar 3 m"
 	demoModuleCodes    = []string{"MOD-GAB-01", "MOD-CAJ-01", "MOD-COMP-001", "MOD-BAJO-ZOCLO-600", "MOD-BAJO-PERFIL-600", "MOD-DES-001"}
 	demoStructureCodes = []string{"EST-COMP-600", "EST-GAB-01", "EST-DES-600"}
 	demoComponentCodes = []string{
@@ -113,10 +131,8 @@ func (s *PostgresStore) CleanDemoData(ctx context.Context, orgID string, apply b
 	demoProjectIDs := []string{}
 	rows, err := tx.Query(ctx, `
 		SELECT id FROM projects
-		WHERE organization_id = $1
-		  AND (name = $2 OR customer_id IN (
-		      SELECT id FROM customers WHERE organization_id = $1 AND name = ANY($3)))`,
-		orgID, demoProjectName, demoCustomerNames)
+		WHERE organization_id = $1 AND id::text = ANY($2)`,
+		orgID, DemoSeedProjectIDs(orgID))
 	if err != nil {
 		return nil, fmt.Errorf("clean demo: demo projects: %w", err)
 	}
@@ -138,7 +154,7 @@ func (s *PostgresStore) CleanDemoData(ctx context.Context, orgID string, apply b
 		}
 	}
 	if err := del("project_templates",
-		`DELETE FROM project_templates WHERE organization_id = $1 AND name = $2`, orgID, demoTemplateName); err != nil {
+		`DELETE FROM project_templates WHERE organization_id = $1 AND id::text = ANY($2)`, orgID, demoSeedRowIDs(orgID, seedProjectTemplate)); err != nil {
 		return nil, err
 	}
 
@@ -309,9 +325,9 @@ func (s *PostgresStore) CleanDemoData(ctx context.Context, orgID string, apply b
 	// --- 8. Clientes demo (último: sin obras sobrevivientes que los usen) ---
 	if err := del("customers", `
 		DELETE FROM customers c
-		WHERE c.organization_id = $1 AND c.name = ANY($2)
+		WHERE c.organization_id = $1 AND c.id::text = ANY($2)
 		  AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.customer_id = c.id)`,
-		orgID, demoCustomerNames); err != nil {
+		orgID, DemoSeedCustomerIDs(orgID)); err != nil {
 		return nil, err
 	}
 

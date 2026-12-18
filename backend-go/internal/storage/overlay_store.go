@@ -245,11 +245,36 @@ func (s *PostgresStore) overlayWriteZeroRows(ctx context.Context, id uuid.UUID) 
 	return ErrVersionConflict
 }
 
-// UpdateOverlayStatus updates the status of an overlay.
+// LockOverlayForUpdate reads an overlay and row-locks it until the request
+// commits (#1833 M4). The rebase and the conflict resolution read the
+// overrides they merge under this lock, so a concurrent overrides write
+// either lands first (and is merged) or waits and then loses on the version
+// the rebase bumps.
+func (s *PostgresStore) LockOverlayForUpdate(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error) {
+	const query = `
+		SELECT id, organization_id, library_id, base_release_id, status, overrides, custom_resource_ids, version, policy_draft, created_at, updated_at
+		FROM library_overlays
+		WHERE id = $1
+		FOR UPDATE`
+
+	overlay, err := scanOverlay(s.db(ctx).QueryRow(ctx, query, id))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrOverlayNotFound
+		}
+		return nil, fmt.Errorf("lock overlay %s: %w", id, err)
+	}
+	return overlay, nil
+}
+
+// UpdateOverlayStatus updates the status of an overlay. Like every overlay
+// write it bumps the version (#1833 M4): a client holding the version from
+// before a rebase must not overwrite what the rebase decided.
 func (s *PostgresStore) UpdateOverlayStatus(ctx context.Context, id uuid.UUID, status string) error {
 	const query = `
 		UPDATE library_overlays
 		SET status = $2,
+		    version = version + 1,
 		    updated_at = NOW()
 		WHERE id = $1`
 
@@ -263,7 +288,8 @@ func (s *PostgresStore) UpdateOverlayStatus(ctx context.Context, id uuid.UUID, s
 	return nil
 }
 
-// UpdateOverlayBaseRelease atomically updates the base release and overrides following a rebase.
+// UpdateOverlayBaseRelease atomically updates the base release and overrides
+// following a rebase, and bumps the version (#1833 M4).
 func (s *PostgresStore) UpdateOverlayBaseRelease(
 	ctx context.Context,
 	id uuid.UUID,
@@ -280,6 +306,7 @@ func (s *PostgresStore) UpdateOverlayBaseRelease(
 		SET base_release_id = $2,
 		    overrides = $3,
 		    status = $4,
+		    version = version + 1,
 		    updated_at = NOW()
 		WHERE id = $1`
 
@@ -398,6 +425,44 @@ func (s *PostgresStore) ListOverlayConflicts(
 		return nil, fmt.Errorf("iterate overlay conflicts: %w", err)
 	}
 
+	return conflicts, nil
+}
+
+// ListResolvedConflictBatch returns the resolved conflicts recorded by the
+// SAME rebase as the given conflict (#1833 A6). One rebase stores its batch
+// in one transaction, so the batch shares overlay, base pair and created_at
+// (NOW() is fixed per transaction). Conflicts resolved in earlier rebases
+// stay in the table as history and must never be re-applied.
+func (s *PostgresStore) ListResolvedConflictBatch(ctx context.Context, conflict domain.LibraryOverlayConflict) ([]domain.LibraryOverlayConflict, error) {
+	const query = `
+		SELECT id, overlay_id, organization_id, old_base_release_id, new_base_release_id,
+		       conflict_type, path, old_base_value, new_base_value, custom_value,
+		       status, resolution_action, resolved_value, resolved_by, resolved_at, created_at
+		FROM library_overlay_conflicts
+		WHERE overlay_id = $1
+		  AND old_base_release_id = $2
+		  AND new_base_release_id = $3
+		  AND created_at = $4
+		  AND status = 'resolved'
+		ORDER BY created_at ASC, path ASC`
+
+	rows, err := s.db(ctx).Query(ctx, query, conflict.OverlayID, conflict.OldBaseReleaseID, conflict.NewBaseReleaseID, conflict.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("list resolved conflict batch for %s: %w", conflict.OverlayID, err)
+	}
+	defer rows.Close()
+
+	var conflicts []domain.LibraryOverlayConflict
+	for rows.Next() {
+		c, err := scanOverlayConflict(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan overlay conflict: %w", err)
+		}
+		conflicts = append(conflicts, *c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate overlay conflicts: %w", err)
+	}
 	return conflicts, nil
 }
 

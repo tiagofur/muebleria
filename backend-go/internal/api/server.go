@@ -57,6 +57,9 @@ type Server struct {
 	// behind GRANETE_DEV_LOG_PASSWORD_RESET_LINK, which config refuses to
 	// combine with GRANETE_ENV=production.
 	DevLogPasswordResetLink bool
+	// Production mirrors GRANETE_ENV=production (#1833 M12): demo-only
+	// endpoints such as POST /api/seed refuse to run in a real deployment.
+	Production bool
 	// EmailDelivery is set when SMTP is configured (#1646): reset links and
 	// invitations are enqueued in the email outbox, in the same transaction
 	// that mints their credential. Nil = not configured (the responses say

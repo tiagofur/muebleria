@@ -223,18 +223,22 @@ func (s *PostgresStore) EnableMFAFactor(ctx context.Context, cmd EnableMFAFactor
 		// transaction: the error above rolled it back (or will roll the
 		// ambient one back on 5xx), so an in-transaction insert would be
 		// lost. Without an ambient transaction this opens its own scope and
-		// commits; with one it joins the caller's (the HTTP path commits 4xx
-		// responses, so the record persists either way).
-		if auditErr := s.InsertSecurityAuditEvent(ctx, SecurityAuditEvent{
-			EventType:   "mfa_verification_failed",
-			ActorUserID: cmd.UserID,
-			IP:          cmd.IP,
-			Details: map[string]interface{}{
-				"purpose":    "enroll_verify",
-				"reason":     failReason,
-				"factor_id":  cmd.FactorID,
-				"request_id": cmd.RequestID,
-			},
+		// commits; with one it joins the caller's. #1833: the HTTP path
+		// rolls a refused (4xx) request back, so the audit is queued as
+		// failure evidence and written after that rollback.
+		evidenceCtx := WithTenantActorCtx(ctx, TenantActor{UserID: cmd.UserID})
+		if auditErr := RecordFailureEvidence(evidenceCtx, func(ctx context.Context) error {
+			return s.InsertSecurityAuditEvent(ctx, SecurityAuditEvent{
+				EventType:   "mfa_verification_failed",
+				ActorUserID: cmd.UserID,
+				IP:          cmd.IP,
+				Details: map[string]interface{}{
+					"purpose":    "enroll_verify",
+					"reason":     failReason,
+					"factor_id":  cmd.FactorID,
+					"request_id": cmd.RequestID,
+				},
+			})
 		}); auditErr != nil {
 			return nil, auditErr
 		}
@@ -486,19 +490,22 @@ func (s *PostgresStore) VerifyMFAStepUp(ctx context.Context, cmd MFAStepUpComman
 		// Failure audits must SURVIVE the rolled-back verification
 		// transaction (review blocker: an in-transaction insert disappears
 		// with the rollback). Written outside the verification scope: it
-		// commits on its own or joins the caller's ambient transaction (the
-		// HTTP path commits 4xx responses).
-		if auditErr := s.InsertSecurityAuditEvent(ctx, SecurityAuditEvent{
-			EventType:   "step_up_failed",
-			ActorUserID: cmd.UserID,
-			IP:          cmd.IP,
-			Details: map[string]interface{}{
-				"session_id": cmd.SessionID,
-				"scope":      cmd.Scope,
-				"method":     cmd.Method,
-				"reason":     failReason,
-				"request_id": cmd.RequestID,
-			},
+		// commits on its own or, inside an HTTP request, is queued as failure
+		// evidence written after the refused request rolls back (#1833).
+		evidenceCtx := WithTenantActorCtx(ctx, TenantActor{UserID: cmd.UserID})
+		if auditErr := RecordFailureEvidence(evidenceCtx, func(ctx context.Context) error {
+			return s.InsertSecurityAuditEvent(ctx, SecurityAuditEvent{
+				EventType:   "step_up_failed",
+				ActorUserID: cmd.UserID,
+				IP:          cmd.IP,
+				Details: map[string]interface{}{
+					"session_id": cmd.SessionID,
+					"scope":      cmd.Scope,
+					"method":     cmd.Method,
+					"reason":     failReason,
+					"request_id": cmd.RequestID,
+				},
+			})
 		}); auditErr != nil {
 			return nil, auditErr
 		}

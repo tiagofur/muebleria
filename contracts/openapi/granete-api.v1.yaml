@@ -7227,6 +7227,9 @@
           },
           "404": {
             "description": "Overlay or target release not found"
+          },
+          "422": {
+            "$ref": "#/components/responses/ApiError"
           }
         }
       }
@@ -7343,6 +7346,9 @@
           },
           "404": {
             "description": "Overlay or conflict not found"
+          },
+          "409": {
+            "$ref": "#/components/responses/ApiError"
           }
         }
       }

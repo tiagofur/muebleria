@@ -17,6 +17,14 @@ import (
 // HandleSeed populates the database with plantilla fixture data.
 // Idempotent: skips if materials already exist.
 func (s *Server) HandleSeed(w http.ResponseWriter, r *http.Request) {
+	// #1833 M12: demo data never enters a production deployment through
+	// the API. Seeding a real installation is an explicit operator step
+	// (cmd/admin seed), not something an admin button can do.
+	if s.Production {
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeForbidden,
+			"el seed demo no está disponible en producción", nil)
+		return
+	}
 	if !requirePermission(w, domain.AnyRole(actorRoles(claimsFromRequest(r)), domain.RoleCanMutateModules), "solo administradores") {
 		return
 	}

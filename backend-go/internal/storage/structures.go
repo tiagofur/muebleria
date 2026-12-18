@@ -530,8 +530,9 @@ func (s *PostgresStore) UpdateStructure(ctx context.Context, id string, expected
 		return fmt.Errorf("error updating structure: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
-		// El rollback de la tx descarta el snapshot de revisión insertado:
-		// un write stale no deja revisiones huérfanas.
+		// El 412 lo revierte el savepoint del request (#1833: antes la tx
+		// del request confirmaba los 4xx y el snapshot quedaba huérfano);
+		// fuera de un request, el Rollback diferido de esta tx.
 		return s.disambiguateRowNotFound(ctx, "structures", id, fmt.Errorf("structure not found"))
 	}
 

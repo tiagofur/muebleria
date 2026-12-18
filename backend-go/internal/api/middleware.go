@@ -164,7 +164,15 @@ func AuthMiddleware(tokens *auth.Authority, users MembershipLookup) func(http.Ha
 			}
 			if runner, ok := users.(tenantTransactionRunner); ok {
 				buffer := &captureWriter{header: make(http.Header)}
-				err := runner.WithinTenantTx(r.Context(), actor, func(ctx context.Context) error {
+				err := runner.WithinTenantTx(r.Context(), actor, func(txCtx context.Context) error {
+					// #1833 A5: a savepoint between the tenant set-up and
+					// the handler. A refusal (4xx) rolls the handler's
+					// writes back to it; only queued failure evidence and an
+					// idempotent command's own receipt survive.
+					ctx, err := storage.BeginRequestScope(txCtx)
+					if err != nil {
+						return err
+					}
 					serveAuthenticatedRequest(buffer, r.WithContext(ctx), next, users, claims, actor)
 					if buffer.status >= http.StatusInternalServerError && !buffer.commitFailureAudit {
 						if requestCanceledByClient(r) {
@@ -184,7 +192,8 @@ func AuthMiddleware(tokens *auth.Authority, users MembershipLookup) func(http.Ha
 							"request_id", RequestIDFromContext(r.Context()))
 						return errTenantHandlerFailure
 					}
-					return nil
+					refused := buffer.status >= http.StatusBadRequest && !buffer.commitFailureAudit
+					return storage.FinishRequestScope(ctx, refused)
 				})
 				if err != nil {
 					// #1645: the client abandoned the request (its fetch was

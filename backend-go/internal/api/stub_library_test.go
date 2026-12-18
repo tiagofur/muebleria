@@ -260,6 +260,22 @@ func (s *stubStore) ReplaceOverlayPendingConflicts(_ context.Context, overlayID 
 	return nil
 }
 
+func (s *stubStore) LockOverlayForUpdate(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error) {
+	return s.GetOverlayByID(ctx, id)
+}
+
+func (s *stubStore) ListResolvedConflictBatch(_ context.Context, conflict domain.LibraryOverlayConflict) ([]domain.LibraryOverlayConflict, error) {
+	var list []domain.LibraryOverlayConflict
+	for _, c := range s.overlayConflictsByID {
+		if c.OverlayID == conflict.OverlayID && c.Status == "resolved" &&
+			c.OldBaseReleaseID == conflict.OldBaseReleaseID && c.NewBaseReleaseID == conflict.NewBaseReleaseID &&
+			c.CreatedAt.Equal(conflict.CreatedAt) {
+			list = append(list, *c)
+		}
+	}
+	return list, nil
+}
+
 func (s *stubStore) ListOverlayConflicts(_ context.Context, overlayID uuid.UUID, statusFilter string) ([]domain.LibraryOverlayConflict, error) {
 	if s.listOverlayConflictsErr != nil {
 		return nil, s.listOverlayConflictsErr

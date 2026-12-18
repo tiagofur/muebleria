@@ -464,7 +464,9 @@ func runSeed(args []string) {
 	}
 
 	// Backfill owner_user_id de los rows demo SIN tocar otras organizaciones
-	// (admins = miembros activos con rol admin en la org sembrada).
+	// (admins = miembros activos con rol admin en la org sembrada). #1833 M12:
+	// sólo la obra y los clientes que creó el seed (por su id sembrado). Una
+	// obra o cliente real sin dueño no se le asigna al primer admin a ciegas.
 	backfillProjectQuery := `
 		UPDATE projects
 		SET owner_user_id = (
@@ -474,7 +476,7 @@ func runSeed(args []string) {
 			ORDER BY u.created_at ASC
 			LIMIT 1
 		)
-		WHERE owner_user_id IS NULL AND organization_id = $1;
+		WHERE owner_user_id IS NULL AND organization_id = $1 AND id::text = ANY($2);
 	`
 	backfillCustomerQuery := `
 		UPDATE customers
@@ -485,13 +487,13 @@ func runSeed(args []string) {
 			ORDER BY u.created_at ASC
 			LIMIT 1
 		)
-		WHERE owner_user_id IS NULL AND organization_id = $1;
+		WHERE owner_user_id IS NULL AND organization_id = $1 AND id::text = ANY($2);
 	`
 
-	if _, err := store.Pool.Exec(scoped, backfillProjectQuery, org.ID); err != nil {
+	if _, err := store.Pool.Exec(scoped, backfillProjectQuery, org.ID, storage.DemoSeedProjectIDs(org.ID)); err != nil {
 		fatal(fmt.Errorf("backfilling project owner: %w", err))
 	}
-	if _, err := store.Pool.Exec(scoped, backfillCustomerQuery, org.ID); err != nil {
+	if _, err := store.Pool.Exec(scoped, backfillCustomerQuery, org.ID, storage.DemoSeedCustomerIDs(org.ID)); err != nil {
 		fatal(fmt.Errorf("backfilling customer owner: %w", err))
 	}
 

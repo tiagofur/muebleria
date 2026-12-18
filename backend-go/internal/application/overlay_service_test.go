@@ -103,6 +103,7 @@ func (m *mockOverlayStore) UpdateOverlayStatus(_ context.Context, id uuid.UUID, 
 		return storage.ErrOverlayNotFound
 	}
 	o.Status = status
+	o.Version++
 	return nil
 }
 
@@ -114,6 +115,7 @@ func (m *mockOverlayStore) UpdateOverlayBaseRelease(_ context.Context, id uuid.U
 	o.BaseReleaseID = newBaseReleaseID
 	o.Overrides = overrides
 	o.Status = status
+	o.Version++
 	return nil
 }
 
@@ -128,6 +130,22 @@ func (m *mockOverlayStore) ReplaceOverlayPendingConflicts(_ context.Context, ove
 		m.conflicts[c.ID] = &copyC
 	}
 	return nil
+}
+
+func (m *mockOverlayStore) LockOverlayForUpdate(ctx context.Context, id uuid.UUID) (*domain.LibraryOverlay, error) {
+	return m.GetOverlayByID(ctx, id)
+}
+
+func (m *mockOverlayStore) ListResolvedConflictBatch(_ context.Context, conflict domain.LibraryOverlayConflict) ([]domain.LibraryOverlayConflict, error) {
+	var list []domain.LibraryOverlayConflict
+	for _, c := range m.conflicts {
+		if c.OverlayID == conflict.OverlayID && c.Status == "resolved" &&
+			c.OldBaseReleaseID == conflict.OldBaseReleaseID && c.NewBaseReleaseID == conflict.NewBaseReleaseID &&
+			c.CreatedAt.Equal(conflict.CreatedAt) {
+			list = append(list, *c)
+		}
+	}
+	return list, nil
 }
 
 func (m *mockOverlayStore) ListOverlayConflicts(_ context.Context, overlayID uuid.UUID, statusFilter string) ([]domain.LibraryOverlayConflict, error) {

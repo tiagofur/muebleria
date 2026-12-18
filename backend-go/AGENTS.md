@@ -29,7 +29,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Dispositivos SketchUp (SEC-6, #1830 M3) | `routes_auth.go`, `routes_org.go` | `devices.go`, `membership_devices.go` | `AuthStore` | `devices.go`, `device_directory.go`; migración 000203 (triggers de revocación) | `devices_test.go`, `storage/device_lifecycle_test.go`, `pilotreadiness/sketchup_bridge_test.go` |
 | Platform/orgs/soporte | `routes_platform.go` | `platform.go` | `OrgStore` | `organizations.go`, `support_sessions.go`, `security_audit.go` | `platform_test.go`, `organization_lifecycle_test.go` |
 | Org team/invitaciones | `routes_org.go` | `orgteam.go` | `OrgStore` | `org_team.go`, `memberships.go` | `orgteam_capabilities_test.go` |
-| Biblioteca/librerías mfg | `routes_library.go` | `manufacturing_library*.go`, `overlay_handlers.go` | `ManufacturingLibraryStore` | `manufacturing_library*.go`, `library_overlay*` | `manufacturing_library_test.go`, `overlay_handlers_test.go` |
+| Biblioteca/librerías mfg | `routes_library.go` | `manufacturing_library*.go`, `overlay_handlers.go` | `ManufacturingLibraryStore` | `manufacturing_library*.go`, `library_overlay*` | `manufacturing_library_test.go`, `overlay_handlers_test.go`, `application/overlay_rebase_1833_test.go` |
 | Catálogo comercial | `routes_catalog.go` | `catalog_handlers.go`, `hardware_assets.go` (api) | `CatalogStore`, `HardwareAssetStore` | `catalog_full.go`, `hardware_assets.go`, `hardware_asset_*` | `hardware_assets_test.go`, `media_test.go` |
 | Módulos/paramétrica | `routes_catalog.go` | `modules_handlers.go` | `ModuleStore` | `modules.go` | `module_concurrency_test.go`, `furniture_test.go` |
 | Proyectos/cotizaciones | `routes_projects.go` | `projects_handlers.go`; campos que fija el servidor en alta/guardado en `project_server_owned.go` (#1832) | `ProjectStore`, `FurnitureStore` | `projects.go` (`aggregate_revision`, `LockProjectAggregate`, migración 000205), `project_items` (en projects.go), `quote_line_furniture_instances.go` | `projects_handlers_test.go`, `project_save_integrity_1832_test.go`, `storage/project_aggregate_revision_test.go`, `pilotreadiness/project_revision_http_test.go` |
@@ -38,7 +38,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Releases/ingeniería | `routes_production.go` | `production_release*.go` (api) | `QuoteReleaseStore` | `production_release*.go` | `production_release_test.go`, `production_release_authority_test.go` |
 | Planta (piso/ejecución/MP/calidad/instalación/costing/survey) | `routes_production.go` (`registerManufacturingRoutes`) | `partExecutions.go`, `materialPlanning*`, `jobCosting.go`, etc. | `ProductionActivityStore`, `OperationsStore` | `part_executions*`, `material_planning*`, … | `partExecutions_test.go`, `materialPlanningQuality_test.go`, `jobCosting_test.go` |
 | Compras/almacén/CRM | `routes_operations.go` | `photos.go`, `photo_upload.go`, `internal_messages*`, `warranties*`, `purchaseOrders*`, `stock*`; puerta rol + obra + cartera en `project_access.go` (#1831) | `OperationsStore`, `ProjectWorkflowStore` | archivos homónimos; migración 000204 (`media_file`) | `purchaseOrders_test.go`, `stock_test.go`, `warranties_test.go`, `after_sales_access_test.go`, `storage/photo_media_ownership_test.go`, `pilotreadiness/photo_media_ownership_http_test.go` |
-| Utilidades (plantillas/settings/seed/media) | `routes_workspace.go`, `routes_media.go` | `workspace_handlers.go`, `media*.go` | `SeedSettingsStore` | `workshop_settings*`, `media*`, `seed.go` | `workspace_handlers_test.go`, `media_test.go` |
+| Utilidades (plantillas/settings/seed/media) | `routes_workspace.go`, `routes_media.go` | `workspace_handlers.go`, `media*.go` | `SeedSettingsStore` | `workshop_settings*`, `media*`, `seed.go` | `workspace_handlers_test.go`, `media_test.go`, `seed_production_1833_test.go`, `storage/clean_demo_test.go` |
 
 PTX/máquinas (receiver adapters) y export de packs viven fuera de este mapa
 dominial: `internal/api` (endpoints), `packages/excel` (adapters) y los docs de
@@ -134,8 +134,18 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
 
 ## Trampas conocidas del runtime
 
-- La transacción del request **hace commit también con 4xx**: valida antes de
-  escribir o usa savepoint (`docs/architecture.md` §9, "Transacción por request").
+- Un 4xx revierte todo lo que escribió el handler (savepoint del request, #1833).
+  Lo que debe sobrevivir a un rechazo (auditoría de un intento fallido) va por
+  `storage.RecordFailureEvidence`; un comando idempotente conserva su recibo con
+  `storage.KeepRequestWrites` (`docs/architecture.md` §9, "Transacción por request").
+- Overlays de librería (#1833): el rebase y la resolución de conflictos leen el
+  overlay con `LockOverlayForUpdate`; toda escritura del overlay sube `version`;
+  la consolidación aplica sólo el lote de conflictos de ESE rebase
+  (`ListResolvedConflictBatch`), y un blob, definición u overrides ilegible falla
+  el rebase en vez de fusionar contra `{}`.
+- Demo (#1833): `POST /api/seed` responde 403 con `GRANETE_ENV=production`; `admin
+  seed` y `clean-demo-data` tocan la obra, los clientes y la plantilla demo por su
+  id sembrado (`DemoSeedProjectIDs`, `DemoSeedCustomerIDs`), nunca por nombre.
 - I/O irreversible (archivos, emails) sólo tras el commit: `storage.OnCommit` o el
   outbox, nunca dentro del handler antes de responder.
 - Un archivo de medios se borra sólo por la columna que lo declara propio

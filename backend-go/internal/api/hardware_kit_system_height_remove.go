@@ -6,10 +6,10 @@ package api
 // one transaction; GET …/removal answers beforehand whether it can (the UI
 // shows the reason instead of a button that would fail).
 //
-// Same ordering rule as «Editar familia»: the middleware commits 4xx, so the
-// kit is row-locked and every 4xx (version, family, last height, in use) is
-// decided before the first write; the ensamble's If-Match update goes first
-// and any later failure is a 5xx that rolls everything back.
+// Same ordering rule as «Editar familia»: the kit is row-locked and every 4xx
+// (version, family, last height, in use) is decided before the first write;
+// the ensamble's If-Match update goes first. Since #1833 the middleware also
+// rolls a 4xx back, so a late refusal leaves nothing behind either.
 
 import (
 	"errors"
