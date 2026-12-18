@@ -97,6 +97,7 @@ type stubStore struct {
 	projectReturnedByID        *domain.Project
 	projectReadbackAfterUpdate *domain.Project
 	projectGetByIDErr          error
+	lockProjectAggregateErr    error
 	listCustomers              []domain.Customer
 	listProjects               []domain.Project
 	listMaterials              []domain.MaterialBoard

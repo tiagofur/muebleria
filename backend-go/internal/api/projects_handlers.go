@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
+	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 	"net/http"
 	"strings"
@@ -74,6 +75,18 @@ func (s *Server) HandleProjects(w http.ResponseWriter, r *http.Request) {
 		// #740: the durable per-release Engineering state is computed on read;
 		// a client-sent copy is never persisted.
 		p.ReleaseEngineering = nil
+		// #1832 (A10): a create takes only the editable quote content; every
+		// state reached through its own command starts empty.
+		clearServerOwnedCreateFields(&p)
+		if !authorizeCreateTechnicalFields(w, roles, &p) {
+			return
+		}
+		// New lifecycle events pass the same vocabulary + RBAC gates as
+		// POST /api/projects/{id}/events and carry the authenticated actor.
+		if !authorizeProjectEventAppends(w, roles, nil, p.Events) {
+			return
+		}
+		p.Events = serverOwnProjectEventAppends(r, claims, nil, p.Events)
 
 		if claims != nil {
 			p.CreatedBy = claims.UserID
@@ -265,6 +278,19 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, p)
 
 	case http.MethodPut:
+		// #1832 (A4): lock the row first. Every server-owned field below is
+		// restored from `existing`; read without the lock, a command that
+		// commits in between (floor scan, deposit, technical workflow) would
+		// be overwritten by this save.
+		lockedRevision, err := s.Store.LockProjectAggregate(r.Context(), id)
+		if err != nil {
+			if strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "no rows") {
+				respondWithError(w, http.StatusNotFound, "project not found")
+				return
+			}
+			respondWithInternalError(w, err, "handler: lock project")
+			return
+		}
 		existing, err := s.Store.GetProjectByID(r.Context(), id)
 		if err != nil {
 			// 404 lets the FE upsert fall through to POST create.
@@ -284,6 +310,15 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p := req.Project
+			// #1832 (A4): optimistic concurrency on the aggregate. A client
+			// that names the revision it edited gets 412 when someone else
+			// saved (or SketchUp added lines) after it read.
+			if req.ExpectedAggregateRevision != nil && *req.ExpectedAggregateRevision != lockedRevision {
+				respondWithAPIError(w, http.StatusPreconditionFailed, openapi.ApiErrorCodeVersionConflict,
+					"la cotización cambió en el servidor (otra pestaña, otra persona o SketchUp): recargá y repetí tu último cambio", nil)
+				return
+			}
+			p.AggregateRevision = 0
 			if p.AuthoringSurface != "" && !domain.IsValidAuthoringSurface(string(p.AuthoringSurface)) {
 				respondWithError(w, http.StatusBadRequest, "authoring_surface debe ser 'sketchup' o 'proyectar'")
 				return
@@ -376,6 +411,15 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 		// is stamped with the authenticated actor instead of a client id.
 		p.CommercialStatus = existing.CommercialStatus
 		p.Events = serverOwnProjectEventAppends(r, claims, existing.Events, p.Events)
+		// #1832: the technical workflow has its own command (#1831).
+		if !restoreServerOwnedTechnicalFields(w, roles, &p, existing) {
+			return
+		}
+		// #1832 (A3): costs the caller never saw are not its to write.
+		costBlind := !s.actorCanViewCosts(r)
+		if costBlind {
+			restoreCostsForCostBlindActor(&p, existing)
+		}
 		// Sales-organization callers never receive the manufacturing payload;
 		// restore the stored copy so their round-trip PUTs cannot wipe it.
 		if !orgSeesManufacturing(claims, existing) {
@@ -435,6 +479,11 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			p.Items = engine.CaptureProjectItemStructurePins(p.Items, catalog)
+		}
+		// #1832 (A3): a cost-blind caller's snapshot was built from redacted
+		// numbers; the server keeps or freezes it from the stored costs.
+		if costBlind && !s.serverOwnedSnapshotForCostBlindActor(w, r, &p, existing) {
+			return
 		}
 		// OC-010 server authority: lifecycle events also arrive via the project
 		// aggregate (dual-write). New event ids must pass the same vocabulary +

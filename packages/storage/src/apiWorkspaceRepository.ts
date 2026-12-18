@@ -75,7 +75,7 @@ import {
 import { GraneteApiClient } from './apiClient';
 import type { ApiError, ProjectLifecycleEvent, RecordProjectDepositRequest } from './openapi/generated/types';
 import { parseGenerated } from './openapi/generated/types';
-import { CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError } from './apiErrors';
+import { CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
 
 /**
  * #1422 slice 2 — one workshop kit template row (org-scoped, If-Match
@@ -346,6 +346,16 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
    * version for a module PUT comes from here — never from the request body.
    */
   private readonly moduleVersions = new Map<string, number>();
+  /**
+   * #1832 (A4): aggregate_revision of each project as this session last read
+   * or wrote it. Every PUT names it (expected_aggregate_revision) so a save
+   * built on a stale copy is refused (412) instead of overwriting.
+   */
+  private readonly projectRevisions = new Map<string, number>();
+  /** Latest not-yet-sent payload per project (saves coalesce). */
+  private readonly pendingProjectSaves = new Map<string, Project>();
+  /** One project PUT in flight per project, chained in order. */
+  private readonly projectSaveChains = new Map<string, Promise<void>>();
   // #1084 (#443 slice 1): server-owned hardware versions for If-Match writes.
   private readonly hardwareVersions = new Map<string, number>();
   // #1091 (#443 slice 2): session version cache for the simple catalog
@@ -1579,7 +1589,31 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     }
     const raw = await res.json();
     const list = Array.isArray(raw) ? raw : [];
-    return list.map((p) => projectFromApi(p as Record<string, unknown>));
+    return list.map((p) => {
+      this.rememberProjectRevision(p as Record<string, unknown>);
+      return projectFromApi(p as Record<string, unknown>);
+    });
+  }
+
+  async getProject(projectId: string): Promise<Project | null> {
+    const res = await this.fetch(`${this.baseUrl}/projects/${projectId}`, {
+      headers: this.getHeaders(),
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      throw new Error(`Failed to load project: ${res.status}`);
+    }
+    const raw = (await res.json()) as Record<string, unknown>;
+    this.rememberProjectRevision(raw);
+    return projectFromApi(raw);
+  }
+
+  private rememberProjectRevision(raw: Record<string, unknown>): void {
+    const id = raw.id;
+    const revision = raw.aggregate_revision;
+    if (typeof id === 'string' && typeof revision === 'number' && revision >= 1) {
+      this.projectRevisions.set(id, revision);
+    }
   }
 
   /**
@@ -1592,7 +1626,11 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       headers: this.getHeaders(),
       body: JSON.stringify(projectToApi(project)),
     });
-    if (res.ok) return;
+    if (res.ok) {
+      const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (raw) this.rememberProjectRevision(raw);
+      return;
+    }
     const text = await res.text().catch(() => '');
     if (isConflict(res.status, text)) return;
     console.error(`API create failed /projects: ${res.status} ${text}`);
@@ -1622,6 +1660,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     });
     if (res.ok) {
       const raw = (await res.json()) as Record<string, unknown>;
+      this.rememberProjectRevision(raw);
       const inline = raw.inline_customer as Record<string, unknown> | undefined;
       if (!inline) {
         throw new Error('Server did not return the inline customer identity');
@@ -1701,6 +1740,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     });
     if (res.ok) {
       const raw = (await res.json()) as Record<string, unknown>;
+      this.rememberProjectRevision(raw);
       const inline = raw.inline_customer as Record<string, unknown> | undefined;
       if (!inline) {
         throw new Error('Server did not return the inline customer identity');
@@ -1774,12 +1814,70 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     };
   }
 
+  /**
+   * #1832 (A4): project saves are serialized per project — one PUT in flight,
+   * later edits coalesce into the next one (each payload is the whole
+   * aggregate, so the newest contains every earlier edit). Each PUT carries
+   * the revision this session holds; the server answers the next one, or 412
+   * when someone else saved first (ProjectRevisionConflictError).
+   */
   async saveProject(project: Project): Promise<void> {
-    await this.upsert(
-      `/projects/${project.id}`,
-      '/projects',
-      projectToApi(project),
-    );
+    this.pendingProjectSaves.set(project.id, project);
+    const previous = this.projectSaveChains.get(project.id) ?? Promise.resolve();
+    const next = previous
+      .catch(() => undefined)
+      .then(() => this.flushProjectSave(project.id));
+    this.projectSaveChains.set(project.id, next);
+    try {
+      await next;
+    } finally {
+      if (this.projectSaveChains.get(project.id) === next) {
+        this.projectSaveChains.delete(project.id);
+      }
+    }
+  }
+
+  private async flushProjectSave(projectId: string): Promise<void> {
+    const project = this.pendingProjectSaves.get(projectId);
+    if (!project) return; // already sent by a coalesced flush
+    this.pendingProjectSaves.delete(projectId);
+    const body: Record<string, unknown> = projectToApi(project);
+    const expected = this.projectRevisions.get(projectId);
+    if (expected !== undefined) body.expected_aggregate_revision = expected;
+
+    let res: Response | null = null;
+    try {
+      res = await this.fetch(`${this.baseUrl}/projects/${projectId}`, {
+        method: 'PUT',
+        headers: this.getHeaders(),
+        body: JSON.stringify(body),
+      });
+    } catch {
+      res = null;
+    }
+    if (res?.ok) {
+      const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      if (raw) this.rememberProjectRevision(raw);
+      return;
+    }
+    if (res?.status === 412) {
+      // Edits queued behind this one were built on the same stale copy.
+      this.pendingProjectSaves.delete(projectId);
+      throw new ProjectRevisionConflictError(projectId);
+    }
+    const putBody = res ? await res.text().catch(() => '') : '';
+    const missing =
+      !res ||
+      res.status === 404 ||
+      res.status === 405 ||
+      (res.status === 500 && /not found|no rows/i.test(putBody));
+    if (!missing) {
+      const msg = `API upsert failed /projects/${projectId}: ${res?.status} ${putBody}`;
+      console.error(msg);
+      throw new Error(msg);
+    }
+    // Not on the server yet: create it (the response carries revision 1).
+    await this.createProject(project);
   }
 
   async deleteProject(projectId: string): Promise<void> {

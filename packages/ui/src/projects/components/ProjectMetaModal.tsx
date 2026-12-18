@@ -51,6 +51,11 @@ export interface ProjectMetaModalProps {
   }[];
   /** F039: hide margin/cost fields. */
   readonly showCosts: boolean;
+  /**
+   * #1832 — the installation date (and engineer) belong to the technical
+   * workflow; other roles see them read-only (the server answers 403).
+   */
+  readonly canUpdateTechnicalWorkflow?: boolean;
 }
 
 export function ProjectMetaModal({
@@ -64,6 +69,7 @@ export function ProjectMetaModal({
   canAssignOwner,
   assignableOwners,
   showCosts,
+  canUpdateTechnicalWorkflow = false,
 }: ProjectMetaModalProps): ReactNode {
   const formId = useId();
   const [draft, setDraft] = useState<ProjectDraft>(initialDraft);
@@ -369,10 +375,17 @@ export function ProjectMetaModal({
               id="prj-install-date"
               type="date"
               value={draft.installationScheduledDate ?? ''}
+              disabled={!canUpdateTechnicalWorkflow}
+              aria-describedby={canUpdateTechnicalWorkflow ? undefined : 'prj-install-date-hint'}
               onChange={(e) =>
                 setDraft({ ...draft, installationScheduledDate: e.target.value })
               }
             />
+            {canUpdateTechnicalWorkflow ? null : (
+              <span id="prj-install-date-hint" className="catalog-form__hint">
+                La fija ingeniería, producción o gerencia.
+              </span>
+            )}
           </div>
         </div>
         <div className="catalog-form__field" style={{ marginTop: 'var(--space-3)' }}>

@@ -32,7 +32,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Biblioteca/librerías mfg | `routes_library.go` | `manufacturing_library*.go`, `overlay_handlers.go` | `ManufacturingLibraryStore` | `manufacturing_library*.go`, `library_overlay*` | `manufacturing_library_test.go`, `overlay_handlers_test.go` |
 | Catálogo comercial | `routes_catalog.go` | `catalog_handlers.go`, `hardware_assets.go` (api) | `CatalogStore`, `HardwareAssetStore` | `catalog_full.go`, `hardware_assets.go`, `hardware_asset_*` | `hardware_assets_test.go`, `media_test.go` |
 | Módulos/paramétrica | `routes_catalog.go` | `modules_handlers.go` | `ModuleStore` | `modules.go` | `module_concurrency_test.go`, `furniture_test.go` |
-| Proyectos/cotizaciones | `routes_projects.go` | `projects_handlers.go` | `ProjectStore`, `FurnitureStore` | `projects.go`, `project_items` (en projects.go), `quote_line_furniture_instances.go` | `projects_handlers_test.go` |
+| Proyectos/cotizaciones | `routes_projects.go` | `projects_handlers.go`; campos que fija el servidor en alta/guardado en `project_server_owned.go` (#1832) | `ProjectStore`, `FurnitureStore` | `projects.go` (`aggregate_revision`, `LockProjectAggregate`, migración 000205), `project_items` (en projects.go), `quote_line_furniture_instances.go` | `projects_handlers_test.go`, `project_save_integrity_1832_test.go`, `storage/project_aggregate_revision_test.go`, `pilotreadiness/project_revision_http_test.go` |
 | Diseño/working copy | `routes_design.go` | `designs.go`, `design_publish*.go` (api) | `DesignStore`, `DesignAuthoringStore` | `designs.go`, `design_revisions.go`, `design_working_copy.go` | `designs_test.go`, `working_copy_contract_test.go` |
 | Comercial (quotes) | `routes_commercial.go` | `quote*.go` (api) | `QuoteReleaseStore` | `quote*.go`, `reconciliation` | `quote_lifecycle_test.go`, `quote_requote_test.go` |
 | Releases/ingeniería | `routes_production.go` | `production_release*.go` (api) | `QuoteReleaseStore` | `production_release*.go` | `production_release_test.go`, `production_release_authority_test.go` |
@@ -141,6 +141,11 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
 - Un archivo de medios se borra sólo por la columna que lo declara propio
   (`media_file` de las fotos, `storage_key` de artefactos), nunca derivando la
   ruta de una URL que el cliente pudo mandar (#1831).
+- El PUT de proyecto reescribe el agregado entero (#1832): toma el lock
+  (`LockProjectAggregate`) antes de leer la fila que restaura, compara
+  `expected_aggregate_revision` (412 `VERSION_CONFLICT`) y restaura todo lo
+  que tiene comando propio. Un escritor nuevo de líneas u opciones de la
+  cotización sube `aggregate_revision`; un comando con columnas propias no.
 - Un handler que decodifica JSON con su propio mapeo de errores llama a
   `limitJSONBody` antes y a `bodyTooLarge` en el error (413); `decodeJSONBody`
   ya lo hace solo.

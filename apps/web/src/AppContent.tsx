@@ -466,6 +466,10 @@ export function AppContent({
       return repo.commitProjectDeliveryDate(projectId, input, key);
     },
     saveProject: (p) => getRepository().saveProject(p) as Promise<void>,
+    reloadProject: (id) => {
+      const repo = getRepository();
+      return repo.getProject ? repo.getProject(id) : Promise.resolve(null);
+    },
     deleteProject: (id) => getRepository().deleteProject(id) as Promise<void>,
     createProjectTemplate: (t) =>
       getRepository().createProjectTemplate(t) as Promise<void>,

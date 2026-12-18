@@ -294,6 +294,12 @@ export interface WorkspaceRepository {
   saveWorkshopSettings(settings: WorkshopSettings): Promise<void>;
 
   getProjects(): Promise<readonly Project[]>;
+  /**
+   * #1832 — reads one project from the server (the authoritative copy after
+   * a ProjectRevisionConflictError). Optional: local repositories have no
+   * competing writer.
+   */
+  getProject?(projectId: string): Promise<Project | null>;
   /** Create a new project (POST). Prefer this over saveProject for first write. */
   createProject(project: Project): Promise<void>;
   /**

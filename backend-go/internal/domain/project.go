@@ -190,6 +190,10 @@ type Project struct {
 	PriceSnapshot *QuotePriceSnapshot `json:"price_snapshot,omitempty"`
 	CreatedAt     time.Time           `json:"created_at"`
 	UpdatedAt     time.Time           `json:"updated_at"`
+	// AggregateRevision (#1832) is the server-owned version of the content
+	// PUT /api/projects/{id} rewrites; see migration 000205. Clients echo it
+	// as expected_aggregate_revision and never set it.
+	AggregateRevision int64 `json:"aggregate_revision"`
 }
 
 // ProjectTemplate is a reusable project recipe (#110 / H15). Slimmed Project:
