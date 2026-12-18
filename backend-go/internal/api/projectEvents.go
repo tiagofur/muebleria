@@ -116,7 +116,11 @@ func (s *Server) HandleProjectEvents(w http.ResponseWriter, r *http.Request) {
 			Note    string                    `json:"note,omitempty"`
 			Payload json.RawMessage           `json:"payload,omitempty"`
 		}
+		limitJSONBody(w, r)
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			if bodyTooLarge(w, err) {
+				return
+			}
 			respondWithError(w, http.StatusBadRequest, "payload JSON inválido")
 			return
 		}

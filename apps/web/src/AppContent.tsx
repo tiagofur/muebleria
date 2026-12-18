@@ -48,6 +48,7 @@ import {
   roleCanMutateModules,
   roleCanMutateProjects,
   roleCanAppendProjectEvent,
+  roleCanUpdateTechnicalWorkflow,
   roleCanViewPortfolioDashboard,
   roleCanSuperviseFloor,
   type ItemFloorStatus,
@@ -1498,6 +1499,9 @@ export function AppContent({
     session === 'auth' && anyRole(actorRoles, (r) => roleCanAppendProjectEvent(r, 'survey_verified'));
   const canApproveSurvey =
     session === 'auth' && anyRole(actorRoles, (r) => roleCanAppendProjectEvent(r, 'survey_measures_approved'));
+  // #1831 — the server rejects technical workflow moves from other roles.
+  const canUpdateTechnicalWorkflow =
+    session === 'auth' && anyRole(actorRoles, roleCanUpdateTechnicalWorkflow);
 
   // OC-091 — transversal workspace navigation from the overview panel.
   const overviewNav = useMemo<ProjectOverviewNav>(
@@ -2067,6 +2071,7 @@ export function AppContent({
     canCaptureSurvey,
     canVerifySurvey,
     canApproveSurvey,
+    canUpdateTechnicalWorkflow,
     overviewNav,
     opsExceptions,
     deliveryRisk,

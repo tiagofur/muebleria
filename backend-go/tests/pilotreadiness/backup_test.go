@@ -138,16 +138,19 @@ func TestPilotReadiness_BackupRestore(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(restoredMedia, org.id, org.media.name)); err != nil {
 			t.Fatalf("media restore: %s's upload %s missing after round-trip: %v", org.slug, org.media.name, err)
 		}
-		// …and every media URL referenced by the restored DB resolves.
+		// …and every media file the restored DB declares as owned resolves
+		// (#1831: project_photos.media_file; external https photos own none).
 		urls, err := pool.Query(ctx, `
-			SELECT ph.url FROM project_photos ph
+			SELECT '/api/media/' || ph.media_file FROM project_photos ph
 			JOIN projects p ON p.id = ph.project_id
-			WHERE p.organization_id = $1`, org.id)
+			WHERE p.organization_id = $1 AND ph.media_file IS NOT NULL`, org.id)
 		if err != nil {
 			t.Fatalf("restored db: list photos of %s: %v", org.slug, err)
 		}
 		defer urls.Close()
+		owned := 0
 		for urls.Next() {
+			owned++
 			var u string
 			if err := urls.Scan(&u); err != nil {
 				t.Fatalf("scan photo url: %v", err)
@@ -162,6 +165,9 @@ func TestPilotReadiness_BackupRestore(t *testing.T) {
 		}
 		if err := urls.Err(); err != nil {
 			t.Fatalf("iterate photos of %s: %v", org.slug, err)
+		}
+		if owned == 0 {
+			t.Fatalf("restored db: %s has no photo that owns a media file — the round-trip proves nothing", org.slug)
 		}
 	}
 }

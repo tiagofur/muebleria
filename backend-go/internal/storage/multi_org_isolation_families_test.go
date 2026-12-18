@@ -211,7 +211,7 @@ func TestIsolation_Warranties(t *testing.T) {
 		}
 	}
 	listAll := isolationFamilyValue(t, fixture, orgB, func(txCtx context.Context) ([]domain.WarrantyTicket, error) {
-		return store.ListWarrantyTickets(txCtx, "", "", "")
+		return store.ListWarrantyTickets(txCtx, "", "", "", "")
 	})
 	for _, tk := range listAll {
 		if tk.ID == ticketA {
@@ -219,7 +219,7 @@ func TestIsolation_Warranties(t *testing.T) {
 		}
 	}
 	listForeign := isolationFamilyValue(t, fixture, orgB, func(txCtx context.Context) ([]domain.WarrantyTicket, error) {
-		return store.ListWarrantyTickets(txCtx, isoProjectA, "", "")
+		return store.ListWarrantyTickets(txCtx, isoProjectA, "", "", "")
 	})
 	if len(listForeign) != 0 {
 		t.Fatalf("org B must see no tickets for org A's project, got %d", len(listForeign))

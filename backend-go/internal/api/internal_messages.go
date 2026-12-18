@@ -5,22 +5,21 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
-// HandleProjectInternalMessages handles GET (list messages) and POST (create message) for /api/projects/{id}/messages
+// HandleProjectInternalMessages handles GET (list messages) and POST (create
+// message) for /api/projects/{id}/messages. Both require project access and
+// the caller's portfolio (#1831); the sender is always the authenticated actor.
 func (s *Server) HandleProjectInternalMessages(w http.ResponseWriter, r *http.Request) {
 	projectID := r.PathValue("id")
-	if projectID == "" {
-		respondWithError(w, http.StatusBadRequest, "falta el id del proyecto")
+	if r.Method != http.MethodGet && r.Method != http.MethodPost {
+		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
 		return
 	}
-
-	// Verify project exists
-	_, err := s.Store.GetProjectByID(r.Context(), projectID)
-	if err != nil {
-		respondWithError(w, http.StatusNotFound, "proyecto no encontrado")
+	if _, ok := s.loadProjectForActor(w, r, projectID, domain.RoleCanAccessProjects, "no tenés permiso para ver los mensajes de la obra"); !ok {
 		return
 	}
 
@@ -34,16 +33,7 @@ func (s *Server) HandleProjectInternalMessages(w http.ResponseWriter, r *http.Re
 		respondWithJSON(w, http.StatusOK, messages)
 
 	case http.MethodPost:
-		claims := claimsFromRequest(r)
-		var senderID string
-		var senderName string
-		if claims != nil {
-			senderID = claims.UserID
-			senderName = claims.Email
-		}
-
 		var req struct {
-			SenderName  string                            `json:"sender_name,omitempty"`
 			MessageType domain.ProjectInternalMessageType `json:"message_type"`
 			Content     string                            `json:"content"`
 			IsResolved  *bool                             `json:"is_resolved,omitempty"`
@@ -52,29 +42,23 @@ func (s *Server) HandleProjectInternalMessages(w http.ResponseWriter, r *http.Re
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
-
 		if strings.TrimSpace(req.Content) == "" {
 			respondWithError(w, http.StatusBadRequest, "el contenido del mensaje no puede estar vacío")
 			return
 		}
-
 		msgType := req.MessageType
 		if msgType == "" {
 			msgType = domain.InternalMsgComment
 		}
-
-		if req.SenderName != "" {
-			senderName = req.SenderName
+		if !domain.ValidInternalMessageType(msgType) {
+			respondWithError(w, http.StatusBadRequest, "tipo de mensaje inválido")
+			return
 		}
-		if senderName == "" {
-			senderName = "Usuario"
-		}
-
 		isResolved := true
 		if req.IsResolved != nil {
 			isResolved = *req.IsResolved
 		}
-
+		senderID, senderName := messageSender(r)
 		msg := domain.ProjectInternalMessage{
 			ProjectID:   projectID,
 			SenderID:    senderID,
@@ -84,35 +68,41 @@ func (s *Server) HandleProjectInternalMessages(w http.ResponseWriter, r *http.Re
 			IsResolved:  isResolved,
 			Attachments: req.Attachments,
 		}
-
 		if err := s.Store.CreateProjectInternalMessage(r.Context(), &msg); err != nil {
 			respondWithInternalError(w, err, "create internal message")
 			return
 		}
-
 		respondWithJSON(w, http.StatusCreated, msg)
-
-	default:
-		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
 	}
 }
 
-// HandleProjectTechnicalWorkflow handles PATCH /api/projects/{id}/technical-workflow
+// messageSender: the sender of an internal message is the authenticated
+// actor, never a client-supplied name (#1831).
+func messageSender(r *http.Request) (id, name string) {
+	claims := claimsFromRequest(r)
+	if claims == nil {
+		return "", "Usuario"
+	}
+	name = claims.Email
+	if name == "" {
+		name = "Usuario"
+	}
+	return claims.UserID, name
+}
+
+// HandleProjectTechnicalWorkflow handles PATCH /api/projects/{id}/technical-workflow.
+// #1831: explicit role + portfolio, technical_status restricted to the
+// available transitions (TS↔Go parity fixture), force_release only for floor
+// supervisors, and survey_completed_at stamped by the server — a client value
+// is only the intent "survey done now", never the timestamp.
 func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.Request) {
-	projectID := r.PathValue("id")
-	if projectID == "" {
-		respondWithError(w, http.StatusBadRequest, "falta el id del proyecto")
-		return
-	}
-
-	project, err := s.Store.GetProjectByID(r.Context(), projectID)
-	if err != nil {
-		respondWithError(w, http.StatusNotFound, "proyecto no encontrado")
-		return
-	}
-
 	if r.Method != http.MethodPatch {
 		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
+	projectID := r.PathValue("id")
+	project, ok := s.loadProjectForActor(w, r, projectID, domain.RoleCanUpdateTechnicalWorkflow, "no tenés permiso para cambiar el flujo técnico")
+	if !ok {
 		return
 	}
 
@@ -124,26 +114,47 @@ func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.R
 		Comment                   string  `json:"comment,omitempty"`
 		ForceRelease              bool    `json:"force_release,omitempty"`
 	}
-
 	if !decodeJSONBody(w, r, &req) {
 		return
 	}
 
-	targetEngineerID := &project.AssignedEngineerID
+	// Engineer: "" (or absent on a project without one) is "no engineer".
+	var targetEngineerID *string
+	if project.AssignedEngineerID != "" {
+		current := project.AssignedEngineerID
+		targetEngineerID = &current
+	}
 	if req.AssignedEngineerID != nil {
-		targetEngineerID = req.AssignedEngineerID
+		targetEngineerID = nil
+		if id := strings.TrimSpace(*req.AssignedEngineerID); id != "" {
+			if !isValidUUID(id) {
+				respondWithError(w, http.StatusBadRequest, "ingeniero asignado inválido")
+				return
+			}
+			targetEngineerID = &id
+		}
 	}
 
-	targetStatus := project.TechnicalStatus
-	if targetStatus == "" {
-		targetStatus = string(domain.TechStatusPendingAssignment)
+	currentStatus := domain.TechnicalStatus(project.TechnicalStatus)
+	if currentStatus == "" {
+		currentStatus = domain.TechStatusPendingAssignment
 	}
+	targetStatus := currentStatus
 	if req.TechnicalStatus != nil && strings.TrimSpace(*req.TechnicalStatus) != "" {
-		targetStatus = *req.TechnicalStatus
+		targetStatus = domain.TechnicalStatus(strings.TrimSpace(*req.TechnicalStatus))
+	}
+	if !domain.TechnicalTransitionAllowed(currentStatus, targetStatus) {
+		respondWithError(w, http.StatusBadRequest,
+			fmt.Sprintf("transición técnica inválida: %s → %s", currentStatus, targetStatus))
+		return
 	}
 
-	// Guard: Transitioning to ready_to_install, installing or completed requires 100% of modules loaded on transport
-	if (targetStatus == "ready_to_install" || targetStatus == "installing" || targetStatus == "completed") && len(project.Items) > 0 {
+	if req.ForceRelease && !domain.AnyRole(actorRoles(claimsFromRequest(r)), domain.RoleCanForceTechnicalRelease) {
+		respondWithError(w, http.StatusForbidden, "solo un supervisor de planta puede liberar sin la carga completa")
+		return
+	}
+	// Guard: ready_to_install and completed require every package loaded.
+	if (targetStatus == domain.TechStatusReadyToInstall || targetStatus == domain.TechStatusCompleted) && targetStatus != currentStatus && len(project.Items) > 0 {
 		progress := domain.CalculateLoadingProgress(project)
 		if !progress.AllLoaded && !req.ForceRelease {
 			missing := progress.TotalPackages - progress.LoadedPackages
@@ -154,25 +165,32 @@ func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.R
 	}
 
 	var surveyStr *string
-	if req.SurveyCompletedAt != nil {
-		surveyStr = req.SurveyCompletedAt
-	} else if project.SurveyCompletedAt != nil {
-		s := project.SurveyCompletedAt.Format("2006-01-02T15:04:05Z07:00")
-		surveyStr = &s
+	if project.SurveyCompletedAt != nil {
+		existing := project.SurveyCompletedAt.UTC().Format(time.RFC3339)
+		surveyStr = &existing
+	} else if req.SurveyCompletedAt != nil && strings.TrimSpace(*req.SurveyCompletedAt) != "" {
+		now := time.Now().UTC().Format(time.RFC3339)
+		surveyStr = &now
 	}
 
-	var installDate *string
+	installDate := project.InstallationScheduledDate
 	if req.InstallationScheduledDate != nil {
-		installDate = req.InstallationScheduledDate
-	} else if project.InstallationScheduledDate != nil {
-		installDate = project.InstallationScheduledDate
+		if !validOptionalDate(req.InstallationScheduledDate) {
+			respondWithError(w, http.StatusBadRequest, "fecha de instalación inválida (AAAA-MM-DD)")
+			return
+		}
+		installDate = nil
+		if *req.InstallationScheduledDate != "" {
+			d := *req.InstallationScheduledDate
+			installDate = &d
+		}
 	}
 
 	if err := s.Store.UpdateProjectTechnicalWorkflow(
 		r.Context(),
 		projectID,
 		targetEngineerID,
-		targetStatus,
+		string(targetStatus),
 		surveyStr,
 		installDate,
 	); err != nil {
@@ -180,28 +198,20 @@ func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// Optionally log automatic internal message if comment was attached
 	if strings.TrimSpace(req.Comment) != "" {
-		claims := claimsFromRequest(r)
-		var senderID string
-		var senderName string
-		if claims != nil {
-			senderID = claims.UserID
-			senderName = claims.Email
-		}
-		if senderName == "" {
-			senderName = "Sistema"
-		}
-
+		senderID, senderName := messageSender(r)
 		autoMsg := domain.ProjectInternalMessage{
 			ProjectID:   projectID,
 			SenderID:    senderID,
 			SenderName:  senderName,
 			MessageType: domain.InternalMsgGateApproval,
-			Content:     req.Comment,
+			Content:     strings.TrimSpace(req.Comment),
 			IsResolved:  true,
 		}
-		_ = s.Store.CreateProjectInternalMessage(r.Context(), &autoMsg)
+		if err := s.Store.CreateProjectInternalMessage(r.Context(), &autoMsg); err != nil {
+			respondWithInternalError(w, err, "create technical workflow comment")
+			return
+		}
 	}
 
 	updatedProject, err := s.Store.GetProjectByID(r.Context(), projectID)
@@ -209,6 +219,11 @@ func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.R
 		respondWithInternalError(w, err, "fetch updated project")
 		return
 	}
-
+	if !orgSeesManufacturing(claimsFromRequest(r), updatedProject) {
+		domain.RedactProjectManufacturing(updatedProject)
+	}
+	if !s.actorCanViewCosts(r) {
+		domain.RedactProjectCosts(updatedProject)
+	}
 	respondWithJSON(w, http.StatusOK, updatedProject)
 }

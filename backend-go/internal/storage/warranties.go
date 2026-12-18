@@ -13,7 +13,9 @@ import (
 )
 
 // ListWarrantyTickets returns warranty tickets matching the optional filters.
-func (s *PostgresStore) ListWarrantyTickets(ctx context.Context, projectID, customerID, status string) ([]domain.WarrantyTicket, error) {
+// ownerUserID, when set, keeps only tickets of projects in that seller's
+// portfolio (#1831: a seller without all-owners visibility).
+func (s *PostgresStore) ListWarrantyTickets(ctx context.Context, projectID, customerID, status, ownerUserID string) ([]domain.WarrantyTicket, error) {
 	query := `
 		SELECT id, ticket_number, project_id, customer_id, title, description, category, priority, status,
 		       assigned_technician_id, scheduled_date, resolved_at, resolution_notes, refabrication_pieces,
@@ -37,6 +39,11 @@ func (s *PostgresStore) ListWarrantyTickets(ctx context.Context, projectID, cust
 	if status != "" {
 		query += fmt.Sprintf(" AND status = $%d", argIdx)
 		args = append(args, status)
+		argIdx++
+	}
+	if ownerUserID != "" {
+		query += fmt.Sprintf(" AND project_id IN (SELECT p.id FROM projects p WHERE p.owner_user_id = $%d)", argIdx)
+		args = append(args, ownerUserID)
 		argIdx++
 	}
 
@@ -352,12 +359,16 @@ func (s *PostgresStore) ListWarrantyTicketPhotos(ctx context.Context, ticketID s
 // AddWarrantyTicketPhoto inserts a photo for a warranty ticket.
 func (s *PostgresStore) AddWarrantyTicketPhoto(ctx context.Context, photo *domain.WarrantyTicketPhoto) error {
 	photo.CreatedAt = time.Now().UTC()
+	var mediaParam *string
+	if photo.MediaFile != "" {
+		mediaParam = &photo.MediaFile
+	}
 
 	_, err := s.db(ctx).Exec(ctx, `
 		INSERT INTO warranty_ticket_photos (
-			id, ticket_id, kind, url, thumbnail_url, caption, created_at, organization_id
+			id, ticket_id, kind, url, thumbnail_url, caption, created_at, organization_id, media_file
 		) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8
+			$1, $2, $3, $4, $5, $6, $7, $8, $9
 		);
 	`,
 		photo.ID,
@@ -368,6 +379,7 @@ func (s *PostgresStore) AddWarrantyTicketPhoto(ctx context.Context, photo *domai
 		photo.Caption,
 		photo.CreatedAt,
 		OrgFromCtx(ctx),
+		mediaParam,
 	)
 	if err != nil {
 		return fmt.Errorf("add warranty ticket photo: %w", err)
@@ -376,14 +388,23 @@ func (s *PostgresStore) AddWarrantyTicketPhoto(ctx context.Context, photo *domai
 	return nil
 }
 
-// DeleteWarrantyTicketPhoto removes a photo from a warranty ticket.
-func (s *PostgresStore) DeleteWarrantyTicketPhoto(ctx context.Context, ticketID, photoID string) error {
-	res, err := s.db(ctx).Exec(ctx, `DELETE FROM warranty_ticket_photos WHERE ticket_id = $1 AND id = $2 AND organization_id = $3;`, ticketID, photoID, OrgFromCtx(ctx))
+// DeleteWarrantyTicketPhoto removes a photo from a warranty ticket and returns
+// its server-issued media file ("" when none; see DeleteProjectPhoto).
+func (s *PostgresStore) DeleteWarrantyTicketPhoto(ctx context.Context, ticketID, photoID string) (string, error) {
+	var mediaFile *string
+	err := s.db(ctx).QueryRow(ctx, `
+		DELETE FROM warranty_ticket_photos
+		WHERE ticket_id = $1 AND id = $2 AND organization_id = $3
+		RETURNING media_file;
+	`, ticketID, photoID, OrgFromCtx(ctx)).Scan(&mediaFile)
 	if err != nil {
-		return fmt.Errorf("delete warranty ticket photo: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", fmt.Errorf("warranty ticket photo not found")
+		}
+		return "", fmt.Errorf("delete warranty ticket photo: %w", err)
 	}
-	if res.RowsAffected() == 0 {
-		return fmt.Errorf("warranty ticket photo not found")
+	if mediaFile == nil {
+		return "", nil
 	}
-	return nil
+	return *mediaFile, nil
 }

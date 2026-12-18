@@ -202,6 +202,7 @@ export function ProjectDetailToolsContent({
           currentUserId={currentUserId}
           onSendMessage={onSendInternalMessage ?? (() => {})}
           onUpdateTechnicalWorkflow={onUpdateTechnicalWorkflow ?? (() => {})}
+          canUpdateTechnicalWorkflow={ctx.canUpdateTechnicalWorkflow ?? false}
         />
       ) : null}
 

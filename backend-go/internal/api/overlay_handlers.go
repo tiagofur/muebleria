@@ -45,7 +45,11 @@ func (s *Server) HandleCreateLibraryOverlay(w http.ResponseWriter, r *http.Reque
 	}
 
 	var req openapi.CreateLibraryOverlayRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -232,7 +236,11 @@ func (s *Server) HandleUpdateLibraryOverlay(w http.ResponseWriter, r *http.Reque
 	}
 
 	var req openapi.UpdateLibraryOverlayRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -457,7 +465,11 @@ func (s *Server) HandleRebaseLibraryOverlay(w http.ResponseWriter, r *http.Reque
 	}
 
 	var req openapi.RebaseLibraryOverlayRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
@@ -601,7 +613,11 @@ func (s *Server) HandleResolveLibraryOverlayConflict(w http.ResponseWriter, r *h
 	}
 
 	var req openapi.ResolveLibraryOverlayConflictRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}

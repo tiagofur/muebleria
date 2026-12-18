@@ -86,6 +86,9 @@ func (s *Server) HandleModules(w http.ResponseWriter, r *http.Request) {
 			respondWithInternalError(w, err, "handler")
 			return
 		}
+		if !s.actorCanViewCosts(r) {
+			domain.RedactModulesList(catalog.Modules)
+		}
 		respondWithJSON(w, http.StatusOK, catalog.Modules)
 
 	case http.MethodPost:
@@ -140,6 +143,9 @@ func (s *Server) HandleModuleByID(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "module not found")
 			return
+		}
+		if !s.actorCanViewCosts(r) {
+			domain.RedactModuleCosts(m)
 		}
 		w.Header().Set("ETag", FormatVersionETag(m.Version))
 		respondWithJSON(w, http.StatusOK, m)

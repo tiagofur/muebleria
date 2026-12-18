@@ -375,6 +375,7 @@ export function createProjectFromTemplate(
     currency: template.currency,
     marginFactor: template.marginFactor,
     laborFixedCost: template.laborFixedCost,
+    sourceTemplateId: template.id,
     status: 'draft',
     items,
     projectLevelChoices: template.projectLevelChoices

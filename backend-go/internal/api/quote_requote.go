@@ -41,7 +41,11 @@ func (s *Server) HandleProjectQuoteRequote(w http.ResponseWriter, r *http.Reques
 	}
 
 	var payload openapi.RequoteProjectQuoteRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "cuerpo de solicitud inválido", nil)
 		return
 	}

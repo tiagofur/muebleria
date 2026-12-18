@@ -4,10 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -24,15 +21,75 @@ func generateTicketNumber() string {
 	return fmt.Sprintf("GAR-%s-%s", time.Now().Format("20060102"), strings.ToUpper(hex.EncodeToString(b)))
 }
 
+// warrantyTicketForActor loads a ticket and authorizes the caller on its
+// project (role + exact project + portfolio). A ticket of a project outside
+// the caller's portfolio answers 404, like the project itself.
+func (s *Server) warrantyTicketForActor(w http.ResponseWriter, r *http.Request, ticketID string, can func(domain.UserRole) bool, denied string) (*domain.WarrantyTicket, bool) {
+	if strings.TrimSpace(ticketID) == "" {
+		respondWithError(w, http.StatusBadRequest, "falta el id del ticket")
+		return nil, false
+	}
+	claims := claimsFromRequest(r)
+	if claims == nil || claims.UserID == "" {
+		respondWithError(w, http.StatusUnauthorized, "invalid token")
+		return nil, false
+	}
+	if !requirePermission(w, domain.AnyRole(actorRoles(claims), can), denied) {
+		return nil, false
+	}
+	ticket, err := s.Store.GetWarrantyTicketByID(r.Context(), ticketID)
+	if err != nil || ticket == nil {
+		if err != nil && !strings.Contains(err.Error(), "not found") {
+			respondWithInternalError(w, err, "get warranty ticket")
+			return nil, false
+		}
+		respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
+		return nil, false
+	}
+	// Role already checked; this re-check only adds project + portfolio.
+	if _, ok := s.loadProjectForActorQuiet(r, ticket.ProjectID); !ok {
+		respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
+		return nil, false
+	}
+	return ticket, true
+}
+
+// loadProjectForActorQuiet is loadProjectForActor's portfolio check without
+// writing a response (callers answer with their own resource's 404).
+func (s *Server) loadProjectForActorQuiet(r *http.Request, projectID string) (*domain.Project, bool) {
+	claims := claimsFromRequest(r)
+	if claims == nil || strings.TrimSpace(projectID) == "" {
+		return nil, false
+	}
+	project, err := s.Store.GetProjectByID(r.Context(), projectID)
+	if err != nil || project == nil || !domain.CanAccessOwnedResourceRoles(claims.UserID, actorRoles(claims), project.OwnerUserID) {
+		return nil, false
+	}
+	return project, true
+}
+
 // HandleWarrantyTickets handles GET /api/warranties and POST /api/warranties
 func (s *Server) HandleWarrantyTickets(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		claims := claimsFromRequest(r)
+		roles := actorRoles(claims)
+		if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanAccessProjects), "no tenés permiso para ver garantías") {
+			return
+		}
 		projectID := r.URL.Query().Get("project_id")
 		customerID := r.URL.Query().Get("customer_id")
 		status := r.URL.Query().Get("status")
+		owner := ""
+		if !domain.RolesSeesAllOwners(roles) {
+			owner = actorID(claims)
+			if owner == "" {
+				respondWithError(w, http.StatusUnauthorized, "invalid token")
+				return
+			}
+		}
 
-		tickets, err := s.Store.ListWarrantyTickets(r.Context(), projectID, customerID, status)
+		tickets, err := s.Store.ListWarrantyTickets(r.Context(), projectID, customerID, status, owner)
 		if err != nil {
 			respondWithInternalError(w, err, "list warranty tickets")
 			return
@@ -40,49 +97,33 @@ func (s *Server) HandleWarrantyTickets(w http.ResponseWriter, r *http.Request) {
 		respondWithJSON(w, http.StatusOK, tickets)
 
 	case http.MethodPost:
+		// id, ticket_number, status and customer_id are server-owned (#1831):
+		// a client value is never stored.
 		var req struct {
-			ID                   string                              `json:"id,omitempty"`
-			TicketNumber         string                              `json:"ticket_number,omitempty"`
 			ProjectID            string                              `json:"project_id"`
-			CustomerID           *string                             `json:"customer_id,omitempty"`
 			Title                string                              `json:"title"`
 			Description          string                              `json:"description"`
 			Category             domain.WarrantyCategory             `json:"category"`
 			Priority             domain.WarrantyPriority             `json:"priority"`
-			Status               domain.WarrantyStatus               `json:"status,omitempty"`
 			AssignedTechnicianID *string                             `json:"assigned_technician_id,omitempty"`
 			ScheduledDate        *string                             `json:"scheduled_date,omitempty"`
 			RefabricationPieces  []domain.WarrantyRefabricationPiece `json:"refabrication_pieces,omitempty"`
 		}
-
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
-
 		if strings.TrimSpace(req.ProjectID) == "" {
 			respondWithError(w, http.StatusBadRequest, "project_id es requerido")
+			return
+		}
+		project, ok := s.loadProjectForActor(w, r, req.ProjectID, domain.RoleCanOpenWarranty, "no tenés permiso para abrir garantías")
+		if !ok {
 			return
 		}
 		if strings.TrimSpace(req.Title) == "" {
 			respondWithError(w, http.StatusBadRequest, "el título del ticket es requerido")
 			return
 		}
-
-		ticketID := strings.TrimSpace(req.ID)
-		if ticketID == "" {
-			hexID, err := randomHex(16)
-			if err != nil {
-				respondWithInternalError(w, err, "warranty ticket id")
-				return
-			}
-			ticketID = hexID
-		}
-
-		ticketNum := strings.TrimSpace(req.TicketNumber)
-		if ticketNum == "" {
-			ticketNum = generateTicketNumber()
-		}
-
 		cat := req.Category
 		if cat == "" {
 			cat = domain.WarrantyCategoryOther
@@ -91,21 +132,34 @@ func (s *Server) HandleWarrantyTickets(w http.ResponseWriter, r *http.Request) {
 		if prio == "" {
 			prio = domain.WarrantyPriorityNormal
 		}
-		stat := req.Status
-		if stat == "" {
-			stat = domain.WarrantyStatusOpen
+		if !domain.ValidWarrantyCategory(cat) || !domain.ValidWarrantyPriority(prio) {
+			respondWithError(w, http.StatusBadRequest, "categoría o prioridad de garantía inválida")
+			return
 		}
-
+		if !validOptionalDate(req.ScheduledDate) {
+			respondWithError(w, http.StatusBadRequest, "fecha de visita inválida (AAAA-MM-DD)")
+			return
+		}
+		ticketID, err := randomHex(16)
+		if err != nil {
+			respondWithInternalError(w, err, "warranty ticket id")
+			return
+		}
+		var customerID *string
+		if project.CustomerID != "" {
+			cid := project.CustomerID
+			customerID = &cid
+		}
 		ticket := domain.WarrantyTicket{
 			ID:                   ticketID,
-			TicketNumber:         ticketNum,
-			ProjectID:            req.ProjectID,
-			CustomerID:           req.CustomerID,
+			TicketNumber:         generateTicketNumber(),
+			ProjectID:            project.ID,
+			CustomerID:           customerID,
 			Title:                req.Title,
 			Description:          req.Description,
 			Category:             cat,
 			Priority:             prio,
-			Status:               stat,
+			Status:               domain.WarrantyStatusOpen,
 			AssignedTechnicianID: req.AssignedTechnicianID,
 			ScheduledDate:        req.ScheduledDate,
 			RefabricationPieces:  req.RefabricationPieces,
@@ -113,12 +167,10 @@ func (s *Server) HandleWarrantyTickets(w http.ResponseWriter, r *http.Request) {
 		if ticket.RefabricationPieces == nil {
 			ticket.RefabricationPieces = []domain.WarrantyRefabricationPiece{}
 		}
-
 		if err := s.Store.CreateWarrantyTicket(r.Context(), &ticket); err != nil {
 			respondWithInternalError(w, err, "create warranty ticket")
 			return
 		}
-
 		respondWithJSON(w, http.StatusCreated, ticket)
 
 	default:
@@ -126,25 +178,33 @@ func (s *Server) HandleWarrantyTickets(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// validOptionalDate accepts nil, "" or a calendar date YYYY-MM-DD.
+func validOptionalDate(v *string) bool {
+	if v == nil || *v == "" {
+		return true
+	}
+	_, err := time.Parse("2006-01-02", *v)
+	return err == nil
+}
+
 // HandleWarrantyTicketByID handles GET, PATCH, and DELETE for /api/warranties/{id}
 func (s *Server) HandleWarrantyTicketByID(w http.ResponseWriter, r *http.Request) {
 	ticketID := r.PathValue("id")
-	if ticketID == "" {
-		respondWithError(w, http.StatusBadRequest, "falta el id del ticket")
+	var can func(domain.UserRole) bool
+	var denied string
+	switch r.Method {
+	case http.MethodGet:
+		can, denied = domain.RoleCanAccessProjects, "no tenés permiso para ver garantías"
+	case http.MethodPatch:
+		can, denied = domain.RoleCanWorkWarranty, "no tenés permiso para editar garantías"
+	case http.MethodDelete:
+		can, denied = domain.RoleCanDeleteWarranty, "no tenés permiso para borrar garantías"
+	default:
+		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
 		return
 	}
-
-	ticket, err := s.Store.GetWarrantyTicketByID(r.Context(), ticketID)
-	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
-			return
-		}
-		respondWithInternalError(w, err, "get warranty ticket")
-		return
-	}
-	if ticket == nil {
-		respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
+	ticket, ok := s.warrantyTicketForActor(w, r, ticketID, can, denied)
+	if !ok {
 		return
 	}
 
@@ -165,11 +225,28 @@ func (s *Server) HandleWarrantyTicketByID(w http.ResponseWriter, r *http.Request
 			ResolutionNotes      *string                              `json:"resolution_notes,omitempty"`
 			RefabricationPieces  *[]domain.WarrantyRefabricationPiece `json:"refabrication_pieces,omitempty"`
 		}
-
 		if !decodeJSONBody(w, r, &req) {
 			return
 		}
-
+		if (req.Category != nil && !domain.ValidWarrantyCategory(*req.Category)) ||
+			(req.Priority != nil && !domain.ValidWarrantyPriority(*req.Priority)) ||
+			(req.Status != nil && !domain.ValidWarrantyStatus(*req.Status)) {
+			respondWithError(w, http.StatusBadRequest, "categoría, prioridad o estado de garantía inválido")
+			return
+		}
+		if !validOptionalDate(req.ScheduledDate) {
+			respondWithError(w, http.StatusBadRequest, "fecha de visita inválida (AAAA-MM-DD)")
+			return
+		}
+		var resolvedAt *time.Time
+		if req.ResolvedAt != nil && *req.ResolvedAt != "" {
+			t, err := time.Parse(time.RFC3339, *req.ResolvedAt)
+			if err != nil {
+				respondWithError(w, http.StatusBadRequest, "fecha de resolución inválida (RFC 3339)")
+				return
+			}
+			resolvedAt = &t
+		}
 		if req.Title != nil {
 			ticket.Title = *req.Title
 		}
@@ -196,11 +273,7 @@ func (s *Server) HandleWarrantyTicketByID(w http.ResponseWriter, r *http.Request
 			ticket.ScheduledDate = req.ScheduledDate
 		}
 		if req.ResolvedAt != nil {
-			if *req.ResolvedAt == "" {
-				ticket.ResolvedAt = nil
-			} else if t, err := time.Parse(time.RFC3339, *req.ResolvedAt); err == nil {
-				ticket.ResolvedAt = &t
-			}
+			ticket.ResolvedAt = resolvedAt
 		}
 		if req.ResolutionNotes != nil {
 			ticket.ResolutionNotes = *req.ResolutionNotes
@@ -208,50 +281,41 @@ func (s *Server) HandleWarrantyTicketByID(w http.ResponseWriter, r *http.Request
 		if req.RefabricationPieces != nil {
 			ticket.RefabricationPieces = *req.RefabricationPieces
 		}
-
 		if err := s.Store.UpdateWarrantyTicket(r.Context(), ticket); err != nil {
 			respondWithInternalError(w, err, "update warranty ticket")
 			return
 		}
-
 		respondWithJSON(w, http.StatusOK, ticket)
 
 	case http.MethodDelete:
-		if err := s.Store.DeleteWarrantyTicket(r.Context(), ticketID); err != nil {
+		// Hard delete keeps a durable trace in the same transaction (#1831).
+		claims := claimsFromRequest(r)
+		if err := s.auditRequired(r.Context(), "warranty_ticket_deleted", actorID(claims), storage.OrgFromCtx(r.Context()), clientIP(r), map[string]interface{}{
+			"ticket_id":     ticket.ID,
+			"ticket_number": ticket.TicketNumber,
+			"project_id":    ticket.ProjectID,
+			"status":        string(ticket.Status),
+			"title":         ticket.Title,
+		}); err != nil {
+			respondWithInternalError(w, err, "audit warranty ticket delete")
+			return
+		}
+		if err := s.Store.DeleteWarrantyTicket(r.Context(), ticket.ID); err != nil {
 			respondWithInternalError(w, err, "delete warranty ticket")
 			return
 		}
 		respondWithJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
-
-	default:
-		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
 	}
 }
 
 // HandleWarrantyTicketPhotos handles GET (list) and POST (upload photo) for /api/warranties/{id}/photos
 func (s *Server) HandleWarrantyTicketPhotos(w http.ResponseWriter, r *http.Request) {
 	ticketID := r.PathValue("id")
-	if ticketID == "" {
-		respondWithError(w, http.StatusBadRequest, "falta el id del ticket")
-		return
-	}
-
-	ticket, err := s.Store.GetWarrantyTicketByID(r.Context(), ticketID)
-	if err != nil {
-		if strings.Contains(err.Error(), "not found") {
-			respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
-			return
-		}
-		respondWithInternalError(w, err, "get warranty ticket")
-		return
-	}
-	if ticket == nil {
-		respondWithError(w, http.StatusNotFound, "ticket de garantía no encontrado")
-		return
-	}
-
 	switch r.Method {
 	case http.MethodGet:
+		if _, ok := s.warrantyTicketForActor(w, r, ticketID, domain.RoleCanAccessProjects, "no tenés permiso para ver garantías"); !ok {
+			return
+		}
 		photos, err := s.Store.ListWarrantyTicketPhotos(r.Context(), ticketID)
 		if err != nil {
 			respondWithInternalError(w, err, "list warranty ticket photos")
@@ -260,9 +324,18 @@ func (s *Server) HandleWarrantyTicketPhotos(w http.ResponseWriter, r *http.Reque
 		respondWithJSON(w, http.StatusOK, photos)
 
 	case http.MethodPost:
+		ticket, ok := s.warrantyTicketForActor(w, r, ticketID, domain.RoleCanWorkWarranty, "no tenés permiso para editar garantías")
+		if !ok {
+			return
+		}
 		contentType := r.Header.Get("Content-Type")
+		photoID, err := randomHex(16)
+		if err != nil {
+			respondWithInternalError(w, err, "warranty photo id")
+			return
+		}
 
-		// Case 1: JSON body
+		// Case 1: JSON body — an external https image only (#1831).
 		if strings.HasPrefix(contentType, "application/json") {
 			var req struct {
 				Kind         domain.WarrantyPhotoKind `json:"kind"`
@@ -273,34 +346,30 @@ func (s *Server) HandleWarrantyTicketPhotos(w http.ResponseWriter, r *http.Reque
 			if !decodeJSONBody(w, r, &req) {
 				return
 			}
-			if strings.TrimSpace(req.URL) == "" {
-				respondWithError(w, http.StatusBadRequest, "la url es requerida")
+			if !validExternalPhotoURL(req.URL) || (req.ThumbnailURL != "" && !validExternalPhotoURL(req.ThumbnailURL)) {
+				respondWithError(w, http.StatusBadRequest, "la url debe ser una imagen externa https; las fotos propias se suben como archivo")
 				return
 			}
 			kind := req.Kind
 			if kind == "" {
 				kind = domain.WarrantyPhotoIssueReport
 			}
-			thumb := req.ThumbnailURL
-			if thumb == "" {
-				thumb = req.URL
-			}
-
-			photoID, err := randomHex(16)
-			if err != nil {
-				respondWithInternalError(w, err, "warranty photo id")
+			if !domain.ValidWarrantyPhotoKind(kind) {
+				respondWithError(w, http.StatusBadRequest, "tipo de foto inválido")
 				return
 			}
-
+			thumb := strings.TrimSpace(req.ThumbnailURL)
+			if thumb == "" {
+				thumb = strings.TrimSpace(req.URL)
+			}
 			photo := domain.WarrantyTicketPhoto{
 				ID:           photoID,
 				TicketID:     ticket.ID,
 				Kind:         kind,
-				URL:          req.URL,
+				URL:          strings.TrimSpace(req.URL),
 				ThumbnailURL: thumb,
 				Caption:      req.Caption,
 			}
-
 			if err := s.Store.AddWarrantyTicketPhoto(r.Context(), &photo); err != nil {
 				respondWithInternalError(w, err, "save warranty photo")
 				return
@@ -309,119 +378,34 @@ func (s *Server) HandleWarrantyTicketPhotos(w http.ResponseWriter, r *http.Reque
 			return
 		}
 
-		// Case 2: Multipart form upload
+		// Case 2: Multipart form upload — server-named file, recorded as the
+		// photo's own media_file.
 		if strings.HasPrefix(contentType, "multipart/form-data") {
-			if strings.TrimSpace(s.MediaDir) == "" {
-				respondWithError(w, http.StatusServiceUnavailable, "almacenamiento de medios no configurado")
-				return
-			}
-			// Partitioned layout (ADR-0004): photos land under the caller's
-			// organization subdirectory (same as HandleMediaUpload).
-			orgDir := filepath.Join(s.MediaDir, storage.OrgFromCtx(r.Context()))
-			if err := os.MkdirAll(orgDir, 0o750); err != nil {
-				respondWithInternalError(w, err, "media mkdir")
-				return
-			}
-
-			r.Body = http.MaxBytesReader(w, r.Body, maxMediaBytes+512)
-			if err := r.ParseMultipartForm(maxMediaBytes); err != nil {
-				respondWithError(w, http.StatusRequestEntityTooLarge, "archivo demasiado grande (máx 3 MB)")
-				return
-			}
-
-			file, header, err := r.FormFile("file")
-			if err != nil {
-				respondWithError(w, http.StatusBadRequest, "falta el archivo de imagen ('file')")
-				return
-			}
-			defer file.Close()
-
-			buf := make([]byte, 512)
-			n, _ := io.ReadFull(file, buf)
-			fileContentType := http.DetectContentType(buf[:n])
-			ext, ok := allowedMediaTypes[fileContentType]
+			filename, ok := s.saveMultipartPhoto(w, r)
 			if !ok {
-				name := strings.ToLower(header.Filename)
-				switch {
-				case strings.HasSuffix(name, ".jpg"), strings.HasSuffix(name, ".jpeg"):
-					ext = ".jpg"
-					ok = true
-				case strings.HasSuffix(name, ".png"):
-					ext = ".png"
-					ok = true
-				case strings.HasSuffix(name, ".webp"):
-					ext = ".webp"
-					ok = true
-				}
-			}
-			if !ok {
-				respondWithError(w, http.StatusBadRequest, "formato no permitido (jpg, png o webp)")
 				return
 			}
-
-			id, err := randomHex(16)
-			if err != nil {
-				respondWithInternalError(w, err, "media id")
-				return
-			}
-			filename := id + ext
-			destPath := filepath.Join(orgDir, filename)
-
-			if !strings.HasPrefix(filepath.Clean(destPath), filepath.Clean(s.MediaDir)+string(os.PathSeparator)) &&
-				filepath.Clean(destPath) != filepath.Clean(s.MediaDir) {
-				respondWithError(w, http.StatusBadRequest, "ruta inválida")
-				return
-			}
-
-			out, err := os.OpenFile(destPath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o640)
-			if err != nil {
-				respondWithInternalError(w, err, "media write")
-				return
-			}
-			defer out.Close()
-
-			if _, err := out.Write(buf[:n]); err != nil {
-				respondWithInternalError(w, err, "media write")
-				return
-			}
-			if _, err := io.Copy(out, file); err != nil {
-				respondWithInternalError(w, err, "media write")
-				return
-			}
-
-			kindStr := r.FormValue("kind")
 			kind := domain.WarrantyPhotoIssueReport
-			if kindStr == string(domain.WarrantyPhotoResolutionProof) {
+			if r.FormValue("kind") == string(domain.WarrantyPhotoResolutionProof) {
 				kind = domain.WarrantyPhotoResolutionProof
 			}
-			caption := r.FormValue("caption")
-
-			photoID, err := randomHex(16)
-			if err != nil {
-				respondWithInternalError(w, err, "warranty photo id")
-				return
-			}
-
-			fileURL := "/api/media/" + filename
-
+			fileURL := mediaURLPrefix + filename
 			photo := domain.WarrantyTicketPhoto{
 				ID:           photoID,
 				TicketID:     ticket.ID,
 				Kind:         kind,
 				URL:          fileURL,
 				ThumbnailURL: fileURL,
-				Caption:      caption,
+				Caption:      r.FormValue("caption"),
+				MediaFile:    filename,
 			}
-
 			if err := s.Store.AddWarrantyTicketPhoto(r.Context(), &photo); err != nil {
 				respondWithInternalError(w, err, "save warranty photo")
 				return
 			}
-
 			respondWithJSON(w, http.StatusCreated, photo)
 			return
 		}
-
 		respondWithError(w, http.StatusBadRequest, "Content-Type debe ser application/json o multipart/form-data")
 
 	default:
@@ -435,35 +419,26 @@ func (s *Server) HandleWarrantyTicketPhotoDelete(w http.ResponseWriter, r *http.
 		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
 		return
 	}
-
 	ticketID := r.PathValue("id")
 	photoID := r.PathValue("photoId")
-
 	if ticketID == "" || photoID == "" {
 		respondWithError(w, http.StatusBadRequest, "faltan parámetros de ruta")
 		return
 	}
-
-	// Capture photo URL before deleting record to clean up physical file if local
-	photos, err := s.Store.ListWarrantyTicketPhotos(r.Context(), ticketID)
-	var targetURL string
-	if err == nil {
-		for _, p := range photos {
-			if p.ID == photoID {
-				targetURL = p.URL
-				break
-			}
-		}
+	ticket, ok := s.warrantyTicketForActor(w, r, ticketID, domain.RoleCanWorkWarranty, "no tenés permiso para editar garantías")
+	if !ok {
+		return
 	}
-
-	if err := s.Store.DeleteWarrantyTicketPhoto(r.Context(), ticketID, photoID); err != nil {
+	mediaFile, err := s.Store.DeleteWarrantyTicketPhoto(r.Context(), ticket.ID, photoID)
+	if err != nil {
+		if strings.Contains(err.Error(), "not found") {
+			respondWithError(w, http.StatusNotFound, "foto no encontrada")
+			return
+		}
 		respondWithInternalError(w, err, "delete warranty photo")
 		return
 	}
-
-	if targetURL != "" {
-		deleteMediaFileByURL(r.Context(), s.MediaDir, targetURL)
-	}
-
+	// Only the photo's own server-issued file, and only after commit.
+	s.removeOwnedMediaFileOnCommit(r.Context(), mediaFile)
 	respondWithJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }

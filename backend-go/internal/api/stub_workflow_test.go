@@ -47,12 +47,12 @@ func (s *stubStore) CreateProjectPhoto(_ context.Context, _ *domain.ProjectPhoto
 	return nil
 }
 
-func (s *stubStore) UpdateProjectPhoto(_ context.Context, _ string, _ string, _ bool, _ domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
+func (s *stubStore) UpdateProjectPhoto(_ context.Context, _, _ string, _ string, _ bool, _ domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
 	return nil, nil
 }
 
-func (s *stubStore) DeleteProjectPhoto(_ context.Context, _ string) error {
-	return nil
+func (s *stubStore) DeleteProjectPhoto(_ context.Context, _, _ string) (string, error) {
+	return "", nil
 }
 
 func (s *stubStore) ListProjectInternalMessages(_ context.Context, _ string) ([]domain.ProjectInternalMessage, error) {
@@ -67,7 +67,7 @@ func (s *stubStore) UpdateProjectTechnicalWorkflow(_ context.Context, _ string, 
 	return nil
 }
 
-func (s *stubStore) ListWarrantyTickets(_ context.Context, _, _, _ string) ([]domain.WarrantyTicket, error) {
+func (s *stubStore) ListWarrantyTickets(_ context.Context, _, _, _, _ string) ([]domain.WarrantyTicket, error) {
 	return []domain.WarrantyTicket{}, nil
 }
 
@@ -95,8 +95,8 @@ func (s *stubStore) AddWarrantyTicketPhoto(_ context.Context, _ *domain.Warranty
 	return nil
 }
 
-func (s *stubStore) DeleteWarrantyTicketPhoto(_ context.Context, _, _ string) error {
-	return nil
+func (s *stubStore) DeleteWarrantyTicketPhoto(_ context.Context, _, _ string) (string, error) {
+	return "", nil
 }
 
 func (s *stubStore) ListShowcasePhotos(_ context.Context, _ bool) ([]domain.ShowcasePhotoItem, error) {

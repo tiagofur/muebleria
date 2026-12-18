@@ -81,6 +81,7 @@ func TestHandleProjectInternalMessages_ListAndCreate(t *testing.T) {
 	// 1. GET /api/projects/proj-1/messages
 	req := httptest.NewRequest(http.MethodGet, "/api/projects/proj-1/messages", nil)
 	req.SetPathValue("id", "proj-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectInternalMessages(w, req)
@@ -106,6 +107,7 @@ func TestHandleProjectInternalMessages_ListAndCreate(t *testing.T) {
 	postReq := httptest.NewRequest(http.MethodPost, "/api/projects/proj-1/messages", bytes.NewReader(body))
 	postReq.Header.Set("Content-Type", "application/json")
 	postReq.SetPathValue("id", "proj-1")
+	postReq = withClaims(postReq, "admin-1", "admin")
 	postW := httptest.NewRecorder()
 
 	server.HandleProjectInternalMessages(postW, postReq)
@@ -116,6 +118,10 @@ func TestHandleProjectInternalMessages_ListAndCreate(t *testing.T) {
 	if store.createdMessage == nil || store.createdMessage.MessageType != domain.InternalMsgTechnicalQuery {
 		t.Fatalf("expected technical query message, got: %+v", store.createdMessage)
 	}
+	// #1831: the sender is the authenticated actor, never sender_name.
+	if store.createdMessage.SenderID != "admin-1" || store.createdMessage.SenderName != "admin-1@test.com" {
+		t.Fatalf("sender must be the actor, got id=%q name=%q", store.createdMessage.SenderID, store.createdMessage.SenderName)
+	}
 }
 
 func TestHandleProjectTechnicalWorkflow_Update(t *testing.T) {
@@ -125,7 +131,7 @@ func TestHandleProjectTechnicalWorkflow_Update(t *testing.T) {
 		JWTSecret: "test-secret-0123456789abcdefghij",
 	}
 
-	engID := "user-eng-99"
+	engID := "11111111-2222-4333-8444-555555555555"
 	body, _ := json.Marshal(map[string]interface{}{
 		"assigned_engineer_id": engID,
 		"technical_status":     "approved_for_production",
@@ -134,6 +140,7 @@ func TestHandleProjectTechnicalWorkflow_Update(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPatch, "/api/projects/proj-1/technical-workflow", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.SetPathValue("id", "proj-1")
+	req = withClaims(req, "admin-1", "admin")
 	w := httptest.NewRecorder()
 
 	server.HandleProjectTechnicalWorkflow(w, req)
@@ -178,6 +185,7 @@ func TestHandleProjectTechnicalWorkflow_DeliveryReleaseValidation(t *testing.T) 
 	reqBlocked := httptest.NewRequest(http.MethodPatch, "/api/projects/proj-2/technical-workflow", bytes.NewReader(bodyBlocked))
 	reqBlocked.Header.Set("Content-Type", "application/json")
 	reqBlocked.SetPathValue("id", "proj-2")
+	reqBlocked = withClaims(reqBlocked, "admin-1", "admin")
 	wBlocked := httptest.NewRecorder()
 	server.HandleProjectTechnicalWorkflow(wBlocked, reqBlocked)
 
@@ -196,6 +204,7 @@ func TestHandleProjectTechnicalWorkflow_DeliveryReleaseValidation(t *testing.T) 
 	reqForced := httptest.NewRequest(http.MethodPatch, "/api/projects/proj-2/technical-workflow", bytes.NewReader(bodyForced))
 	reqForced.Header.Set("Content-Type", "application/json")
 	reqForced.SetPathValue("id", "proj-2")
+	reqForced = withClaims(reqForced, "admin-1", "admin")
 	wForced := httptest.NewRecorder()
 	server.HandleProjectTechnicalWorkflow(wForced, reqForced)
 
@@ -214,6 +223,7 @@ func TestHandleProjectTechnicalWorkflow_DeliveryReleaseValidation(t *testing.T) 
 	reqClean := httptest.NewRequest(http.MethodPatch, "/api/projects/proj-2/technical-workflow", bytes.NewReader(bodyClean))
 	reqClean.Header.Set("Content-Type", "application/json")
 	reqClean.SetPathValue("id", "proj-2")
+	reqClean = withClaims(reqClean, "admin-1", "admin")
 	wClean := httptest.NewRecorder()
 	server.HandleProjectTechnicalWorkflow(wClean, reqClean)
 

@@ -36,7 +36,11 @@ func (s *Server) HandleProjectFurnitureWorkspace(w http.ResponseWriter, r *http.
 	}
 
 	var req openapi.ProjectFurnitureWorkspaceRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err.Error() != "EOF" {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "payload JSON inválido", nil)
 		return
 	}

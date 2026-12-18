@@ -87,7 +87,11 @@ func (s *Server) HandleProjectDesignRevisionApproveForProduction(w http.Response
 	}
 
 	var payload openapi.ApproveDesignRevisionForProductionRequest
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "cuerpo de solicitud inválido", nil)
 		return
 	}
@@ -174,7 +178,11 @@ func (s *Server) HandleDesignRevisionPreflight(w http.ResponseWriter, r *http.Re
 	quoteRevisionID := ""
 	if r.Body != nil {
 		var payload openapi.EvaluateDesignRevisionPreflightRequest
+		limitJSONBody(w, r)
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil && !errors.Is(err, io.EOF) {
+			if bodyTooLarge(w, err) {
+				return
+			}
 			respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "cuerpo de solicitud inválido", nil)
 			return
 		}
@@ -342,7 +350,11 @@ func (s *Server) HandleProjectProductionReleases(w http.ResponseWriter, r *http.
 			return
 		}
 		var payload openapi.CreateProductionReleaseRequest
+		limitJSONBody(w, r)
 		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+			if bodyTooLarge(w, err) {
+				return
+			}
 			respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "cuerpo de solicitud inválido", nil)
 			return
 		}

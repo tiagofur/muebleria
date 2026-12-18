@@ -1099,7 +1099,11 @@ func (s *Server) HandleHardwareAssetRevisionValidate(w http.ResponseWriter, r *h
 		Result  string                 `json:"result"`
 		Details map[string]interface{} `json:"details"`
 	}
+	limitJSONBody(w, r)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		if bodyTooLarge(w, err) {
+			return
+		}
 		respondWithError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}

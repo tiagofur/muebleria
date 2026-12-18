@@ -133,3 +133,22 @@ func respondWithProjectCreateError(w http.ResponseWriter, err error) {
 	}
 	respondWithInternalError(w, err, "handler")
 }
+
+// limitJSONBody bounds a handler-decoded JSON body to maxJSONBodyBytes, the
+// same cap decodeJSONBody applies (#1831 M14). Handlers that decode with
+// their own error mapping call it first and check bodyTooLarge on error.
+func limitJSONBody(w http.ResponseWriter, r *http.Request) {
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	}
+}
+
+// bodyTooLarge answers 413 when err comes from the limitJSONBody cap.
+func bodyTooLarge(w http.ResponseWriter, err error) bool {
+	var maxErr *http.MaxBytesError
+	if errors.As(err, &maxErr) {
+		respondWithError(w, http.StatusRequestEntityTooLarge, "request body too large")
+		return true
+	}
+	return false
+}

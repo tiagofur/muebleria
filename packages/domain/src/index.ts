@@ -219,6 +219,7 @@ export {
   type CostVisibilityOptions,
   type UserSector,
   roleCanSuperviseFloor,
+  roleCanUpdateTechnicalWorkflow,
   anyRole,
   navIdsForRoles,
   rolesCanAccessNav,

@@ -377,13 +377,14 @@ func TestDeleteProject_MediaCleanupRunsOnlyAfterCommit(t *testing.T) {
 	if err := os.WriteFile(photoPath, []byte("project photo"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fx.admin.Exec(ctx, `INSERT INTO project_photos (project_id, stage, url, organization_id) VALUES ($1, 'survey', '/api/media/delete-photo.jpg', $2)`, fx.projectID, rlsOrgA); err != nil {
+	// #1831: only the server-issued media_file is a file reference.
+	if _, err := fx.admin.Exec(ctx, `INSERT INTO project_photos (project_id, stage, url, organization_id, media_file) VALUES ($1, 'survey', '/api/media/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0.jpg', $2, 'd0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0.jpg')`, fx.projectID, rlsOrgA); err != nil {
 		t.Fatal(err)
 	}
 	called := false
 	if err := fiTx(t, fx.store, fiActorA(), func(txCtx context.Context) error {
 		return fx.store.DeleteProjectWithMediaCleanup(txCtx, fx.projectID, func(_ context.Context, files []storage.ProjectMediaFile) {
-			called = len(files) == 2 && files[0].MediaURL == "/api/media/delete-photo.jpg"
+			called = len(files) == 1 && files[0].MediaURL == "/api/media/d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0.jpg"
 			_ = os.Remove(photoPath)
 		})
 	}); err != nil {

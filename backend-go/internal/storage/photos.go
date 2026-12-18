@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
@@ -115,11 +116,16 @@ func (s *PostgresStore) CreateProjectPhoto(ctx context.Context, photo *domain.Pr
 		captionParam = &photo.Caption
 	}
 
+	var mediaParam *string
+	if photo.MediaFile != "" {
+		mediaParam = &photo.MediaFile
+	}
+
 	err := s.db(ctx).QueryRow(ctx, `
-		INSERT INTO project_photos (project_id, stage, url, thumbnail_url, caption, is_showcase, created_by, organization_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO project_photos (project_id, stage, url, thumbnail_url, caption, is_showcase, created_by, organization_id, media_file)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id, created_at, updated_at;
-	`, photo.ProjectID, string(photo.Stage), photo.URL, thumbParam, captionParam, photo.IsShowcase, createdByParam, OrgFromCtx(ctx)).Scan(
+	`, photo.ProjectID, string(photo.Stage), photo.URL, thumbParam, captionParam, photo.IsShowcase, createdByParam, OrgFromCtx(ctx), mediaParam).Scan(
 		&photo.ID,
 		&photo.CreatedAt,
 		&photo.UpdatedAt,
@@ -130,8 +136,9 @@ func (s *PostgresStore) CreateProjectPhoto(ctx context.Context, photo *domain.Pr
 	return nil
 }
 
-// UpdateProjectPhoto updates caption, showcase flag, stage and updated_at of a photo.
-func (s *PostgresStore) UpdateProjectPhoto(ctx context.Context, photoID string, caption string, isShowcase bool, stage domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
+// UpdateProjectPhoto updates caption, showcase flag, stage and updated_at of a
+// photo of exactly projectID (#1831: a photo id never reaches another project).
+func (s *PostgresStore) UpdateProjectPhoto(ctx context.Context, projectID, photoID string, caption string, isShowcase bool, stage domain.ProjectPhotoStage) (*domain.ProjectPhoto, error) {
 	var p domain.ProjectPhoto
 	var thumbURL, captionNull, createdBy sql.NullString
 	now := time.Now()
@@ -139,9 +146,9 @@ func (s *PostgresStore) UpdateProjectPhoto(ctx context.Context, photoID string, 
 	err := s.db(ctx).QueryRow(ctx, `
 		UPDATE project_photos
 		SET caption = $1, is_showcase = $2, stage = $3, updated_at = $4
-		WHERE id = $5 AND organization_id = $6
+		WHERE id = $5 AND organization_id = $6 AND project_id = $7
 		RETURNING id, project_id, stage, url, thumbnail_url, caption, is_showcase, created_by, created_at, updated_at;
-	`, caption, isShowcase, string(stage), now, photoID, OrgFromCtx(ctx)).Scan(
+	`, caption, isShowcase, string(stage), now, photoID, OrgFromCtx(ctx), projectID).Scan(
 		&p.ID,
 		&p.ProjectID,
 		&p.Stage,
@@ -171,19 +178,26 @@ func (s *PostgresStore) UpdateProjectPhoto(ctx context.Context, photoID string, 
 	return &p, nil
 }
 
-// DeleteProjectPhoto removes a photo record by ID.
-func (s *PostgresStore) DeleteProjectPhoto(ctx context.Context, photoID string) error {
-	ct, err := s.db(ctx).Exec(ctx, `
+// DeleteProjectPhoto removes a photo of exactly projectID and returns its
+// server-issued media file ("" for external or pre-#1831 rows). The caller
+// removes that file after commit; it never derives a path from url.
+func (s *PostgresStore) DeleteProjectPhoto(ctx context.Context, projectID, photoID string) (string, error) {
+	var mediaFile *string
+	err := s.db(ctx).QueryRow(ctx, `
 		DELETE FROM project_photos
-		WHERE id = $1 AND organization_id = $2;
-	`, photoID, OrgFromCtx(ctx))
+		WHERE id = $1 AND organization_id = $2 AND project_id = $3
+		RETURNING media_file;
+	`, photoID, OrgFromCtx(ctx), projectID).Scan(&mediaFile)
 	if err != nil {
-		return fmt.Errorf("delete project photo: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", sql.ErrNoRows
+		}
+		return "", fmt.Errorf("delete project photo: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
-		return sql.ErrNoRows
+	if mediaFile == nil {
+		return "", nil
 	}
-	return nil
+	return *mediaFile, nil
 }
 
 // ListShowcasePhotos returns photos marked as showcase or installed across projects.
@@ -191,7 +205,8 @@ func (s *PostgresStore) ListShowcasePhotos(ctx context.Context, onlyShowcase boo
 	query := `
 		SELECT 
 			pp.id, pp.project_id, COALESCE(p.name, ''), COALESCE(c.name, ''),
-			pp.stage, pp.url, pp.thumbnail_url, pp.caption, pp.is_showcase, pp.created_at
+			pp.stage, pp.url, pp.thumbnail_url, pp.caption, pp.is_showcase, pp.created_at,
+			COALESCE(p.owner_user_id::text, '')
 		FROM project_photos pp
 		LEFT JOIN projects p ON p.id = pp.project_id
 		LEFT JOIN customers c ON c.id = p.customer_id
@@ -224,6 +239,7 @@ func (s *PostgresStore) ListShowcasePhotos(ctx context.Context, onlyShowcase boo
 			&caption,
 			&it.IsShowcase,
 			&it.CreatedAt,
+			&it.OwnerUserID,
 		); err != nil {
 			return nil, fmt.Errorf("scan showcase photo: %w", err)
 		}
