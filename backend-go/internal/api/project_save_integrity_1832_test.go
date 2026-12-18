@@ -262,12 +262,15 @@ func TestProjectCreate_IgnoresServerOwnedState(t *testing.T) {
 	}
 	p := store.lastCreatedProject
 	if p.Status != domain.StatusDraft || p.CommercialStatus != nil || p.Approvals != nil || p.ProductionRelease != nil ||
-		p.PartInstances != nil || p.ModuleUnits != nil || p.DesignRevisions != nil || p.EngineeringLog != nil || p.CutPlan != nil ||
+		p.PartInstances != nil || p.ModuleUnits != nil || p.DesignRevisions != nil || p.EngineeringLog != nil ||
 		p.TechnicalStatus != "" || p.SurveyCompletedAt != nil || p.AggregateRevision != 0 {
 		t.Fatalf("server-owned state persisted from the client: %+v", p)
 	}
 	if len(p.Items) != 1 || p.Items[0].FloorStatus != "" {
 		t.Fatalf("lines are kept, their floor status is not: %+v", p.Items)
+	}
+	if p.CutPlan == nil {
+		t.Fatal("the client-authored cut plan (optimizer output) is editable content and must be kept")
 	}
 	if p.Name != "Cocina" || p.CustomerID != integrityCustomerID {
 		t.Fatalf("editable content lost: %+v", p)

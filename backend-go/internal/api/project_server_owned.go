@@ -31,8 +31,9 @@ func clearServerOwnedCreateFields(p *domain.Project) {
 	p.DesignRevisions = nil
 	p.EngineeringLog = nil
 	p.MaterialsRelease = nil
-	p.CutPlan = nil
-	p.NestingImport = nil
+	// CutPlan / NestingImport stay: they are optimizer output the client
+	// authors (the same roles write them through PUT), not a state reached
+	// through a gated command.
 	p.ChangeOrders = nil
 	p.PlanEditSession = nil
 	p.InstallationChecklist = nil
