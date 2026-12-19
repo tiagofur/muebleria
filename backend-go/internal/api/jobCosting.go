@@ -134,8 +134,6 @@ func (s *Server) HandleProjectCosting(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, view)
 }
 
-type captureBaselineRequest struct{}
-
 // HandleCostingBaseline handles POST /api/projects/{id}/costing/baseline —
 // freezes the official baseline (OC-080) from the quote snapshot + the
 // production release currently on the floor.

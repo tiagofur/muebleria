@@ -103,7 +103,7 @@ Environment:
 
 clean-media scans material_boards.image_url, material_boards.preview_texture_url,
 hardwares.image_url and modules.image_url, and reports any URL whose file is
-missing on disk. Pass --apply to set those columns to '' so the catalog shows
+missing from its organization's partition, MEDIA_DIR/<organizationId>/<file>. Pass --apply to set those columns to '' so the catalog shows
 "Sin foto" instead of a broken <img>. Default is dry-run (no DB changes).
 
 clean-demo-data removes the demo/plantilla rows planted by 'admin seed'
@@ -538,56 +538,45 @@ func runCleanMedia(args []string) {
 	totalDangling := 0
 	totalCleared := 0
 	for _, t := range targets {
-		query := fmt.Sprintf("SELECT id, %s FROM %s WHERE %s <> '' AND %s IS NOT NULL", t.column, t.table, t.column, t.column)
+		// organization_id selects the partition the file lives in (ADR-0004):
+		// MEDIA_DIR/<orgId>/<name>. Checking MEDIA_DIR/<name> took every
+		// healthy image for missing (#1835 A7).
+		query := fmt.Sprintf("SELECT id, organization_id::text, %s FROM %s WHERE %s <> '' AND %s IS NOT NULL", t.column, t.table, t.column, t.column)
 		rows, err := store.Pool.Query(ctx, query)
 		if err != nil {
 			fatal(fmt.Errorf("scanning %s.%s: %w", t.table, t.column, err))
 		}
-		type dangling struct {
-			id  string
-			url string
-		}
-		var found []dangling
+		var scanned []catalogMediaRef
 		for rows.Next() {
-			var id, url string
-			if err := rows.Scan(&id, &url); err != nil {
+			ref := catalogMediaRef{Table: t.table, Column: t.column}
+			if err := rows.Scan(&ref.ID, &ref.OrganizationID, &ref.URL); err != nil {
 				rows.Close()
 				fatal(fmt.Errorf("scanning row in %s.%s: %w", t.table, t.column, err))
 			}
-			name := mediaFilenameFromURL(url)
-			if name == "" {
-				// External URL or malformed — leave it alone, it's not our file.
-				continue
-			}
-			path := filepath.Join(mediaDir, name)
-			if _, err := os.Stat(path); err == nil {
-				continue // file exists, healthy
-			} else if !os.IsNotExist(err) {
-				// Permission or other FS error — report but do not touch.
-				log.Printf("  ! %s.%s id=%s: stat error: %v", t.table, t.column, id, err)
-				continue
-			}
-			found = append(found, dangling{id, url})
+			scanned = append(scanned, ref)
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			fatal(fmt.Errorf("iterating %s.%s: %w", t.table, t.column, err))
+		}
 
+		found := danglingCatalogMedia(mediaDir, scanned)
 		if len(found) == 0 {
 			continue
 		}
 		totalDangling += len(found)
 		for _, d := range found {
-			log.Printf("  • %s.%s id=%s url=%s", t.table, t.column, d.id, d.url)
+			log.Printf("  • %s.%s org=%s id=%s url=%s", d.Table, d.Column, d.OrganizationID, d.ID, d.URL)
 		}
 
 		if !*apply {
 			continue
 		}
-		// Clear each dangling row individually. Cheap and avoids constructing
-		// a parameterized IN-list; counts are small in practice.
+		// Clear each dangling row individually, pinned to its organization.
 		for _, d := range found {
-			upd := fmt.Sprintf("UPDATE %s SET %s = '' WHERE id = $1", t.table, t.column)
-			if _, err := store.Pool.Exec(ctx, upd, d.id); err != nil {
-				log.Printf("  ! failed to clear %s.%s id=%s: %v", t.table, t.column, d.id, err)
+			upd := fmt.Sprintf("UPDATE %s SET %s = '' WHERE id = $1 AND organization_id = $2::uuid AND %s = $3", t.table, t.column, t.column)
+			if _, err := store.Pool.Exec(ctx, upd, d.ID, d.OrganizationID, d.URL); err != nil {
+				log.Printf("  ! failed to clear %s.%s id=%s: %v", t.table, t.column, d.ID, err)
 				continue
 			}
 			totalCleared++
@@ -603,6 +592,36 @@ func runCleanMedia(args []string) {
 	} else {
 		log.Printf("Found %d dangling URL(s) in DB. Re-run with --apply to clear them. (mediaDir=%s)", totalDangling, mediaDir)
 	}
+}
+
+// catalogMediaRef is one catalog column that references a media file.
+type catalogMediaRef struct {
+	Table, Column, ID, OrganizationID, URL string
+}
+
+// danglingCatalogMedia returns the refs whose file is missing from their own
+// organization's partition, MEDIA_DIR/<orgId>/<name> — the only place the
+// server serves it from. External URLs, refs without an organization and
+// files that cannot be stat'ed for another reason are left alone.
+func danglingCatalogMedia(mediaDir string, refs []catalogMediaRef) []catalogMediaRef {
+	var out []catalogMediaRef
+	for _, ref := range refs {
+		name := mediaFilenameFromURL(ref.URL)
+		org := strings.TrimSpace(ref.OrganizationID)
+		if name == "" || org == "" || strings.ContainsAny(org, "/\\") || strings.Contains(org, "..") {
+			continue
+		}
+		_, err := os.Stat(filepath.Join(mediaDir, org, name))
+		if err == nil {
+			continue // file exists, healthy
+		}
+		if !os.IsNotExist(err) {
+			log.Printf("  ! %s.%s id=%s: stat error: %v", ref.Table, ref.Column, ref.ID, err)
+			continue
+		}
+		out = append(out, ref)
+	}
+	return out
 }
 
 // resolveMediaDir mirrors the server's MediaDir resolution (env override or

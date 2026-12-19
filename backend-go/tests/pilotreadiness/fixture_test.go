@@ -766,10 +766,6 @@ func TestPilotTOTPNextRecomputesAtRolloverBoundary(t *testing.T) {
 	}
 }
 
-func (p *pilotTOTP) next(t *testing.T) string {
-	return p.nextWith(t, time.Now, time.Sleep)
-}
-
 // enablePilotMFA walks the real enrollment HTTP flow for a user: begin →
 // decode the base32 secret from the one-time provisioning URI → verify with
 // the current TOTP. Returns a code provider for further step-ups.

@@ -13,11 +13,11 @@ import (
 // fixture in contracts/hardwareDimensions.contract.json. Internal package so
 // the formula evaluator is exercised exactly like the placement paths do.
 type fixtureHardware struct {
-	ID           string                    `json:"id"`
-	Shape        *string                   `json:"shape"`
-	SizeMm       *float64                  `json:"sizeMm"`
-	DiameterMm   *float64                  `json:"diameterMm"`
-	ProjectionMm *float64                  `json:"projectionMm"`
+	ID           string                     `json:"id"`
+	Shape        *string                    `json:"shape"`
+	SizeMm       *float64                   `json:"sizeMm"`
+	DiameterMm   *float64                   `json:"diameterMm"`
+	ProjectionMm *float64                   `json:"projectionMm"`
 	Dimensions   *domain.HardwareDimensions `json:"dimensions"`
 }
 

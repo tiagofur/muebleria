@@ -7,7 +7,6 @@ package api
 // the store team. Licenses stay a platform-console concern (ADR-0005).
 
 import (
-	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
@@ -59,27 +58,6 @@ func slugifyOrgName(name string) string {
 		return ""
 	}
 	return s
-}
-
-// uniqueOrgSlug appends -2, -3… until the slug is free, re-clamping so the
-// suffix always fits the column CHECK.
-func (s *Server) uniqueOrgSlug(r *http.Request, base string) string {
-	slug := base
-	for i := 2; ; i++ {
-		if _, err := s.Store.GetOrganizationBySlug(r.Context(), slug); err != nil {
-			return slug
-		}
-		suffix := fmt.Sprintf("-%d", i)
-		cut := orgSlugMaxLen - len(suffix)
-		if cut > len(base) {
-			cut = len(base)
-		}
-		candidate := strings.Trim(base[:cut], "-") + suffix
-		if candidate == slug {
-			return candidate // defensive: cannot happen with i incrementing
-		}
-		slug = candidate
-	}
 }
 
 // HandleFactoryOrganizations: GET /api/factory/organizations (sales network

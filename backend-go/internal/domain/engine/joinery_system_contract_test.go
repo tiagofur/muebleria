@@ -20,14 +20,14 @@ func TestJoinerySystemResolutionContract(t *testing.T) {
 		t.Fatalf("read fixture: %v", err)
 	}
 	var fixture struct {
-		Schema        int `json:"schema"`
-		LadderCases   []struct {
-			Name                  string `json:"name"`
-			RelationshipSystemID  string `json:"relationshipSystemId"`
-			ComponentSystemID     string `json:"componentSystemId"`
-			FactorySystemID       string `json:"factorySystemId"`
-			KindDefault           string `json:"kindDefault"`
-			Expected              string `json:"expected"`
+		Schema      int `json:"schema"`
+		LadderCases []struct {
+			Name                 string `json:"name"`
+			RelationshipSystemID string `json:"relationshipSystemId"`
+			ComponentSystemID    string `json:"componentSystemId"`
+			FactorySystemID      string `json:"factorySystemId"`
+			KindDefault          string `json:"kindDefault"`
+			Expected             string `json:"expected"`
 		} `json:"ladderCases"`
 		FaceGateCases []struct {
 			Name              string   `json:"name"`
@@ -54,7 +54,7 @@ func TestJoinerySystemResolutionContract(t *testing.T) {
 		// block through the board index — exercise the same lookup shape.
 		board := layoutBoard{id: "b1", catalogComponentID: "comp-1"}
 		in := joinerySystemLadderInput{
-			boardIndex:     map[string]*layoutBoard{"b1": &board},
+			boardIndex: map[string]*layoutBoard{"b1": &board},
 			componentsByID: map[string]*domain.Component{
 				"comp-1": {ID: "comp-1", Construction: &domain.ComponentConstruction{ConnectionFaces: tc.DeclaredFaces}},
 			},

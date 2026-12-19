@@ -22,9 +22,9 @@ import (
 // enforce the same self-containment policy.
 
 type glbValidationCase struct {
-	Name     string             `json:"name"`
-	Expect   string             `json:"expect"`
-	Mutation *glbCaseMutation   `json:"mutation"`
+	Name     string           `json:"name"`
+	Expect   string           `json:"expect"`
+	Mutation *glbCaseMutation `json:"mutation"`
 }
 
 type glbCaseMutation struct {
@@ -37,7 +37,7 @@ type glbCaseMutation struct {
 }
 
 type glbValidationContract struct {
-	Fixture string             `json:"fixture"`
+	Fixture string              `json:"fixture"`
 	Cases   []glbValidationCase `json:"cases"`
 }
 

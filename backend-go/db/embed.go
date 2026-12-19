@@ -11,6 +11,7 @@ package db
 import (
 	"embed"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,14 +30,22 @@ type Migration struct {
 
 // EmbeddedMigrations parses every embedded *.up.sql file into a Migration and
 // returns them ordered ascending by version. Filenames are expected to match
-// NNNNN_description.up.sql; files that do not match are ignored.
+// NNNNN_description.up.sql. Two files with the same version are an error: on
+// an existing database the runner would apply one and skip the other forever
+// (#1835).
 func EmbeddedMigrations() ([]Migration, error) {
-	entries, err := migrationFS.ReadDir("migration")
+	return migrationsFrom(migrationFS, "migration")
+}
+
+// migrationsFrom parses the *.up.sql files of dir in fsys.
+func migrationsFrom(fsys fs.FS, dir string) ([]Migration, error) {
+	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {
 		return nil, fmt.Errorf("reading embedded migration dir: %w", err)
 	}
 
 	var out []Migration
+	seen := make(map[int]string)
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".up.sql") {
 			continue
@@ -45,7 +54,11 @@ func EmbeddedMigrations() ([]Migration, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing migration filename %q: %w", e.Name(), err)
 		}
-		body, err := migrationFS.ReadFile("migration/" + e.Name())
+		if prev, dup := seen[m.Version]; dup {
+			return nil, fmt.Errorf("duplicate migration version %05d: %q and %q", m.Version, prev, e.Name())
+		}
+		seen[m.Version] = e.Name()
+		body, err := fs.ReadFile(fsys, dir+"/"+e.Name())
 		if err != nil {
 			return nil, fmt.Errorf("reading embedded migration %q: %w", e.Name(), err)
 		}

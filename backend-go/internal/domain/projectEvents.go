@@ -144,11 +144,11 @@ type LegacyDesignRevision struct {
 type ApprovalStatus string
 
 const (
-	ApprovalStatusPending          ApprovalStatus = "pending"
-	ApprovalStatusApproved         ApprovalStatus = "approved"
+	ApprovalStatusPending           ApprovalStatus = "pending"
+	ApprovalStatusApproved          ApprovalStatus = "approved"
 	ApprovalStatusApprovedWithNotes ApprovalStatus = "approved_with_notes"
-	ApprovalStatusChangesRequested ApprovalStatus = "changes_requested"
-	ApprovalStatusRejected         ApprovalStatus = "rejected"
+	ApprovalStatusChangesRequested  ApprovalStatus = "changes_requested"
+	ApprovalStatusRejected          ApprovalStatus = "rejected"
 )
 
 type ApprovalType string
@@ -186,23 +186,23 @@ const (
 // LegacyProductionReleaseCheck records the outcome of a single release gate.
 type LegacyProductionReleaseCheck struct {
 	Code     LegacyProductionReleaseCheckCode `json:"code"`
-	Label    string                     `json:"label"`
-	Passed   bool                       `json:"passed"`
-	Required bool                       `json:"required"`
-	Details  string                     `json:"details,omitempty"`
+	Label    string                           `json:"label"`
+	Passed   bool                             `json:"passed"`
+	Required bool                             `json:"required"`
+	Details  string                           `json:"details,omitempty"`
 }
 
 // LegacyProductionRelease is the legacy OC-022 client-authored release blob on projects. The canonical Digital Thread ProductionRelease (#395 / I6) is the immutable production_releases row pinned to exact revisions.
 type LegacyProductionRelease struct {
-	ID               string                   `json:"id"`
-	ProjectID        string                   `json:"project_id"`
-	ProjectVersion   int                      `json:"project_version"`
-	DesignRevisionID string                   `json:"design_revision_id"`
-	BOMFingerprint   string                   `json:"bom_fingerprint"`
-	ReleasedBy       string                   `json:"released_by"`
-	ReleasedAt       time.Time                `json:"released_at"`
+	ID               string                         `json:"id"`
+	ProjectID        string                         `json:"project_id"`
+	ProjectVersion   int                            `json:"project_version"`
+	DesignRevisionID string                         `json:"design_revision_id"`
+	BOMFingerprint   string                         `json:"bom_fingerprint"`
+	ReleasedBy       string                         `json:"released_by"`
+	ReleasedAt       time.Time                      `json:"released_at"`
 	Checks           []LegacyProductionReleaseCheck `json:"checks"`
-	Note             string                   `json:"note,omitempty"`
+	Note             string                         `json:"note,omitempty"`
 }
 
 type ChangeOrderStatus string
@@ -243,5 +243,3 @@ type ChangeOrder struct {
 	DecisionNotes            string             `json:"decision_notes,omitempty"`
 	CreatedAt                time.Time          `json:"created_at"`
 }
-
-

@@ -65,14 +65,16 @@ dominial: `internal/api` (endpoints), `packages/excel` (adapters) y los docs de
   `schema_migrations`; si falla, el backend no arranca y no queda nada a medias.
 - Nunca edites una migración ya publicada en `main`: una versión aplicada no
   se vuelve a ejecutar, así que el cambio no llegaría a ninguna base existente.
-- **Choque de número**: el runner no detecta dos archivos con la misma
-  versión. Si dos ramas crean `000202_*`, en una base existente la segunda se
-  salta para siempre sin error. Antes de publicar, rebasa sobre `origin/main`
-  y renumera si hace falta.
-- No hay lock entre procesos: no arranques dos backends a la vez contra la
-  misma base cuando hay migraciones pendientes.
-- El arranque da **30 s en total** para todas las migraciones pendientes. Una
-  migración de datos pesada debe ir por lotes o como comando de `cmd/admin`.
+- **Choque de número**: dos archivos con la misma versión hacen fallar
+  `db.EmbeddedMigrations` y el backend no arranca (#1835). Si dos ramas crean
+  `000202_*`, la segunda en mergear debe rebasar sobre `origin/main` y
+  renumerar.
+- `RunMigrations` toma un `pg_advisory_lock` de sesión: si dos backends
+  arrancan a la vez, el segundo espera y luego encuentra todo aplicado.
+- El arranque da **5 min** en total para esperar el lock y aplicar las
+  migraciones pendientes (`GRANETE_MIGRATION_TIMEOUT`, de `10s` a `1h`). Una
+  migración de datos pesada igual debe ir por lotes o como comando de
+  `cmd/admin`.
 - Toda tabla nueva: fila en `rls_policy_inventory`, `ENABLE`/`FORCE ROW LEVEL
   SECURITY`, policies e índice organization-first. La readiness de arranque
   falla si falta algo (`internal/storage/rls_readiness.go`).
@@ -134,6 +136,12 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
 
 ## Trampas conocidas del runtime
 
+- El servidor corta a los 10 s de lectura y 60 s de escritura. Un handler que
+  recibe o sirve archivos llama a `extendUploadDeadline` / `extendDownloadDeadline`
+  (`api/body_deadlines.go`) con su tope de bytes antes de leer o servir, y
+  responde el error de `ParseMultipartForm` con `respondMultipartParseError`:
+  413 sólo si se pasó del tope, 408 si se cortó por tiempo (#1835). Un wrapper
+  nuevo del `ResponseWriter` necesita `Unwrap()` o el plazo no se extiende.
 - Un 4xx revierte todo lo que escribió el handler (savepoint del request, #1833).
   Lo que debe sobrevivir a un rechazo (auditoría de un intento fallido) va por
   `storage.RecordFailureEvidence`; un comando idempotente conserva su recibo con

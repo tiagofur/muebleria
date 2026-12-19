@@ -74,9 +74,9 @@ func TestFormulaIWParity(t *testing.T) {
 // writing PW-2*T resolves to there. The TS twin lives in engine.test.ts.
 func TestEvaluatePartFormulaInteriorWidthFallbacks(t *testing.T) {
 	cases := []struct {
-		name  string
-		dims  formulaDims
-		want  int
+		name string
+		dims formulaDims
+		want int
 	}{
 		{"no parent width falls back to W", formulaDims{W: 564, H: 18, D: 482, T: 18}, 528},
 		{"no thickness collapses IW to the parent width", formulaDims{W: 600, H: 720, D: 560, PW: 600, PH: 720, PD: 560}, 600},

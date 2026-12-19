@@ -206,7 +206,7 @@ func (s *stubStore) ApplyPriceUpdate(_ context.Context, cmd storage.ApplyPriceUp
 		return nil, s.priceErr
 	}
 	s.priceUpdates = append(s.priceUpdates, cmd)
-	return &storage.ApplyPriceUpdateResult{BatchID: "b0000000-0000-4000-8000-000000001651", Applied: len(cmd.Items), }, nil
+	return &storage.ApplyPriceUpdateResult{BatchID: "b0000000-0000-4000-8000-000000001651", Applied: len(cmd.Items)}, nil
 }
 
 func (s *stubStore) ListPriceHistory(context.Context, domain.PriceResourceKind, string, int) ([]storage.PriceHistoryEntry, error) {
@@ -459,7 +459,6 @@ func (s *stubStore) ApplyDesignOpeningFacade(_ context.Context, designID string,
 	}
 	return nil
 }
-
 
 // #1615: physical delete stub.
 func (s *stubStore) DeleteHardware(_ context.Context, cmd storage.DeleteHardwareCommand) (*storage.DeleteHardwareResult, error) {

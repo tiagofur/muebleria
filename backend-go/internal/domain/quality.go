@@ -81,10 +81,10 @@ func CanTransitionQualityIssueStatus(from, to QualityIssueStatus) bool {
 type ReworkActionType string
 
 const (
-	ReworkActionRework     ReworkActionType = "rework"
+	ReworkActionRework      ReworkActionType = "rework"
 	ReworkActionRefabricate ReworkActionType = "refabricate"
-	ReworkActionScrap      ReworkActionType = "scrap"
-	ReworkActionAcceptAsIs ReworkActionType = "accept_as_is"
+	ReworkActionScrap       ReworkActionType = "scrap"
+	ReworkActionAcceptAsIs  ReworkActionType = "accept_as_is"
 )
 
 var reworkActionTypes = map[string]struct{}{
@@ -129,37 +129,37 @@ func IsValidQcCheckCode(s string) bool {
 // QualityIssue is a defect detected before delivery, linked to a piece and/or
 // unit (OC-060).
 type QualityIssue struct {
-	ID              string              `json:"id"`
-	Description     string              `json:"description"`
+	ID              string               `json:"id"`
+	Description     string               `json:"description"`
 	Category        QualityIssueCategory `json:"category"`
-	Status          QualityIssueStatus  `json:"status"`
-	ProjectItemID   string              `json:"project_item_id,omitempty"`
-	PartInstanceID  string              `json:"part_instance_id,omitempty"`
-	ModuleUnitID    string              `json:"module_unit_id,omitempty"`
-	Station         string              `json:"station,omitempty"`
-	PhotoIDs        []string            `json:"photo_ids,omitempty"`
-	Notes           string              `json:"notes,omitempty"`
-	ReportedBy      string              `json:"reported_by,omitempty"`
-	ReportedAt      time.Time           `json:"reported_at"`
-	ResolvedAt      *time.Time          `json:"resolved_at,omitempty"`
-	ResolvedBy      string              `json:"resolved_by,omitempty"`
-	ResolutionNotes string              `json:"resolution_notes,omitempty"`
-	VerifiedAt      *time.Time          `json:"verified_at,omitempty"`
-	VerifiedBy      string              `json:"verified_by,omitempty"`
+	Status          QualityIssueStatus   `json:"status"`
+	ProjectItemID   string               `json:"project_item_id,omitempty"`
+	PartInstanceID  string               `json:"part_instance_id,omitempty"`
+	ModuleUnitID    string               `json:"module_unit_id,omitempty"`
+	Station         string               `json:"station,omitempty"`
+	PhotoIDs        []string             `json:"photo_ids,omitempty"`
+	Notes           string               `json:"notes,omitempty"`
+	ReportedBy      string               `json:"reported_by,omitempty"`
+	ReportedAt      time.Time            `json:"reported_at"`
+	ResolvedAt      *time.Time           `json:"resolved_at,omitempty"`
+	ResolvedBy      string               `json:"resolved_by,omitempty"`
+	ResolutionNotes string               `json:"resolution_notes,omitempty"`
+	VerifiedAt      *time.Time           `json:"verified_at,omitempty"`
+	VerifiedBy      string               `json:"verified_by,omitempty"`
 }
 
 // ReworkAction is the resolution of a quality issue (OC-061): what was done
 // and how much material/time it cost — the input for job costing.
 type ReworkAction struct {
-	ID             string          `json:"id"`
-	IssueID        string          `json:"issue_id"`
+	ID             string           `json:"id"`
+	IssueID        string           `json:"issue_id"`
 	Action         ReworkActionType `json:"action"`
-	Reason         string          `json:"reason,omitempty"`
-	MaterialCost   float64         `json:"material_cost"`
-	LaborMinutes   float64         `json:"labor_minutes"`
-	PartInstanceID string          `json:"part_instance_id,omitempty"`
-	ByUserID       string          `json:"by_user_id,omitempty"`
-	At             time.Time       `json:"at"`
+	Reason         string           `json:"reason,omitempty"`
+	MaterialCost   float64          `json:"material_cost"`
+	LaborMinutes   float64          `json:"labor_minutes"`
+	PartInstanceID string           `json:"part_instance_id,omitempty"`
+	ByUserID       string           `json:"by_user_id,omitempty"`
+	At             time.Time        `json:"at"`
 }
 
 type UnitQcChecklistItem struct {
@@ -187,12 +187,12 @@ type UnitQcRecord struct {
 
 // QualityJob is the quality subprocess of one project.
 type QualityJob struct {
-	ID            string           `json:"id"`
-	ProjectID     string           `json:"project_id"`
-	Issues        []QualityIssue   `json:"issues"`
-	ReworkActions []ReworkAction   `json:"rework_actions"`
-	UnitQC        []UnitQcRecord   `json:"unit_qc"`
-	CreatedAt     time.Time        `json:"created_at"`
+	ID            string         `json:"id"`
+	ProjectID     string         `json:"project_id"`
+	Issues        []QualityIssue `json:"issues"`
+	ReworkActions []ReworkAction `json:"rework_actions"`
+	UnitQC        []UnitQcRecord `json:"unit_qc"`
+	CreatedAt     time.Time      `json:"created_at"`
 }
 
 /* ── Shape + transition validation ────────────────────────────────────────── */
@@ -346,7 +346,7 @@ func ValidateQualityJobTransition(prev, next *QualityJob) error {
 type QcGateCheckCode string
 
 const (
-	QcGateCheckPassed      QcGateCheckCode = "qc_passed"
+	QcGateCheckPassed       QcGateCheckCode = "qc_passed"
 	QcGateCheckNoOpenIssues QcGateCheckCode = "no_open_issues"
 )
 
@@ -364,9 +364,9 @@ var qcGateCheckLabels = map[QcGateCheckCode]string{
 }
 
 type UnitQcGateResult struct {
-	Ready     bool           `json:"ready"`
-	Checks    []QcGateCheck  `json:"checks"`
-	Failing   []QcGateCheck  `json:"failing"`
+	Ready      bool          `json:"ready"`
+	Checks     []QcGateCheck `json:"checks"`
+	Failing    []QcGateCheck `json:"failing"`
 	Overridden bool          `json:"overridden"`
 }
 
@@ -444,11 +444,11 @@ func EvaluateUnitQcGate(job *QualityJob, unit ModuleUnitExecution) UnitQcGateRes
 // QualitySnapshot is the locked state handed to a quality mutation: the
 // stored job plus the physical executions a rework action may touch.
 type QualitySnapshot struct {
-	Quality         *QualityJob
-	Parts           []PartInstance
-	Units           []ModuleUnitExecution
-	ItemStatuses    map[string]string
-	ItemQuantities  map[string]int
+	Quality          *QualityJob
+	Parts            []PartInstance
+	Units            []ModuleUnitExecution
+	ItemStatuses     map[string]string
+	ItemQuantities   map[string]int
 	ReleasedRevision string
 }
 

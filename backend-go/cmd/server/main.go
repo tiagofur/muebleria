@@ -52,7 +52,7 @@ func main() {
 		slog.Error("Critical error: failed to initialize migration store", "error", err)
 		os.Exit(1)
 	}
-	migCtx, migCancel := context.WithTimeout(context.Background(), 30*time.Second)
+	migCtx, migCancel := context.WithTimeout(context.Background(), cfg.MigrationTimeout)
 	if err := migrationStore.RunMigrations(migCtx); err != nil {
 		migCancel()
 		migrationStore.Close()
@@ -182,7 +182,9 @@ func main() {
 	// el deadline los mataba a mitad de respuesta y el cliente veía «Failed
 	// to fetch» / panel en error (#1415). 60s mantiene la protección mientras
 	// deja completar los heavies; slowloris sigue cubierto por
-	// ReadTimeout+ReadHeaderTimeout+IdleTimeout.
+	// ReadTimeout+ReadHeaderTimeout+IdleTimeout. Las subidas y descargas de
+	// archivos amplían su plazo según su tope de bytes (api/body_deadlines.go,
+	// #1835); ese tope sigue acotando a un cliente lento.
 	srv := &http.Server{
 		Addr:              listenAddress,
 		Handler:           handler,

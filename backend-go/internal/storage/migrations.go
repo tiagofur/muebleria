@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/tiagofur/muebles-backend/db"
 )
@@ -13,6 +14,11 @@ import (
 // applied migration rolls back together with its tracking row.
 const schemaMigrationsTable = "schema_migrations"
 
+// migrationAdvisoryLockKey serializes RunMigrations across processes: two
+// instances starting at once (a rolling deploy, a scaled service) would
+// otherwise both see a version as pending and race to apply it (#1835).
+const migrationAdvisoryLockKey int64 = 0x6772616e657465 // "granete"
+
 // RunMigrations applies every pending migration from db.EmbeddedMigrations in
 // version order. It is idempotent: a migration whose version is already
 // recorded in schema_migrations is skipped. Because all bundled migrations use
@@ -20,7 +26,9 @@ const schemaMigrationsTable = "schema_migrations"
 // up manually (without a tracking table) is safe.
 //
 // It is meant to run once at server startup, after the pool is ready and
-// before the HTTP server starts serving. A failure aborts startup.
+// before the HTTP server starts serving. A failure aborts startup. The run
+// holds a session advisory lock, so a second instance waits (bounded by ctx)
+// and then finds every version already applied.
 func (s *PostgresStore) RunMigrations(ctx context.Context) error {
 	migrations, err := db.EmbeddedMigrations()
 	if err != nil {
@@ -29,6 +37,24 @@ func (s *PostgresStore) RunMigrations(ctx context.Context) error {
 	if len(migrations) == 0 {
 		return fmt.Errorf("no embedded migrations found")
 	}
+
+	lockConn, err := s.Pool.Acquire(ctx)
+	if err != nil {
+		return fmt.Errorf("acquiring migration lock connection: %w", err)
+	}
+	defer lockConn.Release()
+	if _, err := lockConn.Exec(ctx, `SELECT pg_advisory_lock($1)`, migrationAdvisoryLockKey); err != nil {
+		return fmt.Errorf("waiting for the migration lock: %w", err)
+	}
+	defer func() {
+		// A fresh context: the run's ctx may be the reason we are leaving.
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := lockConn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, migrationAdvisoryLockKey); err != nil {
+			// Closing the session releases the lock too.
+			lockConn.Conn().Close(unlockCtx)
+		}
+	}()
 
 	// Ensure the tracking table exists (its own transaction; idempotent).
 	if _, err := s.Pool.Exec(ctx, `

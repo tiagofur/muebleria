@@ -72,15 +72,15 @@ const (
 // lineage. It does NOT own or duplicate furniture/material/hardware semantic
 // definitions; established typed domains remain authoritative.
 type ManufacturingLibrary struct {
-	ID                   uuid.UUID
-	Code                 string       // display/support label only — never authorization
-	Kind                 LibraryKind
-	OwnerOrganizationID  *uuid.UUID   // nil for Granete-owned (platform-global)
-	UpstreamLibraryID    *uuid.UUID   // nil for Standard; set for overlays
-	UpdatePolicy         string
-	Status               string
-	CreatedAt            time.Time
-	UpdatedAt            time.Time
+	ID                  uuid.UUID
+	Code                string // display/support label only — never authorization
+	Kind                LibraryKind
+	OwnerOrganizationID *uuid.UUID // nil for Granete-owned (platform-global)
+	UpstreamLibraryID   *uuid.UUID // nil for Standard; set for overlays
+	UpdatePolicy        string
+	Status              string
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 // IsGraneteOwned returns true when the library is owned by Granete (platform-global),
@@ -99,8 +99,8 @@ type LibraryRelease struct {
 	Status           ReleaseStatus
 	SchemaVersion    int
 	MinPluginVersion *string
-	BaseReleaseID    *uuid.UUID   // upstream base release used when compiling overlays
-	ManifestHash     *string      // nil until LIB-2 publisher populates it
+	BaseReleaseID    *uuid.UUID // upstream base release used when compiling overlays
+	ManifestHash     *string    // nil until LIB-2 publisher populates it
 	Changelog        *string
 	PublishedAt      *time.Time
 	PublishedBy      *uuid.UUID
@@ -128,9 +128,9 @@ func (r *LibraryRelease) IsDraft() bool {
 type LibraryReleaseResourceRef struct {
 	ID               uuid.UUID
 	ReleaseID        uuid.UUID
-	ResourceKind     string      // e.g. "furniture_definition", "hardware", "material"
-	ResourceID       uuid.UUID   // soft cross-domain ref; no FK at the Go layer
-	ResourceRevision string      // exact canonical revision/fingerprint
-	DefinitionHash   *string     // content hash; nil until LIB-2 populates it
+	ResourceKind     string    // e.g. "furniture_definition", "hardware", "material"
+	ResourceID       uuid.UUID // soft cross-domain ref; no FK at the Go layer
+	ResourceRevision string    // exact canonical revision/fingerprint
+	DefinitionHash   *string   // content hash; nil until LIB-2 populates it
 	PackageKind      PackageKind
 }

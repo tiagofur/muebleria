@@ -34,13 +34,13 @@ var (
 // line (project_items); when a revisioned SalesQuote family lands it adds its
 // own reference without changing this contract.
 type QuoteLineFurnitureInstance struct {
-	ID                  string             `json:"id"`
-	ProjectID           string             `json:"project_id"`
-	QuoteLineID         string             `json:"quote_line_id"`
-	FurnitureInstanceID string             `json:"furniture_instance_id"`
-	FurnitureInstance   FurnitureInstance  `json:"furniture_instance"`
-	CreatedAt           time.Time          `json:"created_at"`
-	OrganizationID      string             `json:"-"`
+	ID                  string            `json:"id"`
+	ProjectID           string            `json:"project_id"`
+	QuoteLineID         string            `json:"quote_line_id"`
+	FurnitureInstanceID string            `json:"furniture_instance_id"`
+	FurnitureInstance   FurnitureInstance `json:"furniture_instance"`
+	CreatedAt           time.Time         `json:"created_at"`
+	OrganizationID      string            `json:"-"`
 }
 
 // QuoteLineMaterialization is the authoritative result of converging one quote
@@ -48,11 +48,11 @@ type QuoteLineFurnitureInstance struct {
 // post-command link state; Created/Cancelled/Unlinked record exactly what the
 // command changed (empty for an idempotent no-op run).
 type QuoteLineMaterialization struct {
-	ProjectID              string                      `json:"project_id"`
-	QuoteLineID            string                      `json:"quote_line_id"`
-	Quantity               int                         `json:"quantity"`
-	Instances              []QuoteLineFurnitureInstance `json:"instances"`
-	CreatedInstanceIDs     []string                    `json:"created_furniture_instance_ids"`
-	CancelledInstanceIDs   []string                    `json:"cancelled_furniture_instance_ids"`
-	UnlinkedInstanceIDs    []string                    `json:"unlinked_furniture_instance_ids"`
+	ProjectID            string                       `json:"project_id"`
+	QuoteLineID          string                       `json:"quote_line_id"`
+	Quantity             int                          `json:"quantity"`
+	Instances            []QuoteLineFurnitureInstance `json:"instances"`
+	CreatedInstanceIDs   []string                     `json:"created_furniture_instance_ids"`
+	CancelledInstanceIDs []string                     `json:"cancelled_furniture_instance_ids"`
+	UnlinkedInstanceIDs  []string                     `json:"unlinked_furniture_instance_ids"`
 }

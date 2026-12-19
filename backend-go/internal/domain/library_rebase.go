@@ -24,9 +24,9 @@ const (
 type ResolutionAction string
 
 const (
-	ResolutionKeepCustom     ResolutionAction = "keep_custom"
-	ResolutionAdoptUpstream  ResolutionAction = "adopt_upstream"
-	ResolutionCustomValue    ResolutionAction = "custom_value"
+	ResolutionKeepCustom      ResolutionAction = "keep_custom"
+	ResolutionAdoptUpstream   ResolutionAction = "adopt_upstream"
+	ResolutionCustomValue     ResolutionAction = "custom_value"
 	ResolutionReplaceResource ResolutionAction = "replace_resource"
 )
 
@@ -51,8 +51,8 @@ type LibraryOverlay struct {
 	// ACTIVE Overrides keep governing the resolve until the explicit,
 	// validated activation swaps them in. nil = no draft.
 	PolicyDraft json.RawMessage `json:"policyDraft,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	CreatedAt   time.Time       `json:"createdAt"`
+	UpdatedAt   time.Time       `json:"updatedAt"`
 }
 
 // LibraryOverlayConflict represents a recorded collision requiring explicit human resolution.
@@ -77,13 +77,13 @@ type LibraryOverlayConflict struct {
 
 // ThreeWayRebaseInput contains all parameters needed to execute a 3-way rebase.
 type ThreeWayRebaseInput struct {
-	OverlayID        uuid.UUID
-	OrganizationID   uuid.UUID
-	OldBaseReleaseID uuid.UUID
-	NewBaseReleaseID uuid.UUID
-	OldBaseValues    map[string]any // flattened key-value of OldBase parameters/rules
-	NewBaseValues    map[string]any // flattened key-value of NewBase parameters/rules
-	CustomValues     map[string]any // customer's explicit overrides
+	OverlayID         uuid.UUID
+	OrganizationID    uuid.UUID
+	OldBaseReleaseID  uuid.UUID
+	NewBaseReleaseID  uuid.UUID
+	OldBaseValues     map[string]any // flattened key-value of OldBase parameters/rules
+	NewBaseValues     map[string]any // flattened key-value of NewBase parameters/rules
+	CustomValues      map[string]any // customer's explicit overrides
 	CustomResourceIDs []uuid.UUID
 }
 

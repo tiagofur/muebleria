@@ -25,26 +25,6 @@ const (
 	neverPersisted  = "e7777777-0000-0000-0000-000000000777"
 )
 
-func countCustomers(t *testing.T, store *storage.PostgresStore, org string) int {
-	t.Helper()
-	var n int
-	if err := store.Pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM customers WHERE organization_id = $1`, org).Scan(&n); err != nil {
-		t.Fatalf("count customers: %v", err)
-	}
-	return n
-}
-
-func countCustomersByName(t *testing.T, store *storage.PostgresStore, org, name string) int {
-	t.Helper()
-	var n int
-	if err := store.Pool.QueryRow(context.Background(),
-		`SELECT count(*) FROM customers WHERE organization_id = $1 AND name = $2`, org, name).Scan(&n); err != nil {
-		t.Fatalf("count customers by name: %v", err)
-	}
-	return n
-}
-
 func runtimeCustomerCount(t *testing.T, fixture isolationRuntimeFixture, actor storage.TenantActor) int {
 	t.Helper()
 	var count int

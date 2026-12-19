@@ -291,7 +291,6 @@ type stubStore struct {
 	// Manufacturing Library Overlays (#775 / LIB-4)
 	overlaysByID                      map[uuid.UUID]*domain.LibraryOverlay
 	overlayConflictsByID              map[uuid.UUID]*domain.LibraryOverlayConflict
-	overlayConflictsByOverlayID       map[uuid.UUID][]domain.LibraryOverlayConflict
 	createOverlayErr                  error
 	getOverlayByIDErr                 error
 	getActiveOverlayErr               error

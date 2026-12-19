@@ -39,13 +39,6 @@ const (
 	doorSwingLeft  = "left"
 	doorSwingRight = "right"
 	doorSwingPair  = "pair"
-
-	// hingeOffsetFromEdgeMm is the Sistema-32 default margin from the board
-	// edge (top/bottom) to each hinge centre.
-	hingeOffsetFromEdgeMm = 100.0
-	// handleOffsetFromHingeFaceMm is the default in-board distance of the
-	// handle centre from the hinge-side edge.
-	handleOffsetFromHingeFaceMm = 40.0
 )
 
 // doorSlotSwing resolves the effective swing side for one door slot.

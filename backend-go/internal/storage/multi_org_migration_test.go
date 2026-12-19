@@ -81,12 +81,6 @@ func multiOrgFreshDBWithAuthority(t *testing.T, databaseURL func(*testing.T, str
 	return pool
 }
 
-// multiOrgFreshDB is for runtime behavior tests.
-func multiOrgFreshDB(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	return multiOrgFreshDBWithAuthority(t, func(t *testing.T, databaseName string) string { return storage.TestDatabaseURLForDB(t, databaseName) })
-}
-
 // multiOrgFreshMigrationAndRuntimeDB is for tests that must evolve the schema as
 // the migration authority AND then write as granete_app against the very same
 // database — RLS migration proofs. One disposable database, two pools, and no

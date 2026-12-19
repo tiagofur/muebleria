@@ -940,10 +940,10 @@ func seedPlinthModulesTx(ctx context.Context, tx pgx.Tx, org string, now time.Ti
 // --- helpers ---
 
 type boardPartSeed struct {
-	id, code, desc               string
-	qty, len, wid                int
-	role, lenFormula, widFormula string
-	l1, l2, w1, w2               bool
+	id, code, desc string
+	qty, len, wid  int
+	role           string
+	l1, l2, w1, w2 bool
 }
 
 type hwLineSeed struct {

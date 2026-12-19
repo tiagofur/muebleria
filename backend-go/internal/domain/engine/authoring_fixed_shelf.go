@@ -182,7 +182,7 @@ func deriveFixedShelfOperations(relationship AuthoringRelationship, boards []Con
 
 	if len(relationship.Families) > 0 {
 		pushIssue("STATION_PATTERN_INVALID",
-			relationship.Kind + " declares one uniform station pattern; families are the floor-side mechanism",
+			relationship.Kind+" declares one uniform station pattern; families are the floor-side mechanism",
 			"Declare a stationCount parameter or use a floor-side relationship for operation families.")
 		return JoineryRelationshipStatus{RelationshipID: relationshipID, Kind: relationship.Kind,
 			Stage: JoineryStationInvalid, Contacts: validContacts(),
@@ -202,7 +202,7 @@ func deriveFixedShelfOperations(relationship AuthoringRelationship, boards []Con
 	}
 	if hasCount && hasMaxSpacing {
 		pushIssue("STATION_PATTERN_INVALID",
-			relationship.Kind + " declares both stationCount and maxSpacingMm",
+			relationship.Kind+" declares both stationCount and maxSpacingMm",
 			"Declare either an explicit stationCount or a spacing-derived pattern, never both.")
 		return JoineryRelationshipStatus{RelationshipID: relationshipID, Kind: relationship.Kind,
 			Stage: JoineryStationInvalid, Contacts: validContacts(),
@@ -212,7 +212,7 @@ func deriveFixedShelfOperations(relationship AuthoringRelationship, boards []Con
 	}
 	if hasMaxSpacing && (math.IsNaN(maxSpacing) || math.IsInf(maxSpacing, 0) || maxSpacing <= 0) {
 		pushIssue("STATION_PATTERN_INVALID",
-			relationship.Kind + " maxSpacingMm must be a positive finite number",
+			relationship.Kind+" maxSpacingMm must be a positive finite number",
 			"Declare a positive spacing so the station count derives from the real contact span.")
 		return JoineryRelationshipStatus{RelationshipID: relationshipID, Kind: relationship.Kind,
 			Stage: JoineryStationInvalid, Contacts: validContacts(),
@@ -234,7 +234,7 @@ func deriveFixedShelfOperations(relationship AuthoringRelationship, boards []Con
 		math.IsNaN(start) || math.IsInf(start, 0) || start < 0 ||
 		math.IsNaN(end) || math.IsInf(end, 0) || end < 0) {
 		pushIssue("STATION_PATTERN_INVALID",
-			relationship.Kind + " station pattern needs an integer stationCount >= 2 and finite nonnegative margins",
+			relationship.Kind+" station pattern needs an integer stationCount >= 2 and finite nonnegative margins",
 			"Declare stationCount (>= 2) and optional nonnegative start/end margins on the relationship.")
 		return JoineryRelationshipStatus{RelationshipID: relationshipID, Kind: relationship.Kind,
 			Stage: JoineryStationInvalid, Contacts: validContacts(),

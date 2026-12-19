@@ -425,13 +425,6 @@ func (s *Server) handleDesignOpeningPut(w http.ResponseWriter, r *http.Request, 
 	s.handleDesignOpeningState(w, r, fresh)
 }
 
-func derefInt(value *int) int {
-	if value == nil {
-		return 0
-	}
-	return *value
-}
-
 func derefFloat(value *float64) float64 {
 	if value == nil {
 		return 0

@@ -361,14 +361,13 @@ Después de restaurar, verificar manualmente:
 1. Abrir la aplicación en el navegador y verificar que carga.
 2. Iniciar sesión como admin.
 3. Revisar que las imágenes de catálogo aparezcan (no broken images).
-4. Si hay URLs huérfanas (archivos perdidos), **no** ejecutes `admin clean-media
-   --apply` todavía. El comando busca los archivos en `MEDIA_DIR/<nombre>`, pero la
-   media vive particionada por organización (`MEDIA_DIR/<orgId>/<nombre>`, ADR-0004).
-   Por eso toma cada imagen sana como faltante y, con `--apply`, vacía las URLs de
-   imagen del catálogo de **todas** las organizaciones (ver
-   `docs/history/backend-review-2026-12-17.md`, hallazgo A7). El dry-run tampoco
-   sirve como inventario por el mismo motivo: lista todo como colgante. Hasta que se
-   corrija, resuelve los huérfanos a mano o restaurando la media desde el backup.
+4. Si hay URLs huérfanas (archivos perdidos), corre primero `admin clean-media`
+   sin `--apply`: lista cada URL del catálogo cuyo archivo falta en la partición de
+   su organización (`MEDIA_DIR/<orgId>/<nombre>`, ADR-0004), con la organización y
+   el id. Si la media se restauró en otra ruta, corrige `MEDIA_DIR` antes de seguir.
+   Sólo cuando la lista sea la esperada, `--apply` vacía esas columnas (cada fila,
+   acotada a su organización) para que el catálogo muestre «Sin foto». Antes de
+   #1835 el comando buscaba en `MEDIA_DIR/<nombre>` y vaciaba el catálogo entero.
 
 ### 6.3 Qué cubre y qué NO cubre el restore
 
@@ -435,6 +434,7 @@ umount /mnt/usb
 | `SMTP_FROM` | Con `SMTP_HOST` | — | Remitente, p. ej. `Granete <no-reply@tu-dominio.com>` (el dominio debe estar verificado en el proveedor: SPF/DKIM) |
 | `APP_PUBLIC_URL` | Con `SMTP_HOST` | — | Origen https de la web usado en los enlaces de los emails; nunca se deriva del Host de la request |
 | `GRANETE_EMAIL_TIMEZONE` | No | `UTC` | Zona IANA para las fechas de vencimiento impresas en los emails |
+| `GRANETE_MIGRATION_TIMEOUT` | No | `5m` | Tiempo total del arranque para esperar el lock de migraciones y aplicar las pendientes, duración Go entre `10s` y `1h`; fuera de rango el backend no arranca |
 | `GRANETE_EMAIL_OUTBOX_POLL_INTERVAL` | No | `10s` | Intervalo de sondeo del outbox de email, duración Go entre `1s` y `5m`; fuera de rango el backend no arranca |
 | `GRANETE_TRUSTED_PROXIES` | No | `172.16.0.0/12` (compose) | CIDRs/IPs de proxies cuyo `X-Forwarded-For`/`X-Real-IP` se acepta (SEC-8, #1191). Vacío = no confía en nadie. Si Caddy queda fuera de este rango, todos los visitantes comparten un solo bucket de rate limit (bloqueo de login de todo el sitio) y la auditoría registra la IP de Caddy. Una entrada inválida impide el arranque |
 | `HARDWARE_ASSET_MAX_SKP_BYTES` / `_GLB_BYTES` / `_THUMBNAIL_BYTES` | No | defaults del paquete | Topes de subida por representación de assets 3D de herrajes (#667). Valores inválidos o ≤ 0 se ignoran en silencio y rige el default |

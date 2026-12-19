@@ -102,7 +102,9 @@ func TestStructureAndModule_AgregadosRoundTrip(t *testing.T) {
 		t.Fatalf("mismatch on structure agregado: %+v", structGot.Agregados)
 	}
 	structIn.Agregados[0].Name = "Puerta Izq Modificada"
-	withinConnectStoreTenant(t, store, actor, func(txCtx context.Context) error { return store.UpdateStructure(txCtx, structID, structIn.Version, structIn) })
+	withinConnectStoreTenant(t, store, actor, func(txCtx context.Context) error {
+		return store.UpdateStructure(txCtx, structID, structIn.Version, structIn)
+	})
 	structUpd := withinConnectStoreTenantValue(t, store, actor, func(txCtx context.Context) (*domain.Structure, error) { return store.GetStructureByID(txCtx, structID) })
 	if len(structUpd.Agregados) != 1 || structUpd.Agregados[0].Name != "Puerta Izq Modificada" {
 		t.Fatalf("mismatch after structure update: %+v", structUpd.Agregados)
@@ -118,11 +120,11 @@ func TestStructureAndModule_AgregadosRoundTrip(t *testing.T) {
 	}
 	modIn.Agregados[0].Quantity = 4
 	withinConnectStoreTenant(t, store, actor, func(txCtx context.Context) error { return store.UpdateModule(txCtx, modID, modIn.Version, modIn) })
-		modUpd := withinConnectStoreTenantValue(t, store, actor, func(txCtx context.Context) (*domain.Module, error) { return store.GetModuleByID(txCtx, modID) })
-		if len(modUpd.Agregados) != 1 || modUpd.Agregados[0].Quantity != 4 {
-			t.Fatalf("mismatch after module update: %+v", modUpd.Agregados)
-		}
+	modUpd := withinConnectStoreTenantValue(t, store, actor, func(txCtx context.Context) (*domain.Module, error) { return store.GetModuleByID(txCtx, modID) })
+	if len(modUpd.Agregados) != 1 || modUpd.Agregados[0].Quantity != 4 {
+		t.Fatalf("mismatch after module update: %+v", modUpd.Agregados)
 	}
+}
 
 // #1168: deleting an agregado with historical revisions must safely cascade
 // through delete_catalog_agregado, removing both the parent row and its

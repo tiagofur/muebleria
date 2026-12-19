@@ -230,4 +230,3 @@ func (s *Server) HandleCatalogPriceHistory(w http.ResponseWriter, r *http.Reques
 	}
 	respondWithJSON(w, http.StatusOK, out)
 }
-
