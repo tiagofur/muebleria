@@ -285,9 +285,10 @@ func (s *Server) HandleDesignPublishArtifactUpload(w http.ResponseWriter, r *htt
 		return
 	}
 
+	extendUploadDeadline(w, limit.maxBytes+1<<20)
 	r.Body = http.MaxBytesReader(w, r.Body, limit.maxBytes+1<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		respondWithError(w, http.StatusRequestEntityTooLarge,
+		respondMultipartParseError(w, err,
 			"archivo demasiado grande (máx "+fmt.Sprintf("%d MB", limit.maxBytes>>20)+")")
 		return
 	}
@@ -755,5 +756,6 @@ func (s *Server) HandleDesignArtifactGet(w http.ResponseWriter, r *http.Request)
 	}
 	w.Header().Set("Cache-Control", "private, max-age="+strconv.Itoa(maxAge))
 	w.Header().Add("Vary", "Authorization")
+	extendDownloadDeadline(w, stat.Size())
 	http.ServeContent(w, r, name, stat.ModTime(), f)
 }

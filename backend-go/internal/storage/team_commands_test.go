@@ -277,34 +277,6 @@ func installRejectOffboardAuditTrigger(t *testing.T, pool *pgxpool.Pool) {
 	})
 }
 
-func seedCommandAdministrators(t *testing.T, store *storage.PostgresStore, organizationID string) {
-	t.Helper()
-	ctx := context.Background()
-	tx, err := store.Pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	statements := []struct {
-		query string
-		args  []any
-	}{
-		{`INSERT INTO users (id,email,normalized_email,password_hash,name,account_status) VALUES ($1,'command-admin@example.test','command-admin@example.test','x','Command Admin','active')`, []any{commandAdminUser}},
-		{`INSERT INTO users (id,email,normalized_email,password_hash,name,account_status) VALUES ($1,'command-replacement@example.test','command-replacement@example.test','x','Command Replacement','active')`, []any{commandReplacementUser}},
-		{`INSERT INTO memberships (id,organization_id,user_id,roles,status,joined_at) VALUES ($1,$2,$3,'{admin,gerente_ventas}','active',NOW())`, []any{commandAdminMembership, organizationID, commandAdminUser}},
-		{`INSERT INTO memberships (id,organization_id,user_id,roles,status,joined_at) VALUES ($1,$2,$3,'{ingeniero}','active',NOW())`, []any{commandReplacement, organizationID, commandReplacementUser}},
-		{`UPDATE organizations SET status='active', status_reason=NULL WHERE id=$1`, []any{organizationID}},
-	}
-	for _, statement := range statements {
-		if _, err := tx.Exec(ctx, statement.query, statement.args...); err != nil {
-			_ = tx.Rollback(ctx)
-			t.Fatal(err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestTransferOrganizationAdmin_IsAtomicVersionedAndAudited(t *testing.T) {
 	fixture := transferAdminRuntimeSetup(t)
 	store, orgID := fixture.store, fixture.organization
@@ -649,26 +621,6 @@ func TestOffboardMember_AuditFailureRollsBackReassignmentsAndStatus(t *testing.T
 	if owned != 1 || status != domain.MembershipStatusActive {
 		t.Fatalf("audit failure leaked offboarding owned=%d status=%s", owned, status)
 	}
-}
-
-func installRejectTeamAuditTrigger(t *testing.T, store *storage.PostgresStore) {
-	t.Helper()
-	ctx := context.Background()
-	if _, err := store.Pool.Exec(ctx, `
-		CREATE OR REPLACE FUNCTION reject_team_command_audit() RETURNS trigger LANGUAGE plpgsql AS $$
-		BEGIN
-			IF NEW.event_type IN ('organization_admin_transferred','membership_sectors_changed','membership_offboarded') THEN
-				RAISE EXCEPTION 'required audit unavailable';
-			END IF;
-			RETURN NEW;
-		END $$;
-		CREATE TRIGGER reject_team_command_audit BEFORE INSERT ON security_audit_events
-		FOR EACH ROW EXECUTE FUNCTION reject_team_command_audit()`); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		_, _ = store.Pool.Exec(context.Background(), `DROP TRIGGER IF EXISTS reject_team_command_audit ON security_audit_events; DROP FUNCTION IF EXISTS reject_team_command_audit()`)
-	})
 }
 
 func containsTestRole(roles []domain.UserRole, wanted domain.UserRole) bool {

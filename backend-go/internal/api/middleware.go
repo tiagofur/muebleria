@@ -855,11 +855,6 @@ var extensionTokenMayPutPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/projects/[^/]+/grip/furniture$`),
 }
 
-func extensionTokenMayPost(path string) bool {
-	_, ok := extensionTokenMayPostPaths[path]
-	return ok
-}
-
 // flushCapturedResponse replays the buffered handler response onto the real
 // writer: the tenant-transaction middleware renders into a capture buffer so
 // a commit failure can still decide what the client finally sees.

@@ -32,10 +32,9 @@ func hwAssetSHA(seed string) string {
 // carrying a visible placement on the structure's panel, so publishing the
 // design resolves real LayoutHardware to pin.
 type hwAssetWorld struct {
-	fx        *rlsFixture
-	hardwareA string
-	designID  string
-	fi        string
+	fx       *rlsFixture
+	designID string
+	fi       string
 }
 
 func newHwAssetWorld(t *testing.T) *hwAssetWorld {

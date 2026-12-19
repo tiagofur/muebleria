@@ -649,8 +649,6 @@ func PlanReservations(
 	return next, reserved, short
 }
 
-var materialPlanningIDCounter time.Time
-
 // NewMaterialPlanningID generates an entity id (mirror of the TS
 // generatePlanningId shape).
 func NewMaterialPlanningID(prefix string) string {

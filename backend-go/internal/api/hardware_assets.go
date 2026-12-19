@@ -356,18 +356,6 @@ func (s *Server) hardwareAssetStoragePath(ownerOrgID, storageKey string) (string
 	return path, true
 }
 
-// removeHardwareAssetFile deletes one staged asset file best-effort
-// (idempotent; IO errors are logged, never propagated).
-func (s *Server) removeHardwareAssetFile(ctx context.Context, storageKey string) {
-	path, ok := s.hardwareAssetStoragePath(storage.OrgFromCtx(ctx), storageKey)
-	if !ok {
-		return
-	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-		slog.Warn("hardware asset cleanup: failed to remove file", "path", path, "error", err)
-	}
-}
-
 // removeHardwareAssetPath is the error-returning removal used by the
 // post-commit collector: the storage decision transaction rolls back when the
 // unlink fails, keeping the file for a later attempt.
@@ -464,9 +452,10 @@ func (s *Server) HandleHardwareAssetUploadBytes(w http.ResponseWriter, r *http.R
 	}
 
 	maxBytes := s.hardwareAssetLimit(representation)
+	extendUploadDeadline(w, maxBytes+1<<20)
 	r.Body = http.MaxBytesReader(w, r.Body, maxBytes+1<<20)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		respondWithError(w, http.StatusRequestEntityTooLarge,
+		respondMultipartParseError(w, err,
 			"archivo demasiado grande (máx "+fmt.Sprintf("%d MB", maxBytes>>20)+")")
 		return
 	}
@@ -1049,6 +1038,7 @@ func (s *Server) HandleHardwareAssetFileGet(w http.ResponseWriter, r *http.Reque
 	}
 	w.Header().Set("Cache-Control", "private, max-age="+fmt.Sprintf("%d", maxAge))
 	w.Header().Add("Vary", "Authorization")
+	extendDownloadDeadline(w, stat.Size())
 	http.ServeContent(w, r, name, stat.ModTime(), f)
 }
 

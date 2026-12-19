@@ -291,6 +291,16 @@ jobs:
         with:
           go-version: '1.25.x'
           cache-dependency-path: backend-go/go.sum
+      - name: Check Go formatting and vet (#1835)
+        working-directory: backend-go
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "::error::These Go files are not gofmt-formatted (run: cd backend-go && gofmt -w .):"
+            echo "$unformatted"
+            exit 1
+          fi
+          go vet ./...
       - name: Run all other Go packages through the isolated canonical runner
         run: |
           mapfile -t packages < <(cd backend-go && go list ./... | grep -Fvx 'github.com/tiagofur/muebles-backend/internal/storage')

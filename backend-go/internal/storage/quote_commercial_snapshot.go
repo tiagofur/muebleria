@@ -881,36 +881,6 @@ func (s *PostgresStore) loadOptionGroupLabels(ctx context.Context, orgID string,
 	return labels, rows.Err()
 }
 
-// loadLegacyQuoteSnapshot reads the legacy compatibility-only priceSnapshot
-// (quote_snapshots). Only consumed by the engine for already-closed legacy
-// projects; never an authority for revision history (#642 §16A).
-func (s *PostgresStore) loadLegacyQuoteSnapshot(ctx context.Context, projectID string) (*domain.QuotePriceSnapshot, error) {
-	var snapshot domain.QuotePriceSnapshot
-	err := s.db(ctx).QueryRow(ctx, `
-		SELECT captured_at, materials_cost, edge_total, hardware_total, direct_cost,
-			labor_modular, labor_fixed_cost, margin_factor, sale_price
-		FROM quote_snapshots
-		WHERE project_id = $1 AND organization_id = $2`,
-		projectID, OrgFromCtx(ctx)).Scan(
-		&snapshot.CapturedAt,
-		&snapshot.Breakdown.MaterialsCost,
-		&snapshot.Breakdown.EdgeTotal,
-		&snapshot.Breakdown.HardwareTotal,
-		&snapshot.Breakdown.DirectCost,
-		&snapshot.Breakdown.LaborModular,
-		&snapshot.Breakdown.LaborFixedCost,
-		&snapshot.Breakdown.MarginFactor,
-		&snapshot.Breakdown.SalePrice,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &snapshot, nil
-}
-
 // parseQuoteCommercialSnapshot decodes a stored commercial snapshot
 // fail-closed: corrupt or structurally invalid payloads are rejected, never
 // guessed or partially loaded.

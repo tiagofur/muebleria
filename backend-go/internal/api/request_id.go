@@ -16,6 +16,9 @@ type requestIDWriter struct {
 	requestID string
 }
 
+// Unwrap lets http.ResponseController reach the connection (deadlines, flush).
+func (w *requestIDWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
 
 func newRequestID() string {
