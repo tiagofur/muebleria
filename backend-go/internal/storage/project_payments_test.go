@@ -84,13 +84,13 @@ func TestProjectPayments_LedgerBalanceVoidsAndTenancy(t *testing.T) {
 
 	// 1. Deposit before any accepted quote: paid but no balance yet; the
 	// deposit_received lifecycle event is written in the same transaction.
-	deposit := recordPayment(t, fx, paymentCmd(fx.projectID, domain.ProjectPaymentKindDeposit, 1000, true))
+	deposit := recordPayment(t, fx, paymentCmd(fx.projectID, domain.ProjectPaymentKindDeposit, 100, true))
 	var eventCount int
 	if err := fx.admin.QueryRow(ctx, `SELECT COUNT(*) FROM project_events WHERE id = $1 AND type = 'deposit_received'`, deposit.ProjectEventID).Scan(&eventCount); err != nil || eventCount != 1 {
 		t.Fatalf("deposit event: %d %v", eventCount, err)
 	}
 	s, err := summaryFor(t, fx, fiActorA(), fx.projectID)
-	if err != nil || s.Balance != nil || s.PaidTotal != 1000 || len(s.Payments) != 1 {
+	if err != nil || s.Balance != nil || s.PaidTotal != 100 || len(s.Payments) != 1 {
 		t.Fatalf("summary before acceptance: %+v %v", s, err)
 	}
 
@@ -104,12 +104,12 @@ func TestProjectPayments_LedgerBalanceVoidsAndTenancy(t *testing.T) {
 		t.Fatalf("accepted quote missing: %+v %v", s, err)
 	}
 	sale := s.AcceptedQuote.SaleTotal
-	if s.Balance == nil || *s.Balance != round2(sale-1000) {
-		t.Fatalf("balance %v want %v", derefFloat(s.Balance), round2(sale-1000))
+	if s.Balance == nil || *s.Balance != round2(sale-100) {
+		t.Fatalf("balance %v want %v", derefFloat(s.Balance), round2(sale-100))
 	}
 
 	// 3. A later payment, then its void (twice): the second void conflicts.
-	later := recordPayment(t, fx, paymentCmd(fx.projectID, domain.ProjectPaymentKindPayment, 250.5, false))
+	later := recordPayment(t, fx, paymentCmd(fx.projectID, domain.ProjectPaymentKindPayment, 25.5, false))
 	if err := voidPayment(fx, t, later.ID, "cargado dos veces"); err != nil {
 		t.Fatalf("void: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestProjectPayments_LedgerBalanceVoidsAndTenancy(t *testing.T) {
 		t.Fatalf("second void: %v", err)
 	}
 	s, _ = summaryFor(t, fx, fiActorA(), fx.projectID)
-	if *s.Balance != round2(sale-1000) || s.PaidTotal != 1000 {
+	if *s.Balance != round2(sale-100) || s.PaidTotal != 100 {
 		t.Fatalf("voided payment must not count: %+v", s)
 	}
 

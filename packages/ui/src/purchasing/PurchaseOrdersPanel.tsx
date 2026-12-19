@@ -8,7 +8,7 @@
  * passes `canEdit`); gerente_produccion lee.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Building2,
   CheckCircle2,
@@ -74,6 +74,8 @@ export type PurchaseOrdersPanelProps = {
   readonly onReceivePurchaseOrder: (
     id: string,
     lines: readonly PoLineInput[],
+    /** #1834 M15: one key per receive intent; a retried submit replays it. */
+    idempotencyKey?: string,
   ) => Promise<void>;
 };
 
@@ -120,6 +122,10 @@ export function PurchaseOrdersPanel({
     supplier?: Supplier;
   } | null>(null);
   const [receiveModal, setReceiveModal] = useState<PurchaseOrder | null>(null);
+  // #1834 M15: one key per receive intent. A retried submit (lost response,
+  // double click) replays the same reception; reopening the modal starts a
+  // new intent.
+  const receiveKey = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -221,6 +227,7 @@ export function PurchaseOrdersPanel({
 
   const [receiveQtys, setReceiveQtys] = useState<Record<string, number>>({});
   const openReceive = (po: PurchaseOrder): void => {
+    receiveKey.current = null;
     setReceiveModal(po);
     const qty: Record<string, number> = {};
     for (const it of po.items) {
@@ -254,8 +261,11 @@ export function PurchaseOrdersPanel({
       setError('Ingresá al menos una cantidad > 0');
       return;
     }
+    receiveKey.current ??= `po-receive-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+    const key = receiveKey.current;
     void run(async () => {
-      await onReceivePurchaseOrder(receiveModal.id, lines);
+      await onReceivePurchaseOrder(receiveModal.id, lines, key);
+      receiveKey.current = null;
       setReceiveModal(null);
     });
   };
@@ -844,12 +854,14 @@ export function PurchaseOrdersPanel({
                     max={remaining}
                     step="any"
                     value={receiveQtys[`${it.kind}:${it.materialId}`] ?? 0}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      // Other quantities are another intent: a new key.
+                      receiveKey.current = null;
                       setReceiveQtys({
                         ...receiveQtys,
                         [`${it.kind}:${it.materialId}`]: Number(e.target.value),
-                      })
-                    }
+                      });
+                    }}
                     aria-label={`Cantidad a recibir de ${label}`}
                     data-testid={`purch-po-receive-qty-${it.kind}-${it.materialId}`}
                   />

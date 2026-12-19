@@ -24,6 +24,7 @@ const (
 
 func TestPhotoMedia_ProjectTreeReturnsOnlyOwnedFiles(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	ctx := context.Background()
 	// A legacy/forged row whose url points at another resource's file, and
 	// an uploaded row with its own media_file.

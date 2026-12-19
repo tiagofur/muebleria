@@ -200,6 +200,8 @@ export type PurchasingScreenProps = {
   readonly onReceivePurchaseOrder?: (
     id: string,
     lines: readonly PoLineInput[],
+    /** #1834 M15: one key per receive intent; a retried submit replays it. */
+    idempotencyKey?: string,
   ) => Promise<void>;
 };
 
@@ -1002,8 +1004,8 @@ export function PurchasingScreen({
             onCancelPurchaseOrder={async (id) => {
               if (onCancelPurchaseOrder) await onCancelPurchaseOrder(id);
             }}
-            onReceivePurchaseOrder={async (id, lines) => {
-              if (onReceivePurchaseOrder) await onReceivePurchaseOrder(id, lines);
+            onReceivePurchaseOrder={async (id, lines, idempotencyKey) => {
+              if (onReceivePurchaseOrder) await onReceivePurchaseOrder(id, lines, idempotencyKey);
             }}
           />
         )}

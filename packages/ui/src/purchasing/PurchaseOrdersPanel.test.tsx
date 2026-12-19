@@ -110,10 +110,30 @@ describe('PurchaseOrdersPanel (Fase 3c)', () => {
     expect(within(modal).getByText(/quedan 20/)).toBeTruthy();
 
     await user.click(screen.getByTestId('purch-po-receive-save'));
+    // #1834 M15: the receive intent carries an idempotency key.
     expect(callbacks.onReceivePurchaseOrder).toHaveBeenCalledWith(
       'po1',
       [{ kind: 'herrajes', materialId: 'h1', quantity: 20 }],
+      expect.stringMatching(/^po-receive-.{16,}$/),
     );
+  });
+
+  it('a retried receive reuses its key; reopening the modal starts a new intent (#1834 M15)', async () => {
+    const user = userEvent.setup();
+    const { callbacks } = renderPanel();
+    const receive = callbacks.onReceivePurchaseOrder as unknown as {
+      mockRejectedValueOnce: (e: Error) => void;
+      mock: { calls: unknown[][] };
+    };
+    receive.mockRejectedValueOnce(new Error('sin conexión'));
+
+    await user.click(screen.getByTestId('purch-po-receive-po1'));
+    await screen.findByTestId('purch-po-receive-modal');
+    await user.click(screen.getByTestId('purch-po-receive-save'));
+    await user.click(screen.getByTestId('purch-po-receive-save'));
+    const [first, retry] = receive.mock.calls;
+    expect(first?.[2]).toBeTruthy();
+    expect(retry?.[2]).toBe(first?.[2]);
   });
 
   it('creates a PO through the modal with lines', async () => {

@@ -192,6 +192,14 @@ func NextModuleUnitStatus(status ModuleUnitStatus) ModuleUnitStatus {
 	return ""
 }
 
+// partOperationPending reports whether a station still has to perform the
+// operation. An operation sent to rework is pending (#1834 A11): before, only
+// queued/in_progress counted, so a reworked piece could never be completed
+// and never returned to ready_for_assembly. Parity: contracts/partOperationRework.contract.json.
+func partOperationPending(status PartOperationStatus) bool {
+	return status == PartOperationStatusQueued || status == PartOperationStatusInProgress || status == PartOperationStatusRework
+}
+
 // AdvancePartOperation completes the operation of the given type for a piece.
 // Stations are sequential per piece (cut → cnc → edge_banding): the operation
 // is only completed when every previous operation in the route is already
@@ -199,7 +207,7 @@ func NextModuleUnitStatus(status ModuleUnitStatus) ModuleUnitStatus {
 func AdvancePartOperation(part PartInstance, operationType PartOperationType, details OperatorDetails) (PartInstance, bool) {
 	opIdx := -1
 	for i, op := range part.RequiredOperations {
-		if op.Type == operationType && (op.Status == PartOperationStatusQueued || op.Status == PartOperationStatusInProgress) {
+		if op.Type == operationType && partOperationPending(op.Status) {
 			opIdx = i
 			break
 		}
@@ -235,7 +243,7 @@ func AdvancePartOperation(part PartInstance, operationType PartOperationType, de
 	nextOpIdx := -1
 	allDone := true
 	for i, op := range updated.RequiredOperations {
-		if op.Status == PartOperationStatusQueued || op.Status == PartOperationStatusInProgress {
+		if partOperationPending(op.Status) {
 			if nextOpIdx == -1 {
 				nextOpIdx = i
 			}
@@ -378,10 +386,13 @@ func AdvanceModuleUnitStatus(unit ModuleUnitExecution, target ModuleUnitStatus, 
 		}
 		return nil
 	}
-	if t := stamp(target, ModuleUnitStatusAssembly, ModuleUnitStatusModuleQC); t != nil && updated.AssembledAt == nil {
+	// #1834 M10: a fact is stamped when it happens. The unit is assembled
+	// when it LEAVES assembly (enters QC), and it passed QC when it LEAVES QC
+	// (is packaged); entering assembly or QC only means the work started.
+	if t := stamp(target, ModuleUnitStatusModuleQC); t != nil && updated.AssembledAt == nil {
 		updated.AssembledAt = t
 	}
-	if t := stamp(target, ModuleUnitStatusModuleQC, ModuleUnitStatusPackaged); t != nil && updated.QCPassedAt == nil {
+	if t := stamp(target, ModuleUnitStatusPackaged); t != nil && updated.QCPassedAt == nil {
 		updated.QCPassedAt = t
 	}
 	if t := stamp(target, ModuleUnitStatusPackaged, ModuleUnitStatusLoaded); t != nil && updated.PackagedAt == nil {

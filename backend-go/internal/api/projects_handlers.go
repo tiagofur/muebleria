@@ -568,10 +568,12 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 			err = s.Store.DeleteProject(r.Context(), id)
 		}
 		if err != nil {
-			// #1649: the payment ledger is append-only money history; a
-			// project that received payments cannot be deleted.
-			if storage.IsProjectPaymentsDeleteBlock(err) {
-				respondWithError(w, http.StatusConflict, "la obra tiene cobros registrados y no se puede eliminar")
+			// #1649 / #1834 M16: a project with history (payments, accepted
+			// quote, production release or shop-floor execution) or owned by
+			// another organization is cancelled, never deleted.
+			if reason := storage.ProjectDeleteBlockReason(err); reason != "" {
+				respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, projectDeleteBlockMessage(reason),
+					map[string]any{"reason": string(reason)})
 				return
 			}
 			respondWithInternalError(w, err, "handler")
@@ -648,4 +650,22 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 		domain.RedactQuoteBreakdown(&breakdown)
 	}
 	respondWithJSON(w, http.StatusOK, breakdown)
+}
+
+// projectDeleteBlockMessage explains a refused delete (#1834 M16) and points
+// to the action that keeps the history: cancelling the project.
+func projectDeleteBlockMessage(reason storage.ProjectDeleteBlock) string {
+	switch reason {
+	case storage.ProjectDeleteBlockedByPayments:
+		return "la obra tiene cobros registrados y no se puede eliminar; cancelala en su lugar"
+	case storage.ProjectDeleteBlockedByAcceptedQuote:
+		return "la obra tiene una cotización aceptada y no se puede eliminar; cancelala en su lugar"
+	case storage.ProjectDeleteBlockedByRelease:
+		return "la obra ya fue liberada a producción y no se puede eliminar; cancelala en su lugar"
+	case storage.ProjectDeleteBlockedByExecution:
+		return "la obra tiene avance en taller y no se puede eliminar; cancelala en su lugar"
+	case storage.ProjectDeleteBlockedByNotOwner:
+		return "sólo la organización dueña de la obra puede eliminarla; cancelala en su lugar"
+	}
+	return "la obra no se puede eliminar; cancelala en su lugar"
 }

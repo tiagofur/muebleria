@@ -41,6 +41,14 @@ func respondWithPaymentCommandError(w http.ResponseWriter, err error, op string)
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "cobro no encontrado en esta obra", nil)
 	case errors.Is(err, storage.ErrProjectPaymentAlreadyVoided):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "el cobro ya estaba anulado", nil)
+	case errors.Is(err, storage.ErrProjectPaymentProjectClosed):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la obra está perdida, vencida o cancelada: no admite cobros", nil)
+	case errors.Is(err, storage.ErrProjectPaymentNoAcceptedQuote):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la obra no tiene una cotización aceptada; registrá un anticipo o aceptá la cotización", nil)
+	case errors.Is(err, storage.ErrProjectPaymentCurrency):
+		respondWithFieldError(w, "currency", "la moneda del cobro no coincide con la de la obra")
+	case errors.Is(err, storage.ErrProjectPaymentExceedsBalance):
+		respondWithFieldError(w, "amount", "el monto supera el saldo pendiente de la obra")
 	default:
 		respondWithInternalError(w, err, op)
 	}

@@ -72,7 +72,7 @@ import {
   MaterialsReleaseGateError,
   ProjectInlineUpdateHttpError,
 } from './workspaceRepository';
-import { GraneteApiClient } from './apiClient';
+import { GraneteApiClient, newIdempotencyKey } from './apiClient';
 import type { ApiError, ProjectLifecycleEvent, RecordProjectDepositRequest } from './openapi/generated/types';
 import { parseGenerated } from './openapi/generated/types';
 import { CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
@@ -3041,10 +3041,11 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     projectId?: string;
     note?: string;
     revertsId?: string;
+    idempotencyKey?: string;
   }): Promise<StockMovement> {
     const res = await this.fetch(`${this.baseUrl}/stock/movements`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: { ...this.getHeaders(), 'Idempotency-Key': payload.idempotencyKey ?? newIdempotencyKey() },
       body: JSON.stringify({
         kind: payload.kind,
         material_id: payload.materialId,
@@ -3292,10 +3293,11 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   async receivePurchaseOrder(
     id: string,
     lines: readonly { kind: StockMaterialKind; materialId: string; quantity: number }[],
+    idempotencyKey?: string,
   ): Promise<PurchaseOrder> {
     const res = await this.fetch(`${this.baseUrl}/purchase-orders/${id}/receive`, {
       method: 'POST',
-      headers: this.getHeaders(),
+      headers: { ...this.getHeaders(), 'Idempotency-Key': idempotencyKey ?? newIdempotencyKey() },
       body: JSON.stringify({ lines: lines.map(poItemToApi) }),
     });
     if (!res.ok) {

@@ -58,27 +58,28 @@ func TestRecordProjectCommercialEvent_AtomicTenantScopedAndAudited(t *testing.T)
 	assertCommercialAudit(t, fx, "project_deposit_recorded", "evt_1647_deposit", 1)
 
 	// 2. Commercial status by org A: column + event + audit together.
-	won := domain.CommercialStatusWon
+	// (#1834 A12: sent → lost; won would need an accepted quote.)
+	lostStatus := domain.CommercialStatusLost
 	if err := fiTx(t, fx.store, fiActorA(), func(txCtx context.Context) error {
 		_, err := fx.store.RecordProjectCommercialEvent(txCtx, storage.ProjectCommercialEventCommand{
-			Event:            commercialEvent("evt_1647_won", "quote_won", rlsUserA, `{"commercialStatus":"won"}`),
-			CommercialStatus: &won, AuditEventType: "project_commercial_status_changed",
+			Event:            commercialEvent("evt_1647_won", "quote_lost", rlsUserA, `{"commercialStatus":"lost"}`),
+			CommercialStatus: &lostStatus, AuditEventType: "project_commercial_status_changed",
 		})
 		return err
 	}); err != nil {
 		t.Fatalf("status: %v", err)
 	}
-	if err := fx.admin.QueryRow(ctx, `SELECT commercial_status FROM projects WHERE id = $1`, fiProjectAOnly).Scan(&status); err != nil || status != "won" {
+	if err := fx.admin.QueryRow(ctx, `SELECT commercial_status FROM projects WHERE id = $1`, fiProjectAOnly).Scan(&status); err != nil || status != "lost" {
 		t.Fatalf("commercial_status = %q %v", status, err)
 	}
 	assertCommercialAudit(t, fx, "project_commercial_status_changed", "evt_1647_won", 1)
 
 	// 3. Org B cannot reach org A's project: uniform not-found, nothing written.
-	lost := domain.CommercialStatusLost
+	reopen := domain.CommercialStatusSent
 	err := fiTx(t, fx.store, fiActorB(), func(txCtx context.Context) error {
 		_, err := fx.store.RecordProjectCommercialEvent(txCtx, storage.ProjectCommercialEventCommand{
-			Event:            commercialEvent("evt_1647_foreign", "quote_lost", rlsUserB, `{"commercialStatus":"lost"}`),
-			CommercialStatus: &lost, AuditEventType: "project_commercial_status_changed",
+			Event:            commercialEvent("evt_1647_foreign", "quote_sent", rlsUserB, `{"commercialStatus":"sent"}`),
+			CommercialStatus: &reopen, AuditEventType: "project_commercial_status_changed",
 		})
 		return err
 	})
@@ -94,15 +95,15 @@ func TestRecordProjectCommercialEvent_AtomicTenantScopedAndAudited(t *testing.T)
 	// change requested in the same command must roll back with it.
 	err = fiTx(t, fx.store, fiActorA(), func(txCtx context.Context) error {
 		_, err := fx.store.RecordProjectCommercialEvent(txCtx, storage.ProjectCommercialEventCommand{
-			Event:            commercialEvent("evt_1647_won", "quote_lost", rlsUserA, `{"commercialStatus":"lost"}`),
-			CommercialStatus: &lost, AuditEventType: "project_commercial_status_changed",
+			Event:            commercialEvent("evt_1647_won", "quote_sent", rlsUserA, `{"commercialStatus":"sent"}`),
+			CommercialStatus: &reopen, AuditEventType: "project_commercial_status_changed",
 		})
 		return err
 	})
 	if err == nil {
 		t.Fatal("duplicate event id must fail")
 	}
-	if err := fx.admin.QueryRow(ctx, `SELECT commercial_status FROM projects WHERE id = $1`, fiProjectAOnly).Scan(&status); err != nil || status != "won" {
+	if err := fx.admin.QueryRow(ctx, `SELECT commercial_status FROM projects WHERE id = $1`, fiProjectAOnly).Scan(&status); err != nil || status != "lost" {
 		t.Fatalf("failed command leaked commercial_status: %q %v", status, err)
 	}
 	assertCommercialAudit(t, fx, "project_commercial_status_changed", "evt_1647_won", 1)

@@ -94,6 +94,11 @@ export function formatDifferencePath(path: string): string {
   if (path.startsWith(materialPrefix)) {
     return `Material (${path.slice(materialPrefix.length)})`;
   }
+  // #1834 M8: the finish per option group is a sold, fabricated choice.
+  const finishPrefix = 'optionFinishes.';
+  if (path.startsWith(finishPrefix)) {
+    return `Acabado (${path.slice(finishPrefix.length)})`;
+  }
   if (path.startsWith(transformPrefix)) {
     return `Posición (${path.slice(transformPrefix.length)})`;
   }

@@ -748,9 +748,9 @@ export function AppContent({
   );
 
   const handleReceivePurchaseOrder = useCallback(
-    async (id: string, lines: readonly PoLineInput[]) => {
+    async (id: string, lines: readonly PoLineInput[], idempotencyKey?: string) => {
       if (!canManagePurchasing) return;
-      await getPurchasingStoreState().receivePurchaseOrder(id, lines);
+      await getPurchasingStoreState().receivePurchaseOrder(id, lines, idempotencyKey);
     },
     [canManagePurchasing],
   );

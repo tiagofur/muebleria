@@ -64,11 +64,18 @@ func toProjectLifecycleEventDTO(ev *domain.ProjectEvent) openapi.ProjectLifecycl
 }
 
 func respondWithCommercialCommandError(w http.ResponseWriter, err error, op string) {
-	if errors.Is(err, storage.ErrProjectCommercialTargetNotFound) {
+	switch {
+	case errors.Is(err, storage.ErrProjectCommercialTargetNotFound):
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "obra no encontrada", nil)
-		return
+	case errors.Is(err, storage.ErrCommercialStatusTransition):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "ese cambio de estado comercial no está permitido desde el estado actual", nil)
+	case errors.Is(err, storage.ErrCommercialStatusNeedsAcceptedQuote):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "para marcar la obra como ganada hace falta una cotización aceptada", nil)
+	case errors.Is(err, storage.ErrCommercialStatusReleased):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la obra ya tiene una liberación de producción activa: no puede dejar de estar ganada", nil)
+	default:
+		respondWithInternalError(w, err, op)
 	}
-	respondWithInternalError(w, err, op)
 }
 
 // parseProjectPaymentRequest decodes and validates the shared deposit/payment

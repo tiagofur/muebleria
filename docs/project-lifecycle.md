@@ -361,6 +361,17 @@ El payload es pequeño y versionado; las referencias a Q/R/P y unidades son exac
 
 `quote_created`, `quote_sent`, `quote_won`, `quote_lost`, `quote_expired`, `deposit_received` se alinean con el writer comercial vigente. No crean otro CommercialStatus editable que compita con QuoteRevision.
 
+Grafo del estado comercial (#1834, implementado; paridad TS↔Go en `contracts/commercialStatusTransitions.contract.json`). Una obra sin estado cuenta como `draft`.
+
+| Desde | Puede pasar a |
+| --- | --- |
+| `draft` | `sent`, `cancelled` |
+| `sent` | `draft`, `won`, `lost`, `expired`, `cancelled` |
+| `won` | `sent`, `cancelled` |
+| `lost` / `expired` / `cancelled` | `draft`, `sent` (reabrir) |
+
+El servidor añade dos candados bajo el lock de la obra: entrar a `won` exige una QuoteRevision aceptada, y salir de `won` exige que no haya una liberación de producción activa (409 en ambos casos). Repetir el estado vigente no escribe otro evento. Una obra perdida, vencida o cancelada no admite cobros; una obra con historia (cotización aceptada, liberación, ejecución en taller o cobros) no se borra: se cancela.
+
 ### 4.2 Survey / diseño / decisiones
 
 `survey_started`, `survey_completed`, `design_revision_created`, `design_submitted`, `design_approved`, `design_changes_requested`, `change_order_created`, `change_order_approved` mantienen su ámbito. Publicar no aprueba; aceptar un cambio comercial no fabrica ni revoca P.

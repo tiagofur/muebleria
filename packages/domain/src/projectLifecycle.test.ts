@@ -5,7 +5,11 @@ import type { Project } from './types';
 import eventTypesContract from '../../../contracts/projectEventTypes.json';
 // #1647: paridad TS↔Go del comando de anticipo (projectCommercialCommands_test.go).
 import depositContract from '../../../contracts/projectDepositPayload.contract.json';
+// #1834 A12: paridad TS↔Go del grafo comercial (projectCommercialCommands_test.go).
+import commercialTransitionsContract from '../../../contracts/commercialStatusTransitions.contract.json';
 import {
+  canTransitionCommercialStatus,
+  COMMERCIAL_STATUS_TRANSITIONS,
   createProjectEvent,
   appendProjectEvent,
   findLatestEvent,
@@ -941,5 +945,18 @@ describe('anticipo anulado (#1649)', () => {
     expect(getLatestDeposit(project)).toBeNull();
     const gate = evaluateProductionReleaseGates(project).find((c) => c.code === 'deposit_received');
     expect(gate?.passed).toBe(false);
+  });
+});
+
+describe('commercial status graph (#1834 A12)', () => {
+  it('matches the shared TS↔Go fixture', () => {
+    expect(COMMERCIAL_STATUS_TRANSITIONS).toEqual(commercialTransitionsContract.transitions);
+  });
+
+  it('reopens closed projects and keeps won behind the graph', () => {
+    expect(canTransitionCommercialStatus('lost', 'sent')).toBe(true);
+    expect(canTransitionCommercialStatus('cancelled', 'draft')).toBe(true);
+    expect(canTransitionCommercialStatus('draft', 'won')).toBe(false);
+    expect(canTransitionCommercialStatus('won', 'lost')).toBe(false);
   });
 });

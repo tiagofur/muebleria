@@ -128,14 +128,19 @@ func TestModuleUnitTransitionChain(t *testing.T) {
 	if _, changed := AdvanceModuleUnitStatus(unit, ModuleUnitStatusInstalled, logicNow, ""); changed {
 		t.Fatal("jump awaiting_parts→installed must be rejected")
 	}
-	// Valid chain stamps milestones
+	// Valid chain stamps each milestone when it HAPPENS (#1834 M10): entering
+	// a station starts the work; leaving it is the fact.
 	inAssembly, _ := AdvanceModuleUnitStatus(unit, ModuleUnitStatusAssembly, logicNow, "")
-	if inAssembly.AssembledAt == nil {
-		t.Fatal("assembly must stamp assembledAt")
+	if inAssembly.AssembledAt != nil {
+		t.Fatal("starting assembly must not claim the unit is assembled")
 	}
 	inQC, _ := AdvanceModuleUnitStatus(inAssembly, ModuleUnitStatusModuleQC, logicNow, "")
-	if inQC.QCPassedAt == nil {
-		t.Fatal("module_qc must stamp qcPassedAt")
+	if inQC.AssembledAt == nil || inQC.QCPassedAt != nil {
+		t.Fatalf("entering QC stamps assembledAt only, got assembled=%v qc=%v", inQC.AssembledAt, inQC.QCPassedAt)
+	}
+	packaged, _ := AdvanceModuleUnitStatus(inQC, ModuleUnitStatusPackaged, logicNow, "")
+	if packaged.QCPassedAt == nil || packaged.PackagedAt == nil {
+		t.Fatal("packaging stamps qcPassedAt and packagedAt")
 	}
 }
 

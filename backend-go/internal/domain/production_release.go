@@ -79,6 +79,10 @@ type manufacturingFingerprintBody struct {
 	DefinitionVersion     *int              `json:"definitionVersion"`
 	Parameters            map[string]any    `json:"parameters"`
 	MaterialChoices       map[string]string `json:"materialChoices"`
+	// OptionFinishes (#1834 M8): the finish is fabricated, so a finish change
+	// must change the fingerprint. omitempty keeps every fingerprint without
+	// finishes byte-identical to the v1 baseline already pinned by releases.
+	OptionFinishes map[string]string `json:"optionFinishes,omitempty"`
 }
 
 // ManufacturingFingerprint derives the deterministic, server-authoritative
@@ -117,6 +121,7 @@ func ManufacturingFingerprint(items []DesignRevisionItem) (string, error) {
 			DefinitionVersion:     item.DefinitionVersion,
 			Parameters:            parameters,
 			MaterialChoices:       materials,
+			OptionFinishes:        item.OptionFinishes,
 		})
 	}
 	// Sort by the stable business identity so snapshot row order never matters.

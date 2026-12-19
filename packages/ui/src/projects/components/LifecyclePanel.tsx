@@ -29,6 +29,7 @@ import {
 } from 'lucide-react';
 import {
   COMMERCIAL_STATUS_LABELS_ES,
+  COMMERCIAL_STATUS_TRANSITIONS,
   PROJECT_STAGE_LABELS_ES,
   PROJECT_EVENT_TYPE_LABELS_ES,
   APPROVAL_STATUS_LABELS_ES,
@@ -163,7 +164,8 @@ export function LifecyclePanel({
               disabled={busy}
               data-testid="select-commercial-status"
             >
-              {(Object.keys(COMMERCIAL_STATUS_LABELS_ES) as CommercialStatus[]).map((st) => (
+              {/* #1834 A12: el estado actual y sólo los cambios que el grafo permite. */}
+              {[project.commercialStatus ?? 'draft', ...COMMERCIAL_STATUS_TRANSITIONS[project.commercialStatus ?? 'draft']].map((st) => (
                 <option key={st} value={st}>
                   {COMMERCIAL_STATUS_LABELS_ES[st]}
                 </option>

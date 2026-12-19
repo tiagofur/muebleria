@@ -224,6 +224,26 @@ export type ProjectStage =
   | 'completed'
   | 'warranty';
 
+/**
+ * Commercial graph (#1834 A12), pinned TS↔Go by
+ * contracts/commercialStatusTransitions.contract.json. The server is the
+ * authority and adds the data guards (won needs an accepted quote; leaving
+ * won needs no active production release); the UI only uses the graph to
+ * offer the moves that can exist.
+ */
+export const COMMERCIAL_STATUS_TRANSITIONS: Readonly<Record<CommercialStatus, readonly CommercialStatus[]>> = {
+  draft: ['sent', 'cancelled'],
+  sent: ['draft', 'won', 'lost', 'expired', 'cancelled'],
+  won: ['sent', 'cancelled'],
+  lost: ['draft', 'sent'],
+  expired: ['draft', 'sent'],
+  cancelled: ['draft', 'sent'],
+};
+
+export function canTransitionCommercialStatus(from: CommercialStatus, to: CommercialStatus): boolean {
+  return COMMERCIAL_STATUS_TRANSITIONS[from].includes(to);
+}
+
 /* ── UI Display Labels ─────────────────────────────────────────────────────── */
 
 export const COMMERCIAL_STATUS_LABELS_ES: Readonly<Record<CommercialStatus, string>> = {
@@ -683,6 +703,11 @@ export function validateDepositPayload(input: DepositCommandInput): DepositValid
   }
   if (value.amount > DEPOSIT_MAX_AMOUNT) {
     return { ok: false, field: 'amount', message: 'El monto del anticipo excede el máximo permitido.' };
+  }
+  // #1834 M7: money has cents, never fractions of a cent (the column is
+  // NUMERIC(14,2) and would round silently). Parity with Go hasMoreThanTwoDecimals.
+  if (Math.abs(value.amount * 100 - Math.round(value.amount * 100)) > 1e-6) {
+    return { ok: false, field: 'amount', message: 'El monto admite como máximo dos decimales.' };
   }
   if (!/^[A-Z]{3}$/.test(value.currency)) {
     return { ok: false, field: 'currency', message: 'La moneda debe ser un código ISO de tres letras (p. ej. MXN).' };
