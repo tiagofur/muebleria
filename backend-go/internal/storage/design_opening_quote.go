@@ -3,10 +3,7 @@ package storage
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-
-	"github.com/jackc/pgx/v5"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
@@ -425,31 +422,6 @@ func catalogModuleType(catalog domain.Catalog, definitionID string) string {
 	return "inferior"
 }
 
-// loadDesignRevisionAuthoringDefaults reads a published design revision's
-// frozen #784 defaults (legacy NULL ⇒ canonical empty — never the mutable
-// working defaults). The requote path resolves the opening from this exact
-// snapshot.
-func (s *PostgresStore) loadDesignRevisionAuthoringDefaults(ctx context.Context, designRevisionID string) (*domain.DesignAuthoringDefaults, error) {
-	var raw []byte
-	err := s.db(ctx).QueryRow(ctx, `
-		SELECT authoring_defaults_snapshot FROM design_revisions WHERE id = $1
-	`, designRevisionID).Scan(&raw)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, domain.ErrDesignRevisionNotFound
-		}
-		return nil, err
-	}
-	defaults := domain.DesignAuthoringDefaults{}.Normalize()
-	if len(raw) > 0 && string(raw) != "null" {
-		if err := json.Unmarshal(raw, &defaults); err != nil {
-			return nil, fmt.Errorf("%w: read revision authoring defaults: %v", domain.ErrSerializationFailed, err)
-		}
-		defaults = defaults.Normalize()
-	}
-	return &defaults, nil
-}
-
 // openingQuoteInteriorWidth derives the run input from the unit's structure
 // (commercial width minus the two lateral panels); 0 = underivable body
 // context — reported truthfully by the engine, never guessed here.
@@ -494,35 +466,6 @@ func openingQuoteSideThickness(unit designOpeningUnit, catalog domain.Catalog) i
 		break
 	}
 	return 0
-}
-
-// openingQuoteMembers maps the persisted entity members onto the engine
-// contract shape (nil-safe).
-func openingQuoteMembers(members map[string]domain.OpeningBOMMember) map[string]engine.OpeningContractBOMMember {
-	converted := make(map[string]engine.OpeningContractBOMMember, len(members))
-	for key, member := range members {
-		converted[key] = engine.OpeningContractBOMMember{
-			HardwareID: member.HardwareID,
-			Rule:       member.Rule,
-			Unit:       member.Unit,
-			SpacingMm:  member.SpacingMm,
-		}
-	}
-	return converted
-}
-
-func derefOpeningInt(value *int) int {
-	if value == nil {
-		return 0
-	}
-	return *value
-}
-
-func derefOpeningFloat(value *float64) float64 {
-	if value == nil {
-		return 0
-	}
-	return *value
 }
 
 // sameOpeningCommercialLines reports whether the base quote's frozen opening

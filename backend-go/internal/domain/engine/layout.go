@@ -366,9 +366,6 @@ type layoutBoard struct {
 	// bevels carries the opening's DECLARED door-bevel wedges in the board's
 	// local frame (#1327 slice 3) — the same structured-subtraction channel.
 	bevels []LayoutBevel
-	// derivedHardware holds engine-generated placements (#1274 opening
-	// members): projected with HardwarePlacementKindDerived provenance.
-	derivedHardware []domain.HardwarePlacement
 	// hingePattern (#1721): the count-rule pattern this board's door carries
 	// after expansion — EndOffsets + bought count. The opening front pass
 	// (A3) shortens front boards AFTER the pattern froze mm positions; the
@@ -3089,14 +3086,6 @@ func rotateYToNormalMatrix(n [3]float64) [9]float64 {
 
 func cross3(a, b [3]float64) [3]float64 {
 	return [3]float64{a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]}
-}
-
-func normalize3(v [3]float64) [3]float64 {
-	n := math.Sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])
-	if n < 1e-9 {
-		return [3]float64{0, 0, 0}
-	}
-	return [3]float64{v[0] / n, v[1] / n, v[2] / n}
 }
 
 func positiveOr(v float64, fallback float64) float64 {

@@ -74,7 +74,7 @@ func TestHandleProjectDesignBindingValidate_Valid(t *testing.T) {
 		`"state":"valid"`,
 		`"schema_version":` + strconv.Itoa(ModelBindingSchemaVersion),
 		`"organization":{"id":"60000000-0000-0000-0000-000000000001","name":"Carpintería García"}`,
-			`"project":{"id":"` + designTestProjectID + `","name":"Cocina García","customer":{"id":"61000000-0000-0000-0000-000000000001","name":"Cliente García"},"authoring_surface":"sketchup"}`,
+		`"project":{"id":"` + designTestProjectID + `","name":"Cocina García","customer":{"id":"61000000-0000-0000-0000-000000000001","name":"Cliente García"},"authoring_surface":"sketchup"}`,
 		`"design":{"id":"` + designTestDesignID + `","name":"Cocina Principal","status":"active"}`,
 		`"base_revision_id":"` + base + `"`,
 		`"base_revision_number":2`,

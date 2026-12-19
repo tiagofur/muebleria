@@ -3,9 +3,9 @@ package api
 import (
 	"context"
 	"errors"
+	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
-	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 	"net/http"
 	"strings"
@@ -44,17 +44,17 @@ func (s *Server) HandleProjects(w http.ResponseWriter, r *http.Request) {
 		// #712: optional inline-customer create command. Embedded decode keeps
 		// the flat legacy payload 100% backward compatible — existing clients
 		// simply omit inline_customer_name.
-			var req createProjectRequest
-			if !decodeJSONBody(w, r, &req) {
-				return
-			}
-			p := req.Project
-			if p.AuthoringSurface != "" && !domain.IsValidAuthoringSurface(string(p.AuthoringSurface)) {
-				respondWithError(w, http.StatusBadRequest, "authoring_surface debe ser 'sketchup' o 'proyectar'")
-				return
-			}
-			p.AuthoringSurface = domain.NormalizeAuthoringSurface(string(p.AuthoringSurface))
-			inlineName := strings.TrimSpace(req.InlineCustomerName)
+		var req createProjectRequest
+		if !decodeJSONBody(w, r, &req) {
+			return
+		}
+		p := req.Project
+		if p.AuthoringSurface != "" && !domain.IsValidAuthoringSurface(string(p.AuthoringSurface)) {
+			respondWithError(w, http.StatusBadRequest, "authoring_surface debe ser 'sketchup' o 'proyectar'")
+			return
+		}
+		p.AuthoringSurface = domain.NormalizeAuthoringSurface(string(p.AuthoringSurface))
+		inlineName := strings.TrimSpace(req.InlineCustomerName)
 		switch {
 		case inlineName != "" && p.CustomerID != "":
 			respondWithError(w, http.StatusBadRequest, "enviá un cliente existente o un cliente nuevo, no ambos")
@@ -305,28 +305,28 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, http.StatusNotFound, "project not found")
 			return
 		}
-			var req updateProjectRequest
-			if !decodeJSONBody(w, r, &req) {
-				return
-			}
-			p := req.Project
-			// #1832 (A4): optimistic concurrency on the aggregate. A client
-			// that names the revision it edited gets 412 when someone else
-			// saved (or SketchUp added lines) after it read.
-			if req.ExpectedAggregateRevision != nil && *req.ExpectedAggregateRevision != lockedRevision {
-				respondWithAPIError(w, http.StatusPreconditionFailed, openapi.ApiErrorCodeVersionConflict,
-					"la cotización cambió en el servidor (otra pestaña, otra persona o SketchUp): recargá y repetí tu último cambio", nil)
-				return
-			}
-			p.AggregateRevision = 0
-			if p.AuthoringSurface != "" && !domain.IsValidAuthoringSurface(string(p.AuthoringSurface)) {
-				respondWithError(w, http.StatusBadRequest, "authoring_surface debe ser 'sketchup' o 'proyectar'")
-				return
-			}
-			if p.AuthoringSurface == "" {
-				p.AuthoringSurface = existing.AuthoringSurface
-			}
-			inlineName := strings.TrimSpace(req.InlineCustomerName)
+		var req updateProjectRequest
+		if !decodeJSONBody(w, r, &req) {
+			return
+		}
+		p := req.Project
+		// #1832 (A4): optimistic concurrency on the aggregate. A client
+		// that names the revision it edited gets 412 when someone else
+		// saved (or SketchUp added lines) after it read.
+		if req.ExpectedAggregateRevision != nil && *req.ExpectedAggregateRevision != lockedRevision {
+			respondWithAPIError(w, http.StatusPreconditionFailed, openapi.ApiErrorCodeVersionConflict,
+				"la cotización cambió en el servidor (otra pestaña, otra persona o SketchUp): recargá y repetí tu último cambio", nil)
+			return
+		}
+		p.AggregateRevision = 0
+		if p.AuthoringSurface != "" && !domain.IsValidAuthoringSurface(string(p.AuthoringSurface)) {
+			respondWithError(w, http.StatusBadRequest, "authoring_surface debe ser 'sketchup' o 'proyectar'")
+			return
+		}
+		if p.AuthoringSurface == "" {
+			p.AuthoringSurface = existing.AuthoringSurface
+		}
+		inlineName := strings.TrimSpace(req.InlineCustomerName)
 		if inlineName != "" {
 			if p.CustomerID != "" {
 				respondWithError(w, http.StatusBadRequest, "enviá un cliente existente o un cliente nuevo, no ambos")

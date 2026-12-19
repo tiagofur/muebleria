@@ -26,18 +26,18 @@ const (
 type InstallationVisitStatus string
 
 const (
-	InstallationVisitScheduled InstallationVisitStatus = "scheduled"
+	InstallationVisitScheduled  InstallationVisitStatus = "scheduled"
 	InstallationVisitInProgress InstallationVisitStatus = "in_progress"
-	InstallationVisitCompleted InstallationVisitStatus = "completed"
-	InstallationVisitCancelled InstallationVisitStatus = "cancelled"
+	InstallationVisitCompleted  InstallationVisitStatus = "completed"
+	InstallationVisitCancelled  InstallationVisitStatus = "cancelled"
 )
 
 type InstallationVisitResult string
 
 const (
 	InstallationVisitResultFinished InstallationVisitResult = "finished"
-	InstallationVisitResultPartial   InstallationVisitResult = "partial"
-	InstallationVisitResultBlocked   InstallationVisitResult = "blocked"
+	InstallationVisitResultPartial  InstallationVisitResult = "partial"
+	InstallationVisitResultBlocked  InstallationVisitResult = "blocked"
 )
 
 type FieldIssueStatus string
@@ -158,37 +158,37 @@ func CanTransitionInstallationVisitStatus(from, to InstallationVisitStatus) bool
 
 // InstallationVisit is one crew visit to the site (OC-071).
 type InstallationVisit struct {
-	ID          string                     `json:"id"`
-	Date        string                     `json:"date"` // YYYY-MM-DD
-	Crew        []string                   `json:"crew"`
-	ArrivalAt   *time.Time                 `json:"arrival_at,omitempty"`
-	StartAt     *time.Time                 `json:"start_at,omitempty"`
-	EndAt       *time.Time                 `json:"end_at,omitempty"`
-	Notes       string                     `json:"notes,omitempty"`
-	PhotoIDs    []string                   `json:"photo_ids,omitempty"`
-	UnitIDs     []string                   `json:"unit_ids,omitempty"`
-	Status      InstallationVisitStatus    `json:"status"`
-	Result      InstallationVisitResult    `json:"result,omitempty"`
-	ResultNotes string                     `json:"result_notes,omitempty"`
-	CreatedAt   time.Time                  `json:"created_at"`
+	ID          string                  `json:"id"`
+	Date        string                  `json:"date"` // YYYY-MM-DD
+	Crew        []string                `json:"crew"`
+	ArrivalAt   *time.Time              `json:"arrival_at,omitempty"`
+	StartAt     *time.Time              `json:"start_at,omitempty"`
+	EndAt       *time.Time              `json:"end_at,omitempty"`
+	Notes       string                  `json:"notes,omitempty"`
+	PhotoIDs    []string                `json:"photo_ids,omitempty"`
+	UnitIDs     []string                `json:"unit_ids,omitempty"`
+	Status      InstallationVisitStatus `json:"status"`
+	Result      InstallationVisitResult `json:"result,omitempty"`
+	ResultNotes string                  `json:"result_notes,omitempty"`
+	CreatedAt   time.Time               `json:"created_at"`
 }
 
 // FieldIssue is a traceable on-site incident (OC-072).
 type FieldIssue struct {
-	ID              string          `json:"id"`
-	Description     string          `json:"description"`
+	ID              string           `json:"id"`
+	Description     string           `json:"description"`
 	Status          FieldIssueStatus `json:"status"`
-	ProjectItemID   string          `json:"project_item_id,omitempty"`
-	PartInstanceID  string          `json:"part_instance_id,omitempty"`
-	PhotoIDs        []string        `json:"photo_ids,omitempty"`
-	Notes           string          `json:"notes,omitempty"`
-	ReportedBy      string          `json:"reported_by,omitempty"`
-	ReportedAt      time.Time       `json:"reported_at"`
-	ResolvedAt      *time.Time      `json:"resolved_at,omitempty"`
-	ResolvedBy      string          `json:"resolved_by,omitempty"`
-	ResolutionNotes string          `json:"resolution_notes,omitempty"`
-	VerifiedAt      *time.Time      `json:"verified_at,omitempty"`
-	VerifiedBy      string          `json:"verified_by,omitempty"`
+	ProjectItemID   string           `json:"project_item_id,omitempty"`
+	PartInstanceID  string           `json:"part_instance_id,omitempty"`
+	PhotoIDs        []string         `json:"photo_ids,omitempty"`
+	Notes           string           `json:"notes,omitempty"`
+	ReportedBy      string           `json:"reported_by,omitempty"`
+	ReportedAt      time.Time        `json:"reported_at"`
+	ResolvedAt      *time.Time       `json:"resolved_at,omitempty"`
+	ResolvedBy      string           `json:"resolved_by,omitempty"`
+	ResolutionNotes string           `json:"resolution_notes,omitempty"`
+	VerifiedAt      *time.Time       `json:"verified_at,omitempty"`
+	VerifiedBy      string           `json:"verified_by,omitempty"`
 }
 
 // PunchItem is a post-installation pending item (OC-073).
@@ -222,13 +222,13 @@ type ClientCloseout struct {
 
 // InstallationJob is the installation subprocess of one project (OC-070).
 type InstallationJob struct {
-	ID          string          `json:"id"`
-	ProjectID   string          `json:"project_id"`
+	ID          string              `json:"id"`
+	ProjectID   string              `json:"project_id"`
 	Visits      []InstallationVisit `json:"visits"`
-	FieldIssues []FieldIssue    `json:"field_issues"`
-	PunchItems  []PunchItem     `json:"punch_items"`
-	Closeout    *ClientCloseout `json:"closeout,omitempty"`
-	CreatedAt   time.Time       `json:"created_at"`
+	FieldIssues []FieldIssue        `json:"field_issues"`
+	PunchItems  []PunchItem         `json:"punch_items"`
+	Closeout    *ClientCloseout     `json:"closeout,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
 }
 
 /* ── Shape + transition validation for the server-authoritative PUT ──────── */
@@ -498,11 +498,11 @@ func ValidateInstallationJobTransition(prev, next *InstallationJob) error {
 type CloseoutCheckCode string
 
 const (
-	CloseoutCheckUnitsInstalled     CloseoutCheckCode = "units_installed"
+	CloseoutCheckUnitsInstalled      CloseoutCheckCode = "units_installed"
 	CloseoutCheckFieldIssuesResolved CloseoutCheckCode = "field_issues_resolved"
 	CloseoutCheckPunchBlockersClosed CloseoutCheckCode = "punch_blockers_closed"
-	CloseoutCheckVisitsCompleted    CloseoutCheckCode = "visits_completed"
-	CloseoutCheckClientSignOff      CloseoutCheckCode = "client_signoff"
+	CloseoutCheckVisitsCompleted     CloseoutCheckCode = "visits_completed"
+	CloseoutCheckClientSignOff       CloseoutCheckCode = "client_signoff"
 )
 
 type CloseoutCheck struct {

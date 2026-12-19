@@ -28,11 +28,11 @@ type variantRuleFixture struct {
 		NominalDimensionMm float64 `json:"nominalDimensionMm"`
 	} `json:"variants"`
 	Components []struct {
-		ID            string `json:"id"`
-		Code          string `json:"code"`
-		Name          string `json:"name"`
-		LengthFormula string `json:"lengthFormula"`
-		WidthFormula  string `json:"widthFormula"`
+		ID                string `json:"id"`
+		Code              string `json:"code"`
+		Name              string `json:"name"`
+		LengthFormula     string `json:"lengthFormula"`
+		WidthFormula      string `json:"widthFormula"`
 		InstanceOverrides *struct {
 			WidthRule *struct {
 				Source       string   `json:"source"`
@@ -91,7 +91,7 @@ func TestComponentVariantRulePerBaySharedContract_1493(t *testing.T) {
 			LengthMm:     500, WidthMm: 500, ThicknessMm: 15,
 			LengthFormula: c.LengthFormula,
 			WidthFormula:  c.WidthFormula,
-			OptionRoles:  []string{"LATERAL"},
+			OptionRoles:   []string{"LATERAL"},
 			Active:        true,
 		})
 		inst := domain.ComponentInstance{ComponentID: c.ID, Quantity: 1}

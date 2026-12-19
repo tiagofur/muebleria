@@ -32,13 +32,13 @@ type glbParityBasis struct {
 
 type glbParityFixture struct {
 	Asset struct {
-		NominalExtentsMm    [3]float64          `json:"nominalExtentsMm"`
-		MountFrame          domain.HardwareMountFrame `json:"mountFrame"`
-		ReferencePointsAssetMm [][3]float64      `json:"referencePointsAssetMm"`
+		NominalExtentsMm       [3]float64                `json:"nominalExtentsMm"`
+		MountFrame             domain.HardwareMountFrame `json:"mountFrame"`
+		ReferencePointsAssetMm [][3]float64              `json:"referencePointsAssetMm"`
 	} `json:"asset"`
 	GlbRepresentation struct {
-		SourceUnits               string      `json:"sourceUnits"`
-		UpAxis                    string      `json:"upAxis"`
+		SourceUnits                 string       `json:"sourceUnits"`
+		UpAxis                      string       `json:"upAxis"`
 		ExpectedGlbReferencePointsM [][3]float64 `json:"expectedGlbReferencePointsM"`
 	} `json:"glbRepresentation"`
 	PlacementChain struct {
@@ -49,17 +49,17 @@ type glbParityFixture struct {
 			TranslationMm [3]float64 `json:"translationMm"`
 		} `json:"assembly"`
 		Member struct {
-			TranslationMm [3]float64    `json:"translationMm"`
+			TranslationMm [3]float64     `json:"translationMm"`
 			Basis         glbParityBasis `json:"basis"`
 		} `json:"member"`
 	} `json:"placementChain"`
 	Expected struct {
 		AssetNormalization struct {
-			TranslationMm [3]float64    `json:"translationMm"`
+			TranslationMm [3]float64     `json:"translationMm"`
 			Basis         glbParityBasis `json:"basis"`
 		} `json:"assetNormalization"`
 		ReferencePoints []struct {
-			AssetMm        [3]float64 `json:"assetMm"`
+			AssetMm         [3]float64 `json:"assetMm"`
 			ExpectedWorldMm [3]float64 `json:"expectedWorldMm"`
 		} `json:"referencePoints"`
 	} `json:"expected"`

@@ -21,19 +21,6 @@ func isDuplicateKey(err error) bool {
 	return strings.Contains(msg, "duplicate key") || strings.Contains(msg, "unique constraint")
 }
 
-// isForeignKeyViolation reports whether err represents a Postgres foreign-key
-// constraint violation (SQLSTATE 23503).
-func isForeignKeyViolation(err error) bool {
-	if err == nil {
-		return false
-	}
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		return pgErr.Code == "23503"
-	}
-	return strings.Contains(err.Error(), "foreign key")
-}
-
 // isHardwareCategoryLinkViolation reports whether err is the hardwares →
 // hardware_categories foreign key (#1556): the category passed the pre-check
 // and was deleted before the write. Matched by constraint so a kit or asset

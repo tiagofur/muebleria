@@ -15,13 +15,6 @@ func claimsFromRequest(r *http.Request) *auth.Claims {
 	return claims
 }
 
-func actorRole(claims *auth.Claims) domain.UserRole {
-	if claims == nil {
-		return ""
-	}
-	return domain.UserRole(claims.Role)
-}
-
 // actorRoles resolves the actor's effective role set with union semantics
 // (ADR-0005): the live membership roles from the token; single-role tokens
 // (and legacy tests that only set Role) fall back to that one role.

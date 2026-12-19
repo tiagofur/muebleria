@@ -22,10 +22,10 @@ func TestAgregadoRoleResolutionParity(t *testing.T) {
 	var contract struct {
 		SchemaID string `json:"schemaId"`
 		Cases    []struct {
-			Name               string                       `json:"name"`
+			Name               string                        `json:"name"`
 			Instance           domain.ModuleAgregadoInstance `json:"instance"`
-			OptionChoices      map[string]string            `json:"optionChoices"`
-			ExpectedAgregadoID string                       `json:"expectedAgregadoId"`
+			OptionChoices      map[string]string             `json:"optionChoices"`
+			ExpectedAgregadoID string                        `json:"expectedAgregadoId"`
 		} `json:"cases"`
 	}
 

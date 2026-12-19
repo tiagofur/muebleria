@@ -10,8 +10,8 @@ import (
 // field is a plain string: every profile authored BEFORE the migration holds
 // NULL and the scan refused it (the picker's 500 on any dev DB upgraded in
 // place — the fresh-DB test suites never saw it). 000164 aligns the column
-// with the domain's absence semantics ('' = not declared): backfill, then
-// NOT NULL DEFAULT '' so direct SQL can never reintroduce the broken state.
+// with the domain's absence semantics (” = not declared): backfill, then
+// NOT NULL DEFAULT ” so direct SQL can never reintroduce the broken state.
 //
 // Migrations are a one-way tape (later ones rebuild earlier tables), so the
 // upgrade leg replays to the 163 state on its OWN fresh pool and applies

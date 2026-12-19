@@ -21,11 +21,11 @@ import (
 // suites with the same mutations so the two validators cannot drift.
 
 const (
-	glbMagic         = 0x46546c67
-	glbChunkTypeJSON = 0x4e4f534a
-	glbChunkTypeBIN  = 0x004e4942
+	glbMagic          = 0x46546c67
+	glbChunkTypeJSON  = 0x4e4f534a
+	glbChunkTypeBIN   = 0x004e4942
 	glbComponentFloat = 5126
-	glbModeTriangles = 4
+	glbModeTriangles  = 4
 )
 
 // GlbValidationLimits bounds inspection cost and resource budgets. They are
@@ -42,7 +42,7 @@ type GlbValidationLimits struct {
 
 func DefaultGlbValidationLimits() GlbValidationLimits {
 	return GlbValidationLimits{
-		MaxJSONBytes:  8 << 20,  // 8 MiB of glTF JSON is far beyond any furniture asset
+		MaxJSONBytes:  8 << 20,   // 8 MiB of glTF JSON is far beyond any furniture asset
 		MaxBufferByes: 512 << 20, // BIN chunk cap; the upload size cap stays stricter
 		MaxTriangles:  2_000_000,
 		MaxMeshes:     512,
@@ -115,7 +115,7 @@ type glbJSONBufferView struct {
 }
 
 type glbJSONBuffer struct {
-	ByteLength *int64 `json:"byteLength"`
+	ByteLength *int64  `json:"byteLength"`
 	URI        *string `json:"uri"`
 }
 

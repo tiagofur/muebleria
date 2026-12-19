@@ -16,13 +16,13 @@ func TestQualityStatusesFixtureParity(t *testing.T) {
 		t.Fatalf("read contracts/qualityStatuses.json: %v", err)
 	}
 	var fixture struct {
-		Comment              string              `json:"comment"`
-		IssueCategories      []string            `json:"issueCategories"`
-		IssueStatuses        []string            `json:"issueStatuses"`
+		Comment                string              `json:"comment"`
+		IssueCategories        []string            `json:"issueCategories"`
+		IssueStatuses          []string            `json:"issueStatuses"`
 		IssueStatusTransitions map[string][]string `json:"issueStatusTransitions"`
-		ReworkActionTypes    []string            `json:"reworkActionTypes"`
-		QcCheckCodes         []string            `json:"qcCheckCodes"`
-		QcGateCheckCodes     []string            `json:"qcGateCheckCodes"`
+		ReworkActionTypes      []string            `json:"reworkActionTypes"`
+		QcCheckCodes           []string            `json:"qcCheckCodes"`
+		QcGateCheckCodes       []string            `json:"qcGateCheckCodes"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("parse contracts/qualityStatuses.json: %v", err)
@@ -110,7 +110,7 @@ func TestEvaluateUnitQcGate(t *testing.T) {
 
 	// Supervisor override opens the gate auditably.
 	overrideJob := &QualityJob{UnitQC: []UnitQcRecord{{
-		UnitID: "unit-1",
+		UnitID:   "unit-1",
 		Override: &QcOverride{Reason: "Despacho urgente", At: passedAt},
 	}}}
 	gate = EvaluateUnitQcGate(overrideJob, qualityTestUnit())

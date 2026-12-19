@@ -54,8 +54,8 @@ func TestSyncExcludesAccessoryGroupMembers_1613(t *testing.T) {
 	group.KitHardwareID = &groupKit
 
 	catalog := domain.Catalog{
-		Hardware:      []domain.Hardware{gal, fij, mov},
-		OptionGroups:  []domain.OptionGroup{group},
+		Hardware:     []domain.Hardware{gal, fij, mov},
+		OptionGroups: []domain.OptionGroup{group},
 	}
 	agr := domain.Agregado{ID: "agr-gray", Code: "MBOX-IRIDIUM-GRAY-CAJON"}
 

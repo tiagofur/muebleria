@@ -88,6 +88,9 @@ type Config struct {
 	// messages (GRANETE_EMAIL_OUTBOX_POLL_INTERVAL, Go duration, 1s–5m,
 	// default 10s).
 	EmailOutboxPollInterval time.Duration
+	// MigrationTimeout bounds the whole startup migration run, including the
+	// wait for another instance's advisory lock (#1835).
+	MigrationTimeout time.Duration
 	// DevEmailLog routes the outbox to the development log transport
 	// (GRANETE_DEV_EMAIL_TRANSPORT=log): full messages, links included, go to
 	// the server log instead of a mailbox. Refused in production and together
@@ -226,6 +229,14 @@ func LoadConfig() (Config, error) {
 		}
 		outboxPoll = parsed
 	}
+	migrationTimeout := 5 * time.Minute
+	if raw := strings.TrimSpace(os.Getenv("GRANETE_MIGRATION_TIMEOUT")); raw != "" {
+		parsed, parseErr := time.ParseDuration(raw)
+		if parseErr != nil || parsed < 10*time.Second || parsed > time.Hour {
+			return Config{}, fmt.Errorf("GRANETE_MIGRATION_TIMEOUT must be a duration between 10s and 1h, got %q", raw)
+		}
+		migrationTimeout = parsed
+	}
 
 	return Config{
 		Port:                 port,
@@ -251,6 +262,7 @@ func LoadConfig() (Config, error) {
 		EmailLocation:                    emailLocation,
 		DevEmailLog:                      devEmailLog,
 		EmailOutboxPollInterval:          outboxPoll,
+		MigrationTimeout:                 migrationTimeout,
 		Production:                       graneteEnv == "production",
 	}, nil
 }

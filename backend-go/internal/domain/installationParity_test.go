@@ -16,16 +16,16 @@ func TestInstallationStatusesFixtureParity(t *testing.T) {
 		t.Fatalf("read contracts/installationStatuses.json: %v", err)
 	}
 	var fixture struct {
-		Comment                    string              `json:"comment"`
-		JobStatuses                []string            `json:"jobStatuses"`
-		VisitStatuses              []string            `json:"visitStatuses"`
-		VisitResults               []string            `json:"visitResults"`
-		FieldIssueStatuses         []string            `json:"fieldIssueStatuses"`
+		Comment                     string              `json:"comment"`
+		JobStatuses                 []string            `json:"jobStatuses"`
+		VisitStatuses               []string            `json:"visitStatuses"`
+		VisitResults                []string            `json:"visitResults"`
+		FieldIssueStatuses          []string            `json:"fieldIssueStatuses"`
 		FieldIssueStatusTransitions map[string][]string `json:"fieldIssueStatusTransitions"`
-		PunchItemStatuses          []string            `json:"punchItemStatuses"`
-		PunchItemStatusTransitions map[string][]string `json:"punchItemStatusTransitions"`
-		PunchSeverities            []string            `json:"punchSeverities"`
-		CloseoutCheckCodes         []string            `json:"closeoutCheckCodes"`
+		PunchItemStatuses           []string            `json:"punchItemStatuses"`
+		PunchItemStatusTransitions  map[string][]string `json:"punchItemStatusTransitions"`
+		PunchSeverities             []string            `json:"punchSeverities"`
+		CloseoutCheckCodes          []string            `json:"closeoutCheckCodes"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
 		t.Fatalf("parse contracts/installationStatuses.json: %v", err)

@@ -284,12 +284,12 @@ func TestManufacturingFingerprint_NilMapsAreStable(t *testing.T) {
 // ONLY inside the legacy adapter.
 func TestResolvedProductionReleaseAdapters(t *testing.T) {
 	canonical := &ProductionRelease{
-		ID:                      "P1",
-		ProjectID:               "proj",
-		DesignRevisionID:        "R3",
-		QuoteRevisionID:         "Q3",
+		ID:                       "P1",
+		ProjectID:                "proj",
+		DesignRevisionID:         "R3",
+		QuoteRevisionID:          "Q3",
 		ManufacturingFingerprint: "F3",
-		ReleasedBy:              "user-1",
+		ReleasedBy:               "user-1",
 	}
 	resolved := ResolvedFromCanonicalRelease(canonical)
 	if resolved.ReleaseID != "P1" || resolved.DesignRevisionID != "R3" ||

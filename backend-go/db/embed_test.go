@@ -57,7 +57,7 @@ func TestParseMigrationName(t *testing.T) {
 		{"000001_init_schema.up.sql", 1, "init_schema", false},
 		{"12_single.up.sql", 12, "single", false},
 		{"no_prefix.up.sql", 0, "", true},
-		{"000001_.up.sql", 0, "", true}, // empty name part
+		{"000001_.up.sql", 0, "", true},  // empty name part
 		{"abc_init.up.sql", 0, "", true}, // non-numeric version
 		{"_noVersion.up.sql", 0, "", true},
 	}

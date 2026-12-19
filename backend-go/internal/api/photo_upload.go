@@ -28,9 +28,10 @@ func (s *Server) saveMultipartPhoto(w http.ResponseWriter, r *http.Request) (fil
 		return "", false
 	}
 
+	extendUploadDeadline(w, maxMediaBytes+512)
 	r.Body = http.MaxBytesReader(w, r.Body, maxMediaBytes+512)
 	if err := r.ParseMultipartForm(maxMediaBytes); err != nil {
-		respondWithError(w, http.StatusRequestEntityTooLarge, "archivo demasiado grande (máx 3 MB)")
+		respondMultipartParseError(w, err, "archivo demasiado grande (máx 3 MB)")
 		return "", false
 	}
 	file, header, err := r.FormFile("file")

@@ -501,10 +501,6 @@ func (s *Server) HandleProductionDamageResolve(w http.ResponseWriter, r *http.Re
 
 // ─── User Sector Management (Admin assigns sectors to operators) ──────────────
 
-type userSectorsRequest struct {
-	Sectors []domain.UserSector `json:"sectors"`
-}
-
 // HandleOperatorsBySector handles GET /api/production/operators?sector=X
 // Staff directory data (who works each station) — production staff
 // management only (F094; was unauthenticated-by-role before).
@@ -576,19 +572,6 @@ func isValidSector(s domain.ProductionSector) bool {
 // userCanWorkSector — F094 semantics, mirroring RoleCanAdvanceStation:
 // produccion and almacen need explicit membership sector assignments.
 func (s *Server) userCanWorkSector(ctx context.Context, role domain.UserRole, userID string, sector domain.ProductionSector) bool {
-	sectors, err := s.Store.ListUserSectors(ctx, userID)
-	if err != nil {
-		return false
-	}
-	for _, us := range sectors {
-		if domain.ProductionSector(us.Sector) == sector {
-			return true
-		}
-	}
-	return false
-}
-
-func (s *Server) userHasSectorAccess(ctx context.Context, userID string, sector domain.ProductionSector) bool {
 	sectors, err := s.Store.ListUserSectors(ctx, userID)
 	if err != nil {
 		return false

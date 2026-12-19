@@ -960,7 +960,7 @@ func authoringFixtureScenarios(t *testing.T, server *Server, token string) []aut
 			},
 		},
 	}
-		// The catalog grew (the door + structure + module above): recompute the
+	// The catalog grew (the door + structure + module above): recompute the
 	// revision the request pins.
 	rev42 := authoringCatalogRevision(t, server)
 	scenarios = append(scenarios, run("42-grip-alacena-rebase-20", "", authoringFixtureRequest(rev42, authoringResolveFurniture{

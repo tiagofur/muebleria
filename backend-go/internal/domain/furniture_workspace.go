@@ -26,8 +26,8 @@ const (
 // FurnitureWorkspaceAction codes (canonical read-model vocabulary).
 const (
 	FurnitureWorkspaceActionPendingPlacement = "pending_placement"
-	FurnitureWorkspaceActionQuotedNotModeled  = "quoted_not_modeled"
-	FurnitureWorkspaceActionModeledNotQuoted  = "modeled_not_quoted"
+	FurnitureWorkspaceActionQuotedNotModeled = "quoted_not_modeled"
+	FurnitureWorkspaceActionModeledNotQuoted = "modeled_not_quoted"
 	FurnitureWorkspaceActionModified         = "modified"
 	FurnitureWorkspaceActionRemoved          = "removed"
 	FurnitureWorkspaceActionConflict         = "conflict"

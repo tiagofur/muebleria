@@ -280,17 +280,6 @@ func (s *Server) buildFloorScanEvent(r *http.Request, projectID, itemID, from, t
 	return ev
 }
 
-// recordFloorEvent appends the transition to the audit log with the
-// authenticated actor. Failures are logged but never block the scan —
-// the status write already succeeded.
-func (s *Server) recordFloorEvent(r *http.Request, projectID, itemID, from, to string, source domain.FloorEventSource) *domain.FloorStatusEvent {
-	ev := s.buildFloorScanEvent(r, projectID, itemID, from, to, source)
-	if err := s.Store.InsertFloorEvent(r.Context(), ev); err != nil {
-		log.Printf("[floor-events] insert failed for project %s item %s: %v", projectID, itemID, err)
-	}
-	return &ev
-}
-
 // respondWithFloorGateError surfaces the #740 operational gate blockers with
 // their actionable copy; returns false when the error is not a gate blocker.
 func respondWithFloorGateError(w http.ResponseWriter, err error) bool {
