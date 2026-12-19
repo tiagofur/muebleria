@@ -185,8 +185,8 @@ func TestHandleModulesPostRejectsKitPartHardwareLine(t *testing.T) {
 
 func TestHandleModuleByIDPutRejectsKitPartHardwareLine(t *testing.T) {
 	store := &stubStore{
-		listHardwares:       kitPartGuardFixture(),
-		moduleReturnedByID:  &domain.Module{ID: "mod1", Code: "MOD-X", Name: "Módulo X"},
+		listHardwares:      kitPartGuardFixture(),
+		moduleReturnedByID: &domain.Module{ID: "mod1", Code: "MOD-X", Name: "Módulo X"},
 	}
 	srv := newModuleMutationServer(store)
 

@@ -63,18 +63,18 @@ type ImpactClassificationSummary struct {
 	RequiresResolution bool `json:"requiresResolution"`
 	// CanRequote is false exactly when conflicts block the explicit requote
 	// flow (fail-closed: conflict never produces an automatic requote).
-	CanRequote          bool `json:"canRequote"`
-	CommercialChanges   int  `json:"commercialChanges"`
-	ManufacturingChanges int `json:"manufacturingChanges"`
-	SpatialChanges      int  `json:"spatialChanges"`
+	CanRequote           bool `json:"canRequote"`
+	CommercialChanges    int  `json:"commercialChanges"`
+	ManufacturingChanges int  `json:"manufacturingChanges"`
+	SpatialChanges       int  `json:"spatialChanges"`
 }
 
 // ImpactClassificationResult is the full deterministic classification of a
 // ReconciliationResult.
 type ImpactClassificationResult struct {
-	ProjectID        string                       `json:"projectId"`
-	QuoteRevisionID  string                       `json:"quoteRevisionId"`
-	DesignRevisionID string                       `json:"designRevisionId"`
+	ProjectID        string                      `json:"projectId"`
+	QuoteRevisionID  string                      `json:"quoteRevisionId"`
+	DesignRevisionID string                      `json:"designRevisionId"`
 	Summary          ImpactClassificationSummary `json:"summary"`
 	Items            []ImpactClassificationItem  `json:"items"`
 }

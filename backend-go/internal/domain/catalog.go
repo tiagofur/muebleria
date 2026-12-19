@@ -294,12 +294,12 @@ type EdgeAssignment struct {
 }
 
 type BoardPart struct {
-	ID          string `json:"id"`
-	Code        string `json:"code,omitempty"`
-	Description string `json:"description"`
-	Quantity    int    `json:"quantity"`
+	ID          string  `json:"id"`
+	Code        string  `json:"code,omitempty"`
+	Description string  `json:"description"`
+	Quantity    int     `json:"quantity"`
 	LengthMm    float64 `json:"length_mm"`
-	WidthMm     int    `json:"width_mm"`
+	WidthMm     int     `json:"width_mm"`
 	// Grain (veta) is inherited from the resolved material's GrainDefault —
 	// never set per piece. Mirrors how edge band is resolved from material.
 	Edges      []EdgeAssignment `json:"edges"`
@@ -342,9 +342,9 @@ func (h *HardwareLine) UnmarshalJSON(data []byte) error {
 	type Alias HardwareLine
 	aux := struct {
 		*Alias
-		HardwareIDCamel string `json:"hardwareId"`
-		OptionRoleCamel string `json:"optionRole"`
-		ComponentIDCamel string `json:"componentId"`
+		HardwareIDCamel          string `json:"hardwareId"`
+		OptionRoleCamel          string `json:"optionRole"`
+		ComponentIDCamel         string `json:"componentId"`
 		DescriptionOverrideCamel string `json:"descriptionOverride"`
 	}{
 		Alias: (*Alias)(h),

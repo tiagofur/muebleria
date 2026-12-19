@@ -495,8 +495,8 @@ func BuildCostBaseline(
 // job (rework costs) and the job-assigned material consumption already valued
 // per material by the storage layer.
 type JobCostingSnapshot struct {
-	Costing           *JobCosting
-	PriceSnapshot     *QuotePriceSnapshot
+	Costing       *JobCosting
+	PriceSnapshot *QuotePriceSnapshot
 	// ProductionRelease is the resolved release authority (#395): canonical
 	// when one exists, legacy-adapted otherwise. Never the raw blob.
 	ProductionRelease *ResolvedProductionRelease

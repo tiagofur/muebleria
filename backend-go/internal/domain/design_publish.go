@@ -24,7 +24,7 @@ type DesignPublishArtifactKind string
 const (
 	DesignPublishArtifactModel    DesignPublishArtifactKind = "model"
 	DesignPublishArtifactManifest DesignPublishArtifactKind = "manifest"
-	DesignPublishArtifactPreview DesignPublishArtifactKind = "preview"
+	DesignPublishArtifactPreview  DesignPublishArtifactKind = "preview"
 )
 
 // RequiredDesignPublishArtifacts is the exact set finalize demands. A
@@ -45,12 +45,12 @@ func IsValidDesignPublishArtifactKind(kind DesignPublishArtifactKind) bool {
 }
 
 var (
-	ErrPublishSessionNotFound            = errors.New("design publish session not found")
-	ErrPublishSessionNotPrepared         = errors.New("design publish session is not prepared")
-	ErrPublishArtifactMissing            = errors.New("design publish artifact missing")
-	ErrPublishManifestInvalid            = errors.New("design publish manifest is invalid")
+	ErrPublishSessionNotFound             = errors.New("design publish session not found")
+	ErrPublishSessionNotPrepared          = errors.New("design publish session is not prepared")
+	ErrPublishArtifactMissing             = errors.New("design publish artifact missing")
+	ErrPublishManifestInvalid             = errors.New("design publish manifest is invalid")
 	ErrPublishManifestWorkingCopyMismatch = errors.New("design publish manifest does not match the working copy")
-	ErrPublishArtifactHashMismatch       = errors.New("design publish artifact hash mismatch")
+	ErrPublishArtifactHashMismatch        = errors.New("design publish artifact hash mismatch")
 )
 
 // DesignPublishManifestSource records the authoring client that produced the
@@ -73,10 +73,10 @@ type DesignPublishManifestItem struct {
 // DesignRevisionItem snapshot — always derived from the working copy —
 // remains the authoritative indexed truth (§4 of the DT-8 contract).
 type DesignPublishManifest struct {
-	SchemaVersion  int                        `json:"schemaVersion"`
-	ProjectID      string                     `json:"projectId"`
-	DesignID       string                     `json:"designId"`
-	BaseRevisionID *string                    `json:"baseRevisionId,omitempty"`
+	SchemaVersion  int                         `json:"schemaVersion"`
+	ProjectID      string                      `json:"projectId"`
+	DesignID       string                      `json:"designId"`
+	BaseRevisionID *string                     `json:"baseRevisionId,omitempty"`
 	Source         DesignPublishManifestSource `json:"source"`
 	Items          []DesignPublishManifestItem `json:"items"`
 }
@@ -172,34 +172,34 @@ func (m *DesignPublishManifest) ManifestInstanceIDs() []string {
 // publication. BaseRevisionID is the exact base the client prepared against;
 // finalize re-validates it under the design lock.
 type DesignPublishSession struct {
-	ID                    string            `json:"id"`
-	OrganizationID        string            `json:"-"`
-	ProjectID             string            `json:"project_id"`
-	DesignID              string            `json:"design_id"`
-	BaseRevisionID        *string           `json:"base_revision_id,omitempty"`
-	Source                DesignPublishManifestSource `json:"-"`
-	Manifest              *DesignPublishManifest      `json:"-"`
-	Status                string            `json:"status"`
-	CreatedBy             string            `json:"-"`
-	CreatedAt             time.Time         `json:"created_at"`
-	ExpiresAt             time.Time         `json:"expires_at"`
-	FinalizedAt           *time.Time        `json:"finalized_at,omitempty"`
-	FinalizedRevisionID   *string           `json:"finalized_revision_id,omitempty"`
+	ID                  string                      `json:"id"`
+	OrganizationID      string                      `json:"-"`
+	ProjectID           string                      `json:"project_id"`
+	DesignID            string                      `json:"design_id"`
+	BaseRevisionID      *string                     `json:"base_revision_id,omitempty"`
+	Source              DesignPublishManifestSource `json:"-"`
+	Manifest            *DesignPublishManifest      `json:"-"`
+	Status              string                      `json:"status"`
+	CreatedBy           string                      `json:"-"`
+	CreatedAt           time.Time                   `json:"created_at"`
+	ExpiresAt           time.Time                   `json:"expires_at"`
+	FinalizedAt         *time.Time                  `json:"finalized_at,omitempty"`
+	FinalizedRevisionID *string                     `json:"finalized_revision_id,omitempty"`
 }
 
 // DesignRevisionArtifact is the persisted metadata of one published artifact.
 // Bytes live on the filesystem under the organization media namespace; the
 // storage key is server-generated and never client-supplied.
 type DesignRevisionArtifact struct {
-	ID               string    `json:"id"`
-	OrganizationID   string    `json:"-"`
-	ProjectID        string    `json:"project_id"`
-	DesignRevisionID string    `json:"design_revision_id"`
+	ID               string                    `json:"id"`
+	OrganizationID   string                    `json:"-"`
+	ProjectID        string                    `json:"project_id"`
+	DesignRevisionID string                    `json:"design_revision_id"`
 	Kind             DesignPublishArtifactKind `json:"kind"`
-	StorageKey       string    `json:"-"`
-	ContentType      string    `json:"content_type"`
-	SizeBytes        int64     `json:"size_bytes"`
-	SHA256           string    `json:"sha256"`
-	UploadedBy       string    `json:"uploaded_by,omitempty"`
-	CreatedAt        time.Time `json:"created_at"`
+	StorageKey       string                    `json:"-"`
+	ContentType      string                    `json:"content_type"`
+	SizeBytes        int64                     `json:"size_bytes"`
+	SHA256           string                    `json:"sha256"`
+	UploadedBy       string                    `json:"uploaded_by,omitempty"`
+	CreatedAt        time.Time                 `json:"created_at"`
 }

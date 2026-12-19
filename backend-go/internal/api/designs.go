@@ -601,14 +601,14 @@ func (s *Server) HandleDesignRevisions(w http.ResponseWriter, r *http.Request) {
 		}
 		respondWithJSON(w, http.StatusOK, dtos)
 
-		case http.MethodPost:
-			if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanMutateProjects), "no tenés permiso para publicar revisiones de diseño") {
-				return
-			}
-			if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
-				return
-			}
-			var body openapi.PublishDesignRevisionRequest
+	case http.MethodPost:
+		if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanMutateProjects), "no tenés permiso para publicar revisiones de diseño") {
+			return
+		}
+		if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
+			return
+		}
+		var body openapi.PublishDesignRevisionRequest
 		if !decodeGeneratedJSONBody(w, r, &body) {
 			return
 		}
@@ -696,14 +696,14 @@ func (s *Server) HandleDesignWorkingCopy(w http.ResponseWriter, r *http.Request)
 		}
 		respondWithJSON(w, http.StatusOK, toDesignWorkingCopyDTO(*wc))
 
-		case http.MethodPut:
-			if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanAccessProjects), "no tenés permiso para editar el diseño") {
-				return
-			}
-			if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
-				return
-			}
-			var body openapi.UpdateDesignWorkingCopyRequest
+	case http.MethodPut:
+		if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanAccessProjects), "no tenés permiso para editar el diseño") {
+			return
+		}
+		if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
+			return
+		}
+		var body openapi.UpdateDesignWorkingCopyRequest
 		if !decodeJSONBody(w, r, &body) {
 			return
 		}
@@ -901,14 +901,14 @@ func (s *Server) HandleDesignWorkingCopyReset(w http.ResponseWriter, r *http.Req
 		respondWithError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-		if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanAccessProjects), "no tenés permiso para resetear el diseño") {
-			return
-		}
-		if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
-			return
-		}
+	if !requirePermission(w, domain.AnyRole(roles, domain.RoleCanAccessProjects), "no tenés permiso para resetear el diseño") {
+		return
+	}
+	if !s.checkDesignAuthoringSurfaceGate(w, r, designID) {
+		return
+	}
 
-		var body openapi.ResetDesignWorkingCopyRequest
+	var body openapi.ResetDesignWorkingCopyRequest
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}

@@ -344,7 +344,7 @@ func TestUpdateOrganization_ScanMatchesColumns(t *testing.T) {
 // layer used to coerce "" into 'standard' before calling the SQL command,
 // which would have silently stripped a custom entitlement from any caller
 // updating with a partial Organization; the command's
-// COALESCE(NULLIF(p_library_type, ''), library_type) is the contract.
+// COALESCE(NULLIF(p_library_type, ”), library_type) is the contract.
 func TestUpdateOrganizationVersion_UnspecifiedLibraryTypeKeepsCustom(t *testing.T) {
 	fixture := runtimeIsolationSetup(t)
 	store := fixture.store

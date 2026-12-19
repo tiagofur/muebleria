@@ -207,7 +207,7 @@ func (s *PostgresStore) facadeRecipe(ctx context.Context, selection domain.Desig
 		}
 		if discount == nil || *discount <= 0 {
 			return nil, &domain.GripSnapshotValidationError{
-				Code: "GRIP_PROFILE_UNUSABLE",
+				Code:    "GRIP_PROFILE_UNUSABLE",
 				Message: "el perfil " + profile.Code + " no tiene descuento de frente declarado arriba (ni el número único del taller ni el par de la ficha)"}
 		}
 		frozen := &domain.FrozenGripProfile{

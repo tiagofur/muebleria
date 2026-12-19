@@ -8,9 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"net/http"
 	"sort"
+	"strings"
 
 	"github.com/google/uuid"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
@@ -400,7 +400,7 @@ func kitSystemHeightPlanFromRequest(req *openapi.HardwareKitSystemHeightAddReque
 		return nil, invalidPayload(egErr.Error(), nil)
 	}
 	return &kitSystemHeightPlan{
-		hardware:    hardware,
+		hardware: hardware,
 		variant: domain.ProductVariant{
 			NominalDimensionMm: req.Variant.NominalDimensionMm, HardwareID: kitID, CommercialKitHardwareID: kitID,
 			Label:        strings.TrimSpace(derefString(req.Variant.Label)),

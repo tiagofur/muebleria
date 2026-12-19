@@ -34,8 +34,8 @@ type PrepareDesignPublishCommand struct {
 	// session and frozen with the revision, never part of the manifest.
 	RoomGeometry json.RawMessage
 	ActorUserID  string
-	IP          string
-	RequestID   string
+	IP           string
+	RequestID    string
 }
 
 type RecordDesignPublishArtifactCommand struct {

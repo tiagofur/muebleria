@@ -38,8 +38,8 @@ func TestValidatePassword_UsesAuthPolicy(t *testing.T) {
 		wantErr bool
 	}{
 		{"short", true},
-		{"12345678", true},    // digits only
-		{"abcdefgh", true},    // letters only
+		{"12345678", true}, // digits only
+		{"abcdefgh", true}, // letters only
 		{"pass1234", false},
 		{"a-very-strong-pass1!", false},
 		{"", true},

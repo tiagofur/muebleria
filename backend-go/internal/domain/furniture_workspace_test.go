@@ -10,25 +10,25 @@ import (
 func TestBuildFurnitureWorkspace_PlacedAndPendingProjection(t *testing.T) {
 	now := time.Date(2026, 9, 5, 12, 0, 0, 0, time.UTC)
 	instA := domain.FurnitureInstance{
-		ID:        "fi-00000000-0000-4000-8000-000000000001",
-		ProjectID: "p-0001",
-		Origin:    domain.FurnitureInstanceOriginQuote,
+		ID:              "fi-00000000-0000-4000-8000-000000000001",
+		ProjectID:       "p-0001",
+		Origin:          domain.FurnitureInstanceOriginQuote,
 		LifecycleStatus: domain.FurnitureInstanceLifecycleActive,
-		CreatedAt: now,
+		CreatedAt:       now,
 	}
 	instB := domain.FurnitureInstance{
-		ID:        "fi-00000000-0000-4000-8000-000000000002",
-		ProjectID: "p-0001",
-		Origin:    domain.FurnitureInstanceOriginQuote,
+		ID:              "fi-00000000-0000-4000-8000-000000000002",
+		ProjectID:       "p-0001",
+		Origin:          domain.FurnitureInstanceOriginQuote,
 		LifecycleStatus: domain.FurnitureInstanceLifecycleActive,
-		CreatedAt: now.Add(time.Second),
+		CreatedAt:       now.Add(time.Second),
 	}
 	instC := domain.FurnitureInstance{
-		ID:        "fi-00000000-0000-4000-8000-000000000003",
-		ProjectID: "p-0001",
-		Origin:    domain.FurnitureInstanceOriginQuote,
+		ID:              "fi-00000000-0000-4000-8000-000000000003",
+		ProjectID:       "p-0001",
+		Origin:          domain.FurnitureInstanceOriginQuote,
 		LifecycleStatus: domain.FurnitureInstanceLifecycleActive,
-		CreatedAt: now.Add(2 * time.Second),
+		CreatedAt:       now.Add(2 * time.Second),
 	}
 
 	inputs := domain.FurnitureWorkspaceInputs{

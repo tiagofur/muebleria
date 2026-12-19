@@ -1,11 +1,11 @@
 package api
 
 import (
-	"encoding/json"
 	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -194,9 +194,9 @@ func (s *Server) HandleDesignPublishPrepare(w http.ResponseWriter, r *http.Reque
 		DesignID:     designID,
 		Manifest:     *manifest,
 		RoomGeometry: roomGeometry,
-		ActorUserID: claims.UserID,
-		IP:          clientIP(r),
-		RequestID:   RequestIDFromContext(r.Context()),
+		ActorUserID:  claims.UserID,
+		IP:           clientIP(r),
+		RequestID:    RequestIDFromContext(r.Context()),
 	})
 	if err != nil {
 		respondWithDesignPublishError(w, err)

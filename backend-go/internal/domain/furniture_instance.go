@@ -101,7 +101,7 @@ type FurnitureInstance struct {
 // re-placed unit re-enters exactly as it was authored, not as catalog
 // defaults. Nil when nothing was captured yet.
 type FurnitureInstanceAuthoringSnapshot struct {
-	Parameters          map[string]any                  `json:"parameters"`
-	MaterialChoices     map[string]string                `json:"material_choices"`
+	Parameters          map[string]any                      `json:"parameters"`
+	MaterialChoices     map[string]string                   `json:"material_choices"`
 	MaterialChoiceModes map[string]DesignMaterialChoiceMode `json:"material_choice_modes"`
 }

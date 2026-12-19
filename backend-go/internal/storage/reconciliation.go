@@ -49,8 +49,8 @@ type CreateQuoteRevisionItemCommand struct {
 	MaterialChoices       map[string]string
 	// OptionFinishes is the transient finish choice per option group (#1209),
 	// frozen into the commercial snapshot like the option choices.
-	OptionFinishes map[string]string
-	LifecycleStatus       string
+	OptionFinishes  map[string]string
+	LifecycleStatus string
 	// PricingContext is transient capture provenance stored in the canonical
 	// commercial snapshot, not in quote_revision_items.
 	PricingContext *domain.QuoteCommercialPricingContext

@@ -49,32 +49,32 @@ type MaterialRequirementLine struct {
 // immutable DesignRevision; BomFingerprint is the release's authoritative
 // ManufacturingFingerprint, never a second hash namespace.
 type MaterialRequirementsSnapshot struct {
-	ReleaseID      string                   `json:"release_id,omitempty"`
-	BomFingerprint string                   `json:"bom_fingerprint,omitempty"`
+	ReleaseID      string `json:"release_id,omitempty"`
+	BomFingerprint string `json:"bom_fingerprint,omitempty"`
 	// SourceProductionReleaseID is set when the derivation targeted an exact
 	// canonical ProductionRelease id (distinct from ReleaseID only in shape;
 	// kept for explicit readback of the OPS-DT-1 command contract).
-	SourceProductionReleaseID   string  `json:"source_production_release_id,omitempty"`
-	SourceProductionReleaseNumber int   `json:"source_release_number,omitempty"`
-	SourceDesignRevisionID       string  `json:"source_design_revision_id,omitempty"`
-	SourceDesignRevisionNumber   int     `json:"source_design_revision_number,omitempty"`
-	SourceQuoteRevisionID        string  `json:"source_quote_revision_id,omitempty"`
-	DerivedAt      time.Time                `json:"derived_at"`
-	DerivedBy      string                   `json:"derived_by,omitempty"`
-	Lines          []MaterialRequirementLine `json:"lines"`
+	SourceProductionReleaseID     string                    `json:"source_production_release_id,omitempty"`
+	SourceProductionReleaseNumber int                       `json:"source_release_number,omitempty"`
+	SourceDesignRevisionID        string                    `json:"source_design_revision_id,omitempty"`
+	SourceDesignRevisionNumber    int                       `json:"source_design_revision_number,omitempty"`
+	SourceQuoteRevisionID         string                    `json:"source_quote_revision_id,omitempty"`
+	DerivedAt                     time.Time                 `json:"derived_at"`
+	DerivedBy                     string                    `json:"derived_by,omitempty"`
+	Lines                         []MaterialRequirementLine `json:"lines"`
 }
 
 // MaterialReservation is a warehouse reservation of material for one project.
 type MaterialReservation struct {
-	ID          string                    `json:"id"`
-	Kind        string                    `json:"kind"`
-	MaterialID  string                    `json:"material_id"`
-	Quantity    float64                   `json:"quantity"`
-	Status      MaterialReservationStatus `json:"status"`
-	ReservedBy  string                    `json:"reserved_by,omitempty"`
-	ReservedAt  time.Time                 `json:"reserved_at"`
-	ReleasedAt  *time.Time                `json:"released_at,omitempty"`
-	ConsumedAt  *time.Time                `json:"consumed_at,omitempty"`
+	ID         string                    `json:"id"`
+	Kind       string                    `json:"kind"`
+	MaterialID string                    `json:"material_id"`
+	Quantity   float64                   `json:"quantity"`
+	Status     MaterialReservationStatus `json:"status"`
+	ReservedBy string                    `json:"reserved_by,omitempty"`
+	ReservedAt time.Time                 `json:"reserved_at"`
+	ReleasedAt *time.Time                `json:"released_at,omitempty"`
+	ConsumedAt *time.Time                `json:"consumed_at,omitempty"`
 }
 
 // MaterialsReleaseOverride is the audited reason a release happened with
@@ -95,12 +95,12 @@ type MaterialsReleaseEvidence struct {
 
 // MaterialPlanning is the material planning subprocess of one project.
 type MaterialPlanning struct {
-	ID            string                      `json:"id"`
-	ProjectID     string                      `json:"project_id"`
-	Requirements  *MaterialRequirementsSnapshot `json:"requirements,omitempty"`
-	Reservations  []MaterialReservation       `json:"reservations"`
-	Release       *MaterialsReleaseEvidence   `json:"release,omitempty"`
-	CreatedAt     time.Time                   `json:"createdAt"`
+	ID           string                        `json:"id"`
+	ProjectID    string                        `json:"project_id"`
+	Requirements *MaterialRequirementsSnapshot `json:"requirements,omitempty"`
+	Reservations []MaterialReservation         `json:"reservations"`
+	Release      *MaterialsReleaseEvidence     `json:"release,omitempty"`
+	CreatedAt    time.Time                     `json:"createdAt"`
 }
 
 /* ── Shape + transition validation ────────────────────────────────────────── */
@@ -420,14 +420,14 @@ func EvaluateMaterialsReleaseReadiness(planning *MaterialPlanning, stock []Mater
 type MaterialPlanningSnapshot struct {
 	// CanonicalRequirements comes only from the owner-private exact release snapshot.
 	CanonicalRequirements []MaterialRequirementLine
-	Planning                  *MaterialPlanning
-	AllPlannings              []*MaterialPlanning
-	Stock                     []MaterialStock
-	PurchaseOrders            []PurchaseOrder
+	Planning              *MaterialPlanning
+	AllPlannings          []*MaterialPlanning
+	Stock                 []MaterialStock
+	PurchaseOrders        []PurchaseOrder
 	// ProductionRelease is the resolved release authority (#395): canonical
 	// when one exists, legacy-adapted otherwise. Never the raw blob. With an
 	// exact release id (#577 / OPS-DT-1) it is THAT canonical row.
-	ProductionRelease         *ResolvedProductionRelease
+	ProductionRelease *ResolvedProductionRelease
 	// CanonicalReleaseExists reports whether the project has any canonical
 	// ProductionRelease: derivations must then target an exact release id,
 	// never an implicit latest or the legacy blob.

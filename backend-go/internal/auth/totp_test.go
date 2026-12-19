@@ -10,9 +10,9 @@ import (
 // RFC 6238 Appendix B test vectors (SHA1, 8 digits) truncated to the 6-digit
 // form our fixed profile uses. Seed: ASCII "12345678901234567890".
 var rfc6238Vectors = []struct {
-	unix   int64
-	code8  string
-	code6  string
+	unix  int64
+	code8 string
+	code6 string
 }{
 	{59, "94287082", "287082"},
 	{1111111109, "07081804", "081804"},

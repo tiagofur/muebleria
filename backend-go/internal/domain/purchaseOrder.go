@@ -52,12 +52,12 @@ type PurchaseOrder struct {
 	Items      []PurchaseOrderItem `json:"items"`
 	Notes      string              `json:"notes,omitempty"`
 	// OC-053: when the obra needs the material / when the supplier delivers.
-	RequiredBy *string `json:"required_by,omitempty"`
-	ExpectedAt *string `json:"expected_at,omitempty"`
-	CreatedAt  time.Time           `json:"created_at"`
-	UpdatedAt  time.Time           `json:"updated_at"`
-	ReceivedAt *time.Time          `json:"received_at,omitempty"`
-	CreatedBy  *string             `json:"created_by,omitempty"`
+	RequiredBy *string    `json:"required_by,omitempty"`
+	ExpectedAt *string    `json:"expected_at,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	ReceivedAt *time.Time `json:"received_at,omitempty"`
+	CreatedBy  *string    `json:"created_by,omitempty"`
 }
 
 // Sentinel error for reception on a PO that is not receivable.

@@ -99,7 +99,7 @@ type Project struct {
 	// (#1648, YYYY-MM-DD). Read-only on the aggregate: only the
 	// delivery-commitment command writes it, with a lifecycle event.
 	CommittedDeliveryDate *string `json:"committed_delivery_date,omitempty"`
-	Currency                  string  `json:"currency"`
+	Currency              string  `json:"currency"`
 
 	MarginFactor     float64           `json:"margin_factor"`
 	LaborFixedCost   float64           `json:"labor_fixed_cost"`

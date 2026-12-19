@@ -80,11 +80,11 @@ func TestHandsAssemblyParity_1518(t *testing.T) {
 	hardware := make([]domain.Hardware, 0, len(f.Hardware))
 	for _, h := range f.Hardware {
 		hw := domain.Hardware{
-			ID:       h.ID,
-			Code:     h.Code,
-			Name:     h.Name,
-			Unit:     domain.HardwareUnit("piece"),
-			Active:   true,
+			ID:     h.ID,
+			Code:   h.Code,
+			Name:   h.Name,
+			Unit:   domain.HardwareUnit("piece"),
+			Active: true,
 			VisualAsset: &domain.HardwareVisualAssetBinding{
 				AssetID:         h.Global.AssetID,
 				AssetRevisionID: h.Global.AssetRevisionID,
