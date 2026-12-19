@@ -808,7 +808,8 @@ async function publishRevisionWithItemIds(options: {
     expect(planning.requirements.bom_fingerprint).toBe(releasedP1.manufacturing_fingerprint);
     expect(planning.requirements.lines).toEqual([{ kind: 'herrajes', material_id: REC_HW, quantity: 4 }]);
     const stock = await fetch(`${apiBase}/stock/movements`, {
-      method: 'POST', headers: authHeaders,
+      // #1834 M15: a ledger write carries its idempotency key.
+      method: 'POST', headers: { ...authHeaders, 'Idempotency-Key': `rec-stock-${crypto.randomUUID()}` },
       body: JSON.stringify({ kind: 'herrajes', material_id: REC_HW, type: 'entrada', quantity: 4 }),
     });
     expect(stock.status).toBe(201);
@@ -1219,7 +1220,8 @@ async function publishRevisionWithItemIds(options: {
     // #577 bounded warehouse continuity: actual server reservation uses the
     // stored exact P1 plan after the newer design and catalog mutations above.
     const stockResponse = await fetch(`${apiBase}/stock/movements`, {
-      method: 'POST', headers: authHeaders,
+      // #1834 M15: a ledger write carries its idempotency key.
+      method: 'POST', headers: { ...authHeaders, 'Idempotency-Key': `ops-stock-${crypto.randomUUID()}` },
       body: JSON.stringify({ kind: 'tableros', material_id: OPS_MAT_ID, type: 'entrada', quantity: 1 }),
     });
     expect(stockResponse.status).toBe(201);
