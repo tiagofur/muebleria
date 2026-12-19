@@ -186,6 +186,7 @@ func (s *Server) HandleProjectInstallation(w http.ResponseWriter, r *http.Reques
 		next.ProjectID = projectID
 
 		mutation, err := s.Store.MutateProjectInstallation(r.Context(), projectID, func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+			domain.StampInstallationServerFields(snap.Job, &next, time.Now().UTC())
 			if err := domain.ValidateInstallationJobTransition(snap.Job, &next); err != nil {
 				return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
 			}

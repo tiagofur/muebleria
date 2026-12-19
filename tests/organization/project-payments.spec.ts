@@ -43,7 +43,9 @@ async function prepareAcceptedQuote(): Promise<void> {
     customerId: CUSTOMER_ID,
     currency: 'MXN',
     marginFactor: 1.3,
-    laborFixedCost: 0,
+    // #1834 M7: the gate catalog has no prices; fixed labor gives the
+    // accepted Q1 a real sale total, so deposits and payments fit a balance.
+    laborFixedCost: 1000,
     status: 'draft',
     createdAt: now,
     updatedAt: now,

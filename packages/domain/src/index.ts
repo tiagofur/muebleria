@@ -1257,6 +1257,8 @@ export * from './optimizer';
 // --- Project Lifecycle, Events, Commercial Status, Design Revisions & Production Release (OC-010..OC-022) ---
 export {
   COMMERCIAL_STATUS_LABELS_ES,
+  COMMERCIAL_STATUS_TRANSITIONS,
+  canTransitionCommercialStatus,
   PROJECT_STAGE_LABELS_ES,
   PROJECT_EVENT_TYPE_LABELS_ES,
   APPROVAL_STATUS_LABELS_ES,

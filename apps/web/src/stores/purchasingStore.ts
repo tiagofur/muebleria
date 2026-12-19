@@ -104,6 +104,8 @@ export interface PurchasingState {
   readonly receivePurchaseOrder: (
     id: string,
     lines: readonly PoLineInput[],
+    /** #1834 M15: one key per receive intent; a retried submit replays it. */
+    idempotencyKey?: string,
   ) => Promise<void>;
 
   /**
@@ -332,11 +334,11 @@ export function createPurchasingStore(options: InternalOptions) {
       }
     },
 
-    receivePurchaseOrder: async (id, lines) => {
+    receivePurchaseOrder: async (id, lines, idempotencyKey) => {
       const repo = getRepository();
       if (!repo.receivePurchaseOrder) return;
       try {
-        await repo.receivePurchaseOrder(id, lines);
+        await repo.receivePurchaseOrder(id, lines, idempotencyKey);
         // La recepción registra entradas de stock → refrescar ambos.
         await Promise.all([get().refreshPurchasing(), get().refreshStock()]);
       } catch (err) {
@@ -437,6 +439,9 @@ export function createPurchasingStore(options: InternalOptions) {
                   quantity: Math.abs(m.delta),
                   projectId,
                   revertsId: m.id,
+                  // #1834 M15: one key per reverted dispatch, so a retried
+                  // uncheck replays instead of crediting the stock twice.
+                  idempotencyKey: `stock-revert-${m.id}`,
                 });
               }
             }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -117,60 +118,80 @@ func (s *PostgresStore) RecordStockMovement(ctx context.Context, mov domain.Stoc
 // runs inside the caller's transaction so multi-step operations (e.g. PO
 // reception) stay atomic.
 func recordStockMovementTx(ctx context.Context, tx pgx.Tx, mov domain.StockMovement) (domain.StockMovement, error) {
+	// #1834 M6: the balance is computed by PostgreSQL in NUMERIC. Summing in
+	// float64 made 0.3 − 0.1 − 0.2 a negative balance ("faltan 0.00"); the
+	// delta travels as its shortest decimal text and never as binary float.
+	delta := numericText(mov.Delta)
+
 	// Lock the balance row so concurrent movements serialize per material.
-	var current float64
 	exists := true
-	err := tx.QueryRow(ctx, `
-		SELECT quantity FROM material_stock
+	var locked int
+	if err := tx.QueryRow(ctx, `
+		SELECT 1 FROM material_stock
 		WHERE kind = $1 AND material_id = $2 AND organization_id = $3 FOR UPDATE
-	`, mov.Kind, mov.MaterialID, OrgFromCtx(ctx)).Scan(&current)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			exists = false
-		} else {
+	`, mov.Kind, mov.MaterialID, OrgFromCtx(ctx)).Scan(&locked); err != nil {
+		if !errors.Is(err, pgx.ErrNoRows) {
 			return mov, err
 		}
+		exists = false
 	}
 
+	var balance string
 	if !exists {
 		if mov.Type != domain.StockMovementEntrada {
 			return mov, domain.ErrStockNotTracked
 		}
-		current = 0
-	}
-
-	balance := current + mov.Delta
-	if balance < 0 {
-		return mov, fmt.Errorf("%w: faltan %.2f", domain.ErrStockInsufficient, -balance)
-	}
-
-	if !exists {
-		_, err = tx.Exec(ctx, `
+		if mov.Delta < 0 {
+			return mov, fmt.Errorf("%w: faltan %s", domain.ErrStockInsufficient, numericText(-mov.Delta))
+		}
+		if err := tx.QueryRow(ctx, `
 			INSERT INTO material_stock (kind, material_id, quantity, min_stock, organization_id)
-			VALUES ($1, $2, $3, 0, $4)
-		`, mov.Kind, mov.MaterialID, balance, OrgFromCtx(ctx))
+			VALUES ($1, $2, $3::numeric, 0, $4)
+			RETURNING quantity::text
+		`, mov.Kind, mov.MaterialID, delta, OrgFromCtx(ctx)).Scan(&balance); err != nil {
+			return mov, err
+		}
 	} else {
-		_, err = tx.Exec(ctx, `
-			UPDATE material_stock SET quantity = $3, updated_at = CURRENT_TIMESTAMP
+		err := tx.QueryRow(ctx, `
+			UPDATE material_stock SET quantity = quantity + $3::numeric, updated_at = CURRENT_TIMESTAMP
 			WHERE kind = $1 AND material_id = $2 AND organization_id = $4
-		`, mov.Kind, mov.MaterialID, balance, OrgFromCtx(ctx))
-	}
-	if err != nil {
-		return mov, err
+			  AND quantity + $3::numeric >= 0
+			RETURNING quantity::text
+		`, mov.Kind, mov.MaterialID, delta, OrgFromCtx(ctx)).Scan(&balance)
+		if errors.Is(err, pgx.ErrNoRows) {
+			var shortage string
+			if scanErr := tx.QueryRow(ctx, `
+				SELECT (-(quantity + $3::numeric))::text FROM material_stock
+				WHERE kind = $1 AND material_id = $2 AND organization_id = $4
+			`, mov.Kind, mov.MaterialID, delta, OrgFromCtx(ctx)).Scan(&shortage); scanErr != nil {
+				return mov, scanErr
+			}
+			return mov, fmt.Errorf("%w: faltan %s", domain.ErrStockInsufficient, shortage)
+		}
+		if err != nil {
+			return mov, err
+		}
 	}
 
 	var saved domain.StockMovement
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		INSERT INTO stock_movements (kind, material_id, type, delta, balance_after,
 		                             project_id, note, reverts_id, by_user_id, by_name, organization_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		VALUES ($1, $2, $3, $4::numeric, $5::numeric, $6, $7, $8, $9, $10, $11)
 		RETURNING id, kind, material_id, type, delta, balance_after,
 		          project_id, note, reverts_id, by_user_id, by_name, at
-	`, mov.Kind, mov.MaterialID, mov.Type, mov.Delta, balance,
+	`, mov.Kind, mov.MaterialID, mov.Type, delta, balance,
 		mov.ProjectID, mov.Note, mov.RevertsID, mov.ByUserID, mov.ByName, OrgFromCtx(ctx),
 	).Scan(&saved.ID, &saved.Kind, &saved.MaterialID, &saved.Type, &saved.Delta, &saved.BalanceAfter,
 		&saved.ProjectID, &saved.Note, &saved.RevertsID, &saved.ByUserID, &saved.ByName, &saved.At)
 	return saved, err
+}
+
+// numericText renders a quantity as the shortest decimal that round-trips
+// the float64 (0.1 → "0.1"), so NUMERIC arithmetic sees the value the user
+// typed instead of its binary approximation.
+func numericText(v float64) string {
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
 // ListStockMovements returns the ledger, newest first. kind/materialID/projectID filter

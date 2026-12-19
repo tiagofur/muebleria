@@ -258,9 +258,19 @@ test.describe.serial('#1078 — bisagras por banda de altura: demanda derivada y
     await expect(choice).toBeVisible({ timeout: 20_000 });
     await expect(choice.locator('option')).toHaveCount(3);
 
-    // La elección Blum hecha EN EL PROYECTO, desde la UI.
+    // La elección Blum hecha EN EL PROYECTO, desde la UI. Q1 se crea por API,
+    // así que primero esperamos a que el autoguardado de la elección llegue
+    // al servidor: sin esa espera Q1 podía congelar la obra sin la bisagra.
+    const choiceSaved = page.waitForResponse(
+      (response) => response.request().method() === 'PUT'
+        && new URL(response.url()).pathname.endsWith(`/projects/${HWG_PROJECT}`)
+        && response.ok()
+        && (response.request().postData() ?? '').includes(HWG_BLUM),
+      { timeout: 20_000 },
+    );
     await choice.selectOption(HWG_BLUM);
     await expect(choice).toHaveValue(HWG_BLUM);
+    await choiceSaved;
 
     // Q1 congela la verdad comercial: 5 bisagras derivadas × $40 (banda de
     // la puerta 2100) + 1 × $12 (línea bulk del módulo sin puerta).

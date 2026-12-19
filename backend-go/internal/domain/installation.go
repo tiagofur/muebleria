@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 )
 
@@ -305,6 +307,74 @@ func ValidateInstallationJobShape(job *InstallationJob) error {
 	return nil
 }
 
+func installationVisitClosed(s InstallationVisitStatus) bool {
+	return s == InstallationVisitCompleted || s == InstallationVisitCancelled
+}
+
+func fieldIssueClosed(s FieldIssueStatus) bool {
+	return s == FieldIssueResolved || s == FieldIssueVerified
+}
+
+// sameRecordAppendingPhotos reports whether next equals before except for
+// photos appended after the recorded ones (#1834 M9). Records compare by
+// their JSON form, the same shape the aggregate is stored in.
+func sameRecordAppendingPhotos[T any](before, next T, beforePhotos, nextPhotos []string) bool {
+	if len(nextPhotos) < len(beforePhotos) {
+		return false
+	}
+	for i, id := range beforePhotos {
+		if nextPhotos[i] != id {
+			return false
+		}
+	}
+	a, errA := json.Marshal(before)
+	b, errB := json.Marshal(next)
+	if errA != nil || errB != nil {
+		return false
+	}
+	var am, bm map[string]any
+	if json.Unmarshal(a, &am) != nil || json.Unmarshal(b, &bm) != nil {
+		return false
+	}
+	delete(am, "photo_ids")
+	delete(bm, "photo_ids")
+	return reflect.DeepEqual(am, bm)
+}
+
+// StampInstallationServerFields (#1834 M9) makes the creation instants
+// server-owned: a visit's created_at and an incident's reported_at are kept
+// from the stored record, and a new record is stamped with now, whatever
+// the client sent.
+func StampInstallationServerFields(prev, next *InstallationJob, now time.Time) {
+	if next == nil {
+		return
+	}
+	prevVisits := map[string]InstallationVisit{}
+	prevIssues := map[string]FieldIssue{}
+	if prev != nil {
+		for _, v := range prev.Visits {
+			prevVisits[v.ID] = v
+		}
+		for _, i := range prev.FieldIssues {
+			prevIssues[i.ID] = i
+		}
+	}
+	for idx := range next.Visits {
+		if before, ok := prevVisits[next.Visits[idx].ID]; ok {
+			next.Visits[idx].CreatedAt = before.CreatedAt
+		} else {
+			next.Visits[idx].CreatedAt = now
+		}
+	}
+	for idx := range next.FieldIssues {
+		if before, ok := prevIssues[next.FieldIssues[idx].ID]; ok {
+			next.FieldIssues[idx].ReportedAt = before.ReportedAt
+		} else {
+			next.FieldIssues[idx].ReportedAt = now
+		}
+	}
+}
+
 // ValidateInstallationJobTransition validates a candidate job against the
 // previously stored one: entities are append-only, status transitions follow
 // the legal maps and recorded closeout facts cannot be revoked.
@@ -345,6 +415,10 @@ func ValidateInstallationJobTransition(prev, next *InstallationJob) error {
 				if !CanTransitionInstallationVisitStatus(before.Status, v.Status) {
 					return fmt.Errorf("transición de visita inválida %s: %s → %s", v.ID, before.Status, v.Status)
 				}
+			} else if installationVisitClosed(before.Status) && !sameRecordAppendingPhotos(before, v, before.PhotoIDs, v.PhotoIDs) {
+				// #1834 M9: a completed or cancelled visit is history; it only
+				// accepts more photos.
+				return fmt.Errorf("la visita %s ya está cerrada: sólo admite agregar fotos", v.ID)
 			}
 		}
 		for id := range prevVisits {
@@ -365,6 +439,10 @@ func ValidateInstallationJobTransition(prev, next *InstallationJob) error {
 				if !CanTransitionFieldIssueStatus(before.Status, i.Status) {
 					return fmt.Errorf("transición de incidencia inválida %s: %s → %s", i.ID, before.Status, i.Status)
 				}
+			} else if fieldIssueClosed(before.Status) && !sameRecordAppendingPhotos(before, i, before.PhotoIDs, i.PhotoIDs) {
+				// #1834 M9: a resolved or verified incident keeps its recorded
+				// facts; to change them it is reopened (a status transition).
+				return fmt.Errorf("la incidencia %s ya está cerrada: reabrila para modificarla (sólo admite agregar fotos)", i.ID)
 			}
 		}
 		for id := range prevIssues {

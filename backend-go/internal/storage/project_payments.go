@@ -29,6 +29,14 @@ var (
 	ErrProjectPaymentAlreadyVoided = errors.New("payment already voided")
 	// ErrProjectHasPayments blocks deleting a project with a payment ledger.
 	ErrProjectHasPayments = errors.New("project has recorded payments")
+	// #1834 M7: server-side money guards. A payment is refused when the
+	// project is closed commercially, when a later payment has no accepted
+	// quote to settle, when its currency is not the project's, or when it
+	// exceeds the outstanding balance of the accepted quote.
+	ErrProjectPaymentProjectClosed   = errors.New("project is closed commercially")
+	ErrProjectPaymentNoAcceptedQuote = errors.New("payment requires an accepted quote")
+	ErrProjectPaymentCurrency        = errors.New("payment currency differs from the project currency")
+	ErrProjectPaymentExceedsBalance  = errors.New("payment exceeds the outstanding balance")
 )
 
 // RecordProjectPaymentCommand records one payment. Payment is fully built by
@@ -108,7 +116,11 @@ func (s *PostgresStore) RecordProjectPayment(ctx context.Context, cmd RecordProj
 		if p.ID == "" || p.ProjectID == "" || p.RecordedBy == "" {
 			return fmt.Errorf("payment requires id, project and server actor")
 		}
-		if _, _, err := s.lockSellableProject(ctx, p.ProjectID, true); err != nil {
+		currency, _, err := s.lockSellableProject(ctx, p.ProjectID, true)
+		if err != nil {
+			return err
+		}
+		if err := s.guardProjectPayment(ctx, p, currency); err != nil {
 			return err
 		}
 		org := OrgFromCtx(ctx)
@@ -159,6 +171,55 @@ func (s *PostgresStore) RecordProjectPayment(ctx context.Context, cmd RecordProj
 		return nil
 	})
 	return out, err
+}
+
+// guardProjectPayment enforces the money rules under the project lock
+// (#1834 M7), so two concurrent payments cannot both fit one balance:
+//   - a lost, expired or cancelled project takes no money;
+//   - the currency is the project's (balances are per currency);
+//   - a payment (not a deposit) settles an accepted quote, so it needs one;
+//   - with an accepted quote, no amount may exceed the outstanding balance
+//     (sale total minus non-voided payments), computed in NUMERIC.
+func (s *PostgresStore) guardProjectPayment(ctx context.Context, p domain.ProjectPayment, projectCurrency string) error {
+	var status string
+	if err := s.db(ctx).QueryRow(ctx, `
+		SELECT COALESCE(commercial_status, '') FROM projects WHERE id = $1`, p.ProjectID).Scan(&status); err != nil {
+		return fmt.Errorf("load project commercial status: %w", err)
+	}
+	switch status {
+	case string(domain.CommercialStatusLost), string(domain.CommercialStatusExpired), string(domain.CommercialStatusCancelled):
+		return ErrProjectPaymentProjectClosed
+	}
+	if projectCurrency != "" && p.Currency != projectCurrency {
+		return ErrProjectPaymentCurrency
+	}
+	quote, err := s.acceptedQuoteAmount(ctx, p.ProjectID)
+	if err != nil {
+		return err
+	}
+	if quote == nil {
+		if p.Kind == domain.ProjectPaymentKindPayment {
+			return ErrProjectPaymentNoAcceptedQuote
+		}
+		return nil
+	}
+	if quote.Currency != "" && quote.Currency != p.Currency {
+		return ErrProjectPaymentCurrency
+	}
+	var exceeds bool
+	if err := s.db(ctx).QueryRow(ctx, `
+		SELECT $2::numeric + COALESCE((
+			SELECT SUM(pp.amount) FROM project_payments pp
+			WHERE pp.project_id = $1 AND pp.currency = $4
+			  AND NOT EXISTS (SELECT 1 FROM project_payment_voids v WHERE v.payment_id = pp.id)
+		), 0) > ROUND($3::numeric, 2)`,
+		p.ProjectID, numericText(p.Amount), numericText(quote.SaleTotal), p.Currency).Scan(&exceeds); err != nil {
+		return fmt.Errorf("check payment balance: %w", err)
+	}
+	if exceeds {
+		return ErrProjectPaymentExceedsBalance
+	}
+	return nil
 }
 
 // VoidProjectPayment inserts the void (+ deposit_voided event for a deposit)
@@ -401,6 +462,39 @@ func toCentsStorage(v float64) int64 {
 // IsProjectPaymentsDeleteBlock reports the explicit refusal raised by
 // delete_project_tree (migration 000187) for a project with payments.
 func IsProjectPaymentsDeleteBlock(err error) bool {
+	return ProjectDeleteBlockReason(err) == ProjectDeleteBlockedByPayments
+}
+
+// ProjectDeleteBlock names why delete_project_tree refused a project
+// (#1834 M16). Empty means the error is not a delete guard.
+type ProjectDeleteBlock string
+
+const (
+	ProjectDeleteBlockedByPayments      ProjectDeleteBlock = "payments"
+	ProjectDeleteBlockedByAcceptedQuote ProjectDeleteBlock = "accepted_quote"
+	ProjectDeleteBlockedByRelease       ProjectDeleteBlock = "production_release"
+	ProjectDeleteBlockedByExecution     ProjectDeleteBlock = "production_execution"
+	ProjectDeleteBlockedByNotOwner      ProjectDeleteBlock = "not_owner"
+)
+
+// ProjectDeleteBlockReason maps a restrict_violation raised by
+// delete_project_tree (migrations 000187 and 000206) to its reason.
+func ProjectDeleteBlockReason(err error) ProjectDeleteBlock {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23001" && strings.Contains(pgErr.Message, "recorded payments")
+	if !errors.As(err, &pgErr) || pgErr.Code != "23001" {
+		return ""
+	}
+	switch {
+	case strings.Contains(pgErr.Message, "recorded payments"):
+		return ProjectDeleteBlockedByPayments
+	case strings.Contains(pgErr.Message, "accepted quote"):
+		return ProjectDeleteBlockedByAcceptedQuote
+	case strings.Contains(pgErr.Message, "production release"):
+		return ProjectDeleteBlockedByRelease
+	case strings.Contains(pgErr.Message, "production execution"):
+		return ProjectDeleteBlockedByExecution
+	case strings.Contains(pgErr.Message, "owner organization"):
+		return ProjectDeleteBlockedByNotOwner
+	}
+	return ""
 }

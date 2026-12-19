@@ -138,6 +138,30 @@
     "note": "nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"
    },
    "invalidField": "note"
+  },
+  {
+   "name": "monto con tres decimales (#1834)",
+   "input": {
+    "amount": 10.005,
+    "currency": "MXN"
+   },
+   "invalidField": "amount"
+  },
+  {
+   "name": "monto con dos decimales que no son exactos en binario (#1834)",
+   "input": {
+    "amount": 0.29,
+    "currency": "MXN"
+   },
+   "invalidField": null
+  },
+  {
+   "name": "monto de centavo (#1834)",
+   "input": {
+    "amount": 1234567.01,
+    "currency": "MXN"
+   },
+   "invalidField": null
   }
  ]
 }

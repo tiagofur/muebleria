@@ -292,49 +292,30 @@ func (s *PostgresStore) ReceivePurchaseOrder(ctx context.Context, id string, lin
 		return domain.PurchaseOrder{}, err
 	}
 
-	// Validar que cada línea a recibir pertenezca a la OC y no exceda el remaining
-	itemMap := map[string]*domain.PurchaseOrderItem{}
+	// Validar que cada línea a recibir pertenezca a la OC y no exceda el remaining.
+	// #1834 M6: received_quantity se acumula en NUMERIC dentro del SQL; la
+	// suma en float64 hacía que 0.1 + 0.2 "excediera" un restante de 0.3.
+	itemMap := map[string]bool{}
 	for i := range items {
-		key := string(items[i].Kind) + ":" + items[i].MaterialID
-		itemMap[key] = &items[i]
+		itemMap[string(items[i].Kind)+":"+items[i].MaterialID] = true
 	}
-
-	byQty := map[domain.StockMaterialKind]map[string]float64{}
 	for _, line := range lines {
 		if line.Quantity <= 0 {
 			return domain.PurchaseOrder{}, fmt.Errorf("la cantidad a recibir debe ser mayor a cero")
 		}
-		key := string(line.Kind) + ":" + line.MaterialID
-		poItem, ok := itemMap[key]
-		if !ok {
+		if !itemMap[string(line.Kind)+":"+line.MaterialID] {
 			return domain.PurchaseOrder{}, fmt.Errorf("el material %s (%s) no pertenece a esta orden de compra", line.MaterialID, line.Kind)
 		}
-		if byQty[line.Kind] == nil {
-			byQty[line.Kind] = map[string]float64{}
-		}
-		byQty[line.Kind][line.MaterialID] += line.Quantity
-		if poItem.ReceivedQuantity+byQty[line.Kind][line.MaterialID] > poItem.Quantity+1e-6 {
-			return domain.PurchaseOrder{}, fmt.Errorf("la cantidad a recibir de %s excede el restante pendiente", line.MaterialID)
-		}
-	}
-
-	updated := make([]domain.PurchaseOrderItem, 0, len(items))
-	for _, it := range items {
-		received := it.ReceivedQuantity + byQty[it.Kind][it.MaterialID]
-		updated = append(updated, domain.PurchaseOrderItem{
-			Kind:             it.Kind,
-			MaterialID:       it.MaterialID,
-			Quantity:         it.Quantity,
-			ReceivedQuantity: received,
-		})
-	}
-	// Persist received quantities.
-	for _, it := range updated {
-		if _, err := tx.Exec(ctx, `
-			UPDATE purchase_order_items SET received_quantity = $4
+		tag, err := tx.Exec(ctx, `
+			UPDATE purchase_order_items SET received_quantity = received_quantity + $4::numeric
 			WHERE po_id = $1 AND kind = $2 AND material_id = $3 AND organization_id = $5
-		`, id, it.Kind, it.MaterialID, it.ReceivedQuantity, OrgFromCtx(ctx)); err != nil {
+			  AND received_quantity + $4::numeric <= quantity
+		`, id, line.Kind, line.MaterialID, numericText(line.Quantity), OrgFromCtx(ctx))
+		if err != nil {
 			return domain.PurchaseOrder{}, err
+		}
+		if tag.RowsAffected() == 0 {
+			return domain.PurchaseOrder{}, fmt.Errorf("la cantidad a recibir de %s excede el restante pendiente", line.MaterialID)
 		}
 	}
 
@@ -362,7 +343,15 @@ func (s *PostgresStore) ReceivePurchaseOrder(ctx context.Context, id string, lin
 
 	status := po.Status
 	var receivedAt *time.Time
-	if domain.PurchaseOrderFullyReceived(updated) {
+	var fullyReceived bool
+	if err := tx.QueryRow(ctx, `
+		SELECT NOT EXISTS (
+			SELECT 1 FROM purchase_order_items
+			WHERE po_id = $1 AND organization_id = $2 AND received_quantity < quantity)
+	`, id, OrgFromCtx(ctx)).Scan(&fullyReceived); err != nil {
+		return domain.PurchaseOrder{}, err
+	}
+	if fullyReceived {
 		status = domain.PORecibida
 		now := time.Now().UTC()
 		receivedAt = &now
@@ -374,6 +363,10 @@ func (s *PostgresStore) ReceivePurchaseOrder(ctx context.Context, id string, lin
 		return domain.PurchaseOrder{}, err
 	}
 
+	updated, err := s.listPOItemsTx(ctx, tx, id)
+	if err != nil {
+		return domain.PurchaseOrder{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.PurchaseOrder{}, err
 	}

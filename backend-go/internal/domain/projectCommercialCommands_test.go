@@ -100,3 +100,36 @@ func TestCommercialStatusEventTypes(t *testing.T) {
 		t.Fatal("server-authored classification wrong")
 	}
 }
+
+// #1834 A12 — contracts/commercialStatusTransitions.contract.json, shared
+// with packages/domain/src/projectLifecycle.test.ts.
+func TestCommercialStatusTransitionsFixtureParity(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "commercialStatusTransitions.contract.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var contract struct {
+		Transitions map[CommercialStatus][]CommercialStatus `json:"transitions"`
+	}
+	if err := json.Unmarshal(raw, &contract); err != nil {
+		t.Fatal(err)
+	}
+	all := []CommercialStatus{CommercialStatusDraft, CommercialStatusSent, CommercialStatusWon, CommercialStatusLost, CommercialStatusExpired, CommercialStatusCancelled}
+	if len(contract.Transitions) != len(all) {
+		t.Fatalf("fixture must list every status, got %d", len(contract.Transitions))
+	}
+	for _, from := range all {
+		allowed := map[CommercialStatus]bool{}
+		for _, to := range contract.Transitions[from] {
+			allowed[to] = true
+		}
+		for _, to := range all {
+			if got := CanTransitionCommercialStatus(from, to); got != allowed[to] {
+				t.Errorf("%s → %s: got %v, fixture %v", from, to, got, allowed[to])
+			}
+		}
+	}
+	if EffectiveCommercialStatus("") != CommercialStatusDraft {
+		t.Fatal("a project without status is a draft")
+	}
+}

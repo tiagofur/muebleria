@@ -69,6 +69,11 @@ func ValidateDepositPayload(in DepositPayloadInput) (DepositPayloadInput, error)
 	if out.Amount > DepositMaxAmount {
 		return out, &DepositFieldError{Field: "amount", Message: "el monto del anticipo excede el máximo permitido"}
 	}
+	// #1834 M7: money has cents, never fractions of a cent (the column is
+	// NUMERIC(14,2) and would round silently). Parity with validateDepositPayload in TS.
+	if math.Abs(out.Amount*100-math.Round(out.Amount*100)) > 1e-6 {
+		return out, &DepositFieldError{Field: "amount", Message: "el monto admite como máximo dos decimales"}
+	}
 	if !depositCurrencyPattern.MatchString(out.Currency) {
 		return out, &DepositFieldError{Field: "currency", Message: "la moneda debe ser un código ISO de tres letras (p. ej. MXN)"}
 	}
@@ -103,6 +108,40 @@ var commercialStatusEventTypes = map[CommercialStatus]string{
 	CommercialStatusLost:      "quote_lost",
 	CommercialStatusExpired:   "quote_expired",
 	CommercialStatusCancelled: "quote_cancelled",
+}
+
+// commercialStatusTransitions is the commercial graph (#1834 A12), pinned
+// TS↔Go by contracts/commercialStatusTransitions.contract.json. A closed
+// project (lost/expired/cancelled) can be reopened to draft or sent; won is
+// left only back to sent or to cancelled. The data guards (won needs an
+// accepted QuoteRevision; leaving won needs no active production release)
+// are applied by the store under the project lock.
+var commercialStatusTransitions = map[CommercialStatus][]CommercialStatus{
+	CommercialStatusDraft:     {CommercialStatusSent, CommercialStatusCancelled},
+	CommercialStatusSent:      {CommercialStatusDraft, CommercialStatusWon, CommercialStatusLost, CommercialStatusExpired, CommercialStatusCancelled},
+	CommercialStatusWon:       {CommercialStatusSent, CommercialStatusCancelled},
+	CommercialStatusLost:      {CommercialStatusDraft, CommercialStatusSent},
+	CommercialStatusExpired:   {CommercialStatusDraft, CommercialStatusSent},
+	CommercialStatusCancelled: {CommercialStatusDraft, CommercialStatusSent},
+}
+
+// EffectiveCommercialStatus treats a project without a status as a draft.
+func EffectiveCommercialStatus(status string) CommercialStatus {
+	if status == "" {
+		return CommercialStatusDraft
+	}
+	return CommercialStatus(status)
+}
+
+// CanTransitionCommercialStatus reports whether the graph allows moving a
+// project from one commercial status to a different one.
+func CanTransitionCommercialStatus(from, to CommercialStatus) bool {
+	for _, next := range commercialStatusTransitions[from] {
+		if next == to {
+			return true
+		}
+	}
+	return false
 }
 
 // CommercialStatusEventType returns the lifecycle event type recording the

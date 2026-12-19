@@ -89,6 +89,7 @@ const (
 	diffPathDefinitionVer  = "definitionVersion"
 	diffPathParamPrefix    = "parameters."
 	diffPathMaterialPrefix = "materialChoices."
+	diffPathFinishPrefix   = "optionFinishes."
 	diffPathTransformPre   = "transform."
 	diffPathRoom           = "room"
 )
@@ -122,7 +123,7 @@ func ClassifyDifferencePath(path string) ChangeImpact {
 		return CommercialAndManufacturingImpact
 	case strings.HasPrefix(path, diffPathParamPrefix):
 		return CommercialAndManufacturingImpact
-	case strings.HasPrefix(path, diffPathMaterialPrefix):
+	case strings.HasPrefix(path, diffPathMaterialPrefix), strings.HasPrefix(path, diffPathFinishPrefix):
 		return CommercialAndManufacturingImpact
 	case strings.HasPrefix(path, diffPathTransformPre), path == diffPathRoom:
 		return spatialOnly()

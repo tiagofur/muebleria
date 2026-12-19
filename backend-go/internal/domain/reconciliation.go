@@ -441,6 +441,10 @@ func compareItems(quote CommercialItemSnapshot, design DesignRevisionItem) []Str
 	matDiffs := compareMaterialChoices(quote.MaterialChoices, design.MaterialChoices)
 	diffs = append(diffs, matDiffs...)
 
+	// 3b. Finish per option group (#1834 M8): a finish is sold and fabricated,
+	// so changing it is a commercial + manufacturing difference.
+	diffs = append(diffs, compareKeyedChoices("optionFinishes", quote.OptionFinishes, design.OptionFinishes)...)
+
 	// 4. Spatial comparison — evidence-gated (#394 / DT-10).
 	// Digital-thread §15 and #393 requirement §42: spatial data is compared
 	// ONLY when BOTH sides carry explicit evidence. A quote snapshot without
@@ -557,6 +561,12 @@ func compareParameters(qParams, dParams map[string]any) []StructuredDifference {
 }
 
 func compareMaterialChoices(qMats, dMats map[string]string) []StructuredDifference {
+	return compareKeyedChoices("materialChoices", qMats, dMats)
+}
+
+// compareKeyedChoices reports every key whose choice differs (or exists on
+// one side only) as "<prefix>.<key>".
+func compareKeyedChoices(prefix string, qMats, dMats map[string]string) []StructuredDifference {
 	var diffs []StructuredDifference
 	if qMats == nil && dMats == nil {
 		return nil
@@ -590,7 +600,7 @@ func compareMaterialChoices(qMats, dMats map[string]string) []StructuredDifferen
 				dVal = dChoice
 			}
 			diffs = append(diffs, StructuredDifference{
-				Path:        fmt.Sprintf("materialChoices.%s", s),
+				Path:        fmt.Sprintf("%s.%s", prefix, s),
 				QuoteValue:  qVal,
 				DesignValue: dVal,
 			})

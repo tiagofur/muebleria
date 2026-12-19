@@ -1,0 +1,11 @@
+{
+  "comment": "Contract fixture de paridad TS↔Go (#1834 A12): grafo del estado comercial de una obra. Consumido por backend-go/internal/domain/projectCommercialCommands_test.go y packages/domain/src/projectLifecycle.test.ts. Una obra sin estado cuenta como draft. Repetir el estado vigente no es una transición: el servidor lo trata como no-op y no escribe otro evento. Los candados que dependen de datos los aplica sólo el servidor, bajo el lock de la obra: entrar a 'won' exige una QuoteRevision aceptada, y salir de 'won' exige que la obra no tenga una liberación de producción activa.",
+  "transitions": {
+    "draft": ["sent", "cancelled"],
+    "sent": ["draft", "won", "lost", "expired", "cancelled"],
+    "won": ["sent", "cancelled"],
+    "lost": ["draft", "sent"],
+    "expired": ["draft", "sent"],
+    "cancelled": ["draft", "sent"]
+  }
+}

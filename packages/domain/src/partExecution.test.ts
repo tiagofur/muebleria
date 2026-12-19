@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import partOperationTypesContract from '../../../contracts/partOperationTypes.json';
 import moduleUnitStatusesContract from '../../../contracts/moduleUnitStatuses.json';
+import partOperationReworkContract from '../../../contracts/partOperationRework.contract.json';
 import {
   advanceModuleUnitStatus,
   advancePartOperation,
@@ -25,6 +26,7 @@ import {
   resolvePartRequiredOperations,
   triggerPartRework,
 } from './partExecution';
+import type { PartInstance, PartOperationStatus, PartOperationType } from './partExecution';
 import type { Project, ResolvedBoardPart } from './types';
 
 describe('partExecution — Domain Contract Parity (OC-030..OC-033)', () => {
@@ -287,17 +289,21 @@ describe('partExecution — Advance, Gate de Armado & Rework (OC-032, OC-061)', 
     const [unit] = deriveModuleUnitsForProject(sampleProject);
     expect(unit!.status).toBe('awaiting_parts');
 
-    const inAssembly = advanceModuleUnitStatus(unit!, 'assembly');
+    // #1834 M10: entering a station only starts the work; the fact is
+    // stamped when the unit leaves it.
+    const inAssembly = advanceModuleUnitStatus(unit!, 'assembly', { at: '2026-12-18T09:00:00Z' });
     expect(inAssembly.status).toBe('assembly');
-    expect(inAssembly.assembledAt).toBeDefined();
+    expect(inAssembly.assembledAt).toBeUndefined();
 
-    const inQc = advanceModuleUnitStatus(inAssembly, 'module_qc');
+    const inQc = advanceModuleUnitStatus(inAssembly, 'module_qc', { at: '2026-12-18T10:00:00Z' });
     expect(inQc.status).toBe('module_qc');
-    expect(inQc.qcPassedAt).toBeDefined();
+    expect(inQc.assembledAt).toBe('2026-12-18T10:00:00Z');
+    expect(inQc.qcPassedAt).toBeUndefined();
 
-    const packaged = advanceModuleUnitStatus(inQc, 'packaged');
+    const packaged = advanceModuleUnitStatus(inQc, 'packaged', { at: '2026-12-18T11:00:00Z' });
     expect(packaged.status).toBe('packaged');
-    expect(packaged.packagedAt).toBeDefined();
+    expect(packaged.qcPassedAt).toBe('2026-12-18T11:00:00Z');
+    expect(packaged.packagedAt).toBe('2026-12-18T11:00:00Z');
   });
 
   it('triggers piece rework and refabrication properly', () => {
@@ -317,6 +323,41 @@ describe('partExecution — Advance, Gate de Armado & Rework (OC-032, OC-061)', 
     const refab = triggerPartRework(latEdge, 'refabricate', 'Pieza partida en armado');
     expect(refab.status).toBe('pending');
     expect(refab.requiredOperations[0]!.status).toBe('queued');
+  });
+
+  // #1834 A11 — contracts/partOperationRework.contract.json, shared with
+  // partOperationReworkParity_test.go.
+  describe('rework contract parity', () => {
+    const route = partOperationReworkContract.route as PartOperationType[];
+    for (const c of partOperationReworkContract.cases) {
+      it(c.name, () => {
+        const base = derivePartInstancesForProject(sampleProject, { 'item-1': sampleParts })[0]!;
+        let part: PartInstance = {
+          ...base,
+          status: 'ready_for_assembly',
+          requiredOperations: c.operations.map((status, i) => ({
+            id: `op-${i}`,
+            type: route[i]!,
+            status: status as PartOperationStatus,
+            sequence: i + 1,
+          })),
+        };
+        for (const step of c.steps) {
+          if ('rework' in step && step.rework !== undefined) {
+            part = triggerPartRework(part, 'rework', 'falla', (step.rework || undefined) as PartOperationType | undefined);
+          } else {
+            const before = part;
+            part = advancePartOperation(part, step.advance as PartOperationType, { at: '2026-12-18T10:00:00Z' });
+            if ('changed' in step) expect(part !== before).toBe(step.changed);
+          }
+          expect({
+            status: part.status,
+            operations: part.requiredOperations.map((op) => op.status),
+            currentOperationIndex: part.currentOperationIndex,
+          }).toEqual(step.expect);
+        }
+      });
+    }
   });
 
   it('derives legacy ItemFloorStatus backward-compatibly', () => {

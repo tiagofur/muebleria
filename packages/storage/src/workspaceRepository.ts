@@ -889,6 +889,8 @@ export interface WorkspaceRepository {
     projectId?: string;
     note?: string;
     revertsId?: string;
+    /** #1834 M15: the same key replays the movement instead of doubling it. */
+    idempotencyKey?: string;
   }): Promise<StockMovement>;
   /** Ledger, newest first, optionally filtered by kind/material_id/projectId. */
   listStockMovements?(filter?: {
@@ -953,6 +955,8 @@ export interface WorkspaceRepository {
   receivePurchaseOrder?(
     id: string,
     lines: readonly { kind: StockMaterialKind; materialId: string; quantity: number }[],
+    /** #1834 M15: the same key replays the reception instead of doubling it. */
+    idempotencyKey?: string,
   ): Promise<PurchaseOrder>;
 
   // --- Warranty Desk & Post-Sale (CRM Phase 3) ---

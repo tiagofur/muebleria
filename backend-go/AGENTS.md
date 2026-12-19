@@ -159,6 +159,23 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
 - Un handler que decodifica JSON con su propio mapeo de errores llama a
   `limitJSONBody` antes y a `bodyTooLarge` en el error (413); `decodeJSONBody`
   ya lo hace solo.
+- Cantidades y dinero se suman en PostgreSQL (`NUMERIC`), no en `float64` (#1834):
+  el saldo de stock y lo recibido de una OC se calculan en el `UPDATE … RETURNING`
+  y viajan como texto decimal (`numericText`). Un cobro se valida bajo el lock de
+  la obra: dos decimales, moneda de la obra, obra no perdida/vencida/cancelada,
+  cotización aceptada para un pago, y nunca por encima del saldo. Movimientos
+  de stock y recepción de OC exigen `Idempotency-Key`.
+- Estado comercial (#1834): sólo cambia por el grafo de
+  `domain.CanTransitionCommercialStatus` (fixture
+  `contracts/commercialStatusTransitions.contract.json`); `won` exige una
+  QuoteRevision aceptada y no se sale de `won` con una liberación activa. Repetir
+  el estado vigente es no-op y devuelve el evento que lo registró.
+- Borrar una obra (#1834, migración 000206): sólo la organización dueña y sólo
+  sin historia (cotización aceptada, liberación, ejecución en taller o cobros);
+  si no, 409 con `details.reason` y el mensaje de cancelarla.
+- Instalación (#1834): una visita completada/cancelada o una incidencia
+  resuelta/verificada sólo admite fotos nuevas; `created_at`/`reported_at` los
+  fija el servidor.
 - Campos que se ocultan en un GET (costos redactados, manufactura) deben
   restaurarse desde `existing` en el PUT; si no, el round-trip los pisa.
 - Snapshot de deuda abierta: [`docs/history/backend-review-2026-12-17.md`](../docs/history/backend-review-2026-12-17.md).

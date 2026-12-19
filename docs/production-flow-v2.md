@@ -204,6 +204,8 @@ loaded
 installed
 ```
 
+Cada hito se sella cuando ocurre, no cuando empieza (#1834): `assembled_at` al pasar de `assembly` a `module_qc` y `qc_passed_at` al pasar de `module_qc` a `packaged`. Una pieza mandada a retrabajo deja su operación en `rework`, que cuenta como pendiente: la estación la completa y la pieza vuelve a `ready_for_assembly` (paridad TS↔Go en `contracts/partOperationRework.contract.json`).
+
 ---
 
 ## 9. Armado

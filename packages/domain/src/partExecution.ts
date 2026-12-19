@@ -288,6 +288,16 @@ export function deriveModuleUnitsForProject(
 }
 
 /**
+ * An operation a station still has to perform. An operation sent to rework is
+ * pending (#1834 A11): before, a reworked piece could never be completed and
+ * never returned to 'ready_for_assembly'. Parity with partOperationPending in
+ * partExecution.go (contracts/partOperationRework.contract.json).
+ */
+export function isPartOperationPending(status: PartOperationStatus): boolean {
+  return status === 'queued' || status === 'in_progress' || status === 'rework';
+}
+
+/**
  * Advance an operation for a PartInstance.
  * If all operations are completed, the part status becomes 'ready_for_assembly'.
  */
@@ -303,7 +313,7 @@ export function advancePartOperation(
   } = {},
 ): PartInstance {
   const opIdx = part.requiredOperations.findIndex(
-    (op) => op.type === operationType && (op.status === 'queued' || op.status === 'in_progress'),
+    (op) => op.type === operationType && isPartOperationPending(op.status),
   );
 
   if (opIdx === -1) {
@@ -335,8 +345,8 @@ export function advancePartOperation(
     };
   });
 
-  const nextOpIdx = updatedOps.findIndex((op) => op.status === 'queued' || op.status === 'in_progress');
-  const allDone = updatedOps.every((op) => op.status === 'completed' || op.status === 'skipped');
+  const nextOpIdx = updatedOps.findIndex((op) => isPartOperationPending(op.status));
+  const allDone = nextOpIdx === -1;
 
   return {
     ...part,
@@ -544,8 +554,10 @@ export function advanceModuleUnitStatus(
     ...unit,
     status: targetStatus,
     notes: details.notes ?? unit.notes,
-    assembledAt: targetStatus === 'assembly' || targetStatus === 'module_qc' ? (unit.assembledAt ?? timestamp) : unit.assembledAt,
-    qcPassedAt: targetStatus === 'module_qc' || targetStatus === 'packaged' ? (unit.qcPassedAt ?? timestamp) : unit.qcPassedAt,
+    // #1834 M10: assembled when the unit leaves assembly (enters QC); QC
+    // passed when it leaves QC (is packaged). Parity with partExecution.go.
+    assembledAt: targetStatus === 'module_qc' ? (unit.assembledAt ?? timestamp) : unit.assembledAt,
+    qcPassedAt: targetStatus === 'packaged' ? (unit.qcPassedAt ?? timestamp) : unit.qcPassedAt,
     packagedAt: targetStatus === 'packaged' || targetStatus === 'loaded' ? (unit.packagedAt ?? timestamp) : unit.packagedAt,
     loadedAt: targetStatus === 'loaded' || targetStatus === 'installed' ? (unit.loadedAt ?? timestamp) : unit.loadedAt,
     installedAt: targetStatus === 'installed' ? (unit.installedAt ?? timestamp) : unit.installedAt,
@@ -579,9 +591,10 @@ export function triggerPartRework(
   }
 
   // Specific operation rework
+  // Without a target, reopen the LAST completed operation (parity with Go).
   const targetOpIdx = targetOperation
     ? part.requiredOperations.findIndex((op) => op.type === targetOperation)
-    : part.requiredOperations.findIndex((op) => op.status === 'completed');
+    : part.requiredOperations.map((op) => op.status).lastIndexOf('completed');
 
   if (targetOpIdx === -1) return part;
 

@@ -583,6 +583,26 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 	if err := commercialRows.Err(); err != nil {
 		return nil, err
 	}
+	// #1834 M8: the finish per option group is frozen only in the commercial
+	// snapshot (quote_revision_items has no column for it). Without it a
+	// finish change on the design never surfaced as a pending requote.
+	if commercialSnapshot != nil {
+		finishesByUnit := make(map[string]map[string]string, len(commercialSnapshot.Units))
+		for _, unit := range commercialSnapshot.Units {
+			for _, option := range unit.Options {
+				if option.FinishID == "" {
+					continue
+				}
+				if finishesByUnit[unit.FurnitureInstanceID] == nil {
+					finishesByUnit[unit.FurnitureInstanceID] = map[string]string{}
+				}
+				finishesByUnit[unit.FurnitureInstanceID][option.GroupCode] = option.FinishID
+			}
+		}
+		for i := range commercialItems {
+			commercialItems[i].OptionFinishes = finishesByUnit[commercialItems[i].FurnitureInstanceID]
+		}
+	}
 
 	// 5. Load DesignRevision items
 	designItems := []domain.DesignRevisionItem{}
@@ -596,6 +616,7 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			definition_version,
 			parameters,
 			material_choices,
+			option_finishes,
 			transform,
 			COALESCE(room_id, '')
 		FROM design_revision_items
@@ -609,7 +630,7 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 
 	for dRows.Next() {
 		var item domain.DesignRevisionItem
-		var paramsJSON, matJSON, transformJSON []byte
+		var paramsJSON, matJSON, finishesJSON, transformJSON []byte
 		var defVersion *int
 		if err := dRows.Scan(
 			&item.ID,
@@ -620,6 +641,7 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			&defVersion,
 			&paramsJSON,
 			&matJSON,
+			&finishesJSON,
 			&transformJSON,
 			&item.RoomID,
 		); err != nil {
@@ -635,6 +657,11 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 		item.MaterialChoices = make(map[string]string)
 		if len(matJSON) > 0 && string(matJSON) != "null" {
 			if err := json.Unmarshal(matJSON, &item.MaterialChoices); err != nil {
+				return nil, domain.ErrInvalidRevisionSnapshot
+			}
+		}
+		if len(finishesJSON) > 0 && string(finishesJSON) != "null" {
+			if err := json.Unmarshal(finishesJSON, &item.OptionFinishes); err != nil {
 				return nil, domain.ErrInvalidRevisionSnapshot
 			}
 		}

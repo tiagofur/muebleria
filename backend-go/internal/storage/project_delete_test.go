@@ -93,6 +93,7 @@ func seedDeleteCatalogPins(t *testing.T, fx *requoteFixture) {
 func TestDeleteProject_RemovesPinsButPreservesSharedCatalog(t *testing.T) {
 	ctx := context.Background()
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	seedDeleteCatalogPins(t, fx)
 	if err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error { return fx.store.DeleteProject(ctx, fx.projectID) }); err != nil {
 		t.Fatal(err)
@@ -121,10 +122,12 @@ func TestDeleteProject_RemovesPinsButPreservesSharedCatalog(t *testing.T) {
 
 func TestDeleteProject_RemovesFullCommercialHistoryFamily(t *testing.T) {
 	fx := setupRequoteFixture(t)
-	seedDeleteReleaseFamily(t, fx.admin, fx.projectID, fx.quoteRevID, fx.designRevID)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 
-	// The failing operation: today this dies at the first protected cascade
-	// child (permission denied / immutability trigger / NO ACTION grandchild).
+	// #1834 M16: a production release now blocks the delete (see
+	// TestDeleteProject_RefusesProjectsWithHistory); the commercial and design
+	// history of a project without one still cascades through every
+	// protected child (permission denied / immutability trigger / NO ACTION).
 	if err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
 		return fx.store.DeleteProject(ctx, fx.projectID)
 	}); err != nil {
@@ -143,10 +146,6 @@ func TestDeleteProject_RemovesFullCommercialHistoryFamily(t *testing.T) {
 		{"design_working_copies", "project_id"},
 		{"design_working_items", "project_id"},
 		{"furniture_instances", "project_id"},
-		{"design_publish_sessions", "project_id"},
-		{"production_releases", "project_id"},
-		{"production_release_engineering", "project_id"},
-		{"production_release_manufacturing_snapshots", "project_id"},
 	}
 	for _, member := range family {
 		var count int
@@ -338,7 +337,7 @@ func TestDeleteProject_RejectsNonWritableOrganization(t *testing.T) {
 	}
 }
 
-func TestDeleteProject_StoreAuthorityDeletesFactoryPrivateReleaseTree(t *testing.T) {
+func TestDeleteProject_StoreAuthorityCannotEraseFactoryReleaseTree(t *testing.T) {
 	fx := setupRequoteFixture(t)
 	ctx := context.Background()
 	if _, err := fx.admin.Exec(ctx, `ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership`); err != nil {
@@ -351,15 +350,19 @@ func TestDeleteProject_StoreAuthorityDeletesFactoryPrivateReleaseTree(t *testing
 		t.Fatal(err)
 	}
 	seedDeleteReleaseFamilyForOrganization(t, fx.admin, fx.projectID, fx.quoteRevID, fx.designRevID, rlsOrgB)
-	if err := fiTx(t, fx.store, fiActorA(), func(txCtx context.Context) error {
+	// #1834 M16: a released project is history; even the Store authority
+	// cannot erase the Factory-private release tree, it cancels instead.
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
+	err := fiTx(t, fx.store, fiActorA(), func(txCtx context.Context) error {
 		return fx.store.DeleteProject(txCtx, fx.projectID)
-	}); err != nil {
-		t.Fatalf("Store-authorized DeleteProject of Factory release tree: %v", err)
+	})
+	if reason := storage.ProjectDeleteBlockReason(err); reason != storage.ProjectDeleteBlockedByRelease {
+		t.Fatalf("Store-authorized DeleteProject of a released project: reason=%q err=%v", reason, err)
 	}
 	for _, member := range []struct{ table, column string }{{"projects", "id"}, {"production_releases", "project_id"}, {"production_release_engineering", "project_id"}, {"production_release_manufacturing_snapshots", "project_id"}} {
 		var count int
-		if err := fx.admin.QueryRow(ctx, `SELECT count(*) FROM `+member.table+` WHERE `+member.column+`=$1`, fx.projectID).Scan(&count); err != nil || count != 0 {
-			t.Errorf("%s after Store->Factory delete count=%d err=%v", member.table, count, err)
+		if err := fx.admin.QueryRow(ctx, `SELECT count(*) FROM `+member.table+` WHERE `+member.column+`=$1`, fx.projectID).Scan(&count); err != nil || count != 1 {
+			t.Errorf("%s after refused Store->Factory delete count=%d err=%v", member.table, count, err)
 		}
 	}
 	// The canonical command does not mint cross-org table DELETE capability.
@@ -372,6 +375,7 @@ func TestDeleteProject_StoreAuthorityDeletesFactoryPrivateReleaseTree(t *testing
 
 func TestDeleteProject_MediaCleanupRunsOnlyAfterCommit(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	ctx := context.Background()
 	photoPath := filepath.Join(t.TempDir(), "photo.jpg")
 	if err := os.WriteFile(photoPath, []byte("project photo"), 0o600); err != nil {
@@ -404,6 +408,7 @@ func TestDeleteProject_MediaCleanupRunsOnlyAfterCommit(t *testing.T) {
 
 func TestDeleteProject_MediaCleanupIsDiscardedOnRollbackAndMissingFileIsHarmless(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	ctx := context.Background()
 	photoPath := filepath.Join(t.TempDir(), "survives.jpg")
 	if err := os.WriteFile(photoPath, []byte("project photo"), 0o600); err != nil {
@@ -444,6 +449,7 @@ func TestDeleteProject_MediaCleanupIsDiscardedOnRollbackAndMissingFileIsHarmless
 
 func TestDeleteProject_PreservesExternalStockHistoryWithNullProject(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	ctx := context.Background()
 	movementID := "a1000000-0000-0000-0000-000000000099"
 	if _, err := fx.admin.Exec(ctx, `INSERT INTO stock_movements (id, organization_id, kind, material_id, type, delta, balance_after, project_id) VALUES ($1, $2, 'tableros', 'external-history', 'salida', -1, 9, $3)`, movementID, rlsOrgA, fx.projectID); err != nil {
@@ -465,6 +471,7 @@ func TestDeleteProject_PreservesExternalStockHistoryWithNullProject(t *testing.T
 
 func TestDeleteProject_DirectProjectsDeleteRemainsDeniedEvenWithGuard(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	withRLSActor(t, fx.store.Pool, rlsOrgA, rlsUserA, func(tx pgx.Tx) {
 		if _, err := tx.Exec(context.Background(), `SELECT set_config('app.allow_project_cascade_delete','on',true)`); err != nil {
 			t.Fatal(err)
@@ -480,6 +487,7 @@ func TestDeleteProject_DirectProjectsDeleteRemainsDeniedEvenWithGuard(t *testing
 
 func TestDeleteProject_PreservesPurchaseAllocationHistoryWithNullProject(t *testing.T) {
 	fx := setupRequoteFixture(t)
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
 	ctx := context.Background()
 	if _, err := fx.admin.Exec(ctx, `INSERT INTO purchase_orders (id, number, status, organization_id) VALUES ('delete-project-po', 'DELETE-PROJECT-PO', 'emitida', $1)`, rlsOrgA); err != nil {
 		t.Fatal(err)
@@ -597,5 +605,82 @@ func TestDeleteProject_RejectsBareOrganizationScope(t *testing.T) {
 	var count int
 	if err := fx.admin.QueryRow(context.Background(), `SELECT count(*) FROM projects WHERE id=$1`, fx.projectID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("bare scope delete changed project: count=%d err=%v", count, err)
+	}
+}
+
+// withdrawAcceptedQuoteForDelete (#1834 M16) supersedes the fixture's
+// accepted QuoteRevision so the project has no commercial commitment and
+// the cascade tests exercise a project that may be deleted.
+func withdrawAcceptedQuoteForDelete(t *testing.T, admin *pgxpool.Pool, projectID string) {
+	t.Helper()
+	if _, err := admin.Exec(context.Background(),
+		`UPDATE quote_revisions SET status = 'superseded' WHERE project_id = $1 AND status = 'accepted'`, projectID); err != nil {
+		t.Fatalf("supersede accepted quote: %v", err)
+	}
+}
+
+// #1834 M16: a project with history answers with the reason and survives;
+// only the owning organization may delete one without history.
+func TestDeleteProject_RefusesProjectsWithHistory(t *testing.T) {
+	ctx := context.Background()
+	fx := setupRequoteFixture(t)
+	deleteReason := func(actor storage.TenantActor) storage.ProjectDeleteBlock {
+		t.Helper()
+		err := fiTx(t, fx.store, actor, func(txCtx context.Context) error {
+			return fx.store.DeleteProject(txCtx, fx.projectID)
+		})
+		if err == nil {
+			t.Fatal("delete of a project with history must be refused")
+		}
+		return storage.ProjectDeleteBlockReason(err)
+	}
+
+	if got := deleteReason(fiActorA()); got != storage.ProjectDeleteBlockedByAcceptedQuote {
+		t.Fatalf("accepted quote: reason %q", got)
+	}
+
+	withdrawAcceptedQuoteForDelete(t, fx.admin, fx.projectID)
+	if _, err := fx.admin.Exec(ctx, `UPDATE projects SET module_units = '[{"id":"u1"}]'::jsonb WHERE id = $1`, fx.projectID); err != nil {
+		t.Fatal(err)
+	}
+	if got := deleteReason(fiActorA()); got != storage.ProjectDeleteBlockedByExecution {
+		t.Fatalf("shop-floor execution: reason %q", got)
+	}
+	if _, err := fx.admin.Exec(ctx, `UPDATE projects SET module_units = NULL WHERE id = $1`, fx.projectID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.admin.Exec(ctx, `INSERT INTO project_item_floor_events (project_id, item_id, to_status, organization_id) VALUES ($1, 'item-1', 'cut', $2)`, fx.projectID, rlsOrgA); err != nil {
+		t.Fatal(err)
+	}
+	if got := deleteReason(fiActorA()); got != storage.ProjectDeleteBlockedByExecution {
+		t.Fatalf("floor events: reason %q", got)
+	}
+	if _, err := fx.admin.Exec(ctx, `DELETE FROM project_item_floor_events WHERE project_id = $1`, fx.projectID); err != nil {
+		t.Fatal(err)
+	}
+
+	seedDeleteReleaseFamily(t, fx.admin, fx.projectID, fx.quoteRevID, fx.designRevID)
+	if got := deleteReason(fiActorA()); got != storage.ProjectDeleteBlockedByRelease {
+		t.Fatalf("production release: reason %q", got)
+	}
+
+	// The sales organization sees the project but does not own it: it is
+	// told to cancel, before any history check.
+	for _, stmt := range []string{
+		`ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership`,
+		`UPDATE projects SET organization_id = '` + rlsOrgB + `', sales_organization_id = '` + rlsOrgA + `' WHERE id = '` + fx.projectID + `'`,
+		`ALTER TABLE projects ENABLE TRIGGER protect_project_organization_ownership`,
+	} {
+		if _, err := fx.admin.Exec(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if got := deleteReason(fiActorA()); got != storage.ProjectDeleteBlockedByNotOwner {
+		t.Fatalf("sales organization: reason %q", got)
+	}
+
+	var count int
+	if err := fx.admin.QueryRow(ctx, `SELECT count(*) FROM projects WHERE id = $1`, fx.projectID).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("a refused project must survive: count=%d err=%v", count, err)
 	}
 }

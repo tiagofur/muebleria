@@ -1,0 +1,32 @@
+{
+  "comment": "Contract fixture de paridad TS↔Go (#1834 A11): una pieza mandada a retrabajo vuelve a ready_for_assembly al completar sus operaciones. La operación en 'rework' es pendiente: la estación la completa como una en cola, y las que siguen esperan a que termine. Sin operación indicada, el retrabajo reabre la ÚLTIMA operación completada.",
+  "cases": [
+    {
+      "name": "retrabajo de CNC: se rehace CNC, después enchape, y la pieza queda lista para armado",
+      "operations": ["completed", "completed", "completed"],
+      "steps": [
+        { "rework": "cnc", "expect": { "status": "in_progress", "operations": ["completed", "rework", "queued"], "currentOperationIndex": 1 } },
+        { "advance": "edge_banding", "changed": false, "expect": { "status": "in_progress", "operations": ["completed", "rework", "queued"], "currentOperationIndex": 1 } },
+        { "advance": "cnc", "changed": true, "expect": { "status": "in_progress", "operations": ["completed", "completed", "queued"], "currentOperationIndex": 2 } },
+        { "advance": "edge_banding", "changed": true, "expect": { "status": "ready_for_assembly", "operations": ["completed", "completed", "completed"], "currentOperationIndex": 2 } }
+      ]
+    },
+    {
+      "name": "retrabajo de la última operación: completarla deja la pieza lista",
+      "operations": ["completed", "completed", "completed"],
+      "steps": [
+        { "rework": "edge_banding", "expect": { "status": "in_progress", "operations": ["completed", "completed", "rework"], "currentOperationIndex": 2 } },
+        { "advance": "edge_banding", "changed": true, "expect": { "status": "ready_for_assembly", "operations": ["completed", "completed", "completed"], "currentOperationIndex": 2 } }
+      ]
+    },
+    {
+      "name": "sin operación indicada se reabre la última completada",
+      "operations": ["completed", "completed", "queued"],
+      "steps": [
+        { "rework": "", "expect": { "status": "in_progress", "operations": ["completed", "rework", "queued"], "currentOperationIndex": 1 } },
+        { "advance": "cnc", "changed": true, "expect": { "status": "in_progress", "operations": ["completed", "completed", "queued"], "currentOperationIndex": 2 } }
+      ]
+    }
+  ],
+  "route": ["cut", "cnc", "edge_banding"]
+}

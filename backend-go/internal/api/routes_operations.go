@@ -16,7 +16,8 @@ func registerOperationsRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 	// Read: admin/gerente_produccion/almacen; write (movements/mínimos): admin/almacen.
 	mux.Handle("GET /api/stock", authMW(http.HandlerFunc(server.HandleStockList)))
 	mux.Handle("PUT /api/stock", authMW(http.HandlerFunc(server.HandleStockUpsertMin)))
-	mux.Handle("POST /api/stock/movements", authMW(http.HandlerFunc(server.HandleStockMovementCreate)))
+	// #1834 M15: a ledger write is replayed, never doubled, on a retried submit.
+	mux.Handle("POST /api/stock/movements", authMW(server.RequireIdempotency("stock.record-movement", http.HandlerFunc(server.HandleStockMovementCreate))))
 	mux.Handle("GET /api/stock/movements", authMW(http.HandlerFunc(server.HandleStockMovementsList)))
 
 	// Compras/Almacén proveedores + órdenes de compra (Fase 3c). Reads: workspace
@@ -31,7 +32,7 @@ func registerOperationsRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 	mux.Handle("PUT /api/purchase-orders/{id}", authMW(http.HandlerFunc(server.HandlePurchaseOrderByID)))
 	mux.Handle("POST /api/purchase-orders/{id}/emit", authMW(http.HandlerFunc(server.HandlePurchaseOrderEmit)))
 	mux.Handle("POST /api/purchase-orders/{id}/cancel", authMW(http.HandlerFunc(server.HandlePurchaseOrderCancel)))
-	mux.Handle("POST /api/purchase-orders/{id}/receive", authMW(http.HandlerFunc(server.HandlePurchaseOrderReceive)))
+	mux.Handle("POST /api/purchase-orders/{id}/receive", authMW(server.RequireIdempotency("purchase-order.receive", http.HandlerFunc(server.HandlePurchaseOrderReceive))))
 
 	// Project gallery photos (CRM Phase 1) & Commercial Showcase (CRM Phase 4)
 	mux.Handle("GET /api/projects/{id}/photos", authMW(http.HandlerFunc(server.HandleProjectPhotos)))
