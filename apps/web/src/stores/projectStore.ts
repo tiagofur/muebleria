@@ -115,6 +115,7 @@ import {
   newIdempotencyKey,
   ProjectInlineUpdateHttpError,
   ProjectRevisionConflictError,
+  GraneteApiError,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -541,12 +542,28 @@ export interface ProjectState {
     projectId: string,
     unitId: string,
   ) => { ok: true } | { ok: false; blockers: readonly string[] };
-  /** Replace the physical executions of a project (generation mirror). */
+  /** Replace the physical executions of a project (local/offline path; persists). */
   readonly setPartExecutions: (
     projectId: string,
     parts: readonly PartInstance[],
     units: readonly ModuleUnitExecution[],
   ) => void;
+  /** #1846 W5: mirror executions the server already persisted (memory only, no save). */
+  readonly applyServerPartExecutions: (
+    projectId: string,
+    parts: readonly PartInstance[],
+    units: readonly ModuleUnitExecution[],
+  ) => void;
+  /** #1846 W5: mirror a floor advance the server already persisted (memory only). */
+  readonly applyServerItemFloorStatus: (
+    projectId: string,
+    itemId: string,
+    status: ItemFloorStatus,
+  ) => void;
+  /** #1846 W5: mirror one piece the station endpoint returned (memory only). */
+  readonly applyServerPart: (projectId: string, part: PartInstance) => void;
+  /** #1846 W5: mirror one unit the station endpoint returned (memory only). */
+  readonly applyServerModuleUnit: (projectId: string, unit: ModuleUnitExecution) => void;
   // --- Installation job (#303 / OC-070..OC-074) ---
   /** Mirror the server-persisted installation job (events stay server-side). */
   readonly setInstallationJob: (projectId: string, job: InstallationJob) => void;
@@ -798,6 +815,26 @@ export function createProjectStore(options: InternalOptions) {
   // repeated click for the same semantic edit reuses both, so the durable
   // server receipt can replay a commit whose first response was lost.
   const pendingInlineUpdates = new Map<string, PendingInlineUpdate>();
+  // #1846 W4: one Idempotency-Key per command intention. A retry of the same
+  // command with the same payload (the first response was lost) reuses it,
+  // so the server replays its receipt instead of recording twice. Changed
+  // data, a success or a definitive refusal start a new intention.
+  const commandIntentKeys = new Map<string, { readonly signature: string; readonly key: string }>();
+  function commandIntentKey(command: string, projectId: string, payload: unknown): string {
+    const scope = `${command}:${projectId}`;
+    const signature = JSON.stringify(payload);
+    const held = commandIntentKeys.get(scope);
+    if (held && held.signature === signature) return held.key;
+    const key = newIdempotencyKey();
+    commandIntentKeys.set(scope, { signature, key });
+    return key;
+  }
+  function settleCommandIntent(command: string, projectId: string, err?: unknown): void {
+    const retryable =
+      err !== undefined &&
+      !(err instanceof GraneteApiError && err.status >= 400 && err.status < 500);
+    if (!retryable) commandIntentKeys.delete(`${command}:${projectId}`);
+  }
   // F064: toast comes from uiStore (single source of truth). Reading fresh
   // each call avoids stale closures across re-renders.
   const toast: ToastFn = (input) => getUiStoreState().toast(input);
@@ -840,6 +877,61 @@ export function createProjectStore(options: InternalOptions) {
   ): void {
     const project = get().projects.find((p) => p.id === projectId);
     if (!project) return;
+    const updated = withPartExecutions(project, parts, units);
+    if (updated === project) return;
+    patch(set, get, (ps) => ps.map((p) => (p.id === projectId ? updated : p)));
+  }
+
+  function withItemFloorStatus(
+    project: Project,
+    itemId: string,
+    status: ItemFloorStatus,
+  ): Project {
+    const item = project.items.find((it) => it.id === itemId);
+    if (!item) return project;
+    const now = new Date().toISOString();
+    // F092 — unified transition + audit event (manual path keeps arbitrary
+    // targets for the Modules select; jumps are recorded in the note).
+    const advance = advanceFloorStatus({
+      projectId: project.id,
+      itemId,
+      current: item.floorStatus,
+      target: status,
+      allowJump: true,
+      source: 'manual',
+      now,
+    });
+    if (!advance.ok) return project;
+    let updated = setProjectItemFloorStatus(project, itemId, advance.status, now);
+    if (advance.event) updated = appendFloorEvent(updated, advance.event);
+    return updated;
+  }
+
+  /**
+   * #1846 W5: the station endpoints already persisted (gate + audit) what
+   * the server returned. Mirror it in memory only — re-sending the whole
+   * project would bump its revision on every scan and make every other
+   * station and editor hit a false "someone else saved" conflict.
+   */
+  function mirrorServerExecutions(
+    set: (partial: Partial<ProjectState>) => void,
+    get: () => ProjectState,
+    projectId: string,
+    parts: readonly PartInstance[],
+    units: readonly ModuleUnitExecution[],
+  ): void {
+    const project = get().projects.find((p) => p.id === projectId);
+    if (!project) return;
+    const updated = withPartExecutions(project, parts, units);
+    if (updated === project) return;
+    set({ projects: get().projects.map((p) => (p.id === projectId ? updated : p)) });
+  }
+
+  function withPartExecutions(
+    project: Project,
+    parts: readonly PartInstance[],
+    units: readonly ModuleUnitExecution[],
+  ): Project {
     let updated: Project = { ...project, partInstances: parts, moduleUnits: units };
     const itemIds = new Set<string>([
       ...parts.map((p) => p.projectItemId),
@@ -852,8 +944,7 @@ export function createProjectStore(options: InternalOptions) {
       );
       updated = setProjectItemFloorStatus(updated, itemId, derived, new Date().toISOString());
     }
-    if (updated === project) return;
-    patch(set, get, (ps) => ps.map((p) => (p.id === projectId ? updated : p)));
+    return updated;
   }
 
   /**
@@ -1215,16 +1306,21 @@ export function createProjectStore(options: InternalOptions) {
     },
 
     deleteProject: (id, onProjectDeleted) => {
-      persistDeleteProject(id).catch((err) => {
-        console.error('Error al eliminar proyecto:', err);
-        toast({
-          type: 'error',
-          message: 'No se pudo eliminar el proyecto. Reintentá en unos segundos.',
-        });
-      });
-      patch(set, get, (ps) => ps.filter((p) => p.id !== id));
-      onProjectDeleted?.(id);
-      toast({ type: 'info', message: 'Cotización eliminada' });
+      // #1846 W3: the project leaves the list only once the server deleted
+      // it. A refusal (409 history, 403 not the owner organization) keeps it
+      // where it was and shows the server's reason.
+      persistDeleteProject(id).then(
+        () => {
+          set({ projects: get().projects.filter((p) => p.id !== id) });
+          onProjectDeleted?.(id);
+          toast({ type: 'info', message: 'Cotización eliminada' });
+        },
+        (err: unknown) => {
+          console.error('Error al eliminar proyecto:', err);
+          if (useWorkspaceStore.getState().session === null) return;
+          toast({ type: 'error', message: deleteRefusalMessage(err, 'No se pudo eliminar la cotización. Reintentá en unos segundos.') });
+        },
+      );
     },
 
     duplicateProjectById: async (id, draft, catalog, actor) => {
@@ -1613,15 +1709,21 @@ export function createProjectStore(options: InternalOptions) {
     },
 
     deleteTemplate: (templateId) => {
-      set({
-        projectTemplates: get().projectTemplates.filter(
-          (t) => t.id !== templateId,
-        ),
-      });
-      persistDeleteTemplate(templateId).catch((err) => {
-        console.error('Error al borrar plantilla:', err);
-      });
-      toast({ type: 'info', message: '↓ Plantilla eliminada' });
+      persistDeleteTemplate(templateId).then(
+        () => {
+          set({
+            projectTemplates: get().projectTemplates.filter(
+              (t) => t.id !== templateId,
+            ),
+          });
+          toast({ type: 'info', message: '↓ Plantilla eliminada' });
+        },
+        (err: unknown) => {
+          console.error('Error al borrar plantilla:', err);
+          if (useWorkspaceStore.getState().session === null) return;
+          toast({ type: 'error', message: deleteRefusalMessage(err, 'No se pudo eliminar la plantilla. Reintentá en unos segundos.') });
+        },
+      );
     },
 
     // --- Item mutations (draft only — #257) ---
@@ -1898,32 +2000,21 @@ export function createProjectStore(options: InternalOptions) {
     setItemFloorStatus: (projectId, itemId, status) => {
       const project = get().projects.find((p) => p.id === projectId);
       if (!project) return;
-      const item = project.items.find((it) => it.id === itemId);
-      if (!item) return;
-      const now = new Date().toISOString();
-      // F092 — unified transition + audit event (manual path keeps arbitrary
-      // targets for the Modules select; jumps are recorded in the note).
-      const advance = advanceFloorStatus({
-        projectId,
-        itemId,
-        current: item.floorStatus,
-        target: status,
-        allowJump: true,
-        source: 'manual',
-        now,
-      });
-      if (!advance.ok) return;
-      let updated = setProjectItemFloorStatus(
-        project,
-        itemId,
-        advance.status,
-        now,
-      );
-      if (advance.event) updated = appendFloorEvent(updated, advance.event);
+      const updated = withItemFloorStatus(project, itemId, status);
       if (updated === project) return;
       patch(set, get, (ps) =>
         ps.map((p) => (p.id === projectId ? updated : p)),
       );
+    },
+
+    applyServerItemFloorStatus: (projectId, itemId, status) => {
+      // #1846 W5: the floor endpoint already persisted the advance and its
+      // audit event; mirror it in memory without re-saving the project.
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project) return;
+      const updated = withItemFloorStatus(project, itemId, status);
+      if (updated === project) return;
+      set({ projects: get().projects.map((p) => (p.id === projectId ? updated : p)) });
     },
 
     // --- Physical part/unit execution (#301) — local mirrors of the
@@ -1982,15 +2073,47 @@ export function createProjectStore(options: InternalOptions) {
       patchPartExecutions(set, get, projectId, parts, units);
     },
 
+    applyServerPartExecutions: (projectId, parts, units) => {
+      mirrorServerExecutions(set, get, projectId, parts, units);
+    },
+
+    applyServerPart: (projectId, part) => {
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project?.partInstances?.some((p) => p.id === part.id)) return;
+      mirrorServerExecutions(
+        set,
+        get,
+        projectId,
+        project.partInstances.map((p) => (p.id === part.id ? part : p)),
+        project.moduleUnits ?? [],
+      );
+    },
+
+    applyServerModuleUnit: (projectId, unit) => {
+      const project = get().projects.find((p) => p.id === projectId);
+      if (!project?.moduleUnits?.some((u) => u.id === unit.id)) return;
+      mirrorServerExecutions(
+        set,
+        get,
+        projectId,
+        project.partInstances ?? [],
+        project.moduleUnits.map((u) => (u.id === unit.id ? unit : u)),
+      );
+    },
+
     // --- Installation job (#303) — mirrors of the server endpoints; the API
     // path calls the installation endpoints and then these setters with the
     // server-returned job (audit events are server-authoritative).
     setInstallationJob: (projectId, job) => {
       const project = get().projects.find((p) => p.id === projectId);
       if (!project || project.installation === job) return;
-      patch(set, get, (ps) =>
-        ps.map((p) => (p.id === projectId ? { ...p, installation: job } : p)),
-      );
+      // #1846 W5: the installation endpoints persisted the job (the project
+      // PUT ignores a client copy anyway); mirror it without re-saving.
+      set({
+        projects: get().projects.map((p) =>
+          p.id === projectId ? { ...p, installation: job } : p,
+        ),
+      });
     },
 
     applyInstallationProject: (projectId, updated) => {
@@ -2503,7 +2626,9 @@ export function createProjectStore(options: InternalOptions) {
       }
       try {
         // #1648: server-authored — no optimistic date, no PUT.
-        const result = await commercialCommands.commitDelivery(projectId, input, newIdempotencyKey());
+        const key = commandIntentKey('delivery', projectId, input);
+        const result = await commercialCommands.commitDelivery(projectId, input, key);
+        settleCommandIntent('delivery', projectId);
         applyServerCommercialEvent(set, get, projectId, result.event);
         const current = get().projects;
         set({
@@ -2514,6 +2639,7 @@ export function createProjectStore(options: InternalOptions) {
         toast({ type: 'success', message: 'Fecha de entrega comprometida registrada.' });
         return { ok: true };
       } catch (err) {
+        settleCommandIntent('delivery', projectId, err);
         const detail = err instanceof Error && err.message ? err.message : 'Revisá tu conexión e intentá de nuevo.';
         return { ok: false, message: `No se guardó la fecha: ${detail}` };
       }
@@ -2525,11 +2651,14 @@ export function createProjectStore(options: InternalOptions) {
       if (commercialCommands.available?.() && commercialCommands.setStatus) {
         // #1647: server-authored command — no optimistic state, no PUT.
         try {
-          const result = await commercialCommands.setStatus(projectId, status, newIdempotencyKey());
+          const key = commandIntentKey('status', projectId, status);
+          const result = await commercialCommands.setStatus(projectId, status, key);
+          settleCommandIntent('status', projectId);
           applyServerCommercialEvent(set, get, projectId, result.event, result.commercialStatus);
           toast({ type: 'info', message: `Estado comercial actualizado: ${result.commercialStatus}` });
           return true;
         } catch (err) {
+          settleCommandIntent('status', projectId, err);
           toast({ type: 'error', message: commercialCommandErrorMessage('No se cambió el estado comercial', err) });
           return false;
         }
@@ -2560,11 +2689,14 @@ export function createProjectStore(options: InternalOptions) {
         // #1647: server-authored command — the deposit exists only once the
         // server recorded it; a retry with the same key replays, never duplicates.
         try {
-          const event = await commercialCommands.recordDeposit(projectId, deposit, newIdempotencyKey());
+          const key = commandIntentKey('deposit', projectId, deposit);
+          const event = await commercialCommands.recordDeposit(projectId, deposit, key);
+          settleCommandIntent('deposit', projectId);
           applyServerCommercialEvent(set, get, projectId, event);
           toast({ type: 'success', message: 'Anticipo registrado en el historial del proyecto.' });
           return true;
         } catch (err) {
+          settleCommandIntent('deposit', projectId, err);
           toast({ type: 'error', message: commercialCommandErrorMessage('No se registró el anticipo', err) });
           return false;
         }
@@ -2592,6 +2724,18 @@ export function createProjectStore(options: InternalOptions) {
 
 
 
+
+/**
+ * A business refusal (4xx) carries the server's actionable reason — e.g.
+ * "cancelala en su lugar" for a project with history (#1834). Transport
+ * failures and 5xx keep the generic retry copy.
+ */
+function deleteRefusalMessage(err: unknown, fallback: string): string {
+  if (err instanceof GraneteApiError && err.status >= 400 && err.status < 500 && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
 
 // ---------------------------------------------------------------------------
 // Singleton + hook (same pattern as catalogStore)

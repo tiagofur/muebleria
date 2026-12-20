@@ -17,6 +17,10 @@ import {
   GraneteApiError,
   GraneteNetworkError,
   LocalStorageWorkspaceRepository,
+  planGuestImport,
+  guestOwnProjects,
+  hasPendingGuestWork,
+  markGuestProjectsImported,
   GUEST_WORKSPACE_STORAGE_KEY,
   createSeedWorkspace,
   type WorkspaceRepository,
@@ -925,16 +929,26 @@ export function createWorkspaceStore(options?: InternalOptions) {
           if (get().session !== 'auth') return;
           set({ guestImportLoading: true, guestImportError: null });
           try {
+            // #1846 W8: create-only. Nothing the server already holds is
+            // overwritten, the demo seed only travels where imported work
+            // needs it, and this browser remembers what it brought in.
             const guestRepo = new LocalStorageWorkspaceRepository();
             const guestWs = await guestRepo.load();
             const repository = get().getRepository();
-            await repository.saveCatalog(guestWs.catalog);
-            for (const project of guestWs.projects) {
-              await repository.saveProject(project);
+            const serverWs = await repository.load();
+            const plan = planGuestImport(guestWs, {
+              catalog: serverWs.catalog,
+              projectIds: new Set(serverWs.projects.map((p) => p.id)),
+              templateIds: new Set((serverWs.projectTemplates ?? []).map((t) => t.id)),
+            });
+            await repository.saveCatalog(plan.catalog);
+            for (const project of plan.projects) {
+              await repository.createProject(project);
             }
-            for (const template of guestWs.projectTemplates ?? []) {
-              await repository.saveProjectTemplate(template);
+            for (const template of plan.templates) {
+              await repository.createProjectTemplate(template);
             }
+            markGuestProjectsImported(guestOwnProjects(guestWs.projects).map((p) => p.id));
             await get().loadWorkspace();
             set({
               pendingGuestImport: false,
@@ -1176,8 +1190,10 @@ function guestWorkspaceHasProjects(): boolean {
     }
     const raw = globalThis.localStorage.getItem(GUEST_WORKSPACE_STORAGE_KEY);
     if (!raw) return false;
-    const ws = JSON.parse(raw) as { projects?: readonly unknown[] };
-    return (ws.projects?.length ?? 0) > 0;
+    const ws = JSON.parse(raw) as { projects?: Parameters<typeof hasPendingGuestWork>[0] };
+    // #1846 W8: only the guest's own projects this browser never imported —
+    // never the demo seed, never work already brought into an account.
+    return hasPendingGuestWork(ws.projects ?? []);
   } catch {
     return false;
   }

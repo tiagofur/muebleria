@@ -12,6 +12,7 @@ import {
   createSeedWorkspace,
   ProjectInlineUpdateHttpError,
   ProjectRevisionConflictError,
+  GraneteApiError,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -820,7 +821,7 @@ describe('projectStore — changeProjectStatus resolution errors', () => {
 });
 
 describe('projectStore — deleteProject', () => {
-  it('deletes project, persists delete, fires onProjectDeleted callback', () => {
+  it('deletes project, persists delete, fires onProjectDeleted callback', async () => {
     const { deps, deletedProjectIds } = makeDeps();
     const store = createProjectStore({ deps });
     store.getState().setProjects([makeProject()]);
@@ -828,9 +829,34 @@ describe('projectStore — deleteProject', () => {
 
     store.getState().deleteProject('proj-1', spy);
 
-    expect(store.getState().projects).toHaveLength(0);
+    await vi.waitFor(() => expect(store.getState().projects).toHaveLength(0));
     expect(deletedProjectIds).toEqual(['proj-1']);
     expect(spy).toHaveBeenCalledWith('proj-1');
+  });
+
+  // #1846 W3: a server refusal never reads as a deletion.
+  it('keeps the project and shows the server reason when the delete is refused', async () => {
+    useWorkspaceStore.setState({ session: 'auth' });
+    const refusal = new GraneteApiError(409, {
+      code: 'CONFLICT',
+      message: 'La obra tiene una cotización aceptada; cancelala en su lugar.',
+      fieldErrors: {},
+      requestId: 'req-1',
+      retryable: false,
+      details: { reason: 'accepted_quote' },
+    });
+    const { deps, toasts } = makeDeps({ deleteProject: async () => { throw refusal; } });
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makeProject()]);
+    const spy = vi.fn();
+
+    store.getState().deleteProject('proj-1', spy);
+
+    await vi.waitFor(() => expect(toasts.some((t) => t.type === 'error')).toBe(true));
+    expect(store.getState().projects.map((p) => p.id)).toEqual(['proj-1']);
+    expect(spy).not.toHaveBeenCalled();
+    expect(toasts.find((t) => t.type === 'error')!.message).toContain('cancelala en su lugar');
+    expect(toasts.some((t) => t.message === 'Cotización eliminada')).toBe(false);
   });
 });
 
@@ -1050,15 +1076,29 @@ describe('projectStore — createFromTemplate (cross-store)', () => {
 });
 
 describe('projectStore — deleteTemplate', () => {
-  it('removes template by id', () => {
+  it('removes template by id', async () => {
     const { deps, deletedTemplateIds } = makeDeps();
     const store = createProjectStore({ deps });
     store.getState().setProjectTemplates([makeTemplate({ id: 'tpl-1' })]);
 
     store.getState().deleteTemplate('tpl-1');
 
-    expect(store.getState().projectTemplates).toHaveLength(0);
+    await vi.waitFor(() => expect(store.getState().projectTemplates).toHaveLength(0));
     expect(deletedTemplateIds).toEqual(['tpl-1']);
+  });
+
+  it('keeps the template when the server refuses the delete', async () => {
+    useWorkspaceStore.setState({ session: 'auth' });
+    const { deps, toasts } = makeDeps({
+      deleteProjectTemplate: async () => { throw new Error('network down'); },
+    });
+    const store = createProjectStore({ deps });
+    store.getState().setProjectTemplates([makeTemplate({ id: 'tpl-1' })]);
+
+    store.getState().deleteTemplate('tpl-1');
+
+    await vi.waitFor(() => expect(toasts.some((t) => t.type === 'error')).toBe(true));
+    expect(store.getState().projectTemplates.map((t) => t.id)).toEqual(['tpl-1']);
   });
 });
 
@@ -1861,6 +1901,41 @@ describe('projectStore — lifecycle & operational core (OC-010..OC-024)', () =>
       expect(savedProjects).toHaveLength(0);
     });
 
+    // #1846 W4: a retry after a lost response must replay, never record twice.
+    it('a retried deposit reuses its Idempotency-Key; new data or a success starts a new one', async () => {
+      let calls = 0;
+      const recordProjectDeposit = vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw new TypeError('Failed to fetch');
+        return serverEvent();
+      });
+      const { deps } = makeDeps({ canRunCommercialCommands: () => true, recordProjectDeposit });
+      const store = createProjectStore({ deps });
+      store.getState().setProjects([readyProject()]);
+      const actor = { id: 'u1', role: 'vendedor' };
+      const keyOf = (i: number) => (recordProjectDeposit.mock.calls[i] as unknown as [string, unknown, string])[2];
+
+      expect(await store.getState().recordDeposit('proj-1', { amount: 5000, currency: 'MXN' }, actor)).toBe(false);
+      expect(await store.getState().recordDeposit('proj-1', { amount: 5000, currency: 'MXN' }, actor)).toBe(true);
+      expect(keyOf(1)).toBe(keyOf(0));
+
+      await store.getState().recordDeposit('proj-1', { amount: 5000, currency: 'MXN' }, actor);
+      expect(keyOf(2)).not.toBe(keyOf(1));
+    });
+
+    it('changing the deposit after a failure uses a new key', async () => {
+      const recordProjectDeposit = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+      const { deps } = makeDeps({ canRunCommercialCommands: () => true, recordProjectDeposit });
+      const store = createProjectStore({ deps });
+      store.getState().setProjects([readyProject()]);
+      const actor = { id: 'u1', role: 'vendedor' };
+
+      await store.getState().recordDeposit('proj-1', { amount: 5000, currency: 'MXN' }, actor);
+      await store.getState().recordDeposit('proj-1', { amount: 4000, currency: 'MXN' }, actor);
+      const keys = recordProjectDeposit.mock.calls.map((c) => (c as unknown as [string, unknown, string])[2]);
+      expect(keys[1]).not.toBe(keys[0]);
+    });
+
     it('recordDeposit failure leaves no deposit and reports false', async () => {
       const recordProjectDeposit = vi.fn(async () => {
         throw new Error('el monto del anticipo debe ser mayor a cero');
@@ -2122,5 +2197,57 @@ describe('projectStore — save refused as stale (#1832)', () => {
 
     expect(savedProjects).toHaveLength(1); // the reloaded copy is not re-saved
     expect(toasts.some((t) => t.type === 'error' && /cambió en el servidor/.test(t.message))).toBe(true);
+  });
+});
+
+// #1846 W5 — what a station endpoint already persisted is mirrored in memory
+// only: re-saving the project would bump its revision on every scan and give
+// every other station and editor a false conflict.
+describe('projectStore — server-persisted floor mirrors (#1846)', () => {
+  it('applyServerPart mirrors the returned piece without saving the project', () => {
+    const { deps, savedProjects } = makeDeps();
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makePartExecProject()]);
+    const serverPart = {
+      ...makePartExecProject().partInstances![0]!,
+      requiredOperations: [{ id: 'op-cut', type: 'cut' as const, sequence: 1, status: 'completed' as const }],
+      status: 'ready_for_assembly' as const,
+    };
+
+    store.getState().applyServerPart('proj-phys', serverPart);
+
+    const project = store.getState().projects[0]!;
+    expect(project.partInstances?.[0]?.status).toBe('ready_for_assembly');
+    expect(project.items[0]?.floorStatus).toBe('edged');
+    expect(savedProjects).toHaveLength(0);
+  });
+
+  it('applyServerModuleUnit, applyServerItemFloorStatus and setInstallationJob never save', () => {
+    const { deps, savedProjects } = makeDeps();
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makePartExecProject()]);
+
+    store.getState().applyServerModuleUnit('proj-phys', {
+      ...makePartExecProject().moduleUnits![0]!,
+      status: 'assembly',
+    });
+    store.getState().applyServerItemFloorStatus('proj-phys', 'i1', 'cut');
+    store.getState().setInstallationJob('proj-phys', { status: 'scheduled' } as unknown as NonNullable<Project['installation']>);
+
+    const project = store.getState().projects[0]!;
+    expect(project.moduleUnits?.[0]?.status).toBe('assembly');
+    expect(project.items[0]?.floorStatus).toBe('cut');
+    expect(project.installation).toEqual({ status: 'scheduled' });
+    expect(savedProjects).toHaveLength(0);
+  });
+
+  it('the local/offline path still persists', () => {
+    const { deps, savedProjects } = makeDeps();
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makePartExecProject()]);
+
+    store.getState().advancePartInstanceLocal('proj-phys', 'proj-phys_i1_u1_LAT_1');
+
+    expect(savedProjects).toHaveLength(1);
   });
 });

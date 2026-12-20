@@ -1002,7 +1002,7 @@ describe('workspaceStore — F118 guest import (S3)', () => {
     expect(store.getState().pendingGuestImport).toBe(false);
   });
 
-  it('importGuestWorkspace pushes guest catalog+projects and reloads', async () => {
+  it('importGuestWorkspace creates the guest work and reloads', async () => {
     const guestWs = createSeedWorkspace();
     globalThis.localStorage.setItem(
       'granete_guest_workspace',
@@ -1013,7 +1013,7 @@ describe('workspaceStore — F118 guest import (S3)', () => {
     );
     const repo = makeStubRepo(createSeedWorkspace());
     const saveCatalog = vi.spyOn(repo, 'saveCatalog');
-    const saveProject = vi.spyOn(repo, 'saveProject');
+    const createProject = vi.spyOn(repo, 'createProject');
     const store = createWorkspaceStore({
       deps: { repositoryFactory: stubFactory(repo) },
     });
@@ -1023,12 +1023,61 @@ describe('workspaceStore — F118 guest import (S3)', () => {
     await store.getState().importGuestWorkspace();
 
     expect(saveCatalog).toHaveBeenCalledTimes(1);
-    expect(saveProject).toHaveBeenCalledWith(
+    expect(createProject).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'guest-proj-1' }),
     );
     expect(store.getState().pendingGuestImport).toBe(false);
     // Reloaded from the (patched) repository.
     expect(store.getState().workspace).not.toBeNull();
+  });
+
+  // #1846 W8: create-only, never a blind overwrite, and never offered twice.
+  it('never overwrites a project the server already holds, skips the demo seed and is not offered again', async () => {
+    const seed = createSeedWorkspace();
+    const own = { ...seed.projects[0]!, id: 'guest-proj-1', name: 'Copia vieja' };
+    globalThis.localStorage.setItem(
+      'granete_guest_workspace',
+      JSON.stringify({ ...seed, projects: [...seed.projects, own] }),
+    );
+    const server = createSeedWorkspace();
+    const repo = makeStubRepo({
+      ...server,
+      projects: [...server.projects, { ...own, name: 'Editada en el servidor' }],
+    });
+    const saveProject = vi.spyOn(repo, 'saveProject');
+    const createProject = vi.spyOn(repo, 'createProject');
+    const saveCatalog = vi.spyOn(repo, 'saveCatalog');
+    const store = createWorkspaceStore({ deps: { repositoryFactory: stubFactory(repo) } });
+    store.setState({ session: 'auth' });
+
+    await store.getState().importGuestWorkspace();
+
+    expect(saveProject).not.toHaveBeenCalled();
+    expect(createProject).not.toHaveBeenCalled();
+    // The server already has the whole demo catalog: nothing to create.
+    const sentCatalog = saveCatalog.mock.calls[0]![0] as unknown as Record<string, unknown[]>;
+    expect(Object.values(sentCatalog).every((list) => !Array.isArray(list) || list.length === 0)).toBe(true);
+
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonOk({ token: 'jwt-9', user: AUTH_USER, license: { plan: 'none', status: 'none' }, roles: ['admin'], memberships: [], selection_required: false, transport: 'web', ...AUTH_RESPONSE_META }));
+    const next = createWorkspaceStore({
+      deps: { baseUrl: 'http://test/api', fetchImpl, repositoryFactory: stubFactory(makeStubRepo(createSeedWorkspace())) },
+    });
+    await next.getState().login('admin@test', 'pw');
+    expect(next.getState().pendingGuestImport).toBe(false);
+  });
+
+  it('does not offer the import for the untouched demo seed', async () => {
+    globalThis.localStorage.setItem('granete_guest_workspace', JSON.stringify(createSeedWorkspace()));
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonOk({ token: 'jwt-8', user: AUTH_USER, license: { plan: 'none', status: 'none' }, roles: ['admin'], memberships: [], selection_required: false, transport: 'web', ...AUTH_RESPONSE_META }));
+    const store = createWorkspaceStore({
+      deps: { baseUrl: 'http://test/api', fetchImpl, repositoryFactory: stubFactory(makeStubRepo(createSeedWorkspace())) },
+    });
+    await store.getState().login('admin@test', 'pw');
+    expect(store.getState().pendingGuestImport).toBe(false);
   });
 
   it('dismissGuestImport clears the offer', () => {

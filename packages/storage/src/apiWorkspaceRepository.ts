@@ -1254,7 +1254,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       throw err;
     }
     const payload = (await res.json().catch(() => null)) as unknown;
-    if (!res.ok) throw this.heightRemovalError(res.status, payload, 'no se pudo comprobar la altura');
+    if (!res.ok) throw this.apiErrorFromPayload(res.status, payload, 'no se pudo comprobar la altura');
     return parseGenerated<import('./openapi/generated/types').HardwareKitSystemHeightRemovalCheck>(
       'HardwareKitSystemHeightRemovalCheck',
       payload,
@@ -1295,7 +1295,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       throw err;
     }
     const payload = (await res.json().catch(() => null)) as unknown;
-    if (!res.ok) throw this.heightRemovalError(res.status, payload, 'no se pudo quitar la altura');
+    if (!res.ok) throw this.apiErrorFromPayload(res.status, payload, 'no se pudo quitar la altura');
     const removed = parseGenerated<import('./openapi/generated/types').HardwareKitSystemHeightRemoved>(
       'HardwareKitSystemHeightRemoved',
       payload,
@@ -1310,7 +1310,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     return removed;
   }
 
-  private heightRemovalError(status: number, payload: unknown, fallback: string): Error {
+  private apiErrorFromPayload(status: number, payload: unknown, fallback: string): Error {
     const api = payload as
       | { code?: string; message?: string; fieldErrors?: Record<string, string>; requestId?: string; retryable?: boolean; details?: Record<string, unknown> }
       | null;
@@ -1881,10 +1881,19 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   }
 
   async deleteProject(projectId: string): Promise<void> {
-    await this.fetch(`${this.baseUrl}/projects/${projectId}`, {
+    // #1846 W3: the server can refuse (409 a project with history, 403 a
+    // non-owner organization). The caller must learn it — never report a
+    // deletion that did not happen. 404 means it is already gone.
+    const res = await this.fetch(`${this.baseUrl}/projects/${projectId}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
+    if (res.ok || res.status === 404) {
+      this.projectRevisions.delete(projectId);
+      return;
+    }
+    const payload = await res.json().catch(() => null);
+    throw this.apiErrorFromPayload(res.status, payload, 'No se pudo eliminar la cotización');
   }
 
   // --- Project templates (#110 / H15) ---
@@ -1928,10 +1937,13 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   }
 
   async deleteProjectTemplate(templateId: string): Promise<void> {
-    await this.fetch(`${this.baseUrl}/project-templates/${templateId}`, {
+    const res = await this.fetch(`${this.baseUrl}/project-templates/${templateId}`, {
       method: 'DELETE',
       headers: this.getHeaders(),
     });
+    if (res.ok || res.status === 404) return;
+    const payload = await res.json().catch(() => null);
+    throw this.apiErrorFromPayload(res.status, payload, 'No se pudo eliminar la plantilla');
   }
 
   // --- Project gallery photos (CRM Phase 1) ---

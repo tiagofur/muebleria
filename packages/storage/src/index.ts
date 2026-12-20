@@ -14,6 +14,15 @@ export {
   GUEST_WORKSPACE_STORAGE_KEY,
 } from './localStorageWorkspaceRepository';
 export { SCHEMA_VERSION, createSeedWorkspace } from './seed';
+export {
+  planGuestImport,
+  guestOwnProjects,
+  hasPendingGuestWork,
+  markGuestProjectsImported,
+  readImportedGuestProjectIds,
+  type GuestImportPlan,
+  type GuestImportServerState,
+} from './guestImport';
 export { migrateLegacyStorageKeys } from './legacyStorageKeys';
 export { GraneteApiClient, newIdempotencyKey } from './apiClient';
 export { GeneratedGraneteApiClient } from './openapi/generated/client';
