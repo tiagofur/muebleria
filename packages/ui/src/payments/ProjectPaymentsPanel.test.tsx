@@ -87,6 +87,30 @@ describe('ProjectPaymentsPanel (#1649)', () => {
     expect(keys[0]!.length).toBeGreaterThanOrEqual(16);
   });
 
+  // #1847 W6: the server refuses a key reused with another body.
+  it('cambiar el monto después de un cobro fallido usa una clave nueva', async () => {
+    const keys: string[] = [];
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        keys.push(new Headers(init.headers).get('Idempotency-Key') ?? '');
+        if (keys.length === 1) return json(503, { code: 'INTERNAL_ERROR', message: 'caído', fieldErrors: {}, requestId: '', retryable: true, details: {} });
+        return json(201, { ...summary().payments[0], id: '56000000-0000-4000-8000-0000000000cc', kind: 'payment' });
+      }
+      return json(200, summary());
+    });
+    renderPanel(fetchMock);
+    fireEvent.click(await screen.findByTestId('btn-record-payment'));
+    fireEvent.change(screen.getByLabelText(/Monto/), { target: { value: '1500' } });
+    fireEvent.click(screen.getByTestId('btn-confirm-payment'));
+    expect(await screen.findByTestId('payment-form-error')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Monto/), { target: { value: '1200' } });
+    fireEvent.click(screen.getByTestId('btn-confirm-payment'));
+    await waitFor(() => expect(screen.queryByTestId('btn-confirm-payment')).toBeNull());
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
   it('anular exige motivo y no se ofrece sin permiso de registro', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === 'POST') {

@@ -84,3 +84,14 @@ export class CatalogEntityVersionUnknownError extends Error {
     this.name = 'CatalogEntityVersionUnknownError';
   }
 }
+/**
+ * #1847 W1: a catalog entity this session edits answered 404 — another
+ * session deleted it. The edit is refused (never silently recreated); the
+ * user reloads and decides.
+ */
+export class CatalogEntityDeletedError extends Error {
+  constructor(readonly family: string, readonly entityId: string) {
+    super('Este elemento se borró en otra sesión. Recargá el catálogo; el cambio no se guardó.');
+    this.name = 'CatalogEntityDeletedError';
+  }
+}

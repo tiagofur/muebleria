@@ -1,18 +1,14 @@
 /**
  * Cross-tab catalog freshness (pre-demo audit P0-3 mitigation).
  *
- * The web app keeps the whole catalog in per-tab memory and every mutation
- * re-PUTs it server-side, with no cross-tab sync and no optimistic
- * concurrency. The audit demonstrated the failure: tab A renamed a material,
- * tab B (stale copy) created another, and B's save silently reverted A's
- * rename while A kept showing the phantom local value.
+ * Catalog writes are per entity and version-guarded (If-Match): a tab with
+ * a stale copy gets a version conflict instead of silently reverting another
+ * tab's change. What If-Match cannot do is refresh what the stale tab shows.
  *
- * Mitigation (demo-sized, ~40 lines): when a tab successfully saves the
- * catalog it broadcasts a signal; other tabs mark themselves stale and
- * re-fetch the workspace from the server when the user returns to them
- * (visibilitychange). This collapses the stale window from "forever" to
- * "until you switch back". The full fix — per-entity PUTs plus
- * updated_at/If-Match conflict detection — is tracked as a separate issue.
+ * So when a tab successfully saves the catalog it broadcasts a signal; other
+ * tabs mark themselves stale and re-fetch the workspace from the server when
+ * the user returns to them (visibilitychange), before they edit on top of an
+ * old copy.
  */
 
 const CHANNEL_NAME = 'granete-catalog';

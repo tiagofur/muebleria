@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { createSeedWorkspace, GraneteApiError } from '@granete/storage';
+import { CatalogEntityDeletedError, createSeedWorkspace, GraneteApiError } from '@granete/storage';
 import type { ApiError } from '@granete/storage';
 import type { Agregado, Catalog } from '@granete/domain';
 
@@ -2122,6 +2122,31 @@ describe('catalogStore — module version concurrency (#497)', () => {
     const edited = last.modules.find((m) => m.id === target.id)!;
     expect(edited.name).toBe('Editado');
     expect(edited.version).toBe(5);
+  });
+
+  // #1847 W1: an entity deleted in another session is never recreated.
+  it('an edit of an entity deleted elsewhere rolls back with the deleted-elsewhere warning', async () => {
+    const { deps, toasts } = makeDeps({
+      saveCatalog: async () => {
+        throw new CatalogEntityDeletedError('modules', 'x');
+      },
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const store = createCatalogStore({ deps });
+      store.getState().setCatalog(catalogWithVersion(3));
+      const target = store.getState().catalog!.modules[0]!;
+
+      await expect(
+        store.getState().updateModule(target.id, { ...moduleDraft, code: target.code, name: 'Editado' }),
+      ).rejects.toBeInstanceOf(CatalogEntityDeletedError);
+
+      const warning = toasts.find((t) => t.type === 'warning');
+      expect(warning?.message).toMatch(/se borró en otra sesión/);
+      expect(store.getState().catalog!.modules.find((m) => m.id === target.id)!.name).toBe(target.name);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('maps a server VERSION_CONFLICT to the stale-catalog warning toast', async () => {

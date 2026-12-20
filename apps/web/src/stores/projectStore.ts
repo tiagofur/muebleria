@@ -116,6 +116,7 @@ import {
   ProjectInlineUpdateHttpError,
   ProjectRevisionConflictError,
   GraneteApiError,
+  GraneteNetworkError,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -1004,10 +1005,7 @@ export function createProjectStore(options: InternalOptions) {
             workspaceState.markSessionEnded('expired');
             return;
           }
-          toast({
-            type: 'error',
-            message: 'No se pudieron guardar los cambios en el servidor.',
-          });
+          toast(projectSaveFailureToast(err, 'No se pudieron guardar los cambios en el servidor.'));
         });
       }
     }
@@ -1297,10 +1295,7 @@ export function createProjectStore(options: InternalOptions) {
           return;
         }
         console.error('Error al guardar proyecto:', err);
-        toast({
-          type: 'error',
-          message: 'No se pudo guardar el proyecto. Reintentá en unos segundos.',
-        });
+        toast(projectSaveFailureToast(err, 'No se pudo guardar el proyecto. Reintentá en unos segundos.'));
       });
       toast({ type: 'success', message: '✓ Cambios guardados' });
     },
@@ -2730,6 +2725,24 @@ export function createProjectStore(options: InternalOptions) {
  * "cancelala en su lugar" for a project with history (#1834). Transport
  * failures and 5xx keep the generic retry copy.
  */
+/**
+ * #1847 W2: a save that never reached the server is not lost — the
+ * repository keeps it pending and re-sends it when the connection returns.
+ * Say so instead of a generic failure.
+ */
+function projectSaveFailureToast(
+  err: unknown,
+  fallback: string,
+): { type: 'warning' | 'error'; message: string } {
+  if (err instanceof GraneteNetworkError) {
+    return {
+      type: 'warning',
+      message: 'Sin conexión: el cambio no se guardó todavía. Se reenvía al volver la conexión; no cierres la pestaña.',
+    };
+  }
+  return { type: 'error', message: fallback };
+}
+
 function deleteRefusalMessage(err: unknown, fallback: string): string {
   if (err instanceof GraneteApiError && err.status >= 400 && err.status < 500 && err.message) {
     return err.message;
