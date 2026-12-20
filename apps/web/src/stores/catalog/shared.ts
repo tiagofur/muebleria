@@ -7,9 +7,10 @@
  * unchanged — see catalogStore.ts (combinator + singleton).
  */
 
-import { GraneteApiError, ModuleVersionUnknownError, type WorkshopKitTemplateRow } from '@granete/storage';
+import { CatalogEntityDeletedError, GraneteApiError, ModuleVersionUnknownError, type WorkshopKitTemplateRow } from '@granete/storage';
 import { useWorkspaceStore } from '../workspaceStore';
 import { notifyCatalogMutated } from '../../crossTabSync';
+import { trackUnsavedWrite } from '../../unsavedWork';
 
 import type {
   Agregado,
@@ -670,9 +671,13 @@ export function makeCatalogStoreCtx(
           err.status >= 400 &&
           err.status < 500 &&
           !staleCatalogWrite;
+        // #1847 W1: deleted in another session — rolled back, never recreated.
+        const deletedElsewhere = err instanceof CatalogEntityDeletedError;
         toast({
-          type: staleCatalogWrite ? 'warning' : 'error',
-          message: staleCatalogWrite
+          type: staleCatalogWrite || deletedElsewhere ? 'warning' : 'error',
+          message: deletedElsewhere
+            ? err.message
+            : staleCatalogWrite
             ? 'El catálogo cambió en otra sesión. Recargá la pantalla antes de volver a guardar este mueble.'
             : businessError && err instanceof GraneteApiError
               ? err.message
@@ -683,7 +688,7 @@ export function makeCatalogStoreCtx(
     };
 
     if (!saveInFlight) {
-      const run = task();
+      const run = trackUnsavedWrite(task());
       const tracked = run.catch(() => undefined);
       saveInFlight = tracked;
       void tracked.then(() => {
@@ -692,7 +697,7 @@ export function makeCatalogStoreCtx(
       return run;
     }
 
-    const run = saveInFlight.then(task, task);
+    const run = trackUnsavedWrite(saveInFlight.then(task, task));
     const tracked = run.catch(() => undefined);
     saveInFlight = tracked;
     void tracked.then(() => {

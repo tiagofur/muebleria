@@ -26,7 +26,7 @@ export {
 export { migrateLegacyStorageKeys } from './legacyStorageKeys';
 export { GraneteApiClient, newIdempotencyKey } from './apiClient';
 export { GeneratedGraneteApiClient } from './openapi/generated/client';
-export { GraneteApiError, GraneteNetworkError, ModuleVersionUnknownError, ProjectRevisionConflictError, parseApiError } from './apiErrors';
+export { CatalogEntityDeletedError, GraneteApiError, GraneteNetworkError, ModuleVersionUnknownError, ProjectRevisionConflictError, parseApiError } from './apiErrors';
 export type * from './openapi/generated/types';
 export { parseGenerated, parseGeneratedArray } from './openapi/generated/types';
 export {

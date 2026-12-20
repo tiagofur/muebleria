@@ -364,6 +364,13 @@ export interface WorkspaceRepository {
   ): Promise<DeliveryCommitmentOutcome>;
   /** Update existing project (upsert PUT→POST fallback for other adapters). */
   saveProject(project: Project): Promise<void>;
+  /**
+   * #1847 W2/W7 (server adapters): true while a project edit has not reached
+   * the server — queued, in flight, or left behind by a transport failure.
+   */
+  hasUnsentProjectSaves?(): boolean;
+  /** #1847 W2: re-send the project edits a transport failure left pending. */
+  retryUnsentProjectSaves?(): Promise<void>;
   deleteProject(projectId: string): Promise<void>;
 
   // --- Project templates (#110 / H15) ---

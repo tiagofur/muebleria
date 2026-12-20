@@ -84,12 +84,15 @@ export function ProjectPaymentsPanel({
   const [receivedOn, setReceivedOn] = useState('');
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const recordKey = useRef<string | null>(null);
+  // #1847 W6: the key belongs to one exact payment. A retry of the same
+  // data reuses it (the server replays); changed data is a new payment and
+  // gets a new key — the server refuses a key reused with another body.
+  const recordKey = useRef<{ readonly signature: string; readonly key: string } | null>(null);
 
   const [voidTarget, setVoidTarget] = useState<string | null>(null);
   const [voidReason, setVoidReason] = useState('');
   const [voidError, setVoidError] = useState<string | null>(null);
-  const voidKey = useRef<string | null>(null);
+  const voidKey = useRef<{ readonly signature: string; readonly key: string } | null>(null);
 
   const record = useMutation({
     mutationFn: async () => {
@@ -102,21 +105,20 @@ export function ProjectPaymentsPanel({
         note,
       });
       if (!validation.ok) throw new Error(validation.message);
-      recordKey.current ??= newIntentKey();
       const value = validation.value;
-      return api.recordProjectPayment(
-        token,
-        projectId,
-        {
-          amount: value.amount,
-          currency: value.currency,
-          ...(value.paymentMethod ? { paymentMethod: value.paymentMethod as never } : {}),
-          ...(value.reference ? { reference: value.reference } : {}),
-          ...(value.note ? { note: value.note } : {}),
-          ...(receivedOn ? { receivedAt: `${receivedOn}T12:00:00Z` } : {}),
-        },
-        recordKey.current,
-      );
+      const payment = {
+        amount: value.amount,
+        currency: value.currency,
+        ...(value.paymentMethod ? { paymentMethod: value.paymentMethod as never } : {}),
+        ...(value.reference ? { reference: value.reference } : {}),
+        ...(value.note ? { note: value.note } : {}),
+        ...(receivedOn ? { receivedAt: `${receivedOn}T12:00:00Z` } : {}),
+      };
+      const signature = JSON.stringify(payment);
+      if (recordKey.current?.signature !== signature) {
+        recordKey.current = { signature, key: newIntentKey() };
+      }
+      return api.recordProjectPayment(token, projectId, payment, recordKey.current.key);
     },
     onSuccess: async () => {
       recordKey.current = null;
@@ -134,8 +136,12 @@ export function ProjectPaymentsPanel({
 
   const voidPayment = useMutation({
     mutationFn: async (paymentId: string) => {
-      voidKey.current ??= newIntentKey();
-      return api.voidProjectPayment(token, projectId, paymentId, { reason: voidReason.trim() }, voidKey.current);
+      const body = { reason: voidReason.trim() };
+      const signature = JSON.stringify([paymentId, body]);
+      if (voidKey.current?.signature !== signature) {
+        voidKey.current = { signature, key: newIntentKey() };
+      }
+      return api.voidProjectPayment(token, projectId, paymentId, body, voidKey.current.key);
     },
     onSuccess: async () => {
       voidKey.current = null;

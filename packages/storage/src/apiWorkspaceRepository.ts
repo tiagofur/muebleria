@@ -75,7 +75,7 @@ import {
 import { GraneteApiClient, newIdempotencyKey } from './apiClient';
 import type { ApiError, ProjectLifecycleEvent, RecordProjectDepositRequest } from './openapi/generated/types';
 import { parseGenerated } from './openapi/generated/types';
-import { CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
+import { CatalogEntityDeletedError, CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
 
 /**
  * #1422 slice 2 — one workshop kit template row (org-scoped, If-Match
@@ -686,10 +686,10 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       this.lastSentBody.set(bodyKey, bodyJson);
     } catch (err) {
       if (err instanceof GraneteApiError && err.status === 404) {
-        // Deleted mid-session: recreate instead of failing the whole save.
-        await this.createModuleThroughContract(token, body, mod.id);
-        this.lastSentBody.set(bodyKey, bodyJson);
-        return;
+        // #1847 W1: deleted in another session — never resurrect it.
+        this.moduleVersions.delete(mod.id);
+        this.lastSentBody.delete(bodyKey);
+        throw new CatalogEntityDeletedError('modules', mod.id);
       }
       throw err;
     }
@@ -775,10 +775,10 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       this.lastSentBody.set(bodyKey, bodyJson);
     } catch (err) {
       if (err instanceof GraneteApiError && err.status === 404) {
-        // Deleted mid-session: recreate instead of failing the whole save.
-        await this.createHardwareThroughContract(token, body, h.id);
-        this.lastSentBody.set(bodyKey, bodyJson);
-        return;
+        // #1847 W1: deleted in another session — never resurrect it.
+        this.hardwareVersions.delete(h.id);
+        this.lastSentBody.delete(bodyKey);
+        throw new CatalogEntityDeletedError('hardware', h.id);
       }
       throw err;
     }
@@ -894,9 +894,10 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     });
     if (!res.ok) {
       if (res.status === 404) {
-        // Deleted mid-session: recreate instead of failing the whole save.
-        await this.createThroughApi(collection, body, family, id);
-        return;
+        // #1847 W1: deleted in another session — never resurrect it.
+        this.entityVersions.delete(key);
+        this.lastSentBody.delete(key);
+        throw new CatalogEntityDeletedError(family, id);
       }
       if (res.status === 412 || res.status === 409 || res.status >= 400) {
         const payload = (await res.json().catch(() => null)) as
@@ -945,35 +946,37 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     pathCollection: string,
     body: Record<string, unknown>,
   ): Promise<void> {
-    let res: Response | null = null;
+    let res: Response;
     try {
       res = await this.fetch(`${this.baseUrl}${pathById}`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify(body),
       });
-    } catch {
-      res = null;
+    } catch (err) {
+      // #1847 W2: a transport failure says nothing about existence — never
+      // answer it with a POST. The caller learns the write did not land.
+      if (err instanceof TypeError) throw new GraneteNetworkError(err);
+      throw err;
     }
 
-    if (res?.ok) return;
+    if (res.ok) return;
 
-    const putBody = res ? await res.text().catch(() => '') : '';
-    if (res && isConflict(res.status, putBody)) {
+    const putBody = await res.text().catch(() => '');
+    if (isConflict(res.status, putBody)) {
       const msg = `API upsert conflict ${pathById}: el código ya existe en el servidor`;
       console.error(msg);
       throw new Error(msg);
     }
 
     const missing =
-      !res ||
       res.status === 404 ||
       res.status === 405 ||
       // Legacy Go handlers returned 500 "no rows" before not-found mapping.
       (res.status === 500 && /not found|no rows/i.test(putBody));
 
     if (!missing) {
-      const msg = `API upsert failed ${pathById}: ${res?.status} ${putBody}`;
+      const msg = `API upsert failed ${pathById}: ${res.status} ${putBody}`;
       console.error(msg);
       // Must throw so saveCatalog rejects and the shell toasts — silent
       // return left materials looking saved in UI until refresh (e.g. new
@@ -1845,39 +1848,63 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     const expected = this.projectRevisions.get(projectId);
     if (expected !== undefined) body.expected_aggregate_revision = expected;
 
-    let res: Response | null = null;
+    let res: Response;
     try {
       res = await this.fetch(`${this.baseUrl}/projects/${projectId}`, {
         method: 'PUT',
         headers: this.getHeaders(),
         body: JSON.stringify(body),
       });
-    } catch {
-      res = null;
+    } catch (err) {
+      // #1847 W2: the PUT never reached the server. The project stays
+      // pending (unless a newer edit already queued, which contains this
+      // one) and is never answered with a POST: a transport failure says
+      // nothing about whether the project exists.
+      if (!this.pendingProjectSaves.has(projectId)) this.pendingProjectSaves.set(projectId, project);
+      if (err instanceof TypeError) throw new GraneteNetworkError(err);
+      throw err;
     }
-    if (res?.ok) {
+    if (res.ok) {
       const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
       if (raw) this.rememberProjectRevision(raw);
       return;
     }
-    if (res?.status === 412) {
+    if (res.status === 412) {
       // Edits queued behind this one were built on the same stale copy.
       this.pendingProjectSaves.delete(projectId);
       throw new ProjectRevisionConflictError(projectId);
     }
-    const putBody = res ? await res.text().catch(() => '') : '';
+    const putBody = await res.text().catch(() => '');
     const missing =
-      !res ||
       res.status === 404 ||
       res.status === 405 ||
       (res.status === 500 && /not found|no rows/i.test(putBody));
     if (!missing) {
-      const msg = `API upsert failed /projects/${projectId}: ${res?.status} ${putBody}`;
+      const msg = `API upsert failed /projects/${projectId}: ${res.status} ${putBody}`;
       console.error(msg);
       throw new Error(msg);
     }
     // Not on the server yet: create it (the response carries revision 1).
     await this.createProject(project);
+  }
+
+  /**
+   * #1847 W2/W7: projects whose last edit has not reached the server
+   * (queued, in flight, or left behind by a transport failure).
+   */
+  hasUnsentProjectSaves(): boolean {
+    return this.pendingProjectSaves.size > 0;
+  }
+
+  /** #1847 W2: re-send every project a transport failure left pending. */
+  async retryUnsentProjectSaves(): Promise<void> {
+    const ids = [...this.pendingProjectSaves.keys()];
+    await Promise.allSettled(
+      ids.map((id) => {
+        const project = this.pendingProjectSaves.get(id);
+        return project ? this.saveProject(project) : Promise.resolve();
+      }),
+    );
   }
 
   async deleteProject(projectId: string): Promise<void> {

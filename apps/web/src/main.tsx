@@ -18,6 +18,7 @@ import { App } from './App';
 import { ServerStateProvider } from './app/providers/ServerStateProvider';
 import { installAuth401Interceptor } from './auth401';
 import { installCrossTabRefresh } from './crossTabSync';
+import { installUnloadGuard, registerUnsavedProbe } from './unsavedWork';
 import { tenantTransition } from './shared/query/tenantTransition';
 import { useWorkspaceStore } from './stores/workspaceStore';
 import { clearCredential, getAccessToken } from './webAuthRuntime';
@@ -61,6 +62,21 @@ installCrossTabRefresh(async () => {
   if (after.session === 'auth' && after.workspaceLoadError) {
     throw new Error(after.workspaceLoadError);
   }
+});
+
+// #1847 W7: avisar antes de cerrar mientras un cambio no llegó al servidor.
+// W2: un corte de red deja la obra pendiente; al volver la conexión se reenvía.
+const unsentProjectSaves = () => {
+  const ws = useWorkspaceStore.getState();
+  if (ws.session !== 'auth') return false;
+  return ws.getRepository().hasUnsentProjectSaves?.() ?? false;
+};
+registerUnsavedProbe(unsentProjectSaves);
+installUnloadGuard();
+window.addEventListener('online', () => {
+  const ws = useWorkspaceStore.getState();
+  if (ws.session !== 'auth') return;
+  void ws.getRepository().retryUnsentProjectSaves?.();
 });
 
 // Hook SOLO para el browser gate (#460 SEC-4B proof §58): expone el refresh
