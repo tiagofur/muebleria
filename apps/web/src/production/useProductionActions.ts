@@ -75,7 +75,7 @@ export function useProductionActions({
           .setProjectItemFloorStatus(projectId, itemId, target)
           .then((res) => {
             if (res.floorStatus === target) {
-              setItemFloorStatus(projectId, itemId, target);
+              projectActions.applyServerItemFloorStatus(projectId, itemId, target);
             }
           })
           .catch((err) => {
@@ -91,7 +91,7 @@ export function useProductionActions({
         setItemFloorStatus(projectId, itemId, target);
       }
     },
-    [getRepository, setItemFloorStatus, toast, actorRole],
+    [getRepository, setItemFloorStatus, projectActions, toast, actorRole],
   );
 
   // #301 — physical advances: piece operations and unit transitions go
@@ -104,8 +104,10 @@ export function useProductionActions({
       if (repo.advancePartOperation) {
         void repo
           .advancePartOperation(projectId, partId, { advance: true, source: 'manual' })
-          .then(() => {
-            projectActions.advancePartInstanceLocal(projectId, partId);
+          .then((result) => {
+            // #1846 W5: the server persisted the advance; mirror its answer
+            // without re-saving the whole project.
+            projectActions.applyServerPart(projectId, result.part);
           })
           .catch((err) => {
             toast({
@@ -129,8 +131,8 @@ export function useProductionActions({
       if (repo.advanceModuleUnit) {
         void repo
           .advanceModuleUnit(projectId, unitId, { advance: true, source: 'manual' })
-          .then(() => {
-            projectActions.advanceModuleUnitLocal(projectId, unitId);
+          .then((result) => {
+            projectActions.applyServerModuleUnit(projectId, result.unit);
           })
           .catch((err) => {
             toast({
@@ -198,7 +200,7 @@ export function useProductionActions({
               .then((result) => {
                 if (!isCurrent()) return;
                 if (result.canonicalParts && result.canonicalUnits) {
-                  projectActions.setPartExecutions(
+                  projectActions.applyServerPartExecutions(
                     projectId,
                     [...result.canonicalParts],
                     [...result.canonicalUnits],
@@ -240,7 +242,7 @@ export function useProductionActions({
             .generatePartExecutions(projectId, { partInstances: parts, moduleUnits: units })
             .then(() => {
               if (!isCurrent()) return;
-              projectActions.setPartExecutions(projectId, parts, units);
+              projectActions.applyServerPartExecutions(projectId, parts, units);
             })
             .catch((err) => {
               if (!isCurrent()) return;

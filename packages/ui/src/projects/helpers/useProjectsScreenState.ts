@@ -559,10 +559,10 @@ export function useProjectsScreenState({
   };
 
   const handleDelete = (id: string) => {
+    // #1846 W3: the project stays selected until the server confirms the
+    // deletion — the shell leaves the detail on success; a refusal keeps the
+    // user on the project with the server's reason.
     onDelete(id);
-    if (selectedId === id) {
-      selectProject(null);
-    }
     setConfirmDelete(false);
   };
 
