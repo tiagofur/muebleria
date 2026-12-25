@@ -84,9 +84,11 @@ module Granete
         # server publishes a missing or unknown transform contract; there is
         # deliberately no AABB/slot fallback. nil = this provider cannot
         # resolve layouts (generic authoring path).
-        def resolved_native_layout(definition_id, parameters = {}, choices = {}, _design_id = nil)
-          # _design_id: the design context exists only on the authoring
-          # channel (#1264); this static/GET channel stays definition-scoped.
+        def resolved_native_layout(definition_id, parameters = {}, choices = {}, _design_id = nil, # rubocop:disable Metrics/ParameterLists
+                                   _furniture_instance_id = nil)
+          # _design_id/_furniture_instance_id: that context exists only on the
+          # authoring channel (#1264/#1536); this static/GET channel stays
+          # definition-scoped.
           body = resolved_layout(definition_id, parameters, choices)
           body && LayoutContract.parse!(body)
         end
@@ -268,6 +270,19 @@ module Granete
             super(definition_id, parameters, choices)
         end
 
+        # #1861 — the same minimal resolve with its whole accepted result: the
+        # normalized snapshot carries the complete manual hardware set the
+        # layout projection may omit. nil = cannot author right now.
+        def authoring_base(definition_id, parameters, choices, design_id = nil, furniture_instance_id = nil)
+          return nil unless @transport&.configured? && @auth_provider&.configured?
+
+          revision = catalog_revision
+          return nil if revision.nil?
+
+          submit_minimal_authoring_resolve(definition_id, parameters, choices, revision, design_id,
+                                           furniture_instance_id)
+        end
+
         private
 
         # A CATALOG_REVISION_STALE rejection refetches the workshop catalog
@@ -277,13 +292,7 @@ module Granete
         # lane, the fields travel together by contract.)
         def authoring_resolved_layout(definition_id, parameters = {}, choices = {}, design_id = nil, # rubocop:disable Metrics/ParameterLists
                                       furniture_instance_id = nil)
-          return nil unless @transport&.configured? && @auth_provider&.configured?
-
-          revision = catalog_revision
-          return nil if revision.nil?
-
-          submit_minimal_authoring_resolve(definition_id, parameters, choices, revision, design_id,
-                                           furniture_instance_id)&.layout
+          authoring_base(definition_id, parameters, choices, design_id, furniture_instance_id)&.layout
         end
 
         def submit_minimal_authoring_resolve(definition_id, parameters, choices, revision, design_id = nil,

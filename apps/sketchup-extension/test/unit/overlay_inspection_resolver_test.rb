@@ -50,6 +50,30 @@ class OverlayInspectionResolverTest < Minitest::Test
     assert(furniture['components'].all? { |component| component.key?('componentInstanceId') })
   end
 
+  # #1861: what is inspected (and what the publication gate trusts) is the
+  # furniture as edited, in its own design.
+  def test_request_inspects_the_edited_furniture_in_its_design
+    store = Granete::SketchUpExtension::Metadata::Store.new(@model)
+    metadata = store.read(@root)
+    metadata['authoringEdits'] =
+      { 'components' => {}, 'hardware' => { 'hp-hinge-01' => { 'offsetMm' => [22.0, 333.0] } } }
+    store.write(@root, metadata)
+    connection = Granete::SketchUpExtension::Connection::ModelBinding
+    connection::Store.new(@model).write!(connection::Binding.new(
+                                           project_id: '11111111-1111-4111-8111-111111111111',
+                                           design_id: '22222222-2222-4222-8222-222222222222',
+                                           base_revision_id: '33333333-3333-4333-8333-333333333333'
+                                         ))
+
+    @resolver.resolve(furniture_entity: @root, model: @model)
+    furniture = @provider.requests.last['furniture']
+
+    hinge = furniture['hardwarePlacements'].find { |entry| entry['hardwarePlacementId'] == 'hp-hinge-01' }
+    assert_equal [22.0, 333.0], hinge['offsetMm']
+    assert_equal ['22222222-2222-4222-8222-222222222222', OverlayFixture::FURNITURE_INSTANCE_ID],
+                 furniture.values_at('designId', 'furnitureInstanceId')
+  end
+
   def test_derived_placements_are_never_echoed_as_manual_intent
     @resolver.resolve(furniture_entity: @root, model: @model)
     furniture = @provider.requests.last['furniture']

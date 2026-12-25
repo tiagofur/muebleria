@@ -34,6 +34,54 @@ module Granete
                                                    parameters || {}, material_choices || {},
                                                    resolved_design_id)
         end
+
+        # #1861: every edit of an EXISTING furniture resolves through this
+        # target — its own metadata carries the identity (its grip, #1532)
+        # and the edits made inside it.
+        def furniture_authoring
+          @furniture_authoring ||= Library::FurnitureAuthoring.new(catalog_provider: @catalog_provider)
+        end
+
+        def furniture_authoring_target(entity, definition, parameters, material_choices, design_id = :binding)
+          metadata = @metadata_store_factory.call(active_model).read(entity)
+          furniture_authoring.target(
+            definition: definition, parameters: parameters, material_choices: material_choices,
+            metadata: metadata, design_id: design_id == :binding ? authoring_design_id : design_id
+          )
+        end
+
+        # Resolves the furniture as it stands with these parameters/materials.
+        # Returns [result, edits to persist], or nil when this catalog cannot
+        # resolve a composition. Relationships are not echoed: the server
+        # derives them again for the new values (a stale station count would
+        # win as authored).
+        def resolve_furniture_composition(target, request_context)
+          base = furniture_authoring.base(target)
+          return nil if base.nil?
+
+          if Library::AuthoringEdits.empty?(target.edits)
+            snapshot = base.relationships && { 'relationships' => base.relationships }
+            return [Host::LayoutResolveResult.new(
+              layout: base.layout, message_id: request_context[:message_id],
+              idempotency_key: request_context[:idempotency_key], normalized_snapshot: snapshot
+            ), target.edits]
+          end
+
+          composition = Library::AuthoringEdits.compose(base, target.edits, target.definition)
+          [submit_furniture_composition(target, composition, request_context, relationships: nil),
+           composition.edits]
+        end
+
+        def submit_furniture_composition(target, composition, request_context, **overrides)
+          result = furniture_authoring.submit(
+            furniture_authoring.furniture_request(target, composition, **overrides),
+            message_id: request_context[:message_id] || "msg-#{SecureRandom.hex(4)}",
+            idempotency_key: request_context[:idempotency_key] || "idemp-#{SecureRandom.hex(4)}"
+          )
+          return result if result
+
+          raise Library::AuthoringResolveError, 'No se pudo resolver la autoría en el servidor autoritativo'
+        end
       end
     end
   end

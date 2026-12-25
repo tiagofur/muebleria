@@ -655,9 +655,10 @@ module Granete
             return resolved unless resolved.is_a?(Array)
 
             definition, params, choices, = resolved
+            unit_id = unit['unit'].id
             layout = WorkingCopyMerger.resolve_layout(@catalog_provider, definition, params, choices,
-                                                      context['binding']&.design_id)
-            { 'ok' => true, 'code' => 'preview_ready', 'instanceId' => unit['unit'].id,
+                                                      context['binding'].design_id, unit_id)
+            { 'ok' => true, 'code' => 'preview_ready', 'instanceId' => unit_id,
               'definition' => definition, 'parameters' => params,
               'material_choices' => choices, 'layout' => layout,
               'layout_signature' => PlacementGuards.layout_signature(layout) }
@@ -1004,7 +1005,7 @@ module Granete
 
             params, choices, modes = inputs
             layout = WorkingCopyMerger.resolve_layout(@catalog_provider, definition, params, choices,
-                                                      binding.design_id)
+                                                      binding.design_id, instance.id)
             signature_mismatch = composition_mismatch(expected_layout_signature, layout)
             return signature_mismatch if signature_mismatch
 

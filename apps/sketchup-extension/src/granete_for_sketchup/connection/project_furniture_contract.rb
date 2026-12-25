@@ -779,11 +779,15 @@ module Granete
             parameters
           end
 
-          def resolve_layout(catalog_provider, definition, parameters, material_choices = {}, design_id = nil)
+          # furniture_instance_id: an existing unit resolves with its OWN grip
+          # (#1532); without it the server uses the design's first furniture.
+          def resolve_layout(catalog_provider, definition, parameters, material_choices = {}, design_id = nil,
+                             furniture_instance_id = nil)
             return nil unless catalog_provider.respond_to?(:resolved_native_layout)
 
             catalog_provider.resolved_native_layout(
-              definition['furniture_definition_id'], parameters, material_choices || {}, design_id
+              definition['furniture_definition_id'], parameters, material_choices || {},
+              *(design_id ? [design_id, furniture_instance_id].compact : [])
             )
           rescue Library::LayoutResolutionError => e
             raise PlacementResolutionError,

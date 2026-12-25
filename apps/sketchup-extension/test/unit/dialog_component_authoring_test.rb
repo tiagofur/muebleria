@@ -53,8 +53,16 @@ class DialogComponentAuthoringTest < Minitest::Test
       super
     end
 
-    def resolved_layout(_definition_id, _parameters = {}, _choices = {})
-      base_layout_body
+    # Like the server: shelfCount expands the default shelves.
+    def resolved_layout(_definition_id, parameters = {}, _choices = {})
+      body = base_layout_body
+      count = (parameters || {}).fetch('shelfCount', 1).to_i
+      shelf = body['components'].find { |c| c['componentDefinitionId'] == 'mod-comp-shelf' }
+      body['components'].delete(shelf)
+      body['components'] += Array.new(count) do |index|
+        shelf.merge('componentInstanceId' => format('shelf-%02d', index + 1))
+      end
+      body
     end
 
     def resolve_authoring(request_payload)
@@ -348,7 +356,7 @@ class DialogComponentAuthoringTest < Minitest::Test
 
     def board_for(component, base)
       translation = component['transform'] ? component['transform']['translationMm'] : nil
-      local = translation || (base ? base['transform']['translationMm'] : [18, 18, 150])
+      local = translation || (base ? base['localTransform']['translationMm'] : [18, 18, 150])
       {
         'componentInstanceId' => component['componentInstanceId'],
         'componentDefinitionId' => component['componentDefinitionId'],
@@ -531,13 +539,13 @@ class DialogComponentAuthoringTest < Minitest::Test
     assert_equal [18, 18, 520], meta.dig('intent', 'assemblyTranslationMm')
     refute_nil child_by_component_id(furniture, 'door-01'), 'door must remain'
 
-    # #414 negative proof: echoes and persisted poses carry the
-    # AUTHORITATIVE localTransform translation — never the AABB min corner.
+    # #1861: only the edited occurrence authors a pose. A part nobody moved
+    # is always re-resolved, never re-sent stale.
     echoed_door = request['components'].find { |c| c['componentInstanceId'] == 'door-01' }
-    assert_equal [2.0, 560.0, 2.0], echoed_door['transform']['translationMm'],
-                 'the authoring echo uses localTransform.translationMm'
-    refute_equal [2.0, 44.0, 2.0], echoed_door['transform']['translationMm'],
-                 'the AABB min never becomes authoring truth'
+    refute echoed_door.key?('transform'), 'an unedited part never authors its pose'
+
+    # #414 negative proof: persisted poses carry the AUTHORITATIVE
+    # localTransform translation — never the AABB min corner.
     door_meta = @store.read(child_by_component_id(furniture, 'door-01'))
     assert_equal [2.0, 560.0, 2.0], door_meta.dig('intent', 'assemblyTranslationMm'),
                  'the persisted pose is the authoritative localTransform translation'
@@ -545,6 +553,154 @@ class DialogComponentAuthoringTest < Minitest::Test
 
     assert_equal [rebuilt_shelf], @model.selection.to_a,
                  'selection must restore to the exact occurrence by identity'
+  end
+
+  # --- #1861: edits accumulate -------------------------------------------
+
+  def shelf_z(furniture, component_id = 'shelf-01')
+    @store.read(child_by_component_id(furniture, component_id)).dig('intent', 'assemblyTranslationMm', 2)
+  end
+
+  def run_component(dialog, mutation, payload, component_id: 'shelf-01', message_id: "#{mutation}-n")
+    command = component_command(mutation, payload, component_id: component_id).merge('messageId' => message_id)
+    script = submit_component_command(dialog, command)
+    assert_includes script, '"outcome":"committed"'
+    @catalog.last_authoring_request['furniture']
+  end
+
+  def update_parameters(dialog, parameters)
+    dialog.callbacks.fetch('update_furniture').call(
+      nil, 'instanceId' => @instance_ref, 'definitionId' => 'kitchen-base-standard', 'parameters' => parameters
+    )
+  end
+
+  def added_ids(furniture)
+    child_ids(furniture).select { |id| id.start_with?('ci-') }
+  end
+
+  def test_dimension_edit_keeps_the_moved_shelf
+    furniture = place_canonical_cabinet('inst-keep-dim')
+    dialog = @controller.show
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
+
+    update_parameters(dialog, 'widthMm' => 700, 'shelfCount' => 1)
+
+    assert_equal 520.0, shelf_z(furniture)
+    assert_equal 700, @store.read(furniture).dig('intent', 'parameters', 'widthMm')
+    refute @catalog.last_authoring_request['furniture'].key?('relationships'),
+           'new values re-derive the relationships: a stale set would win as authored'
+  end
+
+  def test_adding_a_shelf_keeps_the_moved_one_and_the_new_one_stays_editable
+    furniture = place_canonical_cabinet('inst-keep-add')
+    dialog = @controller.show
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] }, message_id: 'm1')
+    run_component(dialog, 'add_component', { 'translationMm' => [18, 18, 420] }, message_id: 'm2')
+    first = added_ids(furniture).first
+    assert_equal 520.0, shelf_z(furniture)
+
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 300] },
+                  component_id: first, message_id: 'm3')
+    run_component(dialog, 'add_component', { 'translationMm' => [18, 18, 640] }, message_id: 'm4')
+
+    assert_equal 2, added_ids(furniture).length, 'a second added shelf never replaces the first'
+    assert_equal [300.0, 520.0, 640.0], (added_ids(furniture) + ['shelf-01']).map { |id| shelf_z(furniture, id) }.sort
+
+    run_component(dialog, 'remove_component', {}, component_id: first, message_id: 'm5')
+    assert_equal [520.0, 640.0], (added_ids(furniture) + ['shelf-01']).map { |id| shelf_z(furniture, id) }.sort
+  end
+
+  def test_removing_a_shelf_survives_later_edits
+    furniture = place_canonical_cabinet('inst-keep-remove')
+    dialog = @controller.show
+    run_component(dialog, 'add_component', { 'translationMm' => [18, 18, 420] }, message_id: 'm1')
+    added = added_ids(furniture).first
+    run_component(dialog, 'remove_component', {}, component_id: 'shelf-01', message_id: 'm2')
+    update_parameters(dialog, 'widthMm' => 650, 'shelfCount' => 1)
+
+    refute_includes child_ids(furniture), 'shelf-01'
+    assert_equal 420.0, shelf_z(furniture, added)
+  end
+
+  def test_changing_the_shelf_count_keeps_the_positioned_ones
+    furniture = place_canonical_cabinet('inst-keep-count')
+    dialog = @controller.show
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
+
+    update_parameters(dialog, 'widthMm' => 600, 'shelfCount' => 2)
+    assert_equal %w[shelf-01 shelf-02], child_ids(furniture).grep(/shelf/).sort
+    assert_equal 520.0, shelf_z(furniture)
+
+    update_parameters(dialog, 'widthMm' => 600, 'shelfCount' => 1)
+    assert_equal ['shelf-01'], child_ids(furniture).grep(/shelf/)
+    assert_equal 520.0, shelf_z(furniture)
+  end
+
+  def test_server_settled_identity_is_the_one_remembered
+    @catalog.rename_proposed_ids = true
+    furniture = place_canonical_cabinet('inst-keep-rename')
+    dialog = @controller.show
+    run_component(dialog, 'add_component', { 'translationMm' => [18, 18, 420] })
+    update_parameters(dialog, 'widthMm' => 650, 'shelfCount' => 2)
+
+    assert_equal 420.0, shelf_z(furniture, 'shelf-accepted-01')
+  end
+
+  # A new opening/grip redraws the placed furniture: what was edited inside
+  # it stays.
+  def test_opening_convergence_keeps_the_edits
+    furniture = place_canonical_cabinet('inst-keep-opening')
+    dialog = @controller.show
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
+
+    command = @controller.send(:design_opening_rebuild_command, furniture,
+                               @catalog.find_definition('kitchen-base-standard'), nil)
+    outcome = @controller.send(:mutation_coordinator).execute_batch([command])
+
+    assert outcome.committed?, outcome.reason
+    assert_equal 520.0, shelf_z(furniture)
+    refute_nil @store.read(furniture)['authoringEdits']
+  end
+
+  # The furniture resolves with ITS grip and opening (#1264/#1532), whatever
+  # is being edited.
+  def test_every_edit_resolves_in_the_design_and_identity_of_the_furniture
+    furniture = place_canonical_cabinet('fi-0001')
+    metadata = @store.read(furniture)
+    metadata['identity']['furnitureInstanceId'] = 'fi-0001'
+    @store.write(furniture, metadata)
+    connection = Granete::SketchUpExtension::Connection::ModelBinding
+    connection::Store.new(@model).write!(connection::Binding.new(
+                                           project_id: '11111111-1111-4111-8111-111111111111',
+                                           design_id: '22222222-2222-4222-8222-222222222222',
+                                           base_revision_id: '33333333-3333-4333-8333-333333333333'
+                                         ))
+    calls = []
+    @catalog.define_singleton_method(:resolved_native_layout) do |*args|
+      calls << args[3..]
+      super(*args)
+    end
+    dialog = @controller.show
+
+    request = run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
+    assert_equal %w[22222222-2222-4222-8222-222222222222 fi-0001],
+                 request.values_at('designId', 'furnitureInstanceId')
+    update_parameters(dialog, 'widthMm' => 700, 'shelfCount' => 1)
+    assert_equal %w[22222222-2222-4222-8222-222222222222 fi-0001],
+                 @catalog.last_authoring_request['furniture'].values_at('designId', 'furnitureInstanceId')
+    assert_equal [%w[22222222-2222-4222-8222-222222222222 fi-0001]], calls.uniq
+  end
+
+  def test_rejected_edit_leaves_the_remembered_set_untouched
+    furniture = place_canonical_cabinet('inst-keep-reject')
+    dialog = @controller.show
+    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
+    before = @store.read(furniture)
+
+    script = submit_component_command(dialog, component_command('move_component', { 'translationMm' => [18, 18, 9999] })
+                                                .merge('messageId' => 'bad'))
+    assert_includes script, '"outcome":"rejected"'
+    assert_equal before, @store.read(furniture)
   end
 
   def test_move_structural_part_is_rejected_without_mutation

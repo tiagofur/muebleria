@@ -173,19 +173,21 @@ module Granete
           # the working-copy sync emits the full-parity statement.
           raw_modes = payload['materialChoiceModes'] || payload[:materialChoiceModes]
           modes = raw_modes.is_a?(Hash) ? raw_modes : nil
+          accepted = {}
           Host::MutationCommand.new(
             name: 'update_furniture',
             operation_name: "Editar Mueble #{context.definition['name']}",
             semantic_target: context.target,
             build_furniture_request: nil,
             resolve: lambda { |ctx|
-              resolve_update_result(context.definition, params, choices, ctx)
+              resolve_update_result(context.entity, context.definition, params, choices, ctx, accepted)
             },
             context_valid: -> { update_context_valid?(context.entity, context.target) },
             apply: lambda { |result, host_context|
               apply_update_result(host_context, context.entity, context.definition, params, choices,
                                   result, material_choice_modes: modes,
-                                          removed_material_choices: removed_roles)
+                                          removed_material_choices: removed_roles,
+                                          authoring_edits: accepted[:edits])
             }
           )
         end
@@ -229,18 +231,20 @@ module Granete
           target.reject { |_key, value| value.to_s.strip.empty? }
         end
 
-        def resolve_update_result(definition, params, choices, request_context)
-          layout = resolve_layout_for(definition, params, choices)
-          Host::LayoutResolveResult.new(
-            layout: layout,
+        def resolve_update_result(entity, definition, params, choices, request_context, accepted)
+          target = furniture_authoring_target(entity, definition, params, choices)
+          result, accepted[:edits] = resolve_furniture_composition(target, request_context)
+          result || Host::LayoutResolveResult.new(
+            layout: nil,
             message_id: request_context[:message_id],
             idempotency_key: request_context[:idempotency_key],
-            resolve_kind: layout ? 'native_layout' : 'generic_preview'
+            resolve_kind: 'generic_preview'
           )
         end
 
         def apply_update_result(_host_context, entity, definition, params, choices, result,
-                                material_choice_modes: nil, removed_material_choices: nil)
+                                material_choice_modes: nil, removed_material_choices: nil,
+                                authoring_edits: nil)
           model = entity.respond_to?(:model) && entity.model ? entity.model : active_model
           relationships = result.normalized_snapshot.is_a?(Hash) ? result.normalized_snapshot['relationships'] : nil
           # The server-normalized echo is the authoritative parameter intent
@@ -257,7 +261,7 @@ module Granete
             resolved_layout: result.layout, material_choices: choices,
             material_choice_modes: material_choice_modes,
             removed_material_choices: removed_material_choices,
-            transaction: false, relationships: relationships
+            transaction: false, relationships: relationships, authoring_edits: authoring_edits
           )
           return outcome if outcome['success'] == true
 
@@ -335,6 +339,7 @@ module Granete
           choices = merged_material_choices(entity, furniture_meta)
           new_offset = payload['offsetMm']
 
+          accepted = {}
           Host::MutationCommand.new(
             name: 'update_hardware_placement',
             operation_name: "Editar Colocación de Herraje #{hw_placement_id}",
@@ -342,11 +347,12 @@ module Granete
             build_furniture_request: nil,
             resolve: lambda { |ctx|
               resolve_hardware_mutation(entity, definition, params, choices, target,
-                                        ctx: ctx, new_offset: new_offset)
+                                        ctx: ctx, accepted: accepted, new_offset: new_offset)
             },
             context_valid: -> { update_context_valid?(entity, target) },
             apply: lambda { |result, host_context|
-              apply_update_result(host_context, entity, definition, params, choices, result)
+              apply_update_result(host_context, entity, definition, params, choices, result,
+                                  authoring_edits: accepted[:edits])
             }
           )
         end
@@ -372,6 +378,7 @@ module Granete
           choices = merged_material_choices(entity, furniture_meta)
           target_hw_id = payload['targetHardwareDefinitionId'] || payload['hardwareDefinitionId']
 
+          accepted = {}
           Host::MutationCommand.new(
             name: 'substitute_hardware',
             operation_name: "Sustituir Herraje #{hw_placement_id}",
@@ -379,11 +386,12 @@ module Granete
             build_furniture_request: nil,
             resolve: lambda { |ctx|
               resolve_hardware_mutation(entity, definition, params, choices, target,
-                                        ctx: ctx, target_hardware_id: target_hw_id)
+                                        ctx: ctx, accepted: accepted, target_hardware_id: target_hw_id)
             },
             context_valid: -> { update_context_valid?(entity, target) },
             apply: lambda { |result, host_context|
-              apply_update_result(host_context, entity, definition, params, choices, result)
+              apply_update_result(host_context, entity, definition, params, choices, result,
+                                  authoring_edits: accepted[:edits])
             }
           )
         end
@@ -419,97 +427,52 @@ module Granete
           raise Library::AuthoringResolveError.new(issue.message, issues: [issue]) if issue
         end
 
-        def layout_components(layout)
-          layout.boards.map do |b|
-            {
-              'componentInstanceId' => b.component_instance_id,
-              'componentDefinitionId' => b.component_definition_id,
-              'role' => b.role
-            }
-          end
-        end
-
-        def current_catalog_revision
-          if @catalog_provider.respond_to?(:catalog_revision) && @catalog_provider.catalog_revision
-            @catalog_provider.catalog_revision
-          else
-            'workshop-current'
-          end
-        end
-
-        def persisted_furniture_relationships(entity)
-          store = @metadata_store_factory.call(active_model)
-          furniture_meta = store.read(entity)
-          furniture_meta.is_a?(Hash) ? furniture_meta['relationships'] : nil
-        end
-
-        def build_hardware_mutation_request(definition, params, choices, base_layout,
-                                            hardware_placements, relationships, components: nil)
-          req = {
-            'furnitureDefinitionId' => definition['furniture_definition_id'] || definition['id'],
-            'catalogRevision' => current_catalog_revision,
-            'parameters' => params || {},
-            'materialChoices' => choices || {},
-            'components' => components || layout_components(base_layout),
-            'hardwarePlacements' => hardware_placements
-          }
-          req['relationships'] = relationships if relationships.is_a?(Array) && !relationships.empty?
-          req
-        end
-
         def resolve_hardware_mutation(entity, definition, params, choices, target,
-                                      ctx:, new_offset: nil, target_hardware_id: nil)
+                                      ctx:, accepted:, new_offset: nil, target_hardware_id: nil)
           guard_against_derived_hardware_edit!(entity, target)
 
-          base_layout = resolve_layout_for(definition, params, choices)
-          raise Library::AuthoringResolveError, 'No se pudo resolver el layout del mueble' if base_layout.nil?
+          furniture = furniture_authoring_target(entity, definition, params, choices)
+          base = furniture_authoring.base(furniture)
+          raise Library::AuthoringResolveError, 'No se pudo resolver el layout del mueble' if base.nil?
 
-          relationships = persisted_furniture_relationships(entity)
-          hardware_placements = build_hardware_authoring_intents(
-            base_layout, target['hardwarePlacementId'], new_offset, target_hardware_id
-          )
-          furniture_req = build_hardware_mutation_request(
-            definition, params, choices, base_layout, hardware_placements, relationships
-          )
+          current = Library::AuthoringEdits.compose(base, furniture.edits, definition)
+          placement_id = target['hardwarePlacementId']
+          placement = current.hardware_placements.find { |entry| entry['hardwarePlacementId'] == placement_id }
+          raise non_editable_hardware_error(base, placement_id) if placement.nil?
 
-          req_payload = Library::AuthoringResolveRequest.build_request(
-            message_id: ctx[:message_id] || "msg-#{SecureRandom.hex(4)}",
-            idempotency_key: ctx[:idempotency_key] || "idemp-#{SecureRandom.hex(4)}",
-            furniture: furniture_req
-          )
-
-          result = @catalog_provider.resolve_authoring(req_payload) if @catalog_provider.respond_to?(:resolve_authoring)
-          if result.nil?
-            raise Library::AuthoringResolveError, 'No se pudo resolver la autoría en el servidor autoritativo'
-          end
-
-          result
+          override = {}
+          override['catalogHardwareId'] = target_hardware_id if target_hardware_id
+          override['offsetMm'] = next_hardware_offset(placement, new_offset) unless new_offset.nil?
+          accepted[:edits] = Library::AuthoringEdits.with_hardware_override(current.edits, placement_id, override)
+          composition = Library::AuthoringEdits.compose(base, accepted[:edits], definition)
+          # Relationship topology is Granete's: the last ACCEPTED set is
+          # echoed verbatim.
+          submit_furniture_composition(furniture, composition, ctx)
         end
 
+        # Derived placements are not part of the editable set; anything else
+        # is not in this furniture at all.
+        def non_editable_hardware_error(base, placement_id)
+          derived = base.layout.hardware.any? do |entry|
+            entry.placement_id == placement_id && entry.placement_kind == 'derived'
+          end
+          code, message =
+            if derived
+              ['HARDWARE_DERIVED_EDIT',
+               'Los herrajes derivados se calculan por regla de ingeniería y no admiten edición manual']
+            else
+              ['HARDWARE_PLACEMENT_INVALID',
+               "La colocación de herraje #{placement_id} no forma parte de la composición del mueble"]
+            end
+          issue = Library::AuthoringResolveIssue.new('code' => code, 'severity' => 'error', 'message' => message)
+          Library::AuthoringResolveError.new(message, issues: [issue])
+        end
+
+        # A single number edits the second axis and keeps the first.
         def next_hardware_offset(placement, new_offset)
-          return placement.offset_mm || [0.0, 0.0] if new_offset.nil?
           return [new_offset[0].to_f, (new_offset[1] || new_offset[0]).to_f] if new_offset.is_a?(Array)
 
-          base_x = placement.offset_mm ? placement.offset_mm[0].to_f : 0.0
-          [base_x, new_offset.to_f]
-        end
-
-        def build_hardware_authoring_intents(base_layout, target_placement_id, new_offset, target_hardware_id)
-          base_layout.hardware.filter_map do |hp|
-            is_target = hp.placement_id == target_placement_id
-            next if hp.placement_kind == 'derived' && !is_target
-
-            next_hw_id = is_target && target_hardware_id ? target_hardware_id : hp.hardware_id
-            offset = is_target ? next_hardware_offset(hp, new_offset) : (hp.offset_mm || [0.0, 0.0])
-            {
-              'hardwarePlacementId' => hp.placement_id,
-              'placementKind' => hp.placement_kind || 'manual',
-              'catalogHardwareId' => next_hw_id,
-              'hostComponentInstanceId' => hp.host_component_instance_id,
-              'anchorFace' => hp.anchor_face || 'front',
-              'offsetMm' => offset
-            }
-          end
+          [placement['offsetMm'].to_a[0].to_f, new_offset.to_f]
         end
 
         # Legacy onUpdateResult shape so the existing inspector UX keeps
