@@ -600,8 +600,13 @@ module Granete
           metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
         end
 
+        # Pending edits travel with their parameters (#810): sending an added
+        # shelf without its quantity would price it and not cut it.
         def read_inner_edits(model, entity)
-          ProjectFurniture::InnerEditsContract.from_metadata(@metadata_store_factory.call(model).read(entity))
+          metadata = @metadata_store_factory.call(model).read(entity)
+          return nil if metadata.is_a?(Hash) && metadata['authoringDirty'] == true
+
+          ProjectFurniture::InnerEditsContract.from_metadata(metadata)
         end
 
         def active_model?(model)
