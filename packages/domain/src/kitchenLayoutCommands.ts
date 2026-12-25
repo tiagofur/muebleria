@@ -63,6 +63,8 @@ export type ClipboardEntry = {
   readonly itemId: string;
   readonly instanceIndex: number;
   readonly widthMm: number;
+  /** Snapshot: la fuente puede dejar de estar colocada antes de pegar. */
+  readonly depthMm: number;
   readonly placement: ProjectItemPlacement | null;
 };
 
@@ -96,6 +98,33 @@ export function widthOf(
   key: PlacementKey,
 ): number {
   return fpByKey.get(key)?.width ?? 600;
+}
+
+export function depthOf(
+  fpByKey: Map<PlacementKey, KitchenFootprint>,
+  key: PlacementKey,
+): number {
+  return fpByKey.get(key)?.depth ?? 600;
+}
+
+/**
+ * Una copia recién creada todavía no tiene footprint resuelto: registrarla con
+ * la medida de su fuente para que las copias siguientes del mismo comando
+ * choquen contra su tamaño real y no contra el default de 600 mm.
+ */
+function registerCopyFootprint(
+  fpByKey: Map<PlacementKey, KitchenFootprint>,
+  createdKey: PlacementKey,
+  sourceKey: PlacementKey,
+  size: { readonly width: number; readonly depth: number },
+): void {
+  const parsed = parsePlacementKey(createdKey)!;
+  fpByKey.set(createdKey, {
+    height: fpByKey.get(sourceKey)?.height ?? 720,
+    ...size,
+    itemId: parsed.itemId,
+    instanceIndex: parsed.instanceIndex,
+  });
 }
 
 export type WallSpan = {
@@ -213,9 +242,11 @@ function nextFreeCopyPosition(
 ): { readonly freeXMm: number; readonly freeYMm: number } | null {
   const x = source.freeXMm ?? 0;
   const y = source.freeYMm ?? 0;
+  // Con yaw 90/270 la caja ocupa el fondo en X y el ancho en Y.
+  const own = placementAabb(x, y, widthMm, depthMm, source.freeYawDeg ?? 0);
   const candidates = [
-    { freeXMm: x + widthMm + gap, freeYMm: y },
-    { freeXMm: x, freeYMm: y + depthMm + gap },
+    { freeXMm: x + (own.maxX - own.minX) + gap, freeYMm: y },
+    { freeXMm: x, freeYMm: y + (own.maxY - own.minY) + gap },
   ];
   for (const c of candidates) {
     const box = placementAabb(c.freeXMm, c.freeYMm, widthMm, depthMm, source.freeYawDeg ?? 0);
@@ -235,20 +266,18 @@ function freePeerBoxes(
   layout: ProjectKitchenLayout,
   fpByKey: Map<PlacementKey, KitchenFootprint>,
   extraPlacements: readonly ProjectItemPlacement[],
-  excludeKey: PlacementKey,
 ): { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number }[] {
   const boxes: { minX: number; maxX: number; minY: number; maxY: number }[] = [];
   const all = [...layout.placements, ...extraPlacements];
   for (const p of all) {
     const key = `${p.itemId}#${p.instanceIndex}`;
-    if (key === excludeKey || !isFreePlacement(p)) continue;
-    const fp = fpByKey.get(key);
+    if (!isFreePlacement(p)) continue;
     boxes.push(
       placementAabb(
         p.freeXMm ?? 0,
         p.freeYMm ?? 0,
-        fp?.width ?? 600,
-        fp?.depth ?? 600,
+        widthOf(fpByKey, key),
+        depthOf(fpByKey, key),
         p.freeYawDeg ?? 0,
       ),
     );
@@ -301,9 +330,10 @@ export function duplicateSelectionCommand(params: {
     if (!parsed || !ledger.has(parsed.itemId)) continue;
     const source = findPlacement(layout, key) ?? null;
     const width = widthOf(fpByKey, key);
-    const depth = fpByKey.get(key)?.depth ?? 600;
+    const depth = depthOf(fpByKey, key);
     const createdKey = ledger.createFor(parsed.itemId);
     createdKeys.push(createdKey);
+    registerCopyFootprint(fpByKey, createdKey, key, { width, depth });
 
     if (!source) {
       continue; // copia sin colocar
@@ -313,7 +343,7 @@ export function duplicateSelectionCommand(params: {
         source,
         width,
         depth,
-        freePeerBoxes(layout, fpByKey, newPlacements, key),
+        freePeerBoxes(layout, fpByKey, newPlacements),
         gap,
       );
       if (!pos) {
@@ -420,6 +450,7 @@ export function copySelectionToClipboard(params: {
       itemId: parsed.itemId,
       instanceIndex: parsed.instanceIndex,
       widthMm: widthOf(fpByKey, key),
+      depthMm: depthOf(fpByKey, key),
       placement: findPlacement(params.layout, key) ?? null,
     });
   }
@@ -466,6 +497,10 @@ export function pasteClipboardCommand(params: {
     }
     const createdKey = ledger.createFor(entry.itemId);
     createdKeys.push(createdKey);
+    registerCopyFootprint(fpByKey, createdKey, entry.key, {
+      width: entry.widthMm,
+      depth: entry.depthMm,
+    });
     const instanceIndex = parsePlacementKey(createdKey)!.instanceIndex;
     const source = entry.placement;
 
@@ -476,8 +511,8 @@ export function pasteClipboardCommand(params: {
       const pos = nextFreeCopyPosition(
         source,
         entry.widthMm,
-        fpByKey.get(entry.key)?.depth ?? 600,
-        freePeerBoxes(layout, fpByKey, newPlacements, entry.key),
+        entry.depthMm,
+        freePeerBoxes(layout, fpByKey, newPlacements),
         gap,
       );
       if (!pos) {
@@ -614,6 +649,10 @@ export function pasteRelativeCommand(params: {
     }
     const createdKey = ledger.createFor(entry.itemId);
     createdKeys.push(createdKey);
+    registerCopyFootprint(fpByKey, createdKey, entry.key, {
+      width: entry.widthMm,
+      depth: entry.depthMm,
+    });
     const instanceIndex = parsePlacementKey(createdKey)!.instanceIndex;
     const offset = stepSign === 1 ? cursor : cursor - entry.widthMm;
     if (offset < 0 || offset + entry.widthMm > wall.lengthMm + 1) {
@@ -629,9 +668,12 @@ export function pasteRelativeCommand(params: {
       ...spansOnWall(layout, wall.id, fpByKey),
       ...spansOf(newPlacements, wall.id, fpByKey),
     ];
+    const source = entry.placement;
+    // La copia conserva su elevación: el choque se controla con ésa.
+    const elevation = source?.elevation ?? ref.elevation;
     const clash = spans.some(
       (s) =>
-        s.elevation === ref.elevation &&
+        s.elevation === elevation &&
         s.start + 1 < offset + entry.widthMm &&
         offset + 1 < s.end,
     );
@@ -642,15 +684,9 @@ export function pasteRelativeCommand(params: {
         message: `La copia chocaría con otro mueble en ${wallNameOf(layout, wall.id)}. Usá Pegar para buscar el primer lugar libre.`,
       };
     }
-    const source = entry.placement;
     newPlacements.push({
-      ...(source ?? {
-        itemId: entry.itemId,
-        instanceIndex,
-        wallId: wall.id,
-        offsetMm: offset,
-        elevation: ref.elevation,
-      }),
+      ...(source ?? { itemId: entry.itemId }),
+      elevation,
       instanceIndex,
       mode: undefined,
       wallId: wall.id,
