@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { resolveModuleAgregadoAssembliesDetailed } from './agregadoAssembly';
 import { resolveBom } from './engine/bom';
 import { calcProjectBreakdownWithProfileDemand, captureQuoteSnapshot, transitionProjectStatus } from './engine/pricing';
 import { evaluatePartFormula } from './engine/shared';
@@ -14,6 +15,7 @@ import type { Catalog, Module, Project } from './types';
 
 interface EngineCase {
   name: string;
+  withoutStructure?: boolean;
   agregado: { widthMm: number; heightMm: number; depthMm: number; variantNominalMm?: number };
   instance: { quantity: number; widthFormula?: string; heightFormula?: string; depthFormula?: string; layoutDirection?: string };
   part: { lengthFormula: string; widthFormula: string; lengthRuleFactor?: number };
@@ -51,7 +53,7 @@ function material(id: string, thicknessMm: number) {
 
 function build(c?: EngineCase, extra: object = {}): { module: Module; catalog: Catalog } {
   const module = {
-    id: 'mod', code: 'MOD', name: 'Mueble', structureId: 'st', baseMode: 'none',
+    id: 'mod', code: 'MOD', name: 'Mueble', structureId: c?.withoutStructure ? undefined : 'st', baseMode: 'none',
     externalDims: { width: f.module.widthMm, height: f.module.heightMm, depth: f.module.depthMm },
     components: [], hardwareLines: [],
     agregados: c
@@ -129,6 +131,29 @@ describe('#1852 — piezas de un mueble compuesto', () => {
     const parts = bom.boardParts.filter((p) => p.id.includes('pieza-copy-'));
     expect(parts.map((p) => ({ lengthMm: p.lengthMm, widthMm: p.widthMm }))).toEqual(c.expectedParts);
     expect(bom.notices ?? []).toEqual(c.expectedNotices ?? []);
+  });
+
+  // #1857: la vista 3D usa el mismo vano que el despiece: espesor real del
+  // cuerpo en T y medidas propias de la receta.
+  it.each([
+    { widthFormula: 'PW-2*T', own: 500, expected: 570 },
+    { widthFormula: undefined, own: 500, expected: 500 },
+  ])('el ensamble dibujado mide como el despiece ($expected)', ({ widthFormula, own, expected }) => {
+    const { module, catalog } = build({ ...f.cases[0]!, agregado: { widthMm: own, heightMm: 0, depthMm: 18 }, instance: { quantity: 1, widthFormula } });
+    const [agregado] = catalog.agregados!;
+    const at = (ref: string) => ({ ref, offsetMm: 0 });
+    const withMember = {
+      ...catalog,
+      agregados: [{
+        ...agregado,
+        rigidMembers: [{ memberId: 'm', role: 'slide', source: { kind: 'fixed', fixed: { hardwareId: 'hw-prof' } }, placement: { x: at('max'), y: at('min'), z: at('min') }, bomRole: 'non_purchasing' }],
+      }],
+    } as unknown as Catalog;
+    const dims = module.externalDims!;
+    const { assemblies, rejections } = resolveModuleAgregadoAssembliesDetailed(module, dims, withMember, { optionChoices: CHOICES });
+    expect(rejections).toEqual([]);
+    expect(assemblies[0]!.resolvedAssembly!.rigidMembers[0]!.localTransform.translationMm[0]).toBe(expected);
+    expect(resolveBom(module, CHOICES, withMember).boardParts.find((p) => p.id.includes('pieza-copy-'))!.widthMm).toBe(expected);
   });
 
   it('la excepción de bisagras del componente llega a la compra', () => {

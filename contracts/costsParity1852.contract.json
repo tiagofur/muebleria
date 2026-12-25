@@ -56,6 +56,28 @@
       "part": { "lengthFormula": "PH", "widthFormula": "PW", "lengthRuleFactor": 0.5 },
       "expectedParts": [{ "lengthMm": 900, "widthMm": 600 }],
       "expectedNotices": ["Agregado AGR-1: ninguna variante de «set-1» entra en el espacio de 560 mm. Se usan las medidas base."]
+    },
+    {
+      "name": "#1857 el vano sin fórmula de fondo mide lo que el mueble, no los 18 mm de la receta",
+      "agregado": { "widthMm": 500, "heightMm": 700, "depthMm": 18 },
+      "instance": { "quantity": 1 },
+      "part": { "lengthFormula": "PD", "widthFormula": "PW" },
+      "expectedParts": [{ "lengthMm": 560, "widthMm": 500 }]
+    },
+    {
+      "name": "#1857 una fórmula de vano que no da una medida positiva usa la del mueble",
+      "agregado": { "widthMm": 500, "heightMm": 700, "depthMm": 18 },
+      "instance": { "quantity": 1, "widthFormula": "PW-900", "depthFormula": "PD-600" },
+      "part": { "lengthFormula": "PD", "widthFormula": "PW" },
+      "expectedParts": [{ "lengthMm": 560, "widthMm": 600 }]
+    },
+    {
+      "name": "#1857 un mueble sin estructura corta los mismos agregados",
+      "withoutStructure": true,
+      "agregado": { "widthMm": 0, "heightMm": 0, "depthMm": 18 },
+      "instance": { "quantity": 2, "layoutDirection": "vertical", "widthFormula": "PW-2*T" },
+      "part": { "lengthFormula": "PD", "widthFormula": "PW" },
+      "expectedParts": [{ "lengthMm": 560, "widthMm": 564 }, { "lengthMm": 560, "widthMm": 564 }]
     }
   ],
   "hingeException": {

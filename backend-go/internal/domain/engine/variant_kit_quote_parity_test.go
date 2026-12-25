@@ -202,9 +202,9 @@ func TestVariantKitQuoteExternalDimsFallback_1493(t *testing.T) {
 		Code:   "MERIVOBOX-PROF",
 		Name:   "MERIVOBOX por profundidad",
 		Active: true,
-		// La caja real del cajón: 550 de fondo — el set de variantes evalúa
-		// contra ESTA caja, no contra los 500 del módulo.
-		WidthMm: 496, HeightMm: 280, DepthMm: 550,
+		// #1857: el fondo propio de la receta (500) nunca define el vano; el
+		// set de variantes evalúa contra los 550 del mueble, como en TS.
+		WidthMm: 496, HeightMm: 280, DepthMm: 500,
 		VariantSets: []domain.AgregadoVariantSet{
 			{ID: "depth-variants", Dimension: "depth", Variants: []domain.ProductVariant{
 				{NominalDimensionMm: 520, HardwareID: "hw-mbox-d520", CommercialKitHardwareID: kit520},
@@ -226,11 +226,11 @@ func TestVariantKitQuoteExternalDimsFallback_1493(t *testing.T) {
 		HardwareLines: []domain.HardwareLine{},
 	}
 
-	// Fórmula PARCIAL: sólo la altura viene de la instancia; ancho y fondo
-	// caen a externalDims de la receta (el camino que estaba roto).
+	// Fórmula PARCIAL: sólo la altura viene de la instancia; el ancho cae a
+	// la receta y el fondo al mueble.
 	mod := domain.Module{
 		ID: "mod-cajonera", Code: "CAJONERA-3", Name: "Cajonera 3 cajones",
-		WidthMm: 600, HeightMm: 560, DepthMm: 500,
+		WidthMm: 600, HeightMm: 560, DepthMm: 550,
 		Agregados: []domain.ModuleAgregadoInstance{
 			{ID: "inst-bajo", AgregadoID: agr.ID, Quantity: 1,
 				Dimensions: &domain.AgregadoDimensions{HeightFormula: "PH * 0.5"}},
@@ -264,10 +264,10 @@ func TestVariantKitQuoteExternalDimsFallback_1493(t *testing.T) {
 	if len(kitLines) != 1 {
 		t.Fatalf("expected exactly 1 kit line, got %d: %+v", len(kitLines), kitLines)
 	}
-	// La bahía de 550 de fondo (externalDims) selecciona el kit 520 — contra
-	// las dims del módulo (500) ninguna variante cabría y no habría línea.
+	// La bahía mide los 550 del mueble y selecciona el kit 520 — contra los
+	// 500 de la receta ninguna variante cabría y no habría línea.
 	if kitLines[0].HardwareID != kit520 {
-		t.Errorf("kit = %s, want %s (la bahía de la receta mide 550, no 500)", kitLines[0].HardwareID, kit520)
+		t.Errorf("kit = %s, want %s (la bahía mide 550, no 500)", kitLines[0].HardwareID, kit520)
 	}
 	if kitLines[0].ID != "kit-agr-inst-bajo-u0" {
 		t.Errorf("line id = %s, want kit-agr-inst-bajo-u0", kitLines[0].ID)

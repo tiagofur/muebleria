@@ -8,6 +8,34 @@ import (
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
+// agregadoSubspaceBox is the ONE size rule of an agregado bay (#1857), shared
+// by the cut list, the layout, the assemblies and the hardware demand, and
+// mirrored by TS resolveAgregadoSubspaceBox: the instance formula wins; with
+// no formula the recipe's own width and height apply, but NEVER its depth — a
+// door recipe declares the 18 mm of its board, and its bay is as deep as the
+// furniture. A formula that gives nothing positive falls back to the furniture.
+func agregadoSubspaceBox(inst domain.ModuleAgregadoInstance, agr domain.Agregado, parent formulaDims) (w, h, d float64) {
+	formulas := domain.AgregadoDimensions{}
+	if inst.Dimensions != nil {
+		formulas = *inst.Dimensions
+	}
+	side := func(formula string, own, furniture int) float64 {
+		if strings.TrimSpace(formula) != "" {
+			if v, err := evaluatePartFormula(formula, parent); err == nil && v > 0 {
+				return float64(v)
+			}
+			return float64(furniture)
+		}
+		if own > 0 {
+			return float64(own)
+		}
+		return float64(furniture)
+	}
+	return side(formulas.WidthFormula, agr.WidthMm, parent.W),
+		side(formulas.HeightFormula, agr.HeightMm, parent.H),
+		side(formulas.DepthFormula, 0, parent.D)
+}
+
 // expandAgregadoParts expands agregado instances into cut-list parts.
 //
 // Agregados from structure and module (#442 / #434 / #54c93646 parity with
@@ -58,42 +86,7 @@ func expandAgregadoParts(
 			PW: dims.W, PH: dims.H, PD: dims.D,
 			T: envelopeT, B: baseClearance,
 		}
-		spaceW := float64(dims.W)
-		spaceH := float64(dims.H)
-		spaceD := float64(dims.D)
-		if agrInst.Dimensions != nil {
-			if agrInst.Dimensions.WidthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-					spaceW = float64(v)
-				}
-			} else if agr.WidthMm > 0 {
-				spaceW = float64(agr.WidthMm)
-			}
-			if agrInst.Dimensions.HeightFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-					spaceH = float64(v)
-				}
-			} else if agr.HeightMm > 0 {
-				spaceH = float64(agr.HeightMm)
-			}
-			if agrInst.Dimensions.DepthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-					spaceD = float64(v)
-				}
-			} else if agr.DepthMm > 0 {
-				spaceD = float64(agr.DepthMm)
-			}
-		} else {
-			if agr.WidthMm > 0 {
-				spaceW = float64(agr.WidthMm)
-			}
-			if agr.HeightMm > 0 {
-				spaceH = float64(agr.HeightMm)
-			}
-			if agr.DepthMm > 0 {
-				spaceD = float64(agr.DepthMm)
-			}
-		}
+		spaceW, spaceH, spaceD := agregadoSubspaceBox(agrInst, agr, parentDims)
 
 		quantity := agrInst.Quantity
 		if quantity <= 0 {

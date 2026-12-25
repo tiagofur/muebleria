@@ -19,8 +19,9 @@ import (
 // packages/domain/src/costsParity1852.contract.test.ts.
 
 type costsParityCase struct {
-	Name     string `json:"name"`
-	Agregado struct {
+	Name             string `json:"name"`
+	WithoutStructure bool   `json:"withoutStructure"`
+	Agregado         struct {
 		WidthMm          int     `json:"widthMm"`
 		HeightMm         int     `json:"heightMm"`
 		DepthMm          int     `json:"depthMm"`
@@ -147,6 +148,9 @@ func costsParityBuild(f costsParityFixture, c *costsParityCase) (domain.Module, 
 			Dimensions: &domain.AgregadoDimensions{WidthFormula: c.Instance.WidthFormula, HeightFormula: c.Instance.HeightFormula, DepthFormula: c.Instance.DepthFormula},
 		}}
 	}
+	if c != nil && c.WithoutStructure {
+		module.StructureID = ""
+	}
 	catalog.Modules = []domain.Module{module}
 	return module, catalog
 }
@@ -194,6 +198,9 @@ func TestCostsParity1852_ComposedParts(t *testing.T) {
 				t.Errorf("notices = %q, want %q", bom.Notices, c.ExpectedNotices)
 			}
 
+			if c.WithoutStructure {
+				return // su layout publica ensambles y rechazos (#1493/#1564), no tableros
+			}
 			// Lo dibujado es lo que se corta.
 			layout, err := resolveLayoutBoards(module, catalog, LayoutDims{WidthMm: module.WidthMm, HeightMm: module.HeightMm, DepthMm: module.DepthMm}, costsParityChoices, resolveOptions{})
 			if err != nil {
@@ -209,6 +216,43 @@ func TestCostsParity1852_ComposedParts(t *testing.T) {
 				t.Errorf("layout = %v, want %v", drawn, want)
 			}
 		})
+	}
+}
+
+// #1857: la puerta de un agregado que declara los 18 mm de su tablero va en el
+// mismo plano que la misma puerta puesta directo en el mueble (TS: y = PD).
+func TestAgregadoDoorSitsOnTheFurnitureFront_1857(t *testing.T) {
+	f := loadCostsParity(t)
+	module, catalog := costsParityBuild(f, nil)
+	module.Components = []domain.ComponentInstance{{ComponentID: "puerta", Quantity: 1}}
+	module.Agregados = []domain.ModuleAgregadoInstance{{ID: "i", AgregadoID: "agr", Quantity: 1}}
+	catalog.Agregados = []domain.Agregado{{
+		ID: "agr", Code: "AGR", Name: "Puerta", Active: true, WidthMm: 600, HeightMm: 900, DepthMm: 18,
+		Components: []domain.ComponentInstance{{ComponentID: "puerta", Quantity: 1}},
+	}}
+	boards, err := resolveLayoutBoards(module, catalog, LayoutDims{WidthMm: module.WidthMm, HeightMm: module.HeightMm, DepthMm: module.DepthMm}, costsParityChoices, resolveOptions{})
+	if err != nil {
+		t.Fatalf("layout: %v", err)
+	}
+	planes := []float64{}
+	for _, b := range boards {
+		if strings.Contains(b.id, "puerta") {
+			planes = append(planes, b.y)
+		}
+	}
+	if len(planes) != 2 || planes[0] != planes[1] || planes[0] != float64(module.DepthMm) {
+		t.Fatalf("door planes = %v, want both at %d", planes, module.DepthMm)
+	}
+}
+
+func TestAgregadosWithoutStructureNeedTheFurnitureSize_1857(t *testing.T) {
+	f := loadCostsParity(t)
+	c := f.Cases[0]
+	c.WithoutStructure = true
+	module, catalog := costsParityBuild(f, &c)
+	module.WidthMm, module.HeightMm, module.DepthMm = 0, 0, 0
+	if _, err := ResolveBomWithContext(module, costsParityChoices, catalog, nil, "", nil, nil); err == nil || !strings.Contains(err.Error(), "medidas externas") {
+		t.Fatalf("err = %v, want the missing size by name", err)
 	}
 }
 

@@ -213,6 +213,19 @@ func resolveBomCommon(
 		if module.HeightMm > 0 {
 			moduleDims = formulaDims{W: widthMm, H: module.HeightMm, D: depthMm}
 		}
+		// #1857: a furniture without structure still buys and cuts its
+		// agregados (TS resolveBom R-4) — never a bay missing in silence.
+		if len(module.Agregados) > 0 {
+			if widthMm <= 0 || depthMm <= 0 || module.HeightMm <= 0 {
+				return domain.ResolvedBom{}, missingExternalDimsError(module, "ubicar sus agregados")
+			}
+			agregadoParts, err := expandAgregadoParts(module.Agregados, catalog, moduleDims,
+				legacyEnvelopeThicknessMm, optionChoices, baseMode, baseClearance)
+			if err != nil {
+				return domain.ResolvedBom{}, err
+			}
+			rawParts = append(append([]domain.BoardPart{}, rawParts...), agregadoParts...)
+		}
 	}
 
 	// #1305: the design opening's front region constrains door/drawer-front
@@ -265,11 +278,11 @@ func resolveBomCommon(
 	// línea hingeband-agr del agregado (exclusiva): se deriva ANTES de la
 	// banda de módulo para excluir las puertas de esas instancias (mismo
 	// herraje, una sola línea) y para que la bulk de la receta del mismo
-	// herraje muera. Sólo el brazo compuesto tiene agregados.
+	// herraje muera.
 	var countRuleLines []domain.ResolvedHardwareLine
 	countRuleCovered := map[string]map[string]bool{}
 	var countRulePrefixes []string
-	if strings.TrimSpace(module.StructureID) != "" && moduleDims.H > 0 {
+	if (strings.TrimSpace(module.StructureID) != "" || len(module.Agregados) > 0) && moduleDims.H > 0 {
 		countRuleLines, countRuleCovered, countRulePrefixes = collectAgregadoHingeCountDemand(module, catalog, optionChoices, moduleDims, baseClearance)
 	}
 
@@ -321,10 +334,7 @@ func resolveBomCommon(
 		sides = baseContext.PlinthSides
 	}
 	if baseTreatmentLacksDims(rawParts, hardware, baseMode, baseClearance, widthMm, depthMm, sides, optionChoices) {
-		return domain.ResolvedBom{}, fmt.Errorf(
-			"el mueble %q (%s) no tiene medidas externas y hacen falta para calcular el zócalo y las patas. Cargá ancho, alto y fondo",
-			module.Name, module.Code,
-		)
+		return domain.ResolvedBom{}, missingExternalDimsError(module, "calcular el zócalo y las patas")
 	}
 	treatedParts, treatedHardware := applyBaseTreatment(
 		module.Code,
@@ -699,6 +709,13 @@ func expandComposedModulePartsWithDims(
 	parts = append(parts, agregadoParts...)
 
 	return parts, dims, nil
+}
+
+func missingExternalDimsError(module domain.Module, purpose string) error {
+	return fmt.Errorf(
+		"el mueble %q (%s) no tiene medidas externas y hacen falta para %s. Cargá ancho, alto y fondo",
+		module.Name, module.Code, purpose,
+	)
 }
 
 // resolveModuleDims picks commercial preset dims or falls back to module base size.
