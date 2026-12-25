@@ -4,6 +4,7 @@ require 'json'
 require_relative '../test_helper'
 require_relative '../../src/granete_for_sketchup/logging'
 require_relative '../../src/granete_for_sketchup/model/room_walls'
+require_relative '../../src/granete_for_sketchup/model/room_wall_placement'
 require_relative '../../src/granete_for_sketchup/model/room_wall_openings'
 require_relative '../../src/granete_for_sketchup/tools/room_wall_chain'
 require_relative '../../src/granete_for_sketchup/tools/room_wall_tool'
@@ -101,6 +102,36 @@ class RoomWallsTest < Minitest::Test
     assert_equal [500.0, 250.0], wall.start_mm
     assert_equal [1500.0, 250.0], wall.end_mm
     assert_equal '5e000000-0000-4000-8000-000000000001', wall.wall_id
+  end
+
+  def test_a_wall_changed_with_the_scale_tool_publishes_the_size_it_shows
+    group = RW.create_wall(@model.entities, start_mm: [0, 0], end_mm: [0, 1000], thickness_mm: 100, height_mm: 2400,
+                                            space_id: 's', space_name: 'A', id_generator: next_id)
+    # Drawn along Y: X is its thickness.
+    group.transformation = Geom::Transformation.scaling(1.5, 3, 1.25)
+    wall = RW.for_model(@model)['spaces'].first['walls'].first
+    assert_equal [0.0, 3000.0], wall['end']
+    assert_equal 150.0, wall['thicknessMm']
+    assert_equal 3000.0, wall['heightMm']
+    assert_equal 'left', wall['faceSide']
+  end
+
+  def test_a_mirrored_wall_keeps_its_thickness_on_the_side_it_shows
+    group = RW.create_wall(@model.entities, start_mm: [0, 0], end_mm: [1000, 0], thickness_mm: 100, height_mm: 2400,
+                                            space_id: 's', space_name: 'A', id_generator: next_id)
+    group.transformation = Geom::Transformation.scaling(-1, 1, 1)
+    wall = RW.for_model(@model)['spaces'].first['walls'].first
+    assert_equal [-1000.0, 0.0], wall['end']
+    assert_equal 'right', wall['faceSide']
+    assert_equal 100.0, wall['thicknessMm']
+  end
+
+  def test_a_turned_wall_keeps_its_exact_stored_size
+    group = RW.create_wall(@model.entities, start_mm: [0, 0], end_mm: [1000, 0], thickness_mm: 100.04, height_mm: 2400,
+                                            space_id: 's', space_name: 'A', id_generator: next_id)
+    group.transformation = Geom::Transformation.rotation(Geom::Point3d.new(1, 2, 0), Geom::Vector3d.new(0, 0, 1), 0.7)
+    wall = RW.for_model(@model)['spaces'].first['walls'].first
+    assert_equal [100.04, 2400.0, 'left'], wall.values_at('thicknessMm', 'heightMm', 'faceSide')
   end
 
   def test_no_walls_means_publish_without_walls
@@ -346,6 +377,20 @@ class RoomWallOpeningsTest < Minitest::Test
     group.transformation = Geom::Transformation.translation(Geom::Vector3d.new(RW.to_inches(500), 0, 0))
     opening = RW.for_model(@model)['spaces'].first['openings'].first
     assert_equal 800.0, opening['offsetMm'], 'the offset is measured from the wall start, rigid under moves'
+  end
+
+  def test_openings_of_a_scaled_wall_are_measured_as_shown
+    group = wall
+    OP.add(group, point_mm: [600, 0], kind: 'door', width_mm: 800, height_mm: 2000, sill_mm: 0,
+                  id_generator: -> { 'd1' })
+    group.transformation = Geom::Transformation.scaling(2, 1, 1.25)
+    # The scaled wall is 7200 × 3250: a window typed 1200 × 1200 stays that size.
+    OP.add(group, point_mm: [5000, 0], kind: 'window', width_mm: 1200, height_mm: 1200, sill_mm: 900,
+                  id_generator: -> { 'w1' })
+    door, window = RW.for_model(@model)['spaces'].first['openings']
+    assert_equal([400.0, 1600.0, 2500.0, 0.0], door.values_at('offsetMm', 'widthMm', 'heightMm', 'sillMm'))
+    assert_equal([4400.0, 1200.0, 1200.0, 900.0], window.values_at('offsetMm', 'widthMm', 'heightMm', 'sillMm'))
+    assert_in_delta 2200.0, OP.read(group).last['offset_mm'], 0.01, 'stored in the frame of the wall as drawn'
   end
 
   def tool(kind = 'window')

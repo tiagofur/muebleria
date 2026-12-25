@@ -37,6 +37,7 @@ module Granete
         connection/commercial_entry
         connection/duplicate_resolver
         model/room_walls
+        model/room_wall_placement
         model/room_wall_openings
         connection/design_publish
         connection/position_sync_coordinator

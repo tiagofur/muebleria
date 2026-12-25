@@ -19,6 +19,7 @@ require_relative '../../src/granete_for_sketchup/connection/project_furniture'
 require_relative '../../src/granete_for_sketchup/connection/design_sync'
 require_relative '../../src/granete_for_sketchup/connection/duplicate_resolver'
 require_relative '../../src/granete_for_sketchup/model/room_walls'
+require_relative '../../src/granete_for_sketchup/model/room_wall_placement'
 require_relative '../../src/granete_for_sketchup/model/room_wall_openings'
 require_relative '../../src/granete_for_sketchup/connection/design_publish'
 
