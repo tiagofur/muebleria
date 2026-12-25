@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -122,6 +123,23 @@ func TestHandleProjectDesigns_ListReturns200(t *testing.T) {
 	}
 	if !strings.Contains(rr.Body.String(), `"name":"Design 1"`) {
 		t.Fatalf("body = %s, want Design 1", rr.Body.String())
+	}
+}
+
+type designsOfMissingProjectStore struct{ *stubStore }
+
+func (designsOfMissingProjectStore) ListDesignsByProject(context.Context, string) ([]domain.Design, error) {
+	return nil, domain.ErrDesignNotFound
+}
+
+func TestHandleProjectDesigns_ListOfMissingProjectReturns404(t *testing.T) {
+	srv := &Server{Store: designsOfMissingProjectStore{&stubStore{}}}
+	rr := httptest.NewRecorder()
+
+	srv.HandleProjectDesigns(rr, designRequest(http.MethodGet, "/api/projects/"+designTestProjectID+"/designs", "", string(domain.RoleAdmin)))
+
+	if rr.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 (body=%s)", rr.Code, rr.Body.String())
 	}
 }
 

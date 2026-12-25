@@ -1519,6 +1519,33 @@ describe('ProjectsScreen F022', () => {
     expect(screen.getByTestId('project-card-prj-2')).toBeTruthy();
   });
 
+  it('una actualización de la lista no cierra «Nueva cotización» a mitad de carga', async () => {
+    const { rerenderWith } = renderScreen({ openProjectId: null });
+    fireEvent.click(screen.getAllByRole('button', { name: /Nueva cotización/ })[0]!);
+    const dialog = screen.getByRole('dialog', { name: 'Nueva cotización' });
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Cocina López' } });
+    rerenderWith({ openProjectId: null, projects: projects.map((p) => ({ ...p })) });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Nueva cotización' })).getByLabelText('Nombre'),
+    ).toHaveProperty('value', 'Cocina López');
+  });
+
+  it('la URL que llega tarde no cierra «Editar cotización» de la obra ya abierta', async () => {
+    const { rerenderWith } = renderScreen({ openProjectId: null });
+    fireEvent.click(screen.getByTestId('project-card-prj-1'));
+    fireEvent.click(screen.getByRole('button', { name: /^Editar$/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Editar cotización' });
+    fireEvent.change(within(dialog).getByLabelText('Nombre'), { target: { value: 'Otro nombre' } });
+    // Primero refresca la lista y después el router entrega la URL.
+    rerenderWith({ openProjectId: null, projects: projects.map((p) => ({ ...p })) });
+    rerenderWith({ openProjectId: 'prj-1' });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Editar cotización' })).getByLabelText('Nombre'),
+    ).toHaveProperty('value', 'Otro nombre');
+  });
+
   it('una actualización de la lista no cierra «Agregar mueble» a mitad de carga', async () => {
     const { rerenderWith } = renderScreen({ openProjectId: 'prj-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar mueble' }));
