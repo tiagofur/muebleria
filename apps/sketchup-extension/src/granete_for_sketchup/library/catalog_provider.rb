@@ -474,6 +474,8 @@ module Granete
         rescue Transport::RequestError => e
           @logger&.info('layout_remote_failed', error: e)
           raise LayoutResolutionError, "Error de conexión al resolver composición: #{e.message}"
+        rescue Auth::NotConfiguredError => e
+          raise LayoutResolutionError, e.message
         end
 
         # #1102 Slice D: the consumer's library release pin — a callable
@@ -503,6 +505,8 @@ module Granete
         rescue Transport::RequestError => e
           @logger&.info('authoring_resolve_remote_failed', error: e)
           raise AuthoringResolveError, "Error de conexión al resolver autoría: #{e.message}"
+        rescue Auth::NotConfiguredError => e
+          raise AuthoringResolveError, e.message
         end
 
         # Drops the cached contract so the next read re-fetches with the

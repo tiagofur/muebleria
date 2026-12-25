@@ -270,6 +270,57 @@ module Granete
         end
       end
 
+      # Exchanges the device secret for the short-lived bearer.
+      module AccessRenewal
+        SESSION_MISSING = 'SketchUp no está vinculado a Granete; iniciá sesión.'
+        SESSION_REFUSED = 'La sesión de SketchUp ya no es válida; volvé a vincularlo desde Cuenta.'
+        REFUSED_STATUSES = [400, 401, 403, 404, 410].freeze
+
+        def refresh_if_needed
+          return false unless configured?
+          return false if !access_token_expired? && seconds_until_expiry > DeviceProvider::REFRESH_MARGIN_SECONDS
+
+          secret = secure_read_secret
+          return false if secret.nil? || secret.empty?
+
+          fetch_token(secret)['success']
+        rescue Transport::RequestError, NotConfiguredError, JSON::ParserError => e
+          @logger&.error('session_refresh_failed', error: e)
+          false
+        end
+
+        private
+
+        # A request needs a bearer NOW. Why there is none matters: without a
+        # network the caller reports «no connection» (Transport::RequestError),
+        # and only a refusal asks to link SketchUp again.
+        def renew_access!
+          raise NotConfiguredError, SESSION_MISSING unless configured?
+
+          @access_token = nil
+          result = fetch_token(secure_read_secret)
+          return if result['success'] && !@access_token.to_s.empty?
+          raise NotConfiguredError, SESSION_REFUSED if REFUSED_STATUSES.include?(result['http_status'])
+
+          raise Transport::RequestError, 'El servidor de Granete no pudo renovar la sesión; probá de nuevo.'
+        end
+
+        def fetch_token(device_secret)
+          response = @transport.request(
+            { 'method' => 'POST', 'path' => '/auth/devices/token',
+              'body' => { 'device_secret' => device_secret } }
+          )
+          if response['status'] == 200
+            body = response['body'].is_a?(Hash) ? response['body'] : {}
+            @access_token = body['access_token'].to_s
+            { 'success' => true }
+          else
+            { 'success' => false, 'http_status' => response['status'],
+              'error' => "Error de autenticación (#{response['status']})." }
+          end
+        end
+      end
+
       # DeviceProvider implements the Auth::Provider interface using the SEC-6
       # device credential flow. It stores a revocable device secret securely
       # and exchanges it for short-lived access tokens.
@@ -278,6 +329,7 @@ module Granete
         include WindowsVaultStorage
         include SessionStore
         include SecretCustody
+        include AccessRenewal
 
         AUTH_TRANSPORT = 'sketchup'
         KEY_SERVER_URL = 'server_url'
@@ -375,34 +427,22 @@ module Granete
         end
 
         def configured?
-          return false unless secret_issued_by_current_server?
+          return false unless secret_issued_by_current_server? && @transport.configured?
+          # Reading the OS store starts a process (a PowerShell on Windows) and
+          # every request asks: a live bearer already proves the credential.
+          return true unless access_token_expired?
 
-          secret = secure_read_secret
-          !secret.nil? && !secret.empty? && @transport.configured?
+          !secure_read_secret.to_s.empty?
         end
 
         def authorization_header
           access = @access_token.to_s
           if access.empty? || access_token_expired?
-            refresh_if_needed
+            renew_access!
             access = @access_token.to_s
           end
-          raise NotConfiguredError, 'Authentication is not configured' if access.empty?
 
           "Bearer #{access}"
-        end
-
-        def refresh_if_needed
-          return false unless configured?
-          return false if !access_token_expired? && seconds_until_expiry > REFRESH_MARGIN_SECONDS
-
-          secret = secure_read_secret
-          return false if secret.nil? || secret.empty?
-
-          fetch_token(secret)['success']
-        rescue Transport::RequestError, NotConfiguredError, JSON::ParserError => e
-          @logger&.error('session_refresh_failed', error: e)
-          false
         end
 
         # #883: the visible account identity is ALWAYS the server-confirmed
@@ -480,20 +520,6 @@ module Granete
 
         private
 
-        def fetch_token(device_secret)
-          response = @transport.request(
-            { 'method' => 'POST', 'path' => '/auth/devices/token',
-              'body' => { 'device_secret' => device_secret } }
-          )
-          if response['status'] == 200
-            body = response['body'].is_a?(Hash) ? response['body'] : {}
-            @access_token = body['access_token'].to_s
-            { 'success' => true }
-          else
-            { 'success' => false, 'error' => "Error de autenticación (#{response['status']})." }
-          end
-        end
-
         # Server-confirmed identity read for #883. Failures return nil —
         # they must clear the display, never fall back to a cached or
         # inferred identity.
@@ -504,7 +530,7 @@ module Granete
           )
           body = response['body']
           response['status'] == 200 && body.is_a?(Hash) ? body : nil
-        rescue Transport::RequestError, Transport::NotConfiguredError => e
+        rescue Transport::RequestError, Transport::NotConfiguredError, NotConfiguredError => e
           @logger&.error('session_profile_failed', error: e)
           nil
         end

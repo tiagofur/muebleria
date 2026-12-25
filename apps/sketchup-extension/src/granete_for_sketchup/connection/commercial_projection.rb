@@ -290,7 +290,7 @@ module Granete
             end
 
             headers = {}
-            auth = @auth_provider.authorization_header
+            auth = session_authorization
             headers['Authorization'] = auth if auth
             path = "/projects/#{project_id}/designs/#{design_id}/commercial-projection"
             # Braces are load-bearing: a braceless trailing hash is parsed as
@@ -321,6 +321,15 @@ module Granete
             raise Error.new(:unreachable, 'no se pudo contactar al servidor')
           rescue ArgumentError => e
             raise Error.new(:incompatible, e.message)
+          end
+
+          private
+
+          # Why there is no usable session, typed like every other failure.
+          def session_authorization
+            @auth_provider.authorization_header
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
           end
         end
       end

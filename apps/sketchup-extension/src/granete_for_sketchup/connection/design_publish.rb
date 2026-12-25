@@ -197,10 +197,17 @@ module Granete
 
           private
 
+          # Why there is no usable session, typed like every other failure.
+          def session_authorization
+            @auth_provider.authorization_header
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
+          end
+
           def perform_upload(payload, file_path, content_type)
             raise Error.new(:unauthenticated, 'sin sesión iniciada') unless @auth_provider.configured?
 
-            auth = @auth_provider.authorization_header
+            auth = session_authorization
             @transport.upload(payload, file_path: file_path, content_type: content_type,
                                        authorization_header: auth)
           rescue ::Granete::SketchUpExtension::Transport::RequestError => e
@@ -213,7 +220,7 @@ module Granete
 
             payload = { 'method' => method.to_s.upcase, 'path' => path, 'headers' => {} }
             payload['body'] = body if body
-            auth = @auth_provider.authorization_header
+            auth = session_authorization
             payload['headers']['Authorization'] = auth if auth
             payload['headers'].merge!(extra_headers) if extra_headers
 

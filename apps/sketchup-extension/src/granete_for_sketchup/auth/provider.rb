@@ -30,7 +30,7 @@ module Granete
         end
 
         def authorization_header
-          raise NotConfiguredError, 'Authentication is not configured'
+          raise NotConfiguredError, 'SketchUp no está vinculado a Granete; iniciá sesión.'
         end
       end
     end

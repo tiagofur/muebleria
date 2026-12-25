@@ -176,6 +176,48 @@ class DeviceProviderTest < Minitest::Test
     assert_equal 2, token_requests.length, 'expired access token must re-mint from the device secret'
   end
 
+  def link_with_expired_token!
+    @transport.respond_with('/auth/devices/exchange', 200, 'device_secret' => "dev-1:#{'a1' * 32}")
+    @transport.respond_with('/auth/devices/token', 200, 'access_token' => expired_jwt)
+    @provider.exchange_enrollment('enr-1')
+  end
+
+  # No network and a revoked device are different answers for the designer.
+  def test_renewal_without_network_is_a_connection_failure
+    link_with_expired_token!
+    def @transport.request(*, **) = raise(Granete::SketchUpExtension::Transport::RequestError, 'sin red')
+
+    assert_raises(Granete::SketchUpExtension::Transport::RequestError) { @provider.authorization_header }
+  end
+
+  def test_renewal_on_a_failing_server_never_asks_to_link_again
+    link_with_expired_token!
+    @transport.respond_with('/auth/devices/token', 503)
+
+    assert_raises(Granete::SketchUpExtension::Transport::RequestError) { @provider.authorization_header }
+  end
+
+  def test_revoked_device_asks_to_link_again_and_status_survives
+    link_with_expired_token!
+    @transport.respond_with('/auth/devices/token', 401)
+
+    error = assert_raises(Granete::SketchUpExtension::Auth::NotConfiguredError) { @provider.authorization_header }
+    assert_includes error.message, 'volvé a vincularlo'
+    assert_nil @provider.status['user']
+  end
+
+  # Each read of the OS store starts a process.
+  def test_a_live_bearer_never_reads_the_secret_store
+    exchange_and_mint
+    reads = 0
+    @provider.define_singleton_method(:secure_read_secret) { (reads += 1) && super() }
+
+    5.times { assert @provider.configured? && @provider.authorization_header }
+    assert_equal 0, reads
+    @provider.logout
+    refute @provider.configured?
+  end
+
   # #883: the visible identity comes from the live profile endpoint of the
   # exact device session — never from token claims or persisted state.
   def test_status_hydrates_server_confirmed_identity
