@@ -14495,6 +14495,75 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/DesignMaterialChoiceMode"
             }
+          },
+          "inner_edits": {
+            "$ref": "#/components/schemas/DesignInnerEdits"
+          }
+        }
+      },
+      "DesignInnerEdits": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "#1863 — what the designer edited inside one furniture: occurrences of movable internals and manual hardware. Everything else follows the definition. Absent on a write keeps the stored edits while the furniture keeps its definition; {} clears them. Absent on a read means no edits.",
+        "properties": {
+          "components": {
+            "type": "object",
+            "description": "componentDefinitionId -> its complete occurrence set, in authored order; [] means every occurrence was removed.",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/DesignInnerOccurrence"
+              }
+            }
+          },
+          "hardware": {
+            "type": "object",
+            "description": "hardwarePlacementId -> override of that manual placement.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DesignInnerHardwareChange"
+            }
+          }
+        }
+      },
+      "DesignInnerOccurrence": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "component_instance_id"
+        ],
+        "properties": {
+          "component_instance_id": {
+            "type": "string"
+          },
+          "position_mm": {
+            "type": "array",
+            "description": "Three assembly-frame coordinates; null follows the definition on that axis. Absent takes the definition's slot.",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        }
+      },
+      "DesignInnerHardwareChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "At least one of both fields is stated.",
+        "properties": {
+          "catalog_hardware_id": {
+            "type": "string"
+          },
+          "offset_mm": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number"
+            }
           }
         }
       },
@@ -15017,6 +15086,9 @@
                 "right"
               ]
             }
+          },
+          "inner_edits": {
+            "$ref": "#/components/schemas/DesignInnerEdits"
           },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"
@@ -15993,6 +16065,9 @@
               ]
             }
           },
+          "inner_edits": {
+            "$ref": "#/components/schemas/DesignInnerEdits"
+          },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"
           }
@@ -16089,6 +16164,9 @@
                 "right"
               ]
             }
+          },
+          "inner_edits": {
+            "$ref": "#/components/schemas/DesignInnerEdits"
           },
           "technical_client_locator": {
             "$ref": "#/components/schemas/TechnicalClientLocator"

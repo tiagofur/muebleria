@@ -373,8 +373,11 @@ type DesignRevisionItem struct {
 	// GripRunBreaks (#1584 §15.4): the sides where the designer cut the gola
 	// run («left» / «right»); empty = no break. A placement fact like RoomID:
 	// it never changes the furniture's own resolve.
-	GripRunBreaks []string  `json:"grip_run_breaks,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
+	GripRunBreaks []string `json:"grip_run_breaks,omitempty"`
+	// InnerEdits (#1863): what the designer edited inside this furniture;
+	// nil = everything follows the definition.
+	InnerEdits *DesignInnerEdits `json:"inner_edits,omitempty"`
+	CreatedAt  time.Time         `json:"created_at"`
 
 	OrganizationID string `json:"-"`
 }
@@ -456,9 +459,12 @@ type DesignWorkingItem struct {
 	// GripRunBreaks (#1584 §15.4): the sides where the designer cut the gola
 	// run («left» / «right»); empty = no break. A placement fact like RoomID:
 	// it never changes the furniture's own resolve.
-	GripRunBreaks []string  `json:"grip_run_breaks,omitempty"`
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	GripRunBreaks []string `json:"grip_run_breaks,omitempty"`
+	// InnerEdits (#1863): what the designer edited inside this furniture;
+	// nil = everything follows the definition.
+	InnerEdits *DesignInnerEdits `json:"inner_edits,omitempty"`
+	CreatedAt  time.Time         `json:"created_at"`
+	UpdatedAt  time.Time         `json:"updated_at"`
 
 	OrganizationID string `json:"-"`
 }

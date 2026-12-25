@@ -1532,6 +1532,22 @@ type FurnitureInstanceAuthoringSnapshot struct {
 	Parameters          map[string]any                      `json:"parameters,omitempty"`
 	MaterialChoices     map[string]string                   `json:"material_choices,omitempty"`
 	MaterialChoiceModes map[string]DesignMaterialChoiceMode `json:"material_choice_modes,omitempty"`
+	InnerEdits          *DesignInnerEdits                   `json:"inner_edits,omitempty"`
+}
+
+type DesignInnerEdits struct {
+	Components map[string][]DesignInnerOccurrence   `json:"components,omitempty"`
+	Hardware   map[string]DesignInnerHardwareChange `json:"hardware,omitempty"`
+}
+
+type DesignInnerOccurrence struct {
+	ComponentInstanceID string     `json:"component_instance_id"`
+	PositionMm          []*float64 `json:"position_mm,omitempty"`
+}
+
+type DesignInnerHardwareChange struct {
+	CatalogHardwareID *string   `json:"catalog_hardware_id,omitempty"`
+	OffsetMm          []float64 `json:"offset_mm,omitempty"`
 }
 
 type FurnitureInstanceDisplay struct {
@@ -1692,6 +1708,7 @@ type DesignRevisionItem struct {
 	Transform              *Transform3D                         `json:"transform,omitempty"`
 	RoomID                 *string                              `json:"room_id,omitempty"`
 	GripRunBreaks          []string                             `json:"grip_run_breaks,omitempty"`
+	InnerEdits             *DesignInnerEdits                    `json:"inner_edits,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator              `json:"technical_client_locator,omitempty"`
 	CreatedAt              string                               `json:"created_at"`
 	DescriptorState        DesignRevisionDescriptorState        `json:"descriptor_state"`
@@ -1901,6 +1918,7 @@ type PublishDesignRevisionItem struct {
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 *string                             `json:"room_id,omitempty"`
 	GripRunBreaks          []string                            `json:"grip_run_breaks,omitempty"`
+	InnerEdits             *DesignInnerEdits                   `json:"inner_edits,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
 }
 
@@ -1917,6 +1935,7 @@ type DesignWorkingCopyItem struct {
 	Transform              *Transform3D                        `json:"transform,omitempty"`
 	RoomID                 *string                             `json:"room_id,omitempty"`
 	GripRunBreaks          []string                            `json:"grip_run_breaks,omitempty"`
+	InnerEdits             *DesignInnerEdits                   `json:"inner_edits,omitempty"`
 	TechnicalClientLocator *TechnicalClientLocator             `json:"technical_client_locator,omitempty"`
 	CreatedAt              string                              `json:"created_at"`
 	UpdatedAt              string                              `json:"updated_at"`
