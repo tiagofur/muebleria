@@ -328,6 +328,12 @@ la izquierda, vista 3D/planta al centro, inspector a la derecha.
   pestaña Materiales).
 - **Muebles:** arrastrá cada unidad a un muro o al plano libre (islas). Se
   pueden arrastrar a lo largo del muro; los rellenos avisan colisiones.
+- **Sin muebles encimados:** duplicar y pegar buscan el próximo lugar libre;
+  si no hay, avisan y no cambian nada. Pegar al lado, alinear, distribuir,
+  centrar y mover con el teclado se rechazan si el mueble quedaría sobre otro
+  del mismo muro, del muro vecino en la esquina o sobre una isla. Un colgado
+  sí puede ir encima de un mueble de piso. Si dos muebles ya estaban
+  encimados, podés separarlos de a pasos.
 - **Inspector (pestaña Mueble):** presets de medida, acabados y herrajes, y
   la **tarjeta Zócalo** (ver §8).
 - **Inspector (pestaña Posición):** muro, corrimiento, piso/muro (colgado) y
