@@ -151,6 +151,8 @@ module Granete
               # after confirmed readback.
               'authoringDirty' => local_entries.length == 1 &&
                 local_entries.first[:metadata]['authoringDirty'] == true,
+              # A copy whose own identity is still being settled (#391).
+              'copyPending' => local_entries.any? { |entry| entry[:metadata].dig('identity', 'duplicateStatus') },
               'reconciliationState' => state,
               'blocking' => !CLEAN_STATES.include?(state),
               'reason' => reason

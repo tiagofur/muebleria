@@ -1115,6 +1115,23 @@ class DialogControllerTest < Minitest::Test
     assert_includes @model.active_entities.groups, group
   end
 
+  def test_synchronize_settles_pending_copies_first
+    order = []
+    resolver = Object.new
+    resolver.define_singleton_method(:rescan_and_resolve) { |_model| order << :copies }
+    synchronizer = Object.new
+    synchronizer.define_singleton_method(:synchronize_design) do |auto:|
+      order << [:sync, auto]
+      { 'ok' => false, 'code' => 'x', 'reason' => 'x' }
+    end
+    @controller.instance_variable_set(:@duplicate_resolver, resolver)
+    @controller.instance_variable_set(:@design_sync_synchronizer, synchronizer)
+
+    @controller.show.callbacks.fetch('synchronize_design').call(nil, JSON.generate({ 'isAuto' => false }))
+
+    assert_equal [:copies, [:sync, false]], order
+  end
+
   def test_failed_delete_reverts_and_tells_the_real_reason
     group = @model.active_entities.add_group
     @store.write(group, {

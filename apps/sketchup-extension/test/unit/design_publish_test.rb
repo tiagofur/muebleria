@@ -713,6 +713,18 @@ class DesignPublishTest < Minitest::Test
     assert_equal 0, @base_advancer.calls, 'the base of another model is never advanced'
   end
 
+  def test_a_base_that_cannot_be_written_is_not_a_failed_publish
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    @base_advancer.define_singleton_method(:call) { raise 'modelo de sólo lectura' }
+
+    result = @publisher.publish
+
+    assert_equal 'base_advance_failed', result['code']
+    assert_includes result['reason'], 'la revisión se publicó'
+  end
+
   def test_an_empty_edit_set_never_blocks
     instance = create_managed_instance(furniture_instance_id: FI_1)
     metadata = @metadata_store.read(instance)

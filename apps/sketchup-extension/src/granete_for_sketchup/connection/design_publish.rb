@@ -555,11 +555,7 @@ module Granete
           # trusts a client-side guess).
           def advance_binding_base(revision)
             result = @base_advancer.call
-            unless result['ok']
-              return failure('base_advance_failed',
-                             'la revisión se publicó pero el modelo no pudo actualizar su base; ' \
-                             'usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
-            end
+            return base_not_advanced unless result['ok']
 
             status = result['status'] || {}
             authoritative = status['authoritativeBaseRevisionId']
@@ -567,6 +563,16 @@ module Granete
 
             failure('base_advance_failed',
                     'la base autoritativa del servidor no coincide con la revisión publicada')
+          rescue StandardError => e
+            # The revision exists: a failure here is never a failed publish.
+            @logger.error('design_publish_base_advance_failed', error: e)
+            base_not_advanced
+          end
+
+          def base_not_advanced
+            failure('base_advance_failed',
+                    'la revisión se publicó pero el modelo no pudo actualizar su base; ' \
+                    'usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
           end
 
           # The walls' content fingerprint joins the key: changed walls never

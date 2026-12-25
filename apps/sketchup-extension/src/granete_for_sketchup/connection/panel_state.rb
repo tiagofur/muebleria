@@ -23,9 +23,11 @@ module Granete
               'attention' => items.count { |row| row['blocking'] },
               # #810 sync surface: local edits the working copy has not
               # confirmed yet — placements/moves to confirm, deletions to
-              # apply, authoring edits awaiting their fields.
+              # apply, authoring edits awaiting their fields, copies still
+              # sharing one identity.
               'dirty' => items.count do |row|
-                row['pendingConfirm'] || row['reconciliationState'] == 'missing_local' || row['authoringDirty']
+                row['pendingConfirm'] || row['authoringDirty'] || row['copyPending'] ||
+                  %w[missing_local duplicate_local].include?(row['reconciliationState'])
               end
             )
           end
@@ -72,6 +74,7 @@ module Granete
               'placed' => state == 'present_synced',
               'pendingConfirm' => state == 'pending_confirmation',
               'authoringDirty' => item['authoringDirty'] == true,
+              'copyPending' => item['copyPending'] == true,
               'hasRecordedPosition' => recorded,
               'reconciliationState' => state,
               'blocking' => item['blocking'],
