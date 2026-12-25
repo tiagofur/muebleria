@@ -92,6 +92,7 @@ func toFurnitureInstanceDTO(instance domain.FurnitureInstance) openapi.Furniture
 			}
 			snapshot.MaterialChoiceModes = modes
 		}
+		snapshot.InnerEdits = toDesignInnerEditsDTO(instance.AuthoringSnapshot.InnerEdits)
 		dto.AuthoringSnapshot = &snapshot
 	}
 	return dto

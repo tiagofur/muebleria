@@ -316,6 +316,19 @@ func RunManufacturingPreflight(revisionID string, items []DesignRevisionItem, de
 		}
 		seen[item.FurnitureInstanceID] = true
 
+		// #1863 delivery 1: the edits are stored and frozen, but cut list,
+		// hardware and machining still resolve the plain definition. Block
+		// instead of manufacturing something other than the design; delivery 2
+		// replaces this with the real resolve.
+		if !item.InnerEdits.IsEmpty() {
+			block(ManufacturingPreflightIssue{
+				Code:                  PreflightIssueSnapshotResolution,
+				FurnitureInstanceID:   item.FurnitureInstanceID,
+				FurnitureDefinitionID: item.FurnitureDefinitionID,
+				Message:               "el mueble tiene piezas o herrajes editados por dentro que producción todavía no puede fabricar",
+			})
+		}
+
 		definition, found := definitions[item.FurnitureDefinitionID]
 		if !found {
 			block(ManufacturingPreflightIssue{

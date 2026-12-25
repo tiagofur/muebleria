@@ -44,22 +44,27 @@ const designRevisionItemColumns = `
 	id, organization_id, project_id, design_revision_id,
 	furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 	definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks,
+	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks, inner_edits,
 	created_at, presentation_snapshot`
 
 func scanDesignRevisionItem(row pgx.Row) (*domain.DesignRevisionItem, error) {
 	var item domain.DesignRevisionItem
 	var rawParams, rawMaterials, rawFinishes, rawSources, rawModes, rawTransform, rawPresentation []byte
-	var rawLocator []byte
+	var rawLocator, rawInnerEdits []byte
 	if err := row.Scan(
 		&item.ID, &item.OrganizationID, &item.ProjectID, &item.DesignRevisionID,
 		&item.FurnitureInstanceID, &item.FurnitureDefinitionID,
 		&item.DefinitionVersion, &rawParams, &rawMaterials, &rawFinishes, &rawSources, &rawModes,
-		&rawTransform, &item.RoomID, &rawLocator, &item.GripRunBreaks,
+		&rawTransform, &item.RoomID, &rawLocator, &item.GripRunBreaks, &rawInnerEdits,
 		&item.CreatedAt, &rawPresentation,
 	); err != nil {
 		return nil, err
 	}
+	innerEdits, err := decodeInnerEdits(rawInnerEdits)
+	if err != nil {
+		return nil, err
+	}
+	item.InnerEdits = innerEdits
 	if len(rawModes) > 0 && string(rawModes) != "null" {
 		if err := json.Unmarshal(rawModes, &item.MaterialChoiceModes); err != nil {
 			return nil, fmt.Errorf("%w: read back material choice modes: %v", domain.ErrSerializationFailed, err)
@@ -119,7 +124,7 @@ const designWorkingItemColumns = `
 	id, organization_id, project_id, design_id,
 	furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 	definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks,
+	transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks, inner_edits,
 	created_at, updated_at`
 
 func (s *PostgresStore) PublishDesignRevision(ctx context.Context, cmd PublishDesignRevisionCommand) (*domain.DesignRevision, error) {
@@ -330,7 +335,7 @@ func (s *PostgresStore) loadWorkingItemsForPublish(ctx context.Context, designID
 	wRows, err := s.db(ctx).Query(ctx, `
 		SELECT furniture_instance_id, COALESCE(furniture_definition_id::text, ''),
 		       definition_version, parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes,
-		       transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks
+		       transform, COALESCE(room_id, ''), technical_client_locator, grip_run_breaks, inner_edits
 		FROM design_working_items
 		WHERE design_id = $1
 		ORDER BY created_at ASC
@@ -343,14 +348,17 @@ func (s *PostgresStore) loadWorkingItemsForPublish(ctx context.Context, designID
 	var itemsToPublish []PublishDesignRevisionItemCommand
 	for wRows.Next() {
 		var itm PublishDesignRevisionItemCommand
-		var rawP, rawM, rawF, rawS, rawModes, rawT, rawL []byte
+		var rawP, rawM, rawF, rawS, rawModes, rawT, rawL, rawInnerEdits []byte
 		var defIDStr string
 		if err := wRows.Scan(
 			&itm.FurnitureInstanceID, &defIDStr,
 			&itm.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT,
-			&itm.RoomID, &rawL, &itm.GripRunBreaks,
+			&itm.RoomID, &rawL, &itm.GripRunBreaks, &rawInnerEdits,
 		); err != nil {
 			return nil, fmt.Errorf("scan working item for publish: %w", err)
+		}
+		if itm.InnerEdits, err = decodeInnerEdits(rawInnerEdits); err != nil {
+			return nil, err
 		}
 		itm.FurnitureDefinitionID = defIDStr
 		if len(rawP) > 0 {
@@ -606,28 +614,36 @@ func (s *PostgresStore) insertDesignRevisionAndItems(ctx context.Context, design
 			locatorJSON = l
 		}
 
+		innerEditsJSON, err := encodeInnerEdits(itemCmd.InnerEdits)
+		if err != nil {
+			return nil, err
+		}
+
 		var insertedItem domain.DesignRevisionItem
-		var rawP, rawM, rawF, rawS, rawModes, rawT, rawL, rawPresentation []byte
+		var rawP, rawM, rawF, rawS, rawModes, rawT, rawL, rawInnerEdits, rawPresentation []byte
 		err = s.db(ctx).QueryRow(ctx, `
 			INSERT INTO design_revision_items (
 				organization_id, project_id, design_revision_id,
 				furniture_instance_id, furniture_definition_id, definition_version,
 				parameters, material_choices, option_finishes, material_choice_sources, material_choice_modes, transform, room_id, technical_client_locator,
-				presentation_snapshot, grip_run_breaks
+				presentation_snapshot, grip_run_breaks, inner_edits
 			)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 			RETURNING `+designRevisionItemColumns,
 			designOrgID, projectID, rev.ID,
 			itemCmd.FurnitureInstanceID, defID, itemCmd.DefinitionVersion,
-			paramsJSON, materialsJSON, finishesJSON, sourcesJSON, modesJSON, transformJSON, itemCmd.RoomID, locatorJSON, presentationJSON, gripRunBreaksOrEmpty(itemCmd.GripRunBreaks),
+			paramsJSON, materialsJSON, finishesJSON, sourcesJSON, modesJSON, transformJSON, itemCmd.RoomID, locatorJSON, presentationJSON, gripRunBreaksOrEmpty(itemCmd.GripRunBreaks), innerEditsJSON,
 		).Scan(
 			&insertedItem.ID, &insertedItem.OrganizationID, &insertedItem.ProjectID, &insertedItem.DesignRevisionID,
 			&insertedItem.FurnitureInstanceID, &insertedItem.FurnitureDefinitionID,
-			&insertedItem.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT, &insertedItem.RoomID, &rawL, &insertedItem.GripRunBreaks,
+			&insertedItem.DefinitionVersion, &rawP, &rawM, &rawF, &rawS, &rawModes, &rawT, &insertedItem.RoomID, &rawL, &insertedItem.GripRunBreaks, &rawInnerEdits,
 			&insertedItem.CreatedAt, &rawPresentation,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("insert design revision item: %w", err)
+		}
+		if insertedItem.InnerEdits, err = decodeInnerEdits(rawInnerEdits); err != nil {
+			return nil, err
 		}
 		if len(rawP) > 0 {
 			if err := json.Unmarshal(rawP, &insertedItem.Parameters); err != nil {

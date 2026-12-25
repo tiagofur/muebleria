@@ -71,6 +71,7 @@ func toDesignRevisionItemDTO(item domain.DesignRevisionItem) openapi.DesignRevis
 	if item.RoomID != "" {
 		dto.RoomID = &item.RoomID
 	}
+	dto.InnerEdits = toDesignInnerEditsDTO(item.InnerEdits)
 	if len(item.GripRunBreaks) > 0 {
 		dto.GripRunBreaks = append([]string(nil), item.GripRunBreaks...)
 	}
@@ -337,6 +338,7 @@ func toDesignWorkingCopyItemDTO(item domain.DesignWorkingItem) openapi.DesignWor
 	if item.RoomID != "" {
 		dto.RoomID = &item.RoomID
 	}
+	dto.InnerEdits = toDesignInnerEditsDTO(item.InnerEdits)
 	if len(item.GripRunBreaks) > 0 {
 		dto.GripRunBreaks = append([]string(nil), item.GripRunBreaks...)
 	}
@@ -816,6 +818,13 @@ func (s *Server) HandleDesignWorkingCopy(w http.ResponseWriter, r *http.Request)
 				breaks := append([]string{}, item.GripRunBreaks...)
 				cmdItem.GripRunBreaks = &breaks
 			}
+			// #1863: absent keeps the stored edits; {} clears them.
+			innerEdits, err := designInnerEditsFromDTO(item.InnerEdits)
+			if err != nil {
+				respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, err.Error(), nil)
+				return
+			}
+			cmdItem.InnerEdits = innerEdits
 			if item.TechnicalClientLocator != nil {
 				cmdItem.TechnicalClientLocator = &domain.TechnicalClientLocator{
 					Kind:  item.TechnicalClientLocator.Kind,

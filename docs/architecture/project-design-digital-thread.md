@@ -683,6 +683,29 @@ La creación en commit debe ser idempotente y definir cleanup/retry/orphan handl
 
 En la primera implementación connected/online, no permitir instancias productivas locales sin identidad autoritativa. Offline creation requerirá un contrato propio de IDs/sync y queda fuera del MVP.
 
+### Inner edits of one furniture (#1863)
+
+`inner_edits` on `design_working_items` and `design_revision_items` (migration
+000207) keeps only what the designer edited inside one furniture: occurrences
+of movable internals and manual hardware placements. Everything else follows
+the definition; a null coordinate follows it on that axis, and an empty
+occurrence list means every occurrence was removed.
+
+- **Absent keeps:** a writer that omits the field (a web save) keeps the stored
+  edits. `{}` clears them. A furniture that changes definition starts without
+  edits, because they name parts of one definition.
+- **Never lost silently:** publish freezes them, reset restores them from the
+  revision, and dropping the item keeps them in the #977 recovery snapshot. A
+  malformed set is rejected with 400 and never replaces the stored one.
+- **Delivery 1 (implemented):** persistence and contract. The release preflight
+  blocks a revision that carries edits (`release_snapshot_resolution`), because
+  BOM, hardware and machining still resolve the plain definition.
+- **Delivery 2 (target):** BOM, hardware, machining, manufacturing fingerprint
+  and quote reconciliation use the set. Adding or removing a part or swapping
+  hardware asks for a requote; only moving is a manufacturing change.
+- **Delivery 3 (target):** the plugin sends the set, the web shows it and the
+  publish block of #1864 goes away.
+
 ### Design authoring defaults and overrides
 
 La working copy puede poseer defaults de autoría del **Design** para acelerar trabajo repetitivo, por ejemplo roles de material y elecciones de herrajes explícitamente soportadas por las definiciones.

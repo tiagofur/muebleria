@@ -56,6 +56,8 @@ type PublishDesignRevisionItemCommand struct {
 	TechnicalClientLocator *domain.TechnicalClientLocator
 	// GripRunBreaks (#1584 §15.4) is copied verbatim from the working item.
 	GripRunBreaks []string
+	// InnerEdits (#1863) is copied verbatim from the working item.
+	InnerEdits *domain.DesignInnerEdits
 }
 
 type PublishDesignRevisionCommand struct {
@@ -81,6 +83,9 @@ type UpdateDesignWorkingCopyItemCommand struct {
 	// GripRunBreaks (#1584 §15.4): nil keeps the stored breaks of this
 	// furniture instance; a non-nil slice (possibly empty) replaces them.
 	GripRunBreaks *[]string
+	// InnerEdits (#1863): nil keeps the stored edits while the furniture keeps
+	// its definition; a non-nil set (possibly empty) replaces them.
+	InnerEdits *domain.DesignInnerEdits
 }
 
 // #810 — WorkingCopy optimistic-concurrency frontier. The canonical

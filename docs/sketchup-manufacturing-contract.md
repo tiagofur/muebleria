@@ -884,10 +884,11 @@ Ediciones dentro de un mueble en el host (#1861):
 - al editar una ocurrencia, sus hermanas del mismo template se fijan donde
   están, porque los slots default se reparten por ID;
 - el set persistido lleva la identidad que aceptó el server, nunca la propuesta;
-- estas ediciones viven hoy sólo en el modelo SketchUp: working copy, revisión
-  y despiece no las reciben (#1863). Mientras tanto publicar se detiene con
-  `inner_edits_unpublished`, nombra los muebles y ofrece volverlos a su
-  definición en una sola operación (#1864).
+- el servidor ya puede guardarlas en la working copy y congelarlas en la
+  revisión (`inner_edits`, #1863 entrega 1), pero el plugin todavía no las
+  envía y despiece, herrajes y taladrado todavía no las usan. Mientras tanto
+  publicar se detiene con `inner_edits_unpublished`, nombra los muebles y
+  ofrece volverlos a su definición en una sola operación (#1864).
 
 ### Response
 

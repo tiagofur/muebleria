@@ -104,4 +104,6 @@ type FurnitureInstanceAuthoringSnapshot struct {
 	Parameters          map[string]any                      `json:"parameters"`
 	MaterialChoices     map[string]string                   `json:"material_choices"`
 	MaterialChoiceModes map[string]DesignMaterialChoiceMode `json:"material_choice_modes"`
+	// InnerEdits (#1863) keeps the edits made inside the dropped furniture.
+	InnerEdits *DesignInnerEdits `json:"inner_edits,omitempty"`
 }
