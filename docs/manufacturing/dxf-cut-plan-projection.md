@@ -46,6 +46,8 @@ Dimensiones de contorno no rotado: si rotated=false, `Lc=lengthMm,Wc=widthMm`; s
 
 Si existe transformación canónica verificada entre terminado y crudo, reutilizarla. Si difieren marcos y falta ese mapping, bloquear esa exportación con perforaciones. No escalar, clamp, cambiar contorno, restar tapacantos otra vez ni adivinar origen. Un plan sin drilling no se bloquea sólo por esta comprobación específica.
 
+**Mapping terminado → crudo (#1850, 2026-12-24).** Con `deductEdgeBand`, los agujeros se corren el espesor del canto cuando la diferencia de medidas coincide exactamente con el canto descontado y el eje lleva canto en ambos lados opuestos (o en ninguno): el corrimiento es el mismo sea cual sea el lado. Con canto en **un solo lado** de un eje, qué borde del marco de perforación es L1/W1 no está verificado (el preview del tablero los dibuja en el origen; en el 3D el frente suele quedar en el borde opuesto), así que el DXF con perforación se rechaza nombrando las piezas (`dxf_drilling.edge_side_unverified`). Decisión del propietario: no adivinar hasta verificarlo en una pieza real. Código: [dxfDrillingFrame.ts](../../packages/excel/src/dxfDrillingFrame.ts).
+
 Binding por referencia inequívoca de ocurrencia. No relacionar por nombre/medidas/proximidad; detectar duplicados antes de construir un Map last-write-wins. Fallback por código sólo con correspondencia inequívoca demostrada. Conservar todos los metadatos disponibles, sin inventar provenance que el contrato no entrega.
 
 ## D4. Integridad del BOM secundario y diagnóstico interno

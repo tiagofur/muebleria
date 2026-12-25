@@ -5,9 +5,21 @@ import { createSeedWorkspace } from '@granete/storage/seed';
 import {
   generateCutRows,
   optimizeCutPlan,
+  resolveProjectDrilling,
   type MachineOutputSelection,
 } from '@granete/domain';
 import { buildProductionPackExport, productionPackFileName, composeFrozenDrilling, describeManualOperations, describeRoutingLeftOut, type FrozenDrillingSource } from './exportProductionPack';
+
+/** Lets one test replace the resolver's result; null keeps the real one. */
+const drillingResult = vi.hoisted(() => ({ current: null as ProjectDrillingResult | null }));
+vi.mock('@granete/domain', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@granete/domain')>();
+  return {
+    ...actual,
+    resolveProjectDrilling: (input: Parameters<typeof actual.resolveProjectDrilling>[0]) =>
+      drillingResult.current ?? actual.resolveProjectDrilling(input),
+  };
+});
 
 const cadmatic4Selection: MachineOutputSelection = {
   operation: 'cutting',
@@ -236,6 +248,60 @@ describe('buildProductionPackExport (Issue #134)', () => {
     expect(legacy).toHaveBeenCalledTimes(1);
     expect(selected).not.toHaveBeenCalled();
     expect(result.includesMachineCandidate).toBe(false);
+  });
+});
+
+describe('#1850 el pack no mezcla corte viejo ni perforación incompleta', () => {
+  const emptyOutput = { cuttingOutputState: { status: 'empty', scopeKey: 'org-a' } } as const;
+
+  it('E3: con el plan al día lleva el .ptx, sin omisión de corte', async () => {
+    const { seed, project } = projectWithCutPlan();
+    const result = await buildProductionPackExport(project, seed.catalog, undefined, emptyOutput);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const zip = await JSZip.loadAsync(result.bytes);
+    expect(zip.file('seccionadora_Demo_plantilla.ptx')).not.toBeNull();
+    expect(result.omissions.filter((o) => o.includes('corte'))).toEqual([]);
+  });
+
+  it('E3: un plan con medidas anteriores queda fuera y se nombra', async () => {
+    const { seed, project } = projectWithCutPlan();
+    const [firstItem, ...otherItems] = project.items;
+    const changed = {
+      ...project,
+      items: [{ ...firstItem!, quantity: firstItem!.quantity + 1 }, ...otherItems],
+    };
+    const legacy = vi.fn(() => new TextEncoder().encode('VIEJO'));
+    const result = await buildProductionPackExport(changed, seed.catalog, undefined, {
+      ...emptyOutput,
+      generateLegacy: legacy,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const zip = await JSZip.loadAsync(result.bytes);
+    expect(Object.keys(zip.files).filter((name) => name.endsWith('.ptx'))).toEqual([]);
+    expect(legacy).not.toHaveBeenCalled();
+    expect(result.omissions.join('\n')).toContain('no coincide con el despiece actual');
+  });
+
+  it('E7: con perforaciones sin resolver no escribe el JSON y nombra el motivo', async () => {
+    const seed = createSeedWorkspace();
+    const project = seed.projects.find((p) => p.name === 'Demo plantilla')!;
+    const complete = resolveProjectDrilling({ project, catalog: seed.catalog });
+    drillingResult.current = {
+      ...complete,
+      resolutionIssues: [{ message: 'Herraje sin perfil de perforación' }],
+    } as never;
+    try {
+      const result = await buildProductionPackExport(project, seed.catalog);
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      const zip = await JSZip.loadAsync(result.bytes);
+      expect(zip.file('perforaciones_Demo_plantilla.json')).toBeNull();
+      expect(result.omissions.join('\n')).toMatch(/perforaciones: .*Herraje sin perfil de perforación/);
+    } finally {
+      drillingResult.current = null;
+    }
   });
 });
 

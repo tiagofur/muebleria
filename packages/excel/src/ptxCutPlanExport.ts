@@ -19,6 +19,7 @@ import type {
   CutPlanSheet,
 } from '@granete/domain';
 import { ValidationError } from '@granete/domain';
+import { cutsFromProgram, cutsFromVerifiedStrips } from './ptxPlanCuts';
 
 export interface PtxCutPlanExportInput {
   readonly cutPlan: CutPlan;
@@ -27,6 +28,12 @@ export interface PtxCutPlanExportInput {
   readonly projectCode?: string;
   /** Optional override for saw kerf in mm (defaults to cutPlan.config.sawKerfMm) */
   readonly sawKerfMm?: number;
+  /**
+   * Set only by the frozen `ptx-generic@r1` adapter route, whose bytes are
+   * pinned: keeps the historical strip rows (still refused when a cut would
+   * cross a piece) and one-decimal edge thickness.
+   */
+  readonly frozenGenericR1?: boolean;
 }
 
 const ASCII_MAP: Record<string, string> = {
@@ -58,6 +65,26 @@ function fmtNum(val: number): string {
   return Number.isFinite(val) ? val.toFixed(1) : '0.0';
 }
 
+/**
+ * Edge thickness as declared: `0.45` stays `0.45`. An unknown thickness is an
+ * empty cell, never an assumed one (#1850 E4).
+ */
+function edgeThickness(banded: 0 | 1, piece: CutPlanPlacedPiece, frozenGenericR1: boolean): string {
+  if (!banded) return '0.0';
+  const value = piece.edgeBandThicknessMm;
+  if (value == null) {
+    if (!frozenGenericR1) return '';
+    throw new ValidationError(
+      `La pieza ${piece.partCode || piece.id} lleva canto sin espesor declarado. Completá el espesor del canto en el catálogo.`,
+      { code: 'ptx_export.edge_thickness_missing', pieceId: piece.id },
+    );
+  }
+  const oneDecimal = fmtNum(value);
+  return frozenGenericR1 || Math.abs(Number(oneDecimal) - value) < 1e-6
+    ? oneDecimal
+    : value.toFixed(2);
+}
+
 function pttxSafe(val: string): string {
   return ptxText(val).replace(/"/g, '');
 }
@@ -67,6 +94,7 @@ function pttxSafe(val: string): string {
  */
 export function generatePtxString(input: PtxCutPlanExportInput): string {
   const { cutPlan } = input;
+  const frozenGenericR1 = input.frozenGenericR1 === true;
 
   if (!cutPlan.sheets || cutPlan.sheets.length === 0) {
     throw new ValidationError('El plan de corte no tiene tableros para exportar a PTX', {
@@ -133,12 +161,18 @@ export function generatePtxString(input: PtxCutPlanExportInput): string {
   for (const sheet of cutPlan.sheets) {
     const matKey = sheet.materialCode || sheet.materialName;
     if (!materialMap.has(matKey)) {
+      if (sheet.thicknessMm == null) {
+        throw new ValidationError(
+          `El material ${sheet.materialName || matKey} no tiene espesor. Completalo en el catálogo y regenerá el plan de corte.`,
+          { code: 'ptx_export.thickness_missing', materialCode: matKey },
+        );
+      }
       materialMap.set(matKey, {
         code: sheet.materialCode || matKey,
         name: sheet.materialName || matKey,
         lengthMm: sheet.sheetLengthMm,
         widthMm: sheet.sheetWidthMm,
-        thicknessMm: sheet.thicknessMm ?? 18,
+        thicknessMm: sheet.thicknessMm,
       });
     }
   }
@@ -173,10 +207,10 @@ export function generatePtxString(input: PtxCutPlanExportInput): string {
   let partSeq = 1;
   for (const sheet of cutPlan.sheets) {
     for (const piece of sheet.pieces) {
-      const edgeL1 = piece.L1 ? fmtNum(piece.edgeBandThicknessMm ?? 0.45) : '0.0';
-      const edgeL2 = piece.L2 ? fmtNum(piece.edgeBandThicknessMm ?? 0.45) : '0.0';
-      const edgeW1 = piece.W1 ? fmtNum(piece.edgeBandThicknessMm ?? 0.45) : '0.0';
-      const edgeW2 = piece.W2 ? fmtNum(piece.edgeBandThicknessMm ?? 0.45) : '0.0';
+      const edgeL1 = edgeThickness(piece.L1, piece, frozenGenericR1);
+      const edgeL2 = edgeThickness(piece.L2, piece, frozenGenericR1);
+      const edgeW1 = edgeThickness(piece.W1, piece, frozenGenericR1);
+      const edgeW2 = edgeThickness(piece.W2, piece, frozenGenericR1);
 
       const barcode = ptxText(piece.labelRef || piece.id || `BAR-${partSeq}`);
       const partCode = ptxText(piece.partCode || `P${partSeq}`);
@@ -250,116 +284,23 @@ export function generatePtxString(input: PtxCutPlanExportInput): string {
     const sheet = cutPlan.sheets[sIdx]!;
     const patId = `"PAT_${sIdx + 1}"`;
 
-    let stepNum = 1;
-
-    // Phase 0: Perimetral trims if configured
-    if (trim.bottomMm > 0) {
+    const cuts =
+      sheet.cutProgram && !frozenGenericR1
+        ? cutsFromProgram(sheet)
+        : cutsFromVerifiedStrips(sheet, trim, kerf);
+    cuts.forEach((cut, index) => {
       lines.push(
         [
           patId,
-          (stepNum++).toString(),
-          '0',
-          '"TRIM_BOTTOM"',
-          fmtNum(trim.bottomMm),
-          fmtNum(sheet.sheetLengthMm),
-          '""',
+          (index + 1).toString(),
+          cut.phase.toString(),
+          `"${cut.type}"`,
+          fmtNum(cut.positionMm),
+          fmtNum(cut.lengthMm),
+          `"${pttxSafe(cut.pieceRef)}"`,
         ].join(', '),
       );
-    }
-    if (trim.leftMm > 0) {
-      lines.push(
-        [
-          patId,
-          (stepNum++).toString(),
-          '0',
-          '"TRIM_LEFT"',
-          fmtNum(trim.leftMm),
-          fmtNum(sheet.sheetWidthMm),
-          '""',
-        ].join(', '),
-      );
-    }
-    if (trim.topMm > 0) {
-      lines.push(
-        [
-          patId,
-          (stepNum++).toString(),
-          '0',
-          '"TRIM_TOP"',
-          fmtNum(sheet.sheetWidthMm - trim.topMm),
-          fmtNum(sheet.sheetLengthMm),
-          '""',
-        ].join(', '),
-      );
-    }
-    if (trim.rightMm > 0) {
-      lines.push(
-        [
-          patId,
-          (stepNum++).toString(),
-          '0',
-          '"TRIM_RIGHT"',
-          fmtNum(sheet.sheetLengthMm - trim.rightMm),
-          fmtNum(sheet.sheetWidthMm),
-          '""',
-        ].join(', '),
-      );
-    }
-
-    // Phase 1 (Rip strips along Y) and Phase 2 (Cross cuts along X)
-    const ySet = [...new Set(sheet.pieces.map((p) => p.yMm))].sort((a, b) => a - b);
-    for (let rIdx = 0; rIdx < ySet.length; rIdx++) {
-      const y = ySet[rIdx]!;
-      const stripPieces = sheet.pieces
-        .filter((p) => p.yMm === y)
-        .sort((a, b) => a.xMm - b.xMm);
-      const maxW = Math.max(...stripPieces.map((p) => p.widthMm));
-
-      // Rip cut separating this strip
-      lines.push(
-        [
-          patId,
-          (stepNum++).toString(),
-          '1',
-          `"RIP_STRIP_${rIdx + 1}"`,
-          fmtNum(y + maxW),
-          fmtNum(sheet.sheetLengthMm),
-          `"STRIP_${rIdx + 1}"`,
-        ].join(', '),
-      );
-
-      // Cross cuts on this strip
-      for (const p of stripPieces) {
-        lines.push(
-          [
-            patId,
-            (stepNum++).toString(),
-            '2',
-            '"CROSS_CUT"',
-            fmtNum(p.xMm + p.lengthMm),
-            fmtNum(p.widthMm),
-            `"${pttxSafe(p.partCode || p.id)}"`,
-          ].join(', '),
-        );
-      }
-    }
-
-    // Add remnants if useful
-    for (const rem of sheet.remnants) {
-      if (rem.isUseful) {
-        lines.push(
-          [
-            patId,
-            (stepNum++).toString(),
-            '2',
-            '"REMNANT_USEFUL"',
-            fmtNum(rem.xMm + rem.lengthMm),
-            fmtNum(rem.widthMm),
-            `"REM_${fmtNum(rem.lengthMm)}x${fmtNum(rem.widthMm)}"`,
-          ].join(', '),
-        );
-      }
-    }
+    });
   }
   lines.push('');
 

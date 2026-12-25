@@ -800,6 +800,7 @@ export const PTX_POSTPROCESSOR_ADAPTER: PostprocessorAdapter<PtxResolvedCuttingJ
         projectName: presentation.projectName,
         customerName: presentation.customerName,
         projectCode: presentation.projectCode,
+        frozenGenericR1: true,
       }),
     );
   },

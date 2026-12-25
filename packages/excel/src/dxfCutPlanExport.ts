@@ -20,6 +20,7 @@ import type {
   PartDrillingPattern,
 } from '@granete/domain';
 import { ValidationError } from '@granete/domain';
+import { drillingOnCutContour, FRAME_TOLERANCE_MM } from './dxfDrillingFrame';
 
 export interface DxfCutPlanExportInput {
   readonly cutPlan: CutPlan;
@@ -114,8 +115,6 @@ const LABEL_LINE_STEP_MM = 38;
  * a machine capability claim or a global meaning for CutPlan.rotated.
  */
 const DXF_PROJECTION_POLICY = 'granete.dxf-cut-plan-projection.v1';
-/** Numeric comparison only; this is not a machining clearance. */
-const FRAME_TOLERANCE_MM = 0.01;
 
 const ASCII_MAP: Record<string, string> = {
   á: 'a', é: 'e', í: 'i', ó: 'o', ú: 'u', ü: 'u', ñ: 'n',
@@ -258,7 +257,21 @@ function bindDrilling(
   if (!patterns) return undefined;
   const pieces = (plan.sheets ?? []).flatMap((sheet) => sheet.pieces);
   const keys = new Set<string>();
+  /** Patterns as received, on the finished piece. */
   const bound = new Map<CutPlanPlacedPiece, PartDrillingPattern>();
+  /** The same patterns on the cut contour — what gets drawn. */
+  const onContour = new Map<CutPlanPlacedPiece, PartDrillingPattern>();
+  const sideUnverified: CutPlanPlacedPiece[] = [];
+  const place = (piece: CutPlanPlacedPiece, pattern: PartDrillingPattern): void => {
+    bound.set(piece, pattern);
+    const frame = drillingOnCutContour(piece, pattern, plan.config.deductEdgeBand);
+    if (frame.kind === 'side-unverified') {
+      sideUnverified.push(piece);
+      return;
+    }
+    validateDrillingForPiece(piece, frame.pattern);
+    onContour.set(piece, frame.pattern);
+  };
   for (const pattern of patterns) {
     const key = pattern.pieceCode?.trim();
     if (!key || keys.has(key)) {
@@ -274,9 +287,7 @@ function bindDrilling(
     if (candidates.length !== 1 || bound.has(candidates[0]!)) {
       throw new ValidationError('Ambiguous or unmatched DXF drilling pattern', { pieceCode: key });
     }
-    const piece = candidates[0]!;
-    bound.set(piece, pattern);
-    validateDrillingForPiece(piece, pattern);
+    place(candidates[0]!, pattern);
   }
   for (const piece of pieces) {
     if (bound.has(piece)) continue;
@@ -298,10 +309,18 @@ function bindDrilling(
         pieceId: piece.id, labelRef: piece.labelRef, baseLabel,
       });
     }
-    validateDrillingForPiece(piece, basePattern);
-    bound.set(piece, basePattern);
+    place(piece, basePattern);
   }
-  return bound;
+  if (sideUnverified.length > 0) {
+    const names = [...new Set(sideUnverified.map((piece) => piece.labelRef || piece.partCode || piece.id))];
+    const shown = names.slice(0, 5).join(', ') + (names.length > 5 ? ` y ${names.length - 5} más` : '');
+    throw new ValidationError(
+      `No se puede ubicar la perforación en ${shown}: lleva canto en un solo lado y el corte descuenta ese canto. ` +
+        'Generá el plan de corte sin descontar el canto, o exportá el DXF sin perforación.',
+      { code: 'dxf_drilling.edge_side_unverified', pieces: names },
+    );
+  }
+  return onContour;
 }
 
 function projectHole(

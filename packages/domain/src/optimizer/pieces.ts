@@ -3,6 +3,7 @@
  * (guillotine saw + CNC nesting).
  */
 
+import { ValidationError } from '../errors';
 import type { ProductionCutRow } from '../types';
 import type { CutProgramInput } from './cutProgram';
 import type {
@@ -73,11 +74,24 @@ export function isUsefulRemnant(lengthMm: number, widthMm: number, config: CutPl
 export function unrollRows(
   rows: readonly ProductionCutRow[],
   deductEdgeBand = true,
+  /**
+   * #1850 E5: pieces already numbered by earlier materials of the same plan,
+   * so ids stay unique across the whole plan (`LAT-1` of two materials
+   * collided and blocked the unified PTX).
+   */
+  seqBase = 0,
 ): PieceToPlace[] {
   const result: PieceToPlace[] = [];
-  let seq = 0;
+  let seq = seqBase;
   for (const row of rows) {
-    const qty = Math.max(1, row.quantity);
+    // #1850 E9: a non-positive quantity is a broken demand, not one piece.
+    if (!(row.quantity > 0) || !Number.isInteger(row.quantity)) {
+      throw new ValidationError(
+        `La fila de corte ${row.partCode || row.description || row.materialName} tiene una cantidad inválida (${row.quantity}).`,
+        { code: 'cut_plan.invalid_quantity', quantity: row.quantity },
+      );
+    }
+    const qty = row.quantity;
     const edgeThick = Math.max(0, row.edgeBandThicknessMm ?? 0);
 
     // Si deductEdgeBand es true (pegado manual / sin pre-fresado), descontar el espesor

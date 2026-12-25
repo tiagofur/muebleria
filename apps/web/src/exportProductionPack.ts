@@ -6,6 +6,7 @@
 import JSZip from 'jszip';
 import {
   collectExportIssues,
+  cutPlanMatchesCutRows,
   generateCutRows, resolveProjectDrilling,
   generateHardwareList,
   generatePieceLabels,
@@ -471,6 +472,17 @@ export async function buildProductionPackExport(
     // F129); mismo schema muebles.drilling-data.v1 que el reporte individual.
     try {
       const resolved = resolveProjectDrilling({ project, catalog });
+      // #1850 E7: holes the resolver could not place make the annex
+      // incomplete — never write a partial file as if it were whole.
+      const blocking = resolved.resolutionIssues;
+      if (!frozen && blocking.length > 0) {
+        throw new Error(
+          `${blocking.length} perforación(es) sin resolver: ${blocking
+            .map((issue) => issue.message)
+            .slice(0, 3)
+            .join('; ')}`,
+        );
+      }
       // #995: frozen evidence replaces the heuristic holes when the project's
       // canonical release governs; the legacy chain keeps everything else.
       const composed = frozen
@@ -487,11 +499,10 @@ export async function buildProductionPackExport(
       // Unresolvable project keeps the rest of the pack intact — surfaced in
       // the omissions note, never silently: a frozen-composition failure is
       // missing evidence, and the operator must see it.
-      if (frozen) {
-        omissions.push(
-          `perforaciones congeladas: ${error instanceof Error ? error.message : 'error desconocido'}`,
-        );
-      }
+      // #1850 E7: named in the legacy chain too.
+      omissions.push(
+        `${frozen ? 'perforaciones congeladas' : 'perforaciones'}: ${error instanceof Error ? error.message : 'error desconocido'}`,
+      );
     }
     if (elevationsBuffer) {
       zip.file(`plano_${baseName}.pdf`, toUint8Array(elevationsBuffer));
@@ -572,7 +583,17 @@ export async function buildProductionPackExport(
     // 12. Cutting output. #691: this uses the same explicit request authority
     // as direct download. Unknown/error/blocked states fail the whole pack;
     // only a confirmed-empty response may preserve the legacy PTX.
-    if (project.cutPlan && project.cutPlan.sheets.length > 0) {
+    // #1850 E3: a saved plan only travels when it still describes the live
+    // demand — never a saw file with the old measures next to the new
+    // despiece. A stale plan is a named omission.
+    const cutPlanIsCurrent =
+      project.cutPlan != null && cutPlanMatchesCutRows(project.cutPlan, cutRows);
+    if (project.cutPlan && project.cutPlan.sheets.length > 0 && !cutPlanIsCurrent) {
+      omissions.push(
+        'archivo de corte: el plan de corte guardado no coincide con el despiece actual — regeneralo antes de cortar',
+      );
+    }
+    if (project.cutPlan && project.cutPlan.sheets.length > 0 && cutPlanIsCurrent) {
       const selectedGenerator =
         cuttingOptions?.generateSelected ?? generateSelectedCuttingOutput;
       const legacyGenerator = cuttingOptions?.generateLegacy ?? ptxCutPlanExport;
@@ -615,8 +636,10 @@ export async function buildProductionPackExport(
                   }),
                 },
               ];
-            } catch {
-              omissions.push('corte PTX seccionadora');
+            } catch (error) {
+              omissions.push(
+                `corte PTX seccionadora: ${error instanceof Error ? error.message : 'error desconocido'}`,
+              );
               return [];
             }
           },
