@@ -392,13 +392,15 @@ module Granete
             when 403 then raise Error.new(:unauthorized, 'no tenés permiso para este proyecto o diseño')
             when 404 then raise Error.new(:not_found, 'proyecto, diseño o revisión inexistente')
             when 409
-              message = response.dig('body', 'message') || 'conflicto con el estado del servidor'
+              message = Transport::ErrorBody.message(response, 'conflicto con el estado del servidor')
               raise Error.new(:conflict, message)
             else raise Error.new(:bad_response, "respuesta inesperada del servidor (#{status})")
             end
           rescue ::Granete::SketchUpExtension::Transport::RequestError => e
             @logger.error('model_binding_request_failed', error: e)
             raise Error.new(:unreachable, 'no se pudo contactar al servidor')
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
           end
 
           def decode_list!(response)

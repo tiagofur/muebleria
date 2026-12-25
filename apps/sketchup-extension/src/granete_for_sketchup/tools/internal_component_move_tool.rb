@@ -22,6 +22,8 @@ module Granete
         COLOR_GHOST = [90, 110, 114].freeze    # --neutral-700
         LINE_WIDTH = 2
         LABEL_SIZE = 14
+        # 1 - cos² between the cursor ray and the axis (about 0.06°).
+        MIN_AXIS_SPREAD = 1e-6
 
         STATUS_HINT = 'Arrastrá para mover a lo largo del eje de autoría; clic confirma, Esc cancela.'
         # Explicit axis mapping: the committed semantic intent modifies
@@ -62,17 +64,24 @@ module Granete
         def draw(view)
           return unless view.respond_to?(:draw)
 
-          bounds = current_child_bounds
-          draw_bounds_wireframe(view, bounds, COLOR_GHOST) if bounds
-          preview = preview_bounds
-          draw_bounds_wireframe(view, preview, COLOR_PREVIEW) if preview
-          draw_delta_label(view, preview) if preview && view.respond_to?(:draw_text)
+          corners = child_corners
+          return if corners.empty?
+
+          draw_box_wireframe(view, corners, COLOR_GHOST)
+          return if @delta_mm.abs < 0.01
+
+          preview = moved_corners(corners)
+          draw_box_wireframe(view, preview, COLOR_PREVIEW)
+          draw_delta_label(view, preview) if view.respond_to?(:draw_text)
         end
 
         # Keeps the preview visible when the camera frustum excludes it.
         # rubocop:disable Naming/MethodName
         def getExtents
-          preview_bounds || current_child_bounds
+          extents = Geom::BoundingBox.new
+          corners = child_corners
+          (corners + moved_corners(corners)).each { |corner| extents.add(corner) if extents.respond_to?(:add) }
+          extents
         end
 
         # rubocop:disable Naming/MethodParameterName
@@ -83,7 +92,8 @@ module Granete
 
         # SketchUp Tool API: returning true consumes the click.
         # rubocop:disable Naming/PredicateMethod
-        def onLButtonDown(_flags, _x, _y, view)
+        def onLButtonDown(_flags, x, y, view)
+          @delta_mm = delta_mm_at(x, y, view)
           commit
           view.invalidate if view.respond_to?(:invalidate)
           true
@@ -111,97 +121,95 @@ module Granete
           @logger&.error('component_viewport_move_commit_failed', error: e)
         end
 
-        # Signed movement along the furniture's vertical axis: intersect the
-        # cursor ray with the vertical line through the component center and
-        # project the offset onto the axis.
+        # Signed movement along the authoring axis: the point of the axis line
+        # closest to the cursor ray. In 3D the two lines practically never
+        # cross, so an intersection would leave the component where it was.
+        # Looking straight along the axis there is no answer: keep the last.
         def delta_mm_at(screen_x, screen_y, view)
           ray = view.pickray(screen_x, screen_y)
-          return 0.0 unless ray.is_a?(Array) && ray.length == 2
+          return @delta_mm unless ray.is_a?(Array) && ray.length == 2 && axis_anchor
 
-          anchor = axis_anchor
-          direction = axis_direction
-          point = Geom.intersect_line_line(ray, [anchor, direction])
-          return 0.0 unless point.is_a?(Geom::Point3d)
+          eye, sight = ray.map { |element| coordinates(element) }
+          axis = axis_direction
+          to_axis = axis_anchor.zip(eye).map { |anchor, origin| anchor - origin }
+          sight_square = dot(sight, sight)
+          along = dot(axis, sight)
+          spread = 1.0 - ((along**2) / sight_square)
+          return @delta_mm if spread < MIN_AXIS_SPREAD
 
-          offset_in = (point - anchor) % direction
-          offset_in * MM_PER_INCH
-        rescue StandardError
-          0.0
+          (((along * dot(sight, to_axis) / sight_square) - dot(axis, to_axis)) / spread) * MM_PER_INCH
+        rescue StandardError => e
+          @logger&.warn('component_viewport_move_pick_failed', error: e)
+          @delta_mm
         end
 
+        # World center of the component.
         def axis_anchor
-          @axis_anchor ||= current_child_bounds&.center ||
-                           (@child.respond_to?(:bounds) ? @child.bounds.center : Geom::Point3d.new)
+          @axis_anchor ||= begin
+            corners = child_corners.map { |corner| coordinates(corner) }
+            corners.empty? ? nil : corners.transpose.map { |values| values.sum / values.length }
+          end
         end
 
-        # The constrained authoring axis in world space: the furniture's
-        # world transform applied to the ENGINE-PUBLISHED assembly axis of
-        # the occurrence's authoring capability.
+        # The constrained authoring axis in world space (unit): the
+        # furniture's world transform applied to the ENGINE-PUBLISHED
+        # assembly axis of the occurrence's authoring capability.
+        # Plain numbers on purpose: Vector3d#* is the CROSS product in the
+        # real host and refuses a number.
         def axis_direction
           @axis_direction ||= begin
-            axis = Geom::Vector3d.new(@authoring_axis[0], @authoring_axis[1], @authoring_axis[2])
-            transform = @furniture.respond_to?(:transformation) ? @furniture.transformation : nil
-            direction = transform.respond_to?(:*) ? transform * axis : axis
-            direction.normalize
+            axis = coordinates(Geom::Vector3d.new(*@authoring_axis).transform(furniture_transform))
+            length = Math.sqrt(dot(axis, axis))
+            axis.map { |value| value / length }
           end
         end
 
-        def preview_bounds
-          return nil if (@delta_mm.abs < 0.01) || !defined?(Geom::BoundingBox)
-
-          bounds = current_child_bounds
-          return nil unless bounds
-
-          translation = Geom::Transformation.translation(
-            axis_direction * (@delta_mm / MM_PER_INCH)
-          )
-          translated = Geom::BoundingBox.new
-          bounds_corners(bounds).each do |corner|
-            translated.add(corner.transform(translation))
-          end
-          translated
+        def coordinates(element)
+          [element.x.to_f, element.y.to_f, element.z.to_f]
         end
 
-        def current_child_bounds
-          return nil unless @child.respond_to?(:bounds)
+        def dot(left, right)
+          left.zip(right).sum { |one, other| one * other }
+        end
+
+        def furniture_transform
+          @furniture.respond_to?(:transformation) ? @furniture.transformation : Geom::Transformation.new
+        end
+
+        # The eight WORLD corners of the component. Its bounds live in the
+        # furniture's own frame (Drawingelement#bounds is parent-relative).
+        # Indices 0–3 form the min-Z face and 4–7 the max-Z face.
+        def child_corners
+          return [] unless @child.respond_to?(:bounds)
 
           bounds = @child.bounds
-          bounds.respond_to?(:valid?) && bounds.valid? ? bounds : nil
+          return [] if bounds.respond_to?(:valid?) && !bounds.valid?
+
+          transform = furniture_transform
+          [bounds.min.z, bounds.max.z].product([bounds.min.y, bounds.max.y], [bounds.min.x, bounds.max.x])
+                                      .map { |z, y, x| Geom::Point3d.new(x, y, z).transform(transform) }
         end
 
-        # The eight AABB corners, ordered so indices 0–3 form the min-Z face
-        # and 4–7 the max-Z face (wireframe edges index into this order).
-        def bounds_corners(bounds)
-          [false, true].flat_map do |max_z|
-            [false, true].flat_map do |max_y|
-              [false, true].map do |max_x|
-                Geom::Point3d.new(
-                  max_x ? bounds.max.x : bounds.min.x,
-                  max_y ? bounds.max.y : bounds.min.y,
-                  max_z ? bounds.max.z : bounds.min.z
-                )
-              end
-            end
-          end
+        def moved_corners(corners)
+          offset = axis_direction.map { |value| value * @delta_mm / MM_PER_INCH }
+          translation = Geom::Transformation.translation(Geom::Vector3d.new(*offset))
+          corners.map { |corner| corner.transform(translation) }
         end
 
-        def draw_bounds_wireframe(view, bounds, rgb)
-          corners = bounds_corners(bounds)
+        def draw_box_wireframe(view, corners, rgb)
           edges = [[0, 1], [1, 3], [3, 2], [2, 0], [4, 5], [5, 7], [7, 6], [6, 4],
                    [0, 4], [1, 5], [2, 6], [3, 7]]
           view.drawing_color = color_for(view, rgb)
           view.line_width = LINE_WIDTH
           view.line_stipple = ''
-          edges.each do |start_index, end_index|
-            view.draw(GL_LINES, [corners[start_index], corners[end_index]])
-          end
+          view.draw(GL_LINES, edges.flatten.map { |index| corners[index] })
         rescue StandardError => e
           @logger&.warn('component_viewport_move_draw_failed', error: e)
         end
 
-        def draw_delta_label(view, bounds)
+        def draw_delta_label(view, corners)
           axis_value_mm = @base_translation_mm[@axis_index] + @delta_mm
-          view.draw_text(Geom::Point3d.new(bounds.min.x, bounds.max.y, bounds.max.z),
+          view.draw_text(ScreenLabel.point(view, corners[6]),
                          "#{@axis_letter.upcase} #{format('%.1f', axis_value_mm)} mm",
                          size: LABEL_SIZE, color: color_for(view, COLOR_PREVIEW), bold: true)
         rescue StandardError => e

@@ -268,6 +268,8 @@ module Granete
           rescue ::Granete::SketchUpExtension::Transport::RequestError => e
             @logger.error('project_furniture_request_failed', error: e)
             raise Error.new(:unreachable, 'no se pudo contactar al servidor')
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
           end
 
           def typed_error(status, response)
@@ -299,7 +301,7 @@ module Granete
           end
 
           def conflict_message(response)
-            response.dig('body', 'error', 'message') || 'el diseño cambió en el servidor'
+            Transport::ErrorBody.message(response, 'el diseño cambió en el servidor')
           end
 
           def error_details(response)
@@ -308,7 +310,7 @@ module Granete
           end
 
           def error_message(response)
-            response.dig('body', 'error', 'message') || response.dig('body', 'message') || 'solicitud inválida'
+            Transport::ErrorBody.message(response, 'solicitud inválida')
           end
         end
 

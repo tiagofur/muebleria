@@ -147,6 +147,8 @@ module Granete
           rescue ::Granete::SketchUpExtension::Transport::RequestError => e
             @logger.error('project_bootstrap_request_failed', error: e)
             raise Error.new(:unreachable, 'no se pudo contactar al servidor')
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
           end
         end
 

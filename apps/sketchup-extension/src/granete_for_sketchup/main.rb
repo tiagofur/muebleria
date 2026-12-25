@@ -37,6 +37,7 @@ module Granete
         connection/commercial_entry
         connection/duplicate_resolver
         model/room_walls
+        model/room_wall_placement
         model/room_wall_openings
         connection/inner_edits_guard
         connection/design_publish
@@ -81,6 +82,7 @@ module Granete
         overlay/entity_locator
         overlay/provenance_navigation
         overlay/issue_navigation
+        tools/screen_label
         overlay/inspection_tool
         overlay/manager
         assets/asset_resolver

@@ -355,6 +355,7 @@ module Granete
         SOURCE_LICENSE_BLOCKED = 'license_blocked'
         SOURCE_ERROR = 'error'
         SOURCE_LOCAL = 'local'
+        UNREACHABLE_PAUSE_SECONDS = 5
 
         # Dimension parameters the layout endpoint understands; anything else
         # the dialog may carry is ignored server-side anyway.
@@ -416,7 +417,7 @@ module Granete
           remote = fetch_contract(force: force)
           return remote.fetch('hardware', []) if remote && remote['hardware']
 
-          serve_from_fallback(&:all_hardware) || StaticCatalogProvider::HARDWARE_DEFINITIONS
+          serve_from_fallback(&:all_hardware) || []
         end
 
         # #1482: active sub-assembly definitions from the remote catalog contract.
@@ -483,6 +484,8 @@ module Granete
         rescue Transport::RequestError => e
           @logger&.info('layout_remote_failed', error: e)
           raise LayoutResolutionError, "Error de conexión al resolver composición: #{e.message}"
+        rescue Auth::NotConfiguredError => e
+          raise LayoutResolutionError, e.message
         end
 
         # #1102 Slice D: the consumer's library release pin — a callable
@@ -512,6 +515,8 @@ module Granete
         rescue Transport::RequestError => e
           @logger&.info('authoring_resolve_remote_failed', error: e)
           raise AuthoringResolveError, "Error de conexión al resolver autoría: #{e.message}"
+        rescue Auth::NotConfiguredError => e
+          raise AuthoringResolveError, e.message
         end
 
         # Drops the cached contract so the next read re-fetches with the
@@ -552,6 +557,7 @@ module Granete
             return nil
           end
           return @cached_contract if @cached_contract && !force
+          return nil if !force && unreachable_recently?
 
           @auth_provider.refresh_if_needed if @auth_provider.respond_to?(:refresh_if_needed)
           headers = {}
@@ -560,11 +566,23 @@ module Granete
             { 'method' => 'GET', 'path' => '/furniture/definitions', 'headers' => headers },
             authorization_header: @auth_provider.authorization_header
           )
+          @unreachable_at = nil
           interpret_response(response)
         rescue Transport::RequestError, Auth::NotConfiguredError => e
           mark_unavailable(SOURCE_ERROR)
+          @unreachable_at = monotonic_now if e.is_a?(Transport::RequestError)
           @logger&.info('catalog_remote_failed', error: e)
           nil
+        end
+
+        # One panel refresh reads the same contract eight times. Without a
+        # connection each would wait for its own timeout with SketchUp frozen.
+        def unreachable_recently?
+          !@unreachable_at.nil? && monotonic_now - @unreachable_at < UNREACHABLE_PAUSE_SECONDS
+        end
+
+        def monotonic_now
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
         end
 
         # Maps the transport response onto the provider state, returning the
@@ -719,11 +737,12 @@ module Granete
             logger&.info('layout_license_blocked')
             raise LayoutResolutionError.new('Licencia requerida para composición 3D', status: 403)
           when 422
-            msg = response.dig('body', 'error') || 'Composición no resoluble para los parámetros seleccionados'
+            msg = Transport::ErrorBody.message(response,
+                                               'Composición no resoluble para los parámetros seleccionados')
             logger&.info('layout_resolution_unprocessable', error: msg)
             raise LayoutResolutionError.new(msg, status: 422)
           else
-            msg = response.dig('body', 'error') || "Error del servidor al resolver composición (HTTP #{status})"
+            msg = Transport::ErrorBody.message(response, "Error del servidor al resolver composición (HTTP #{status})")
             logger&.info('layout_remote_unavailable', status: status)
             raise LayoutResolutionError.new(msg, status: status)
           end

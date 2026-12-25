@@ -60,6 +60,39 @@ class HostAuthoringMutationCoordinatorTest < Minitest::Test
                           manufacturing_affecting: manufacturing_affecting, name: name)
   end
 
+  # #1858 S3: whatever the resolve raises ends in an outcome; the next edit
+  # must work without restarting SketchUp.
+  def test_any_resolve_error_returns_the_coordinator_to_idle
+    expired = Granete::SketchUpExtension::Auth::NotConfiguredError.new('sesión vencida')
+    { expired => %w[unavailable authentication],
+      NoMethodError.new('inesperado') => %w[rejected host_apply_failure] }.each do |error, (outcome, category)|
+      failed = coordinator.execute(command(resolve: golden_resolve('02-move-shelf', fail_with: error)))
+      assert_equal [outcome, category], [failed.outcome, failed.category]
+      refute coordinator.busy?
+
+      batch = coordinator.execute_batch([command(resolve: golden_resolve('02-move-shelf', fail_with: error))])
+      assert_equal outcome, batch.outcome
+      refute coordinator.busy?
+    end
+    assert_empty model.operations
+    assert coordinator.execute(command).committed?
+  end
+
+  def test_cancelled_batch_member_returns_the_coordinator_to_idle
+    cancelled = HOST::CancelledError.new('cancelado')
+    outcome = coordinator.execute_batch([command(resolve: golden_resolve('02-move-shelf', fail_with: cancelled))])
+    assert_equal 'cancelled', outcome.outcome
+    refute coordinator.busy?
+  end
+
+  def test_command_that_cannot_describe_its_furniture_leaves_the_coordinator_idle
+    broken = command
+    broken.define_singleton_method(:build_furniture_request) { raise ArgumentError, 'mueble ilegible' }
+    assert_raises(ArgumentError) { coordinator.execute(broken) }
+    refute coordinator.busy?
+    assert coordinator.execute(command).committed?
+  end
+
   def test_successful_mutation_commits_one_operation_and_invalidates_preflight
     outcome = coordinator.execute(command)
 
@@ -243,9 +276,9 @@ class HostAuthoringMutationCoordinatorTest < Minitest::Test
     broken = command(resolve: ->(_ctx) { raise KeyError, 'dato inesperado' })
     lost = command(context_valid: -> { raise TypeError, 'reference to deleted Entity' })
 
-    assert_raises(KeyError) { coordinator.execute(broken) }
+    assert_equal 'rejected', coordinator.execute(broken).outcome
     refute coordinator.busy?
-    assert_raises(KeyError) { coordinator.execute_batch([broken]) }
+    assert_equal 'rejected', coordinator.execute_batch([broken]).outcome
     refute coordinator.busy?
     assert_raises(TypeError) { coordinator.execute(lost) }
 

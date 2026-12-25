@@ -6,6 +6,21 @@ module Granete
       class NotConfiguredError < StandardError; end
       class RequestError < StandardError; end
 
+      # The server's error envelope is { code, message, details }. A proxy may
+      # answer with plain text or HTML instead: that is never shown (#1858).
+      module ErrorBody
+        module_function
+
+        def message(response, fallback)
+          body = response['body']
+          return fallback unless body.is_a?(Hash)
+
+          text = body['message']
+          text = body['error']['message'] if text.nil? && body['error'].is_a?(Hash)
+          text.is_a?(String) && !text.strip.empty? ? text : fallback
+        end
+      end
+
       class Adapter
         def configured?
           raise NotImplementedError, 'Transport adapters must implement configured?'

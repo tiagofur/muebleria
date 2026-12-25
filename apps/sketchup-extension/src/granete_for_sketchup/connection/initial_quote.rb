@@ -59,6 +59,8 @@ module Granete
           rescue ::Granete::SketchUpExtension::Transport::RequestError => e
             @logger.error('initial_quote_request_failed', error: e)
             raise Error.new(:unreachable, 'no se pudo contactar al servidor')
+          rescue ::Granete::SketchUpExtension::Auth::NotConfiguredError => e
+            raise Error.new(:unauthenticated, e.message)
           rescue ArgumentError => e
             raise Error.new(:incompatible, e.message)
           end

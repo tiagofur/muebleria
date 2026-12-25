@@ -16,6 +16,7 @@ require_relative '../src/granete_for_sketchup/tools/placement_preview_extents'
 require_relative '../src/granete_for_sketchup/identity'
 require_relative '../src/granete_for_sketchup/library/authoring_edits'
 require_relative '../src/granete_for_sketchup/library/furniture_authoring'
+require_relative '../src/granete_for_sketchup/auth/provider'
 
 # #848: los bridges del DialogController se cargan acá para los tests que
 # requieren ui/dialog_controller directamente (el runtime los carga vía main.rb).

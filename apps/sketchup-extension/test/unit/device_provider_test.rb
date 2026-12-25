@@ -176,6 +176,48 @@ class DeviceProviderTest < Minitest::Test
     assert_equal 2, token_requests.length, 'expired access token must re-mint from the device secret'
   end
 
+  def link_with_expired_token!
+    @transport.respond_with('/auth/devices/exchange', 200, 'device_secret' => "dev-1:#{'a1' * 32}")
+    @transport.respond_with('/auth/devices/token', 200, 'access_token' => expired_jwt)
+    @provider.exchange_enrollment('enr-1')
+  end
+
+  # No network and a revoked device are different answers for the designer.
+  def test_renewal_without_network_is_a_connection_failure
+    link_with_expired_token!
+    def @transport.request(*, **) = raise(Granete::SketchUpExtension::Transport::RequestError, 'sin red')
+
+    assert_raises(Granete::SketchUpExtension::Transport::RequestError) { @provider.authorization_header }
+  end
+
+  def test_renewal_on_a_failing_server_never_asks_to_link_again
+    link_with_expired_token!
+    @transport.respond_with('/auth/devices/token', 503)
+
+    assert_raises(Granete::SketchUpExtension::Transport::RequestError) { @provider.authorization_header }
+  end
+
+  def test_revoked_device_asks_to_link_again_and_status_survives
+    link_with_expired_token!
+    @transport.respond_with('/auth/devices/token', 401)
+
+    error = assert_raises(Granete::SketchUpExtension::Auth::NotConfiguredError) { @provider.authorization_header }
+    assert_includes error.message, 'volvé a vincularlo'
+    assert_nil @provider.status['user']
+  end
+
+  # Each read of the OS store starts a process.
+  def test_a_live_bearer_never_reads_the_secret_store
+    exchange_and_mint
+    reads = 0
+    @provider.define_singleton_method(:secure_read_secret) { (reads += 1) && super() }
+
+    5.times { assert @provider.configured? && @provider.authorization_header }
+    assert_equal 0, reads
+    @provider.logout
+    refute @provider.configured?
+  end
+
   # #883: the visible identity comes from the live profile endpoint of the
   # exact device session — never from token claims or persisted state.
   def test_status_hydrates_server_confirmed_identity
@@ -378,6 +420,66 @@ class DeviceProviderTest < Minitest::Test
     # The secret rides stdin; the script (and therefore the powershell argv)
     # is a fixed template that must not embed it.
     refute_includes store_call[:script], 'dev-1:supersecret'
+  end
+
+  # #1858 S4: the secret issued by one server never reaches another one.
+  def test_enrolling_another_server_never_sends_it_the_previous_credentials
+    exchange_and_mint
+    @transport.respond_with('/auth/devices/enroll', 201, 'id' => 'enr-2', 'code' => 'ABCD')
+    @provider.enroll('http://otro.local', 'SketchUp')
+    @transport.requests.clear
+
+    refute @provider.configured?
+    assert_raises(Granete::SketchUpExtension::Auth::NotConfiguredError) { @provider.authorization_header }
+    refute @provider.refresh_if_needed
+    assert_empty @transport.requests
+
+    exchange_and_mint
+    assert @provider.configured?
+  end
+
+  # A secret stored by an older build has no recorded issuer yet.
+  def test_legacy_secret_is_pinned_to_its_server_before_switching
+    @provider.stored_secret = 'dev-1:legacy'
+    assert @provider.configured?
+    @transport.respond_with('/auth/devices/enroll', 201, 'id' => 'enr-2', 'code' => 'ABCD')
+    @provider.enroll('http://otro.local', 'SketchUp')
+    refute @provider.configured?
+  end
+
+  def test_failed_enrollment_keeps_the_working_session
+    exchange_and_mint
+    @transport.respond_with('/auth/devices/enroll', 503)
+    refute @provider.enroll('http://caido.local', 'SketchUp')['success']
+    assert_equal 'http://taller.local:8080/api', @transport.base_url
+    assert @provider.configured?
+    assert_equal "Bearer #{valid_jwt}", @provider.authorization_header
+  end
+
+  def test_exchange_reports_a_secret_that_was_not_stored
+    @provider.define_singleton_method(:secure_store_secret) { |_secret| nil }
+    @transport.respond_with('/auth/devices/exchange', 200, 'device_secret' => 'dev-1:abc')
+    result = @provider.exchange_enrollment('enr-1')
+    assert_equal false, result['success']
+    assert_includes result['error'], 'No se pudo guardar'
+  end
+
+  def test_keychain_secret_travels_over_stdin
+    inputs = []
+    keychain = Class.new(Granete::SketchUpExtension::Auth::DeviceProvider) do
+      define_method(:secure_backend) { :keychain }
+      define_method(:run_security_commands) { |input| inputs << input }
+    end
+    provider = keychain.new(logger: @logger, transport: @transport, store_path: @store_path)
+
+    provider.send(:secure_store_secret, 'dev-1:abc_9+/=')
+    assert_includes inputs.first, '-w "dev-1:abc_9+/="'
+    ['', 'a"b', "a\nb", 'a b', 'a\\b'].each do |unsafe|
+      assert_raises(Granete::SketchUpExtension::Auth::SecretStorage::SecureStorageUnavailableError) do
+        provider.send(:secure_store_secret, unsafe)
+      end
+    end
+    assert_equal 1, inputs.length
   end
 
   def test_keychain_backend_dispatches_to_security_cli

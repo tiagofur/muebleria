@@ -18,6 +18,10 @@ module Granete
           # Only snap when the resulting basis remains within our exactness
           # tolerance; looser detection destroys valid near-90° information.
           GIMBAL_SINE_EPSILON = (BASIS_TOLERANCE**2) / 2.0
+          # #1858: the serialized angle must be finer than BASIS_TOLERANCE, or
+          # a freely rotated furniture never equals its own stored transform.
+          # 6 decimals of a degree is under 1e-8 rad.
+          ROTATION_DECIMALS = 6
 
           module_function
 
@@ -75,7 +79,7 @@ module Granete
             pitch = -Math.asin(r20.clamp(-1.0, 1.0))
             roll = Math.atan2(r21, r22)
             yaw = Math.atan2(r10, r00)
-            [roll, pitch, yaw].map { |angle| (angle * 180.0 / Math::PI).round(3) }
+            [roll, pitch, yaw].map { |angle| (angle * 180.0 / Math::PI).round(ROTATION_DECIMALS) }
           end
 
           # At pitch ±90°, roll and yaw collapse into one observable angle.
@@ -84,7 +88,7 @@ module Granete
             positive_pitch = r20.negative?
             pitch = positive_pitch ? 90.0 : -90.0
             roll = positive_pitch ? Math.atan2(r01, r02) : Math.atan2(-r01, -r02)
-            [(roll * 180.0 / Math::PI).round(3), pitch, 0.0].map(&:to_f)
+            [(roll * 180.0 / Math::PI).round(ROTATION_DECIMALS), pitch, 0.0].map(&:to_f)
           end
 
           # Euler triples are not unique at gimbal lock. Compare the canonical
@@ -105,7 +109,7 @@ module Granete
 
           # Compare an authoritative contract directly with the host's rigid
           # transform. This deliberately avoids host → Euler → basis because
-          # Euler decomposition and three-decimal serialization lose
+          # Euler decomposition and decimal serialization lose
           # information close to gimbal lock.
           def equivalent_to_host?(contract, transformation)
             return false unless transform_contract?(contract) && host_transform?(transformation)

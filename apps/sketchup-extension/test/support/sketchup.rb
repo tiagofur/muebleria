@@ -37,8 +37,12 @@ module Geom
       [x, y, z]
     end
 
-    def *(scalar)
-      Vector3d.new(x * scalar.to_f, y * scalar.to_f, z * scalar.to_f)
+    # Host-faithful: the real Vector3d#* is the CROSS product and refuses a
+    # number — scaling a vector this way fails only inside SketchUp.
+    def *(other)
+      raise ArgumentError, 'Cannot convert argument to Geom::Vector3d' unless other.respond_to?(:z)
+
+      Vector3d.new((y * other.z) - (z * other.y), (z * other.x) - (x * other.z), (x * other.y) - (y * other.x))
     end
 
     # Host-faithful: Vector3d#transform applies the direction (3x3) part

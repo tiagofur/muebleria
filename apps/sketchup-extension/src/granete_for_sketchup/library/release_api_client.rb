@@ -31,7 +31,7 @@ module Granete
 
           body = response['body']
           body.is_a?(Hash) ? body : nil
-        rescue Transport::NotConfiguredError, Transport::RequestError => e
+        rescue Transport::NotConfiguredError, Transport::RequestError, Auth::NotConfiguredError => e
           @logger&.info('library_current_release_unreachable', error: e)
           nil
         end
@@ -56,7 +56,7 @@ module Granete
           @auth_provider.refresh_if_needed if @auth_provider.respond_to?(:refresh_if_needed)
           @transport.request({ 'method' => 'GET', 'path' => path },
                              authorization_header: @auth_provider.authorization_header)
-        rescue Transport::NotConfiguredError, Transport::RequestError => e
+        rescue Transport::NotConfiguredError, Transport::RequestError, Auth::NotConfiguredError => e
           @logger&.info('library_release_get_failed', path: path, error: e)
           nil
         end
@@ -71,7 +71,7 @@ module Granete
 
           raw = response['body'].to_s
           raw.empty? ? nil : raw
-        rescue Transport::NotConfiguredError, Transport::RequestError => e
+        rescue Transport::NotConfiguredError, Transport::RequestError, Auth::NotConfiguredError => e
           @logger&.info('library_release_raw_get_failed', path: path, error: e)
           nil
         end
