@@ -1519,6 +1519,20 @@ describe('ProjectsScreen F022', () => {
     expect(screen.getByTestId('project-card-prj-2')).toBeTruthy();
   });
 
+  it('una actualización de la lista no cierra «Agregar mueble» a mitad de carga', async () => {
+    const { rerenderWith } = renderScreen({ openProjectId: 'prj-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar mueble' }));
+    const dialog = screen.getByRole('dialog', { name: 'Agregar mueble' });
+    fireEvent.change(within(dialog).getByLabelText('Cantidad'), { target: { value: '7' } });
+    // La respuesta de un guardado trae otra lista con el mismo proyecto.
+    rerenderWith({ openProjectId: 'prj-1', projects: projects.map((p) => ({ ...p })) });
+    // El modal sale con animación: esperar más que ella antes de comprobar.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Agregar mueble' })).getByLabelText('Cantidad'),
+    ).toHaveProperty('value', '7');
+  });
+
   it('opens detail from openProjectId prop (Dashboard handoff)', () => {
     const { onSelectionChange } = renderScreen({ openProjectId: 'prj-1' });
     expect(screen.getByTestId('project-detail')).toBeTruthy();
