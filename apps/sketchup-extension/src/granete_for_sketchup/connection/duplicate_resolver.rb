@@ -189,23 +189,21 @@ module Granete
         def rescan_and_resolve(model)
           return { 'ok' => false, 'code' => 'no_model', 'reason' => 'no hay un modelo activo' } unless model
 
+          # Local first: a model without pending copies costs no request.
+          clear_settled_markers(model)
+          duplicates = scan_duplicates(model)
+          unsynced = find_unsynced_entities(model)
+          return { 'ok' => true, 'code' => 'no_duplicates', 'resolved' => 0 } if duplicates.empty? && unsynced.empty?
+
           context = binding_context
           unless context['ok']
             mark_all_duplicates_unresolved(model, context['reason'])
             return context
           end
 
-          duplicates = scan_duplicates(model)
-          unresolved = find_unresolved_entities(model)
-          unsynced = find_unsynced_entities(model)
-
-          if duplicates.empty? && unresolved.empty? && unsynced.empty?
-            return { 'ok' => true, 'code' => 'no_duplicates', 'resolved' => 0 }
-          end
-
-          working_copy = fetch_working_copy(context['binding'].design_id)
-          count = retry_all_unsynced(model, context['binding'], unsynced, working_copy)
-          count += resolve_all_duplicates(model, context['binding'], duplicates, working_copy)
+          count = retry_all_unsynced(model, context['binding'], unsynced)
+          count += resolve_all_duplicates(model, context['binding'], duplicates)
+          clear_settled_markers(model)
 
           { 'ok' => true, 'code' => 'duplicates_resolved', 'resolved' => count }
         end
@@ -264,22 +262,39 @@ module Granete
           resolve_copy(model, context['binding'], original, copy_entity, source_id)
         end
 
+        # «unresolved» says that ANOTHER root shares the identity. Offline,
+        # every root of the group gets it — the original too — so once a root
+        # is the only one left (its copies got their own identity, or were
+        # deleted) the marker is false and would block publishing forever.
+        def clear_settled_markers(model)
+          store = metadata_store(model)
+          shared = scan_duplicates(model)
+          find_unresolved_entities(model).each do |entity|
+            metadata = safe_read_metadata(store, entity)
+            next if shared.key?(metadata.dig('identity', 'furnitureInstanceId'))
+
+            metadata['identity'].delete('duplicateStatus')
+            metadata['identity'].delete('duplicateSourceInstanceId')
+            store.write(entity, metadata)
+          end
+        end
+
         def mark_all_duplicates_unresolved(model, reason)
           scan_duplicates(model).each do |source_id, entities|
             entities.each { |e| mark_unresolved(e, source_id, reason) }
           end
         end
 
-        def retry_all_unsynced(model, binding, unsynced, working_copy)
-          count = 0
-          unsynced.each do |copy|
-            result = retry_unsynced_copy(model, binding, copy, working_copy: working_copy)
-            count += 1 if result['ok']
-          end
-          count
+        def retry_all_unsynced(model, binding, unsynced)
+          unsynced.count { |copy| retry_unsynced_copy(model, binding, copy)['ok'] }
         end
 
-        def resolve_all_duplicates(model, binding, duplicates, working_copy)
+        # The first read only tells the original from its copies: every write
+        # advances the design, so each copy reads the fresh state again.
+        def resolve_all_duplicates(model, binding, duplicates)
+          return 0 if duplicates.empty?
+
+          working_copy = fetch_working_copy(binding.design_id)
           count = 0
           duplicates.each do |source_id, entities|
             original, copies = determine_original_and_copies(source_id, entities, working_copy)
@@ -290,7 +305,7 @@ module Granete
             end
 
             copies.each do |copy|
-              result = resolve_copy(model, binding, original, copy, source_id, working_copy: working_copy)
+              result = resolve_copy(model, binding, original, copy, source_id)
               count += 1 if result['ok']
             end
           end
@@ -306,7 +321,7 @@ module Granete
             'valid' => false,
             'code' => 'duplicate_furniture_identity',
             'reason' => "existen copias con la misma identidad física en el modelo (#{ids}); " \
-                        'resolvé los duplicados antes de continuar',
+                        'usá Sincronizar diseño para separarlas o borrá la copia que sobra',
             'duplicates' => duplicates.transform_values(&:length)
           }
         end
@@ -318,7 +333,7 @@ module Granete
               'valid' => false,
               'code' => 'unresolved_duplicate_identity',
               'reason' => 'hay un mueble copiado cuya identidad todavía no pudo sincronizarse; ' \
-                          'conectate al taller para resolverlo'
+                          'conectate al taller y usá Sincronizar diseño para resolverlo'
             }
           end
 
@@ -453,7 +468,7 @@ module Granete
           [original, copies]
         end
 
-        def resolve_copy(model, binding, _original, copy, source_instance_id, working_copy: nil)
+        def resolve_copy(model, binding, _original, copy, source_instance_id)
           with_reentrancy_guard do
             pid = copy.respond_to?(:persistent_id) ? copy.persistent_id.to_s : 'unknown'
             created = request_duplicate_instance(binding, source_instance_id, pid)
@@ -463,7 +478,7 @@ module Granete
             end
 
             rewrite_copy_metadata(model, copy, created.id, source_instance_id, binding)
-            sync_result = execute_copy_sync(binding, created.id, copy, source_instance_id, working_copy)
+            sync_result = execute_copy_sync(binding, created.id, copy, source_instance_id)
             return sync_result unless sync_result['ok']
 
             @logger.info('duplicate_resolved', original_id: source_instance_id, new_id: created.id, persistent_id: pid)
@@ -479,8 +494,8 @@ module Granete
           nil
         end
 
-        def execute_copy_sync(binding, new_id, copy, source_instance_id, working_copy)
-          sync_working_copy(binding, new_id, copy, source_instance_id: source_instance_id, working_copy: working_copy)
+        def execute_copy_sync(binding, new_id, copy, source_instance_id)
+          sync_working_copy(binding, new_id, copy, source_instance_id: source_instance_id)
           { 'ok' => true }
         rescue StandardError => e
           @logger.error('duplicate_resolver_sync_working_copy_failed', error: e, new_id: new_id)
@@ -494,7 +509,7 @@ module Granete
           }
         end
 
-        def retry_unsynced_copy(model, binding, copy, working_copy: nil)
+        def retry_unsynced_copy(model, binding, copy)
           with_reentrancy_guard do
             store = metadata_store(model)
             metadata = safe_read_metadata(store, copy) || {}
@@ -503,7 +518,7 @@ module Granete
             return { 'ok' => false, 'code' => 'missing_identity' } unless assigned_id
 
             begin
-              sync_working_copy(binding, assigned_id, copy, source_instance_id: source_id, working_copy: working_copy)
+              sync_working_copy(binding, assigned_id, copy, source_instance_id: source_id)
               metadata['identity'].delete('duplicateStatus')
               store.write(copy, metadata)
               @logger.info('unsynced_duplicate_resolved', copy_id: assigned_id, source_id: source_id)
@@ -534,8 +549,8 @@ module Granete
           store.write(copy, metadata)
         end
 
-        def sync_working_copy(binding, new_id, copy_entity, source_instance_id: nil, working_copy: nil)
-          wc = working_copy || fetch_working_copy(binding.design_id)
+        def sync_working_copy(binding, new_id, copy_entity, source_instance_id: nil)
+          wc = fetch_working_copy(binding.design_id)
           raise 'no se pudo obtener working copy' unless wc
 
           source_item = source_instance_id ? wc.items.find { |i| i.furniture_instance_id == source_instance_id } : nil
@@ -580,6 +595,9 @@ module Granete
             room_id: source_item&.room_id || metadata.dig('intent', 'roomId'),
             parameters: params,
             material_choices: materials,
+            # The copy starts as its source: same finish lineage, same gola cuts.
+            material_choice_modes: source_item&.material_choice_modes&.dup,
+            grip_run_breaks: source_item&.grip_run_breaks&.dup,
             transform: extract_transform(copy_entity),
             technical_client_locator: ProjectFurniture::ManagedFurniture.persistent_locator(copy_entity)
           )

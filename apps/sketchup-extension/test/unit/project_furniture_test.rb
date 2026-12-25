@@ -1328,6 +1328,24 @@ class ProjectFurnitureTest < Minitest::Test
     refute panel['clean']
   end
 
+  # The synchronize button settles the copies: it must be enabled for them.
+  def test_pending_copies_count_as_local_changes
+    stub_project_furniture([instance_body(FI_1, 'quote')])
+    create_managed_root(FI_1)
+    create_managed_root(FI_1)
+    assert_equal 1, @placer.panel['dirty']
+
+    first, second = @model.entities.instances
+    @model.entities.erase_entities([second])
+    metadata = MS.new(@model).read(first)
+    metadata['identity']['duplicateStatus'] = 'unresolved'
+    MS.new(@model).write(first, metadata)
+    stub_working_copy(working_copy_body([wc_item(FI_1)]))
+    row = @placer.panel['items'].first
+    assert_equal ['present_synced', true], row.values_at('reconciliationState', 'copyPending')
+    assert_equal 1, @placer.panel['dirty']
+  end
+
   def test_panel_distinct_error_states
     @transport.respond(:get, "/projects/#{PROJECT_ID}/furniture-instances", 401,
                        { 'error' => { 'code' => 'unauthorized' } })

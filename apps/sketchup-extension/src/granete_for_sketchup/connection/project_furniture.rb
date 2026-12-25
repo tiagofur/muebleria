@@ -37,7 +37,7 @@ module Granete
         # is blocked, never resolved by minting a third identity.
         DUPLICATE_MESSAGE =
           'existen dos copias del mismo mueble en el modelo; ' \
-          'resolvé los duplicados antes de continuar'
+          'usá Sincronizar diseño para separarlas o borrá la copia que sobra'
 
         def self.uuid?(value)
           value.is_a?(String) && value.match?(UUID_PATTERN)
