@@ -117,6 +117,8 @@ module Granete
           target['furnitureInstanceId'] = server_id unless server_id.empty?
 
           context_guard = lambda {
+            next false if root.respond_to?(:valid?) && !root.valid?
+
             model = active_model
             current = @metadata_store_factory.call(model).read(root)
             # rubocop:disable-next SketchupSuggestions/ModelEntities
@@ -150,6 +152,14 @@ module Granete
           }
         end
 
+        # The rebuild itself authors nothing, but it draws the unit from its
+        # local parameters: edits still waiting for «Sincronizar diseño» stay
+        # marked, or they would never reach the server.
+        def design_opening_pending_edits?(root)
+          metadata = @metadata_store_factory.call(active_model).read(root)
+          metadata.is_a?(Hash) && metadata['authoringDirty'] == true
+        end
+
         def design_opening_rebuild_apply(root, definition, intent, accepted, channel_spec = nil, channel_results = nil)
           parameters = intent['parameters'] || {}
           choices = intent['materialChoices'] || {}
@@ -157,7 +167,8 @@ module Granete
             outcome = furniture_builder_for(active_model).update_furniture(
               active_model, root, definition, parameters,
               resolved_layout: result.layout, material_choices: choices,
-              transaction: false, authoring_dirty: false, authoring_edits: accepted[:edits],
+              transaction: false, authoring_edits: accepted[:edits],
+              authoring_dirty: design_opening_pending_edits?(root),
               relationships: result.normalized_snapshot&.fetch('relationships', nil)
             )
             raise Host::MutationCommand::ApplyRefused, outcome['error'].to_s unless outcome['success'] == true

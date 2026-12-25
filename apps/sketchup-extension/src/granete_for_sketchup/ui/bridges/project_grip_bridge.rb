@@ -258,7 +258,8 @@ module Granete
           grip = project_grip_service.put_project_grip_style(stored, intention['styleId'], expected_version: version)
           project_grip_remember_version(stored, grip)
           opposite = direction == :undo ? :redo : :undo
-          project_grip_push_intention(stored, opposite, intention['revert'])
+          project_grip_push_intention(stored, opposite, project_grip_reversed(intention))
+          intention = nil
           execute_bridge(dialog, callback, {
                            'requestId' => request_id, 'status' => 'ok',
                            'projectId' => stored, 'grip' => grip,
@@ -270,12 +271,22 @@ module Granete
           # A refused replay (422 GRIP_STYLE_NOT_OFFERED, …) is NOT re-armed:
           # the JS revokes Deshacer on the 422, so the impossible action
           # stops being offered in a loop (r3: the r2 fix never landed).
+          # Without connection or after a conflict nothing changed: it stays.
+          project_grip_push_intention(stored, direction, intention) unless e.status == 422
           execute_bridge(dialog, callback, project_grip_error_answer(e, request_id, stored))
         rescue StandardError => e
           @logger.error('project_grip_replay_failed', error: e)
           execute_bridge(dialog, callback,
                          { 'requestId' => request_id, 'status' => 'error', 'projectId' => stored,
                            'reason' => e.message })
+        end
+
+        # Undoing a replayed intention goes back to the style it replaced.
+        def project_grip_reversed(intention)
+          reverted = intention['revert']
+          return nil unless reverted
+
+          reverted.merge('revert' => intention.except('revert'))
         end
 
         # The bound project is the ONLY project this dialog answers for.

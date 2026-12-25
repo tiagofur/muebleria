@@ -702,6 +702,32 @@ class DialogComponentAuthoringTest < Minitest::Test
     refute_nil @store.read(furniture)['authoringEdits']
   end
 
+  def test_opening_convergence_keeps_unsynchronized_changes_marked
+    furniture = place_canonical_cabinet('inst-dirty-opening')
+    @controller.show
+    [true, false].each do |pending|
+      metadata = @store.read(furniture)
+      pending ? metadata['authoringDirty'] = true : metadata.delete('authoringDirty')
+      @store.write(furniture, metadata)
+      command = @controller.send(:design_opening_rebuild_command, furniture,
+                                 @catalog.find_definition('kitchen-base-standard'), nil)
+
+      assert @controller.send(:mutation_coordinator).execute_batch([command]).committed?
+      assert_equal pending, @store.read(furniture)['authoringDirty'] == true
+    end
+  end
+
+  # The channel is drawn inside the furniture: where the furniture stands in
+  # the room changes nothing.
+  def test_channel_box_ignores_the_furniture_position
+    box = Geom::BoundingBox.new(1.0, 1.0, 1.0)
+    box.min = Geom::Point3d.new(1, 2, 3)
+    box.max = Geom::Point3d.new(11, 3, 30)
+    min, max = @controller.send(:design_opening_local_bounds_mm, Struct.new(:bounds).new(box))
+    assert_equal([25.4, 50.8, 76.2], min.map { |value| value.round(3) })
+    assert_equal([279.4, 76.2, 762.0], max.map { |value| value.round(3) })
+  end
+
   # The furniture resolves with ITS grip and opening (#1264/#1532), whatever
   # is being edited.
   def test_every_edit_resolves_in_the_design_and_identity_of_the_furniture

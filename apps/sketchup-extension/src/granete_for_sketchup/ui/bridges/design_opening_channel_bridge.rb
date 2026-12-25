@@ -116,7 +116,7 @@ module Granete
             return { 'status' => 'skipped', 'reason' => 'sin envelope de colocación' }
           end
 
-          door_min, door_max = design_opening_local_bounds_mm(root, door)
+          door_min, door_max = design_opening_local_bounds_mm(door)
           box = design_opening_channel_box_mm(door_min, door_max,
                                               envelope['min_mm'].map(&:to_f),
                                               envelope['max_mm'].map(&:to_f), spec)
@@ -191,22 +191,16 @@ module Granete
           bottom ? 'bottom' : 'top'
         end
 
-        # The door's AABB translated into the root's definition-local space,
-        # converted to millimetres — the same space the placement envelope
-        # and the rendered boards live in.
-        def design_opening_local_bounds_mm(root, door)
-          inverse = root.transformation.inverse
-          min = [Float::INFINITY] * 3
-          max = [-Float::INFINITY] * 3
-          (0..7).each do |corner_index|
-            corner = inverse * door.bounds.corner(corner_index)
-            3.times do |axis|
-              value_mm = corner.to_a[axis] * 25.4
-              min[axis] = value_mm if value_mm < min[axis]
-              max[axis] = value_mm if value_mm > max[axis]
-            end
-          end
-          [min, max]
+        # The door's box in millimetres. Drawingelement#bounds already answers
+        # in the space of its container (the furniture definition), the same
+        # space the placement envelope and the rendered boards live in: the
+        # furniture's own position never enters.
+        def design_opening_local_bounds_mm(door)
+          bounds = door.bounds
+          [
+            [bounds.min.x, bounds.min.y, bounds.min.z],
+            [bounds.max.x, bounds.max.y, bounds.max.z]
+          ].map { |corner| corner.map { |value| value.to_f * 25.4 } }
         end
 
         # Creates the solid group inside the root's definition (host API):
