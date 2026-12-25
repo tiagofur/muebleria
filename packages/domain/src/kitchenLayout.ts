@@ -861,40 +861,24 @@ export function resolveWallCabinetZMm(
 }
 
 /**
- * Place modules using kitchen plan. Axis-aligned cabinets (v1):
- * - angle ~0°: along +X at wall originY, yaw 0
- * - angle ~90°: along +Y at wall originX, yaw 90 (depth into −X / room)
- * - floor units sit on baseClearanceMm (zoclo/patas); wall units at wallCabinetZMm
+ * Resolve each placement to its origin/yaw in the plan's own frame (the one
+ * `freeXMm`/`freeYMm` and wall origins use), without the +X/+Y normalization
+ * that layoutKitchenPlacements applies for the viewer.
  */
-export function layoutKitchenPlacements(
+export function resolvePlacedModules(
   layout: ProjectKitchenLayout,
   footprints: readonly KitchenFootprint[],
   options?: {
     readonly wallCabinetZMm?: number;
     readonly baseClearanceMm?: number;
   },
-): KitchenLayoutResult {
+): readonly KitchenPlacedModule[] {
   const wallZ = resolveWallCabinetZMm(layout, options);
-  const walls = resolveWallFrames(layout.walls);
-  const wallById = new Map(walls.map((w) => [w.id, w]));
+  const wallById = new Map(resolveWallFrames(layout.walls).map((w) => [w.id, w]));
   const fpByKey = new Map(
     footprints.map((f) => [`${f.itemId}#${f.instanceIndex}`, f]),
   );
-  const warnings = kitchenLayoutWarnings(
-    layout,
-    // synthetic items for index checks from footprints
-    uniqueItemsFromFootprints(footprints),
-    footprints,
-  );
-
   const placements: KitchenPlacedModule[] = [];
-  let minX = 0;
-  let maxX = 1;
-  let minY = 0;
-  let maxY = 1;
-  let maxH = 1;
-  let maxTopZ = 1;
-
   for (const p of layout.placements) {
     const fp = fpByKey.get(`${p.itemId}#${p.instanceIndex}`);
     if (!fp) continue;
@@ -942,14 +926,48 @@ export function layoutKitchenPlacements(
       baseClearanceMm,
       elevation: elev,
     });
+  }
+  return placements;
+}
 
-    const box = placementAabb(originX, originY, fp.width, fp.depth, yawDeg);
+/**
+ * Place modules using kitchen plan. Axis-aligned cabinets (v1):
+ * - angle ~0°: along +X at wall originY, yaw 0
+ * - angle ~90°: along +Y at wall originX, yaw 90 (depth into −X / room)
+ * - floor units sit on baseClearanceMm (zoclo/patas); wall units at wallCabinetZMm
+ */
+export function layoutKitchenPlacements(
+  layout: ProjectKitchenLayout,
+  footprints: readonly KitchenFootprint[],
+  options?: {
+    readonly wallCabinetZMm?: number;
+    readonly baseClearanceMm?: number;
+  },
+): KitchenLayoutResult {
+  const walls = resolveWallFrames(layout.walls);
+  const warnings = kitchenLayoutWarnings(
+    layout,
+    // synthetic items for index checks from footprints
+    uniqueItemsFromFootprints(footprints),
+    footprints,
+  );
+
+  const placements = resolvePlacedModules(layout, footprints, options);
+  let minX = 0;
+  let maxX = 1;
+  let minY = 0;
+  let maxY = 1;
+  let maxH = 1;
+  let maxTopZ = 1;
+
+  for (const pl of placements) {
+    const box = placedModuleAabb(pl);
     minX = Math.min(minX, box.minX);
     maxX = Math.max(maxX, box.maxX);
     minY = Math.min(minY, box.minY);
     maxY = Math.max(maxY, box.maxY);
-    maxH = Math.max(maxH, fp.height);
-    maxTopZ = Math.max(maxTopZ, originZ + fp.height);
+    maxH = Math.max(maxH, pl.height);
+    maxTopZ = Math.max(maxTopZ, pl.originZ + pl.height);
   }
 
   // Include walls in bounds so empty plan still frames

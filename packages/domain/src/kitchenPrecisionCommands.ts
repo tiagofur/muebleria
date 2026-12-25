@@ -6,20 +6,14 @@
  * colisiones ni overflow (North Star §§10.2/§12).
  */
 
-import {
-  isFreePlacement,
-  placementAabb,
-  type KitchenFootprint,
-} from './kitchenLayout';
+import { footprintMap, introducedCollision, widthOf } from './kitchenCommandCollisions';
+import { isFreePlacement, type KitchenFootprint } from './kitchenLayout';
 import type {
   ProjectItemPlacement,
   ProjectKitchenLayout,
 } from './types';
 import {
   findPlacement,
-  footprintMap,
-  depthOf,
-  widthOf,
   type LayoutCommandResult,
   type PlacementKey,
 } from './kitchenLayoutCommands';
@@ -49,10 +43,9 @@ function replacePlacements(
  * mueven en el plano por (deltaXMm, deltaYMm). Mezclar muro+isla en la
  * misma selección está permitido: cada uno usa su delta.
  *
- * All-or-nothing: si algún miembro desborda su muro o colisiona con un
- * mueble no seleccionado, el comando falla sin tocar nada y el mensaje
- * enseña cómo resolverlo. Los miembros seleccionados no colisionan entre sí
- * (se mueven solidariamente conservando el arreglo relativo).
+ * All-or-nothing: si algún miembro desborda su muro o queda sobre otro mueble
+ * del plano (muro, isla o esquina), el comando falla sin tocar nada y el
+ * mensaje enseña cómo resolverlo. Un choque previo no bloquea si no crece.
  */
 export function nudgeSelectionCommand(params: {
   readonly layout: ProjectKitchenLayout;
@@ -101,9 +94,6 @@ export function nudgeSelectionCommand(params: {
         message: `El muro donde estaba un mueble seleccionado ya no existe (${wallNameOf(layout, wallId)}).`,
       };
     }
-    const movedKeys = new Set(
-      members.map((p) => `${p.itemId}#${p.instanceIndex}`),
-    );
     const start = Math.min(
       ...members.map((p) => p.offsetMm + deltaWall),
     );
@@ -119,92 +109,22 @@ export function nudgeSelectionCommand(params: {
         message: `${action} ahí sacaría la selección de ${wallNameOf(layout, wallId)}.`,
       };
     }
-    // Clash against non-selected peers of the same wall + elevation.
-    for (const p of layout.placements) {
-      if (isFreePlacement(p) || p.wallId !== wallId) continue;
-      const key = `${p.itemId}#${p.instanceIndex}`;
-      if (movedKeys.has(key)) continue;
-      const peerStart = p.offsetMm;
-      const peerEnd = p.offsetMm + widthOf(fpByKey, key);
-      for (const m of members) {
-        const mKey = `${m.itemId}#${m.instanceIndex}`;
-        const mStart = m.offsetMm + deltaWall;
-        const mEnd = mStart + widthOf(fpByKey, mKey);
-        if (m.elevation !== p.elevation) continue;
-        if (mStart + 1 < peerEnd && peerStart + 1 < mEnd) {
-          return {
-            ok: false,
-            reason: 'overlap',
-            message: `${action} ahí chocaría con otro mueble de ${wallNameOf(layout, wallId)}. Liberá espacio o seleccioná la corrida completa.`,
-          };
-        }
-      }
-    }
     for (const m of members) {
       nextWallPlacements.push({ ...m, offsetMm: m.offsetMm + deltaWall });
     }
   }
 
-  // 2) Islands: move in plan, validate against non-selected islands.
+  // 2) Islands: move in plan.
   const islandNext: ProjectItemPlacement[] = [];
-  const movedIslandKeys = new Set<PlacementKey>();
   for (const key of keys) {
     const p = findPlacement(layout, key);
     if (!p || !isFreePlacement(p)) continue;
-    movedIslandKeys.add(key);
     islandNext.push({
       ...p,
       freeXMm: (p.freeXMm ?? 0) + deltaX,
       freeYMm: (p.freeYMm ?? 0) + deltaY,
     });
   }
-  if (islandNext.length > 0 && (deltaX !== 0 || deltaY !== 0)) {
-    const boxes = [
-      ...layout.placements
-        .filter(
-          (p) =>
-            isFreePlacement(p) &&
-            !movedIslandKeys.has(`${p.itemId}#${p.instanceIndex}`),
-        )
-        .map((p) =>
-          placementAabb(
-            p.freeXMm ?? 0,
-            p.freeYMm ?? 0,
-            widthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-            depthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-            p.freeYawDeg ?? 0,
-          ),
-        ),
-      ...islandNext.map((p) =>
-        placementAabb(
-          p.freeXMm ?? 0,
-          p.freeYMm ?? 0,
-          widthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-          depthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-          p.freeYawDeg ?? 0,
-        ),
-      ),
-    ];
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i]!;
-        const b = boxes[j]!;
-        if (
-          a.minX < b.maxX - 1 &&
-          a.maxX > b.minX + 1 &&
-          a.minY < b.maxY - 1 &&
-          a.maxY > b.minY + 1
-        ) {
-          return {
-            ok: false,
-            reason: 'overlap',
-            message: `${action} ahí superpondría islas. Separalas primero.`,
-          };
-        }
-      }
-    }
-  }
-
   if (nextWallPlacements.length === 0 && islandNext.length === 0) {
     return {
       ok: false,
@@ -213,9 +133,21 @@ export function nudgeSelectionCommand(params: {
     };
   }
 
+  // 3) Moved units against the whole plan: same wall, corner and islands.
+  const touched = [...nextWallPlacements, ...islandNext];
+  const next = replacePlacements(layout, touched);
+  const clash = introducedCollision({ previous: layout, next, touched, fpByKey });
+  if (clash) {
+    return {
+      ok: false,
+      reason: 'overlap',
+      message: `${action} ahí chocaría con ${clash.peerLabel}. Liberá espacio o seleccioná juntos los muebles o islas que quieras mover.`,
+    };
+  }
+
   return {
     ok: true,
-    layout: replacePlacements(layout, [...nextWallPlacements, ...islandNext]),
+    layout: next,
     itemPatches: [],
     createdKeys: [],
   };

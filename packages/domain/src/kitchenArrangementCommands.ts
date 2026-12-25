@@ -14,11 +14,10 @@ import type {
   ProjectItemPlacement,
   ProjectKitchenLayout,
 } from './types';
+import { footprintMap, introducedCollision, widthOf } from './kitchenCommandCollisions';
 import {
   COMMAND_GAP_MM,
   findPlacement,
-  footprintMap,
-  widthOf,
   type LayoutCommandResult,
   type PlacementKey,
 } from './kitchenLayoutCommands';
@@ -99,35 +98,6 @@ function resolveWallSelection(
   };
 }
 
-function clashOnWall(
-  layout: ProjectKitchenLayout,
-  sel: WallSelection,
-  nextPlacements: readonly ProjectItemPlacement[],
-): boolean {
-  const selectedKeys = new Set(
-    sel.placements.map((p) => `${p.itemId}#${p.instanceIndex}`),
-  );
-  const widthByKey = (p: ProjectItemPlacement): number =>
-    widthOf(sel.fpByKey, `${p.itemId}#${p.instanceIndex}`);
-  const others = layout.placements.filter(
-    (p) =>
-      !isFreePlacement(p) &&
-      p.wallId === sel.wallId &&
-      !selectedKeys.has(`${p.itemId}#${p.instanceIndex}`),
-  );
-  const collide = (a: ProjectItemPlacement, b: ProjectItemPlacement): boolean =>
-    a.elevation === b.elevation &&
-    a.offsetMm + widthByKey(a) > b.offsetMm + 1 &&
-    b.offsetMm + widthByKey(b) > a.offsetMm + 1;
-  // Todos los pares que toca el comando: comparar sólo vecinos por offset
-  // esconde el choque si hay otra elevación o un mueble ancho de por medio.
-  return nextPlacements.some(
-    (moved, i) =>
-      others.some((peer) => collide(moved, peer)) ||
-      nextPlacements.slice(i + 1).some((peer) => collide(moved, peer)),
-  );
-}
-
 /**
  * "Alinear" en muro = compactar la selección en una corrida contigua (gap
  * estándar) empezando donde está el primero. Es el alineado físicamente
@@ -164,16 +134,23 @@ export function compactSelectionOnWallCommand(params: {
       message: `La corrida compactada saldría de ${sel.name}. Sacá un mueble o mové la selección.`,
     };
   }
-  if (clashOnWall(params.layout, sel, nextPlacements)) {
+  const next = replacePlacements(params.layout, sel.placements, nextPlacements);
+  const clash = introducedCollision({
+    previous: params.layout,
+    next,
+    touched: nextPlacements,
+    fpByKey: sel.fpByKey,
+  });
+  if (clash) {
     return {
       ok: false,
       reason: 'overlap',
-      message: `Compactar los dejaría sobre otros muebles de ${sel.name}. Usá Distribuir o separalos.`,
+      message: `Compactar los dejaría sobre ${clash.peerLabel}. Usá Distribuir o separalos.`,
     };
   }
   return {
     ok: true,
-    layout: replacePlacements(params.layout, sel.placements, nextPlacements),
+    layout: next,
     itemPatches: [],
     createdKeys: [],
   };
@@ -228,16 +205,23 @@ export function distributeSelectionCommand(params: {
       cursor += widthOfSel(p) + gapN;
       return next;
     });
-    if (clashOnWall(params.layout, sel, nextPlacements)) {
+    const next = replacePlacements(params.layout, sel.placements, nextPlacements);
+    const clash = introducedCollision({
+      previous: params.layout,
+      next,
+      touched: nextPlacements,
+      fpByKey: sel.fpByKey,
+    });
+    if (clash) {
       return {
         ok: false,
         reason: 'overlap',
-        message: `Distribuir los dejaría sobre otros muebles de ${sel.name}. Seleccioná la corrida completa.`,
+        message: `Distribuir los dejaría sobre ${clash.peerLabel}. Movelo o seleccioná la corrida completa.`,
       };
     }
     return {
       ok: true,
-      layout: replacePlacements(params.layout, sel.placements, nextPlacements),
+      layout: next,
       itemPatches: [],
       createdKeys: [],
     };
@@ -281,16 +265,23 @@ export function distributeSelectionCommand(params: {
     }
     return { ...entry.p, freeYMm: Math.round((entry.p.freeYMm ?? 0) + delta) };
   });
-  if (freePlacementsClash(params.layout, fpByKey, placed.map((e) => e.p), nextPlacements)) {
+  const next = replacePlacements(params.layout, placed.map((e) => e.p), nextPlacements);
+  const clash = introducedCollision({
+    previous: params.layout,
+    next,
+    touched: nextPlacements,
+    fpByKey,
+  });
+  if (clash) {
     return {
       ok: false,
       reason: 'overlap',
-      message: 'Distribuir las islas las superpondría. Separalas sobre el eje primero.',
+      message: `Distribuir las islas las dejaría sobre ${clash.peerLabel}. Separalas sobre el eje primero.`,
     };
   }
   return {
     ok: true,
-    layout: replacePlacements(params.layout, placed.map((e) => e.p), nextPlacements),
+    layout: next,
     itemPatches: [],
     createdKeys: [],
   };
@@ -378,16 +369,23 @@ export function alignSelectionCommand(params: {
       freeYMm: Math.round((p.freeYMm ?? 0) + dy),
     };
   });
-  if (freePlacementsClash(params.layout, fpByKey, entries.map((e) => e.p), nextPlacements)) {
+  const next = replacePlacements(params.layout, entries.map((e) => e.p), nextPlacements);
+  const clash = introducedCollision({
+    previous: params.layout,
+    next,
+    touched: nextPlacements,
+    fpByKey,
+  });
+  if (clash) {
     return {
       ok: false,
       reason: 'overlap',
-      message: 'Alinear las islas las superpondría. Separalas o alineá por otro eje.',
+      message: `Alinear las islas las dejaría sobre ${clash.peerLabel}. Separalas o alineá por otro eje.`,
     };
   }
   return {
     ok: true,
-    layout: replacePlacements(params.layout, entries.map((e) => e.p), nextPlacements),
+    layout: next,
     itemPatches: [],
     createdKeys: [],
   };
@@ -423,16 +421,23 @@ export function centerSelectionOnWallCommand(params: {
     ...p,
     offsetMm: p.offsetMm + delta,
   }));
-  if (clashOnWall(params.layout, sel, nextPlacements)) {
+  const next = replacePlacements(params.layout, sel.placements, nextPlacements);
+  const clash = introducedCollision({
+    previous: params.layout,
+    next,
+    touched: nextPlacements,
+    fpByKey: sel.fpByKey,
+  });
+  if (clash) {
     return {
       ok: false,
       reason: 'overlap',
-      message: `Centrar la selección la dejaría sobre otros muebles de ${sel.name}. Liberá el centro del muro.`,
+      message: `Centrar la selección la dejaría sobre ${clash.peerLabel}. Liberá el centro del muro.`,
     };
   }
   return {
     ok: true,
-    layout: replacePlacements(params.layout, sel.placements, nextPlacements),
+    layout: next,
     itemPatches: [],
     createdKeys: [],
   };
@@ -452,52 +457,4 @@ function replacePlacements(
       replace.get(`${p.itemId}#${p.instanceIndex}`) ?? p,
     ),
   };
-}
-
-function freePlacementsClash(
-  layout: ProjectKitchenLayout,
-  fpByKey: Map<PlacementKey, KitchenFootprint>,
-  previous: readonly ProjectItemPlacement[],
-  moved: readonly ProjectItemPlacement[],
-): boolean {
-  const movedKeys = new Set(
-    previous.map((p) => `${p.itemId}#${p.instanceIndex}`),
-  );
-  const boxes = [
-    ...layout.placements
-      .filter((p) => isFreePlacement(p) && !movedKeys.has(`${p.itemId}#${p.instanceIndex}`))
-      .map((p) =>
-        placementAabb(
-          p.freeXMm ?? 0,
-          p.freeYMm ?? 0,
-          widthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-          fpByKey.get(`${p.itemId}#${p.instanceIndex}`)?.depth ?? 600,
-          p.freeYawDeg ?? 0,
-        ),
-      ),
-    ...moved.map((p) =>
-      placementAabb(
-        p.freeXMm ?? 0,
-        p.freeYMm ?? 0,
-        widthOf(fpByKey, `${p.itemId}#${p.instanceIndex}`),
-        fpByKey.get(`${p.itemId}#${p.instanceIndex}`)?.depth ?? 600,
-        p.freeYawDeg ?? 0,
-      ),
-    ),
-  ];
-  for (let i = 0; i < boxes.length; i++) {
-    for (let j = i + 1; j < boxes.length; j++) {
-      const a = boxes[i]!;
-      const b = boxes[j]!;
-      if (
-        a.minX < b.maxX - 1 &&
-        a.maxX > b.minX + 1 &&
-        a.minY < b.maxY - 1 &&
-        a.maxY > b.minY + 1
-      ) {
-        return true;
-      }
-    }
-  }
-  return false;
 }

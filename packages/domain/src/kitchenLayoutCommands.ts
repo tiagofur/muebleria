@@ -7,10 +7,13 @@
  */
 
 import {
-  isFreePlacement,
-  placementAabb,
-  type KitchenFootprint,
-} from './kitchenLayout';
+  copyObstacles,
+  depthOf,
+  footprintMap,
+  introducedCollision,
+  widthOf,
+} from './kitchenCommandCollisions';
+import { isFreePlacement, type KitchenFootprint } from './kitchenLayout';
 import type {
   ProjectItem,
   ProjectItemPlacement,
@@ -82,31 +85,6 @@ export function placementKeyOf(itemId: string, instanceIndex: number): string {
   return `${itemId}#${instanceIndex}`;
 }
 
-export function footprintMap(
-  footprints: readonly KitchenFootprint[],
-): Map<PlacementKey, KitchenFootprint> {
-  return new Map(
-    footprints.map((f) => [
-      `${f.itemId}#${f.instanceIndex}`,
-      f as KitchenFootprint,
-    ]),
-  );
-}
-
-export function widthOf(
-  fpByKey: Map<PlacementKey, KitchenFootprint>,
-  key: PlacementKey,
-): number {
-  return fpByKey.get(key)?.width ?? 600;
-}
-
-export function depthOf(
-  fpByKey: Map<PlacementKey, KitchenFootprint>,
-  key: PlacementKey,
-): number {
-  return fpByKey.get(key)?.depth ?? 600;
-}
-
 /**
  * Una copia recién creada todavía no tiene footprint resuelto: registrarla con
  * la medida de su fuente para que las copias siguientes del mismo comando
@@ -158,20 +136,33 @@ export function firstFreeOffsetOnWall(params: {
   readonly elevation: ProjectItemPlacement['elevation'];
   readonly wallLengthMm: number;
   readonly gapMm?: number;
+  /** Fin sobre el muro de lo que no está anclado a él (islas, muro vecino). */
+  readonly foreignEndsMm?: readonly number[];
+  /** Control contra el resto del plano; sin él sólo se miran los `spans`. */
+  readonly accepts?: (offsetMm: number) => boolean;
 }): number | null {
   const gap = params.gapMm ?? COMMAND_GAP_MM;
   const width = Math.max(1, Math.round(params.widthMm));
   const occupied = params.spans
     .filter((s) => s.elevation === params.elevation)
     .sort((a, b) => a.start - b.start);
-  const candidates = [0, ...occupied.map((s) => Math.round(s.end) + gap)];
+  const foreignEnds = (params.foreignEndsMm ?? []).map((end) => Math.ceil(end));
+  const byOffset = (a: number, b: number): number => a - b;
+  const candidates = [
+    0,
+    ...[...occupied.map((s) => Math.round(s.end)), ...foreignEnds]
+      .map((end) => end + gap)
+      .sort(byOffset),
+    // Sin gap contra lo ajeno al muro: último recurso antes de rechazar.
+    ...foreignEnds.sort(byOffset),
+  ];
   for (const raw of candidates) {
     const c = Math.round(raw);
-    if (c + width > params.wallLengthMm + 1) continue;
+    if (c < 0 || c + width > params.wallLengthMm + 1) continue;
     const fits = occupied.every(
       (s) => Math.round(s.end) + gap <= c || c + width + gap <= Math.round(s.start),
     );
-    if (fits) return c;
+    if (fits && (params.accepts?.(c) ?? true)) return c;
   }
   return null;
 }
@@ -233,56 +224,36 @@ export function findPlacement(
   );
 }
 
-function nextFreeCopyPosition(
-  source: ProjectItemPlacement,
-  widthMm: number,
-  depthMm: number,
-  peerBoxes: readonly { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number }[],
-  gap: number,
-): { readonly freeXMm: number; readonly freeYMm: number } | null {
-  const x = source.freeXMm ?? 0;
-  const y = source.freeYMm ?? 0;
-  // Con yaw 90/270 la caja ocupa el fondo en X y el ancho en Y.
-  const own = placementAabb(x, y, widthMm, depthMm, source.freeYawDeg ?? 0);
-  const candidates = [
-    { freeXMm: x + (own.maxX - own.minX) + gap, freeYMm: y },
-    { freeXMm: x, freeYMm: y + (own.maxY - own.minY) + gap },
-  ];
-  for (const c of candidates) {
-    const box = placementAabb(c.freeXMm, c.freeYMm, widthMm, depthMm, source.freeYawDeg ?? 0);
-    const collides = peerBoxes.some(
-      (b) =>
-        box.minX < b.maxX - 1 &&
-        box.maxX > b.minX + 1 &&
-        box.minY < b.maxY - 1 &&
-        box.maxY > b.minY + 1,
-    );
-    if (!collides) return c;
-  }
-  return null;
-}
-
-function freePeerBoxes(
-  layout: ProjectKitchenLayout,
-  fpByKey: Map<PlacementKey, KitchenFootprint>,
-  extraPlacements: readonly ProjectItemPlacement[],
-): { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number }[] {
-  const boxes: { minX: number; maxX: number; minY: number; maxY: number }[] = [];
-  const all = [...layout.placements, ...extraPlacements];
-  for (const p of all) {
-    const key = `${p.itemId}#${p.instanceIndex}`;
-    if (!isFreePlacement(p)) continue;
-    boxes.push(
-      placementAabb(
-        p.freeXMm ?? 0,
-        p.freeYMm ?? 0,
-        widthOf(fpByKey, key),
-        depthOf(fpByKey, key),
-        p.freeYawDeg ?? 0,
-      ),
-    );
-  }
-  return boxes;
+/**
+ * Offset para una copia en el muro de su fuente: el deseado si entra y no choca
+ * con nada del plano; si no, el primer lugar libre. null si el muro no tiene.
+ */
+function copyOffsetOnWall(params: {
+  readonly layout: ProjectKitchenLayout;
+  readonly newPlacements: readonly ProjectItemPlacement[];
+  readonly fpByKey: Map<PlacementKey, KitchenFootprint>;
+  readonly copy: ProjectItemPlacement;
+  readonly desiredMm: number;
+  readonly widthMm: number;
+  readonly wallLengthMm: number;
+  readonly gapMm: number;
+}): number | null {
+  const { layout, newPlacements, fpByKey, copy, desiredMm, widthMm, wallLengthMm, gapMm } = params;
+  const obstacles = copyObstacles(layout, fpByKey, newPlacements);
+  const accepts = (offsetMm: number): boolean => obstacles.fits({ ...copy, offsetMm });
+  if (desiredMm + widthMm <= wallLengthMm + 1 && accepts(desiredMm)) return desiredMm;
+  return firstFreeOffsetOnWall({
+    spans: [
+      ...spansOnWall(layout, copy.wallId, fpByKey),
+      ...spansOf(newPlacements, copy.wallId, fpByKey),
+    ],
+    widthMm,
+    elevation: copy.elevation,
+    wallLengthMm,
+    gapMm,
+    foreignEndsMm: obstacles.foreignEndsOnWall(copy.wallId, copy.elevation),
+    accepts,
+  });
 }
 
 /**
@@ -339,13 +310,8 @@ export function duplicateSelectionCommand(params: {
       continue; // copia sin colocar
     }
     if (isFreePlacement(source)) {
-      const pos = nextFreeCopyPosition(
-        source,
-        width,
-        depth,
-        freePeerBoxes(layout, fpByKey, newPlacements),
-        gap,
-      );
+      const copy = { ...source, instanceIndex: parsePlacementKey(createdKey)!.instanceIndex };
+      const pos = copyObstacles(layout, fpByKey, newPlacements).freeIslandPosition(copy, gap);
       if (!pos) {
         return {
           ok: false,
@@ -354,12 +320,7 @@ export function duplicateSelectionCommand(params: {
             'No queda lugar libre al costado de la isla. Mové un mueble y volvé a duplicar.',
         };
       }
-      newPlacements.push({
-        ...source,
-        instanceIndex: parsePlacementKey(createdKey)!.instanceIndex,
-        freeXMm: pos.freeXMm,
-        freeYMm: pos.freeYMm,
-      });
+      newPlacements.push({ ...copy, ...pos });
       continue;
     }
 
@@ -372,29 +333,20 @@ export function duplicateSelectionCommand(params: {
       };
     }
     const delta = wallDelta.get(source.wallId) ?? width + gap;
-    const desired = source.offsetMm + delta;
-    const wallSpans = [
-      ...spansOnWall(layout, source.wallId, fpByKey),
-      ...spansOf(newPlacements, source.wallId, fpByKey),
-    ];
-    const clashAt = (offset: number): boolean =>
-      wallSpans.some(
-        (s) =>
-          s.elevation === source.elevation &&
-          s.start + 1 < offset + width &&
-          offset + 1 < s.end,
-      );
-    let offset: number | null =
-      desired + width <= wall.lengthMm + 1 && !clashAt(desired) ? desired : null;
-    if (offset === null) {
-      offset = firstFreeOffsetOnWall({
-        spans: wallSpans,
-        widthMm: width,
-        elevation: source.elevation,
-        wallLengthMm: wall.lengthMm,
-        gapMm: gap,
-      });
-    }
+    const copy: ProjectItemPlacement = {
+      ...source,
+      instanceIndex: parsePlacementKey(createdKey)!.instanceIndex,
+    };
+    const offset = copyOffsetOnWall({
+      layout,
+      newPlacements,
+      fpByKey,
+      copy,
+      desiredMm: source.offsetMm + delta,
+      widthMm: width,
+      wallLengthMm: wall.lengthMm,
+      gapMm: gap,
+    });
     if (offset === null) {
       return {
         ok: false,
@@ -402,12 +354,7 @@ export function duplicateSelectionCommand(params: {
         message: `No queda lugar en ${wallNameOf(layout, source.wallId)} para la copia. Liberá espacio o duplicá en otro muro.`,
       };
     }
-    const copy: ProjectItemPlacement = {
-      ...source,
-      instanceIndex: parsePlacementKey(createdKey)!.instanceIndex,
-      offsetMm: offset,
-    };
-    newPlacements.push(copy);
+    newPlacements.push({ ...copy, offsetMm: offset });
   }
 
   return {
@@ -508,13 +455,8 @@ export function pasteClipboardCommand(params: {
       continue; // copia sin colocar
     }
     if (isFreePlacement(source)) {
-      const pos = nextFreeCopyPosition(
-        source,
-        entry.widthMm,
-        entry.depthMm,
-        freePeerBoxes(layout, fpByKey, newPlacements),
-        gap,
-      );
+      const copy = { ...source, instanceIndex };
+      const pos = copyObstacles(layout, fpByKey, newPlacements).freeIslandPosition(copy, gap);
       if (!pos) {
         return {
           ok: false,
@@ -522,7 +464,7 @@ export function pasteClipboardCommand(params: {
           message: 'No queda lugar libre para pegar la isla. Mové un mueble y volvé a pegar.',
         };
       }
-      newPlacements.push({ ...source, instanceIndex, freeXMm: pos.freeXMm, freeYMm: pos.freeYMm });
+      newPlacements.push({ ...copy, ...pos });
       continue;
     }
 
@@ -534,38 +476,17 @@ export function pasteClipboardCommand(params: {
         message: 'El muro donde estaba el mueble copiado ya no existe.',
       };
     }
-    const spans = [
-      ...spansOnWall(layout, source.wallId, fpByKey),
-      ...spansOf(newPlacements, source.wallId, fpByKey),
-    ];
     const cursor = cursorByWall[source.wallId] ?? source.offsetMm + entry.widthMm;
-    let offset: number | null = cursor + gap;
-    if (offset + entry.widthMm > wall.lengthMm + 1) {
-      offset = firstFreeOffsetOnWall({
-        spans,
-        widthMm: entry.widthMm,
-        elevation: source.elevation,
-        wallLengthMm: wall.lengthMm,
-        gapMm: gap,
-      });
-    } else {
-      const desired = offset;
-      const clash = spans.some(
-        (s) =>
-          s.elevation === source.elevation &&
-          s.start + 1 < desired + entry.widthMm &&
-          desired + 1 < s.end,
-      );
-      if (clash) {
-        offset = firstFreeOffsetOnWall({
-          spans,
-          widthMm: entry.widthMm,
-          elevation: source.elevation,
-          wallLengthMm: wall.lengthMm,
-          gapMm: gap,
-        });
-      }
-    }
+    const offset = copyOffsetOnWall({
+      layout,
+      newPlacements,
+      fpByKey,
+      copy: { ...source, instanceIndex },
+      desiredMm: cursor + gap,
+      widthMm: entry.widthMm,
+      wallLengthMm: wall.lengthMm,
+      gapMm: gap,
+    });
     if (offset === null) {
       return {
         ok: false,
@@ -664,29 +585,11 @@ export function pasteRelativeCommand(params: {
         } de la referencia en ${wallNameOf(layout, wall.id)}. Probá otro lado.`,
       };
     }
-    const spans = [
-      ...spansOnWall(layout, wall.id, fpByKey),
-      ...spansOf(newPlacements, wall.id, fpByKey),
-    ];
     const source = entry.placement;
-    // La copia conserva su elevación: el choque se controla con ésa.
-    const elevation = source?.elevation ?? ref.elevation;
-    const clash = spans.some(
-      (s) =>
-        s.elevation === elevation &&
-        s.start + 1 < offset + entry.widthMm &&
-        offset + 1 < s.end,
-    );
-    if (clash) {
-      return {
-        ok: false,
-        reason: 'overlap',
-        message: `La copia chocaría con otro mueble en ${wallNameOf(layout, wall.id)}. Usá Pegar para buscar el primer lugar libre.`,
-      };
-    }
-    newPlacements.push({
+    const copy: ProjectItemPlacement = {
       ...(source ?? { itemId: entry.itemId }),
-      elevation,
+      // La copia conserva su elevación: el choque se controla con ésa.
+      elevation: source?.elevation ?? ref.elevation,
       instanceIndex,
       mode: undefined,
       wallId: wall.id,
@@ -694,7 +597,22 @@ export function pasteRelativeCommand(params: {
       freeXMm: undefined,
       freeYMm: undefined,
       freeYawDeg: undefined,
+    };
+    const placedSoFar = [...layout.placements, ...newPlacements];
+    const clash = introducedCollision({
+      previous: { ...layout, placements: placedSoFar },
+      next: { ...layout, placements: [...placedSoFar, copy] },
+      touched: [copy],
+      fpByKey,
     });
+    if (clash) {
+      return {
+        ok: false,
+        reason: 'overlap',
+        message: `La copia chocaría con ${clash.peerLabel}. Usá Pegar para buscar el primer lugar libre.`,
+      };
+    }
+    newPlacements.push(copy);
     cursor = stepSign === 1 ? offset + entry.widthMm + gap : offset - gap;
   }
 
