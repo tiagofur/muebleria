@@ -227,6 +227,7 @@
     hash_mismatch: "El archivo subido no coincide con su verificación de integridad.",
     artifact_too_large: "Uno de los archivos es demasiado grande.",
     base_advance_failed: "El diseño se publicó, pero este modelo no actualizó su base.",
+    undo_conflict: "Deshiciste cambios en un mueble que otra computadora modificó; no se publicó nada.",
     unreachable: "No se pudo contactar al servidor."
   };
   var publishInFlight = false;

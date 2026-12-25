@@ -127,12 +127,14 @@ module Granete
     class AppLifecycleObserver < ::Sketchup::AppObserver
       attr_reader :extension_name, :extension_id
 
-      def initialize(extension_name:, extension_id:, on_unload:, on_model_change: nil)
+      def initialize(extension_name:, extension_id:, on_unload:, on_model_change: nil,
+                     on_document_opened: nil)
         super()
         @extension_name = extension_name
         @extension_id = extension_id
         @on_unload = on_unload
         @on_model_change = on_model_change
+        @on_document_opened = on_document_opened
       end
 
       def onUnloadExtension(extension_id)
@@ -143,10 +145,12 @@ module Granete
       end
 
       def onNewModel(model)
+        @on_document_opened&.call(model)
         @on_model_change&.call(model)
       end
 
       def onOpenModel(model)
+        @on_document_opened&.call(model)
         @on_model_change&.call(model)
       end
 

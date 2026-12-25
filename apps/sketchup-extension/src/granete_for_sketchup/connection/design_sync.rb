@@ -45,16 +45,21 @@ module Granete
             return false unless server_item.is_a?(ProjectFurniture::Contract::WorkingItem) &&
                                 intended_item.is_a?(ProjectFurniture::Contract::WorkingItem)
 
+            same_authoring?(server_item, intended_item) &&
+              server_item.room_id == intended_item.room_id &&
+              transform_equivalent?(server_item.transform, intended_item.transform) &&
+              locator_equal?(server_item.technical_client_locator, intended_item.technical_client_locator)
+          end
+
+          # Only what is authored: moving a furniture is not editing it.
+          def same_authoring?(server_item, intended_item)
             values_equal?(server_item.parameters, intended_item.parameters) &&
               values_equal?(server_item.material_choices, intended_item.material_choices) &&
               server_item.furniture_definition_id == intended_item.furniture_definition_id &&
               ProjectFurniture::Contract.authoritative_definition_version(server_item.definition_version) ==
                 ProjectFurniture::Contract.authoritative_definition_version(intended_item.definition_version) &&
-              server_item.room_id == intended_item.room_id &&
               grip_run_breaks_equal?(server_item.grip_run_breaks, intended_item.grip_run_breaks) &&
-              ProjectFurniture::InnerEditsContract.equal?(server_item.inner_edits, intended_item.inner_edits) &&
-              transform_equivalent?(server_item.transform, intended_item.transform) &&
-              locator_equal?(server_item.technical_client_locator, intended_item.technical_client_locator)
+              ProjectFurniture::InnerEditsContract.equal?(server_item.inner_edits, intended_item.inner_edits)
           end
 
           # #1584: absent (nil) on the intended side keeps the server value.
@@ -145,7 +150,7 @@ module Granete
           # Working Copy item a "↶ Restaurar posición" recovery depends on.
           # The explicit "Sincronizar diseño" keeps removals (they are the
           # conscious Design-intent delete, #810 Caso 1).
-          def build(working:, local:, include_removals: true)
+          def build(working:, local:, include_removals: true, statement_for: nil)
             items = working.items.dup
             added = []
             updated = []
@@ -153,7 +158,7 @@ module Granete
             local[:by_id].each do |id, entries|
               next if entries.length > 1 # duplicates are surfaced by the caller
 
-              outcome = merge_local_entry(items, id, entries.first)
+              outcome = merge_local_entry(items, id, entries.first, statement_for)
               items = outcome[:items]
               added << id if outcome[:change] == :added
               updated << id if outcome[:change] == :updated
@@ -167,7 +172,7 @@ module Granete
           # copy lacks the id, an update when the merged item really differs
           # (authoring-dirty fields or transform/locator), verbatim
           # preservation otherwise.
-          def merge_local_entry(items, id, entry)
+          def merge_local_entry(items, id, entry, statement_for = nil)
             entity = entry[:entity]
             metadata = entry[:metadata].is_a?(Hash) ? entry[:metadata] : {}
             return { items: items, change: nil } unless entity.respond_to?(:transformation)
@@ -183,10 +188,10 @@ module Granete
               return { items: items + [item], change: :added }
             end
 
+            statement = statement_for&.call(existing, metadata) ||
+                        ProjectFurniture::AuthoringStatement.for(nil, nil, nil, existing, metadata)
             merged = ProjectFurniture::WorkingCopyMerger.merge(
-              wrap(items), id, entity, intent: intent, locator: locator,
-                                       authoring_dirty: metadata['authoringDirty'] == true,
-                                       inner_edits: inner_edits
+              wrap(items), id, entity, locator: locator, **statement.merge_options
             )
             merged_item = merged.find { |item| item.furniture_instance_id == id }
             return { items: items, change: nil } if ItemsEquivalence.equivalent_item?(existing, merged_item)
@@ -223,12 +228,13 @@ module Granete
         # accepted state matches the intent (readback verification).
         class Synchronizer
           def initialize(model_provider:, binding_store_factory:, model_binding_service:,
-                         service:, metadata_store_factory:, logger: SafeLogger.new)
+                         service:, metadata_store_factory:, undone_authoring: nil, logger: SafeLogger.new)
             @model_provider = model_provider
             @binding_store_factory = binding_store_factory
             @model_binding_service = model_binding_service
             @service = service
             @metadata_store_factory = metadata_store_factory
+            @undone_authoring = undone_authoring
             @logger = logger
           end
 
@@ -268,18 +274,39 @@ module Granete
             guard = local_guards(local)
             return guard if guard
 
-            intent = IntentBuilder.build(working: working, local: local, include_removals: !auto)
+            statement_for = lambda { |item, metadata|
+              ProjectFurniture::AuthoringStatement.for(@undone_authoring, model, binding.design_id, item, metadata)
+            }
+            conflict = undo_conflict(working, local, statement_for)
+            return conflict if conflict
+
+            intent = IntentBuilder.build(working: working, local: local, include_removals: !auto,
+                                         statement_for: statement_for)
             changes = { 'added' => intent[:added], 'updated' => intent[:updated],
                         'removed' => intent[:removed] }
             if changes.values.all?(&:empty?)
               # Nothing to write, but a dirty entity whose fields already
               # equal the authoritative state is confirmed too — its flag
               # must not linger forever.
-              clear_authoring_dirty(model, dirty_local_ids(local))
+              settle(model, binding, local, working, dirty_local_ids(local))
               return synchronized_result(binding, changes, working.updated_at, false)
             end
 
-            write_intent(model, binding, working, intent, changes)
+            write_intent(model, binding, local, working, intent, changes)
+          end
+
+          # #1883: undone here while another computer changed the same
+          # furniture. Nothing is written until the person decides.
+          def undo_conflict(working, local, statement_for)
+            entities = working.items.filter_map do |item|
+              entries = local[:by_id].fetch(item.furniture_instance_id, [])
+              next unless entries.length == 1
+
+              entries.first[:entity] if statement_for.call(item, entries.first[:metadata]).conflict?
+            end
+            return nil if entities.empty?
+
+            failure(:undo_conflict, ProjectFurniture::AuthoringStatement.conflict_reason(entities))
           end
 
           # Fail-closed guards over the local scan: unreadable furniture
@@ -299,7 +326,7 @@ module Granete
             nil
           end
 
-          def write_intent(model, binding, working, intent, changes)
+          def write_intent(model, binding, local, working, intent, changes)
             outcome = SafeWrite.write(service: @service, working: working,
                                       items: intent[:items], base_revision_id: binding.base_revision_id)
             authoritative = outcome['working']
@@ -307,7 +334,7 @@ module Granete
             mismatch = verify_readback(authoritative, intent, binding)
             return mismatch if mismatch
 
-            clear_authoring_dirty(model, intent[:updated] + intent[:added])
+            settle(model, binding, local, authoritative, intent[:updated] + intent[:added])
             @logger.info('design_sync_synchronized',
                          design_id: binding.design_id,
                          added: intent[:added], updated: intent[:updated], removed: intent[:removed])
@@ -366,6 +393,14 @@ module Granete
             end
 
             nil
+          end
+
+          # #1883: a mark that Undo revived stays while there is a Redo to lose.
+          def settle(model, binding, local, working, ids)
+            @undone_authoring&.observe(model, binding.design_id, working.items, local[:by_id])
+            clear_authoring_dirty(model, ids.reject do |id|
+              @undone_authoring&.keep_mark?(model, binding.design_id, id, local[:by_id][id].first[:metadata])
+            end)
           end
 
           # Clears the persisted authoring-dirty flag of every item whose

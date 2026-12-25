@@ -461,7 +461,8 @@ class ApplicationTest < Minitest::Test
     dialog = @application.open_dialog
     dialog.close
 
-    assert_equal 1, model.observers.length
+    assert_equal %w[SaveAwarenessModelObserver UndoObserver],
+                 model.observers.map { |observer| observer.class.name.split('::').last }.sort
     assert state.projection(model)['needsSave']
     model.notify_post_save
     refute state.projection(model)['needsSave']

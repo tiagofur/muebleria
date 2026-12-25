@@ -552,7 +552,7 @@ module Granete
                          service:, metadata_store_factory:, catalog_provider:,
                          furniture_builder_factory:, intent_store: IntentStore.new,
                          host_reconciliation: nil, restorer: nil, position_journal: nil,
-                         logger: SafeLogger.new)
+                         undone_authoring: nil, logger: SafeLogger.new)
             @model_provider = model_provider
             @binding_store_factory = binding_store_factory
             @model_binding_service = model_binding_service
@@ -560,6 +560,7 @@ module Granete
             @metadata_store_factory = metadata_store_factory
             @catalog_provider = catalog_provider
             @furniture_builder_factory = furniture_builder_factory
+            @undone_authoring = undone_authoring
             @intent_store = intent_store
             @logger = logger
             # #1189: one shared per-file position journal — the placer writes
@@ -568,7 +569,8 @@ module Granete
             @position_journal = position_journal || PositionJournal::Store.new
             @host_reconciliation = host_reconciliation || HostReconciliation.new(
               model_provider: model_provider, binding_store_factory: binding_store_factory,
-              service: service, metadata_store_factory: metadata_store_factory, logger: logger
+              service: service, metadata_store_factory: metadata_store_factory,
+              undone_authoring: undone_authoring, logger: logger
             )
             @restorer = restorer || Restorer.new(
               model_provider: model_provider, binding_store_factory: binding_store_factory,
@@ -1160,11 +1162,12 @@ module Granete
           # furniture travels verbatim. SafeWrite converges a lost response.
           def write_placement(model, binding, furniture_instance_id, entity, retried: false)
             working = @service.get_working_copy(binding.design_id)
+            existing = working.items.find { |item| item.furniture_instance_id == furniture_instance_id }
+            statement = AuthoringStatement.for(@undone_authoring, model, binding.design_id, existing,
+                                               placed_metadata(entity, furniture_instance_id))
             merged = WorkingCopyMerger.merge(working, furniture_instance_id, entity,
-                                             intent: placement_intent(entity, furniture_instance_id) || {},
                                              locator: ManagedFurniture.persistent_locator(entity),
-                                             authoring_dirty: authoring_dirty?(entity, furniture_instance_id),
-                                             inner_edits: placed_inner_edits(entity))
+                                             **statement.merge_options)
             DesignSync::SafeWrite.write(service: @service, working: working, items: merged,
                                         base_revision_id: binding.base_revision_id)
           rescue Service::Error => e
@@ -1224,34 +1227,22 @@ module Granete
           # Reads the placed entity's semantic metadata and verifies the
           # business identity matches the unit being confirmed — a corrupt or
           # mismatched root must never be synced. Returns nil on mismatch.
-          def placement_intent(entity, furniture_instance_id)
+          def placed_metadata(entity, furniture_instance_id)
             metadata = @metadata_store_factory.call(@model_provider.call).read(entity)
             identity = metadata.is_a?(Hash) ? metadata['identity'] : nil
-            if identity&.dig('furnitureInstanceId') != furniture_instance_id
-              @logger.error('project_furniture_intent_mismatch',
-                            furniture_instance_id: furniture_instance_id,
-                            stored: identity&.dig('furnitureInstanceId'))
-              return nil
-            end
+            return metadata if identity&.dig('furnitureInstanceId') == furniture_instance_id
+
+            @logger.error('project_furniture_intent_mismatch',
+                          furniture_instance_id: furniture_instance_id,
+                          stored: identity&.dig('furnitureInstanceId'))
+            nil
+          end
+
+          def placement_intent(entity, furniture_instance_id)
+            metadata = placed_metadata(entity, furniture_instance_id)
+            return nil unless metadata
 
             metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
-          end
-
-          def placed_inner_edits(entity)
-            InnerEditsContract.from_metadata(@metadata_store_factory.call(@model_provider.call).read(entity))
-          end
-
-          # #810 rule C: a locally edited entity carries the persisted
-          # authoring-dirty flag until a confirmed sync clears it; the merge
-          # then owns its parameters/material choices.
-          def authoring_dirty?(entity, furniture_instance_id)
-            metadata = @metadata_store_factory.call(@model_provider.call).read(entity)
-            return false unless metadata.is_a?(Hash)
-
-            identity = metadata['identity']
-            return false unless identity&.dig('furnitureInstanceId') == furniture_instance_id
-
-            metadata['authoringDirty'] == true
           end
 
           def locate_unit(model, furniture_instance_id)
