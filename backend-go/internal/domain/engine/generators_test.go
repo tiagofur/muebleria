@@ -283,7 +283,7 @@ func TestCaptureQuoteSnapshot_AndTransition(t *testing.T) {
 	catalog, project := generatorsFixture()
 	at := time.Date(2026, 7, 15, 12, 0, 0, 0, time.UTC)
 
-	snap, err := CaptureQuoteSnapshot(project, catalog, at)
+	snap, err := CaptureQuoteSnapshot(project, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestCaptureQuoteSnapshot_AndTransition(t *testing.T) {
 	}
 
 	// draft → quoted attaches snapshot
-	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, at)
+	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestCaptureQuoteSnapshot_AndTransition(t *testing.T) {
 	}
 
 	// quoted → accepted keeps same snapshot
-	accepted, err := TransitionProjectStatus(closed, domain.StatusAccepted, catalog, at)
+	accepted, err := TransitionProjectStatus(closed, domain.StatusAccepted, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,7 +331,7 @@ func TestCaptureQuoteSnapshot_AndTransition(t *testing.T) {
 	}
 
 	// accepted → draft clears snapshot
-	reopened, err := TransitionProjectStatus(accepted, domain.StatusDraft, catalog, at)
+	reopened, err := TransitionProjectStatus(accepted, domain.StatusDraft, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}

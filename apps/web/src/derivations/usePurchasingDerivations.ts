@@ -18,6 +18,7 @@ import type {
   PickingMaterial,
   ProductionCutRow,
   Project,
+  ReleaseRequirementLine,
   StockMaterialKind,
   WarehouseProjectInput,
 } from '@granete/domain';
@@ -29,6 +30,9 @@ import {
   generateCutRows,
   generateHardwareList,
   generateProjectMaterialSummary,
+  hasSheetCount,
+  missingSheetFormatMessage,
+  requirementLinesFromContext,
 } from '@granete/domain';
 import {
   filterProductionVisible,
@@ -86,9 +90,8 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
       }
       try {
         const summary = generateProjectMaterialSummary(project, catalog);
-        sheetEstimates = estimateBoardSheets(summary.materials, materials).filter(
-          (s) => s.estimatedSheets > 0,
-        );
+        // A material without a format stays in the list as an explicit block (#1852).
+        sheetEstimates = estimateBoardSheets(summary.materials, materials);
       } catch {
         // No sheet estimate → Tableros falls back to pieces/m².
       }
@@ -179,8 +182,13 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
           }));
       }
       if (material === 'tableros') {
-        return (project.sheetEstimates ?? [])
-          .filter((s) => tracked('tableros', s.materialId))
+        const sheets = (project.sheetEstimates ?? []).filter((s) => tracked('tableros', s.materialId));
+        // #1852: dispatching without knowing how many boards leave would keep
+        // the stock untouched in silence. The picking store shows this reason.
+        const unknown = sheets.filter((s) => !hasSheetCount(s));
+        if (unknown.length > 0) throw new Error(missingSheetFormatMessage(unknown));
+        return sheets
+          .filter(hasSheetCount)
           .map((s) => ({
             kind: 'tableros' as const,
             materialId: s.materialId,
@@ -212,24 +220,16 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
   const requirementLinesFor = useCallback(
     (
       projectId: string,
-    ): Array<{ kind: StockMaterialKind; materialId: string; quantity: number }> => {
-      const project = purchasingProjects.find((p) => p.projectId === projectId);
-      if (!project) return [];
-      const lines: Array<{ kind: StockMaterialKind; materialId: string; quantity: number }> = [];
-      for (const h of project.hardware) {
-        if (h.hardwareId) lines.push({ kind: 'herrajes', materialId: h.hardwareId, quantity: h.purchaseQuantity });
-      }
-      for (const s of project.sheetEstimates ?? []) {
-        if (s.estimatedSheets > 0) lines.push({ kind: 'tableros', materialId: s.materialId, quantity: s.estimatedSheets });
-      }
-      const totals = computeProductionTotals(project.cutRows);
-      for (const e of totals.edges) {
-        const id = stockCatalog.edgeIdByCode[e.edgeBandCode ?? e.key];
-        if (id && e.ml > 0) lines.push({ kind: 'cintillas', materialId: id, quantity: e.ml });
-      }
-      return lines;
+    ): ReleaseRequirementLine[] => {
+      if (!purchasingProjects.some((p) => p.projectId === projectId)) return [];
+      const source = projects.find((p) => p.id === projectId);
+      if (!source || !catalog) return [];
+      // #1852: the ONE line builder. An unresolved piece, a material without a
+      // board format or an unknown edge throws by name instead of leaving the
+      // requirement short.
+      return requirementLinesFromContext(source, catalog, materials, stockCatalog.edgeIdByCode);
     },
-    [purchasingProjects, stockCatalog],
+    [purchasingProjects, projects, catalog, materials, stockCatalog],
   );
 
   return {

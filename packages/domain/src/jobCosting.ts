@@ -198,7 +198,7 @@ export interface ValuedMaterialLine {
 export interface MaterialCostValuation {
   readonly lines: readonly ValuedMaterialLine[];
   readonly total: number;
-  /** `actual` only when every line used a real PO price; `proxy` otherwise. */
+  /** `actual` only when every consumed material used a real PO price; `proxy` otherwise. */
   readonly truth: CostTruth;
   readonly missingValuationMaterialIds: readonly string[];
 }
@@ -241,7 +241,12 @@ export function valueMaterialConsumptions(
   }
   const total = round2(lines.reduce((sum, l) => sum + l.amount, 0));
   const truth: CostTruth =
-    lines.length === 0 ? 'missing' : lines.every((l) => l.truth === 'actual') ? 'actual' : 'proxy';
+    lines.length === 0
+      ? 'missing'
+      : // #1852: a material without a price makes the total partial, never real.
+        missing.length === 0 && lines.every((l) => l.truth === 'actual')
+        ? 'actual'
+        : 'proxy';
   return { lines, total, truth, missingValuationMaterialIds: missing };
 }
 
@@ -294,8 +299,13 @@ export function computeJobCostSummary(input: JobCostSummaryInput): JobCostSummar
   const minutesByCategory = emptyMinutesByCategory();
   let laborMinutes = 0;
   let laborCost = 0;
+  // #1852: minutes frozen without a rate have an UNKNOWN cost. Setting the rate
+  // later does not reprice them, so the total stays unknown until they are
+  // voided and recorded again.
+  let unratedMinutes = 0;
   for (const entry of input.timeEntries) {
     if (entry.removedAt) continue;
+    if (!(entry.ratePerHour > 0)) unratedMinutes += entry.minutes;
     laborMinutes += entry.minutes;
     laborCost += timeEntryCost(entry);
     minutesByCategory[entry.category] += entry.minutes;
@@ -304,6 +314,7 @@ export function computeJobCostSummary(input: JobCostSummaryInput): JobCostSummar
   const reworkLaborMinutes = Math.max(0, input.rework?.laborMinutes ?? 0);
   if (reworkLaborMinutes > 0) {
     laborMinutes += reworkLaborMinutes;
+    if (!(input.laborRatePerHour > 0)) unratedMinutes += reworkLaborMinutes;
     laborCost += round2((reworkLaborMinutes / 60) * input.laborRatePerHour);
   }
 
@@ -323,8 +334,7 @@ export function computeJobCostSummary(input: JobCostSummaryInput): JobCostSummar
     : 'missing';
   const actualMaterialCost = round2(materialTotal + reworkMaterialCost);
 
-  const laborConfigured = input.laborRatePerHour > 0 || laborMinutes === 0;
-  const actualLaborCost = laborConfigured ? round2(laborCost) : null;
+  const actualLaborCost = unratedMinutes > 0 ? null : round2(laborCost);
   const actualDirectCost =
     actualLaborCost === null ? null : round2(actualMaterialCost + actualLaborCost + otherCost);
 

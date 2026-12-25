@@ -6,6 +6,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf
 import {
   generateProjectMaterialSummary,
   estimateBoardSheets,
+  hasSheetCount,
   ValidationError,
   type Catalog,
   type Project,
@@ -124,7 +125,7 @@ export async function materialSummaryPdfExport(
     drawText(page, sheet.name, MARGIN + 70, cursorY, font, 8);
     drawText(page, `${sheet.areaM2.toFixed(2)} m²`, MARGIN + 270, cursorY, font, 8);
     drawText(page, `${sheet.wastePercent}%`, MARGIN + 350, cursorY, font, 8);
-    drawText(page, `${sheet.estimatedSheets} pliego${sheet.estimatedSheets > 1 ? 's' : ''}`, MARGIN + 430, cursorY, fontBold, 8, rgb(0.1, 0.45, 0.2));
+    drawText(page, hasSheetCount(sheet) ? `${sheet.estimatedSheets} pliego${sheet.estimatedSheets > 1 ? 's' : ''}` : 'Sin formato', MARGIN + 430, cursorY, fontBold, 8, hasSheetCount(sheet) ? rgb(0.1, 0.45, 0.2) : rgb(0.7, 0.15, 0.1));
     cursorY -= 14;
   }
   if (sheets.length === 0) {

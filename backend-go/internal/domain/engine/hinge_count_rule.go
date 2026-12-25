@@ -94,18 +94,21 @@ func countRuleDoorOf(agr domain.Agregado) (*domain.ComponentInstance, *domain.Ha
 
 // hingeCountRuleDoorDims evaluates the door board's REAL dimensions for the
 // unit: the catalog component's formulas against the unit box (PW/PH of the
-// bay, T 18 — the same frame expandComponentInstances uses), falling back to
+// bay, effective T — the same frame expandComponentInstances uses), falling back to
 // the instance overrides and then the box. Mirrors the TS evaluation in
 // engine/bom.ts countRuleContext.
-func hingeCountRuleDoorDims(catalog domain.Catalog, comp *domain.ComponentInstance, unit agregadoUnit) (heightMm, widthMm float64) {
+func hingeCountRuleDoorDims(catalog domain.Catalog, comp *domain.ComponentInstance, unit agregadoUnit, optionChoices map[string]string) (heightMm, widthMm float64) {
 	heightMm = unit.h
 	widthMm = unit.w
 	catalogComp, ok := findComponent(catalog, comp.ComponentID)
+	doorT := legacyEnvelopeThicknessMm
 	if ok {
+		// #1852: the door's own effective thickness — the T its cut uses.
+		doorT = componentThicknessOrLegacy(catalogComp, optionChoices, catalog)
 		dims := formulaDims{
 			W: int(math.Round(unit.w)), H: int(math.Round(unit.h)), D: int(math.Round(unit.d)),
 			PW: int(math.Round(unit.w)), PH: int(math.Round(unit.h)), PD: int(math.Round(unit.d)),
-			T: 18,
+			T: doorT,
 		}
 		if catalogComp.LengthFormula != "" {
 			if v, err := evaluatePartFormula(catalogComp.LengthFormula, dims); err == nil && v > 0 {
@@ -127,7 +130,7 @@ func hingeCountRuleDoorDims(catalog domain.Catalog, comp *domain.ComponentInstan
 			if v, err := evaluatePartFormula(comp.Overrides.LengthFormula, formulaDims{
 				W: int(math.Round(unit.w)), H: int(math.Round(unit.h)), D: int(math.Round(unit.d)),
 				PW: int(math.Round(unit.w)), PH: int(math.Round(unit.h)), PD: int(math.Round(unit.d)),
-				T: 18,
+				T: doorT,
 			}); err == nil && v > 0 {
 				heightMm = float64(v)
 			}
@@ -136,7 +139,7 @@ func hingeCountRuleDoorDims(catalog domain.Catalog, comp *domain.ComponentInstan
 			if v, err := evaluatePartFormula(comp.Overrides.WidthFormula, formulaDims{
 				W: int(math.Round(unit.w)), H: int(math.Round(unit.h)), D: int(math.Round(unit.d)),
 				PW: int(math.Round(unit.w)), PH: int(math.Round(unit.h)), PD: int(math.Round(unit.d)),
-				T: 18,
+				T: doorT,
 			}); err == nil && v > 0 {
 				widthMm = float64(v)
 			}
@@ -196,7 +199,7 @@ func expandHingeCountRuleComponentsForUnit(agr domain.Agregado, inst domain.Modu
 	if doorComp == nil || pattern == nil {
 		return agr.Components, nil
 	}
-	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit)
+	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit, optionChoices)
 	preHingePolicy := catalog.ConstructionPolicy.HingeDemandForComponent(doorComp.ComponentID)
 	hardwareID := hingeCountRuleResolvedHardware(pattern, inst, optionChoices, preHingePolicy)
 	if hardwareID == "" {
@@ -365,7 +368,7 @@ func collectAgregadoHingeCountDemand(module domain.Module, catalog domain.Catalo
 		parentDims := formulaDims{
 			W: moduleDims.W, H: moduleDims.H, D: moduleDims.D,
 			PW: moduleDims.W, PH: moduleDims.H, PD: moduleDims.D,
-			T: 18, B: baseClearance,
+			T: envelopeThicknessMm(module.StructureID, optionChoices, catalog), B: baseClearance,
 		}
 		spaceW, spaceH, spaceD := float64(moduleDims.W), float64(moduleDims.H), float64(moduleDims.D)
 		if inst.Dimensions != nil {
@@ -448,7 +451,7 @@ func hingeCountRuleDemandForInstance(inst domain.ModuleAgregadoInstance, catalog
 	if hingeCountRuleFixedSameHardware(catalog, agr, inst, optionChoices, hardwareID) {
 		return nil
 	}
-	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit)
+	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit, optionChoices)
 	hinge, hasHinge := findHardwareByID(catalog, hardwareID)
 	var hingeForPolicy *domain.Hardware
 	if hasHinge {

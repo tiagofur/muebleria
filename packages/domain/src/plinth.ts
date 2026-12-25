@@ -469,6 +469,35 @@ export function synthesizeBaseHardwareLine(
 }
 
 /**
+ * #1852: whether the base treatment would read a cabinet measure nobody
+ * declared (0 = unknown). Callers fail with the furniture's name instead of
+ * buying a plinth for an invented width. Mirrors Go baseTreatmentLacksDims.
+ */
+export function baseTreatmentLacksDims(
+  parts: readonly BoardPart[],
+  hardwareLines: readonly HardwareLine[],
+  mode: ModuleBaseMode,
+  baseClearanceMm: number,
+  widthMm: number,
+  depthMm: number,
+  plinthSides?: PlinthSides,
+  optionChoices?: Readonly<Record<string, string | undefined>>,
+): boolean {
+  if (mode === 'none') return false;
+  const patasLines = hardwareLines.filter((l) => isPatasRole(l.optionRole ?? ''));
+  const legsFromWidth =
+    patasLines.some((l) => !(l.quantity > 0)) ||
+    (patasLines.length === 0 && Boolean(optionChoices?.[PATAS_ROLE]));
+  const boardPlinth =
+    mode === 'plinth_board' && baseClearanceMm > 0 && !parts.some((p) => isZocloBoardRole(p.optionRole));
+  const stripPlinth = mode === 'plinth_strip';
+  const returns =
+    (boardPlinth || stripPlinth) &&
+    Boolean(plinthSides?.left || plinthSides?.right || plinthSides?.back);
+  return ((legsFromWidth || boardPlinth || stripPlinth) && !(widthMm > 0)) || (returns && !(depthMm > 0));
+}
+
+/**
  * Append the synthesized base parts/lines a base mode needs and apply the
  * mode's quantity rules. Modules that already carry their own ZOCLO part or
  * ZOCLO_PERFIL/PATAS lines are left untouched (no double count — and no

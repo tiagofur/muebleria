@@ -28,7 +28,7 @@
   "summaryNullSemantics": {
     "revenue": "null antes de capturar baseline (OC-080)",
     "estimatedDirectCost": "null antes de capturar baseline",
-    "actualLaborCost": "null mientras no haya tarifa horaria configurada y existan minutos registrados (no esconder el faltante)",
+    "actualLaborCost": "null mientras exista algún minuto vigente registrado sin tarifa, aunque hoy haya tarifa (no esconder el faltante; #1852)",
     "actualDirectCost": "null cuando el costo de mano de obra no es valorizable",
     "variance": "null sin baseline o sin costo directo actual completo",
     "actualGrossMargin": "null sin baseline o sin costo directo actual completo"

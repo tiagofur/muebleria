@@ -1,7 +1,10 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
+	"math"
+	"slices"
 	"strings"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
@@ -29,18 +32,60 @@ func collectVariantKitHardwareLines(
 	baseClearance int,
 ) []domain.HardwareLine {
 	lines := make([]domain.HardwareLine, 0)
-	instances := append(append([]domain.ModuleAgregadoInstance{}, structureAgregadosOf(module, catalog)...), module.Agregados...)
-	if len(instances) == 0 {
-		return lines
-	}
+	forEachAgregadoBay(module, catalog, optionChoices, dims, baseClearance, func(inst domain.ModuleAgregadoInstance, effectiveID string, agr domain.Agregado, quantity int, unit agregadoUnit) {
+		if !agregadoDeclaresVariantKit(agr) {
+			return
+		}
+		params := AssemblyResolutionParams{WidthMm: unit.w, HeightMm: unit.h, DepthMm: unit.d}
+		selected, err := SelectAgregadoVariants(agr, params)
+		if err != nil {
+			return
+		}
+		kit, err := EffectiveKitHardwareID(agr, selected)
+		if err != nil || kit == "" {
+			return
+		}
+		instanceKey := strings.TrimSpace(inst.ID)
+		if instanceKey == "" {
+			instanceKey = effectiveID
+		}
+		// #1502: los accesorios elegidos para ESTE kit se cotizan por
+		// bahía — demanda adicional que NO participa del dedupe contra
+		// bulk del kit principal (ese dedupe sólo evita duplicar el kit,
+		// nunca sus accesorios). Sin elección cotiza la primera opción
+		// activa, la misma que el layout dibuja (effectiveAccessoryChoice).
+		lines = append(lines, collectAccessoryKitHardwareLines(catalog, optionChoices, kit, instanceKey, unit.index, agregadoAssemblyInstanceID(inst, quantity, unit.index))...)
+		if agregadoBulkLinesReferenceKit(agr, optionChoices, kit) {
+			return
+		}
+		lines = append(lines, domain.HardwareLine{
+			ID:         fmt.Sprintf("kit-agr-%s-u%d", instanceKey, unit.index),
+			Quantity:   1,
+			OptionRole: "COMMERCIAL_KIT",
+			HardwareID: kit,
+		})
+	})
+	return lines
+}
 
+// forEachAgregadoBay visits every physical bay (unit) of the module's agregado
+// instances with the exact space chain of the parts expansion and the layout.
+func forEachAgregadoBay(
+	module domain.Module,
+	catalog domain.Catalog,
+	optionChoices map[string]string,
+	dims formulaDims,
+	baseClearance int,
+	visit func(inst domain.ModuleAgregadoInstance, effectiveID string, agr domain.Agregado, quantity int, unit agregadoUnit),
+) {
+	instances := append(append([]domain.ModuleAgregadoInstance{}, structureAgregadosOf(module, catalog)...), module.Agregados...)
 	for _, inst := range instances {
 		effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
 		if effectiveID == "" {
 			continue
 		}
 		agr, ok := findAgregado(catalog, effectiveID)
-		if !ok || !agregadoDeclaresVariantKit(agr) {
+		if !ok {
 			continue
 		}
 		quantity := inst.Quantity
@@ -50,7 +95,7 @@ func collectVariantKitHardwareLines(
 		parentDims := formulaDims{
 			W: dims.W, H: dims.H, D: dims.D,
 			PW: dims.W, PH: dims.H, PD: dims.D,
-			T: 18, B: baseClearance,
+			T: envelopeThicknessMm(module.StructureID, optionChoices, catalog), B: baseClearance,
 		}
 		// Cadena de fallback EXACTA del layout (layout.go) y de la expansión de
 		// partes (resolve.go): fórmula vacía o fallada → externalDims de la
@@ -102,37 +147,54 @@ func collectVariantKitHardwareLines(
 			}
 		}
 		for _, unit := range units {
-			params := AssemblyResolutionParams{WidthMm: unit.w, HeightMm: unit.h, DepthMm: unit.d}
-			selected, err := SelectAgregadoVariants(agr, params)
-			if err != nil {
-				continue
-			}
-			kit, err := EffectiveKitHardwareID(agr, selected)
-			if err != nil || kit == "" {
-				continue
-			}
-			instanceKey := strings.TrimSpace(inst.ID)
-			if instanceKey == "" {
-				instanceKey = effectiveID
-			}
-			// #1502: los accesorios elegidos para ESTE kit se cotizan por
-			// bahía — demanda adicional que NO participa del dedupe contra
-			// bulk del kit principal (ese dedupe sólo evita duplicar el kit,
-			// nunca sus accesorios). Sin elección cotiza la primera opción
-			// activa, la misma que el layout dibuja (effectiveAccessoryChoice).
-			lines = append(lines, collectAccessoryKitHardwareLines(catalog, optionChoices, kit, instanceKey, unit.index, agregadoAssemblyInstanceID(inst, quantity, unit.index))...)
-			if agregadoBulkLinesReferenceKit(agr, optionChoices, kit) {
-				continue
-			}
-			lines = append(lines, domain.HardwareLine{
-				ID:         fmt.Sprintf("kit-agr-%s-u%d", instanceKey, unit.index),
-				Quantity:   1,
-				OptionRole: "COMMERCIAL_KIT",
-				HardwareID: kit,
-			})
+			visit(inst, effectiveID, agr, quantity, unit)
 		}
 	}
-	return lines
+}
+
+// collectVariantNotices (#1852) names every bay whose variant selection
+// failed: it quotes with its base measures (no rule, no variant kit), and the
+// quote must say so. Unique, in bay order. Mirrors the notices of TS
+// resolveComposedModule.
+func collectVariantNotices(
+	module domain.Module,
+	catalog domain.Catalog,
+	optionChoices map[string]string,
+	dims formulaDims,
+	baseClearance int,
+) []string {
+	var notices []string
+	forEachAgregadoBay(module, catalog, optionChoices, dims, baseClearance, func(_ domain.ModuleAgregadoInstance, _ string, agr domain.Agregado, _ int, unit agregadoUnit) {
+		if len(agr.VariantSets) == 0 {
+			return
+		}
+		selected, err := SelectAgregadoVariants(agr, AssemblyResolutionParams{WidthMm: unit.w, HeightMm: unit.h, DepthMm: unit.d})
+		if err == nil && agregadoDeclaresVariantKit(agr) {
+			_, err = EffectiveKitHardwareID(agr, selected)
+		}
+		if err == nil {
+			return
+		}
+		notice := fmt.Sprintf("Agregado %s: %s", agr.Code, err.Error())
+		var notFound *domain.ErrAssemblyVariantNotFound
+		if errors.As(err, &notFound) {
+			notice = variantNotFittingNotice(agr, notFound)
+		}
+		if !slices.Contains(notices, notice) {
+			notices = append(notices, notice)
+		}
+	})
+	return notices
+}
+
+// variantNotFittingNotice mirrors TS variantNotFittingNotice byte for byte.
+func variantNotFittingNotice(agr domain.Agregado, err *domain.ErrAssemblyVariantNotFound) string {
+	kit := ""
+	if agregadoDeclaresVariantKit(agr) {
+		kit = " y no se compra el kit de la variante"
+	}
+	return fmt.Sprintf("Agregado %s: ninguna variante de «%s» entra en el espacio de %.0f mm. Se usan las medidas base%s.",
+		agr.Code, err.VariantSetID, math.Round(err.RequestedSpaceMm), kit)
 }
 
 // structureAgregadosOf returns the agregado instances carried by the module's

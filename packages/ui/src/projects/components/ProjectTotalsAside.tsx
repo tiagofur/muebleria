@@ -9,6 +9,7 @@
 import { memo, type ReactNode } from 'react';
 import {
   estimateBoardSheets,
+  hasSheetCount,
   parseNestingImportCsv,
   nestingImportFromRows,
 } from '@granete/domain';
@@ -267,7 +268,7 @@ export const ProjectTotalsAside = memo(function ProjectTotalsAside(): ReactNode 
                 const sheets = estimateBoardSheets(
                   materialSummary.materials,
                   catalogs.materials,
-                ).filter((s) => s.estimatedSheets > 0);
+                );
                 if (sheets.length === 0) return null;
                 return (
                   <div
@@ -291,11 +292,9 @@ export const ProjectTotalsAside = memo(function ProjectTotalsAside(): ReactNode 
                             {s.name}
                           </span>
                           <span className="project-material-summary__meta">
-                            ~{s.estimatedSheets} pliego
-                            {s.estimatedSheets === 1 ? '' : 's'}
-                            {s.sheetWidthMm > 0
-                              ? ` (${s.sheetWidthMm}×${s.sheetLengthMm} mm)`
-                              : ''}
+                            {hasSheetCount(s)
+                              ? `~${s.estimatedSheets} pliego${s.estimatedSheets === 1 ? '' : 's'} (${s.sheetWidthMm}×${s.sheetLengthMm} mm)`
+                              : 'Falta el formato del tablero en el catálogo'}
                           </span>
                         </li>
                       ))}

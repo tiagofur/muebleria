@@ -21,6 +21,7 @@ import {
   type SubspaceUnit,
 } from '../agregados';
 import {
+  AssemblyVariantNotFoundError,
   effectiveKitHardwareId,
   evaluateDimensionRule,
   selectAgregadoVariants,
@@ -31,6 +32,7 @@ import {
 import { agregadoBayKey, effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
 import {
   applyBaseTreatment,
+  baseTreatmentLacksDims,
   filterComponentInstancesForBaseMode,
   resolveBaseClearanceWithContext,
   resolveBaseModeWithContext,
@@ -68,6 +70,7 @@ import {
   findMaterial,
   findOptionGroup,
   hasAnyEdgeEnabled,
+  roundMmLikeGo,
 } from './shared';
 import {
   validateBoardPart,
@@ -590,10 +593,10 @@ function expandComponentInstances(
       // del envelope). Espejo del bloque Go en expandLayoutInstances.
       if (variantRules) {
         if (instance.overrides?.lengthRule) {
-          lengthMm = evaluateDimensionRule(instance.overrides.lengthRule, variantRules.params, variantRules.selected);
+          lengthMm = roundMmLikeGo(evaluateDimensionRule(instance.overrides.lengthRule, variantRules.params, variantRules.selected));
         }
         if (instance.overrides?.widthRule) {
-          widthMm = evaluateDimensionRule(instance.overrides.widthRule, variantRules.params, variantRules.selected);
+          widthMm = roundMmLikeGo(evaluateDimensionRule(instance.overrides.widthRule, variantRules.params, variantRules.selected));
         }
       }
     }
@@ -668,6 +671,7 @@ function expandComponentInstances(
         edges,
         optionRole,
         componentPlacement: placement as ComponentPlacement,
+        catalogComponentId: component.id,
         x,
         y,
         z,
@@ -711,6 +715,41 @@ export interface ComposedModuleInput {
 export interface ComposedModuleResult {
   readonly boardParts: readonly BoardPart[];
   readonly hardwareLines: readonly HardwareLine[];
+  /** #1852: bays the resolve could not complete as authored (unique, in order). */
+  readonly notices: readonly string[];
+}
+
+/**
+ * Thickness T an agregado envelope sees (#1852): the box has no board of its
+ * own, so `PW-2*T` means the furniture body — the effective thickness of the
+ * structure's first side panel. LEGACY_ENVELOPE_THICKNESS_MM stays only for a
+ * furniture without side panels. Mirrors Go envelopeThicknessMm.
+ */
+const LEGACY_ENVELOPE_THICKNESS_MM = 18;
+
+function envelopeThicknessMm(
+  structure: Pick<Structure, 'components'>,
+  optionChoices: OptionChoices,
+  catalog: Catalog,
+): number {
+  for (const instance of structure.components ?? []) {
+    const component = catalog.components?.find((c) => c.id === instance.componentId);
+    if (!component) continue;
+    const placement = instance.placementOverride?.trim() || component.placement;
+    if (placement !== 'lateral_izquierdo' && placement !== 'lateral_derecho') continue;
+    const thickness = getComponentThickness(component, optionChoices, catalog);
+    if (thickness > 0) return thickness;
+  }
+  return LEGACY_ENVELOPE_THICKNESS_MM;
+}
+
+/** Warning for a bay where no variant fits. Mirrors Go variantNotFittingNotice byte for byte. */
+function variantNotFittingNotice(
+  agregadoCode: string,
+  error: AssemblyVariantNotFoundError,
+  declaresVariantKit: boolean,
+): string {
+  return `Agregado ${agregadoCode}: ninguna variante de «${error.variantSetId}» entra en el espacio de ${roundMmLikeGo(error.requestedSpaceMm)} mm. Se usan las medidas base${declaresVariantKit ? ' y no se compra el kit de la variante' : ''}.`;
 }
 
 export function resolveComposedModule(
@@ -771,6 +810,7 @@ export function resolveComposedModule(
   // Expand sub-assemblies (agregados) attached to structure or module.
   let agregadosParts: BoardPart[] = [];
   let agregadosHardware: HardwareLine[] = [];
+  const notices: string[] = [];
   const catalogAgregados = catalog.agregados ?? [];
   const allAgregadoInstances = [
     ...(structure.agregados ?? []),
@@ -796,6 +836,7 @@ export function resolveComposedModule(
   const PW = dims.width;
   const PH = dims.height;
   const PD = dims.depth;
+  const envelopeT = envelopeThicknessMm(structure, optionChoices ?? {}, catalog);
 
   for (const agrInst of allAgregadoInstances) {
     const effectiveAgregadoId = resolveEffectiveAgregadoId(agrInst, optionChoices);
@@ -844,7 +885,7 @@ export function resolveComposedModule(
     }
 
     // Evaluate sub-assembly space bounding box and origin position in parent furniture space
-    const parentDims = { W: PW, H: PH, D: PD, PW, PH, PD, T: 18, B };
+    const parentDims = { W: PW, H: PH, D: PD, PW, PH, PD, T: envelopeT, B };
     const rawW = agrInst.dimensions?.widthFormula?.trim()
       ? evaluatePartFormula(agrInst.dimensions.widthFormula, parentDims, {
           structureCode: agregado.code,
@@ -975,16 +1016,26 @@ export function resolveComposedModule(
             );
             if (kit) unitKitId = kit;
           }
-        } catch {
-          unitKitId = undefined;
-          unitVariantRules = undefined;
+        } catch (error) {
+          // The bay still quotes with its base measures, but never in silence.
+          // A broken recipe (ambiguous kit, unknown dimension) is not a bay
+          // that does not fit: its own reason is what the user must read.
+          if (error instanceof AssemblyVariantNotFoundError) {
+            unitKitId = undefined;
+            unitVariantRules = undefined;
+          }
+          const notice =
+            error instanceof AssemblyVariantNotFoundError
+              ? variantNotFittingNotice(agregado.code, error, declaresVariantKit)
+              : `Agregado ${agregado.code}: ${error instanceof Error ? error.message : String(error)}`;
+          if (!notices.includes(notice)) notices.push(notice);
         }
       }
 
       const unitInst = { ...agrInst, agregadoId: effectiveAgregadoId, quantity: 1 };
       // #1579 PR2: medidas REALES de la puerta de esta bahía — la fórmula del
       // componente puerta evaluada contra la caja de la unidad (mismo marco
-      // que expandComponentInstances: PW/PH de la unidad, T 18). Sin formulas
+      // que expandComponentInstances: PW/PH de la unidad, T efectivo). Sin formulas
       // → la caja de la unidad. Con ellas, la banda no se equivoca de peldaño
       // por 3 mm de repliegue (L=PH-3).
       const countRuleDoor = (unitAgregado?.components ?? []).find(
@@ -997,18 +1048,21 @@ export function resolveComposedModule(
         // Las fórmulas reales de la puerta viven en la GEOMETRÍA del
         // componente de catálogo (COM-PUE-*: L=PH-3, W=PW-3); los overrides
         // de la instancia pueden reemplazarlas. Mismo marco de evaluación
-        // que expandComponentInstances: PW/PH de la unidad, T 18.
+        // que expandComponentInstances: PW/PH de la unidad, T efectivo.
         const catalogDoor = (catalog.components ?? []).find(
           (c) => c.id === countRuleDoor.componentId,
         );
         const doorDimsForCount = {
-          W: unit.width,
-          H: unit.height,
-          D: unit.depth,
-          PW: unit.width,
-          PH: unit.height,
-          PD: unit.depth,
-          T: 18,
+          W: roundMmLikeGo(unit.width),
+          H: roundMmLikeGo(unit.height),
+          D: roundMmLikeGo(unit.depth),
+          PW: roundMmLikeGo(unit.width),
+          PH: roundMmLikeGo(unit.height),
+          PD: roundMmLikeGo(unit.depth),
+          // #1852: the door's own effective thickness — the T its cut uses.
+          T: catalogDoor
+            ? getComponentThickness(catalogDoor, optionChoices ?? {}, catalog)
+            : LEGACY_ENVELOPE_THICKNESS_MM,
         };
         const evalDim = (
           formula: string | undefined,
@@ -1101,7 +1155,12 @@ export function resolveComposedModule(
         filteredComponents,
         catalog,
         `agr-${effectiveAgregadoId}-${instanceTag}u${unit.unitIndex}-`,
-        { width: unit.width, height: unit.height, depth: unit.depth },
+        // Formulas see whole millimetres, like Go's unitDims (#1852).
+        {
+          width: roundMmLikeGo(unit.width),
+          height: roundMmLikeGo(unit.height),
+          depth: roundMmLikeGo(unit.depth),
+        },
         optionChoices,
         B,
         unitVariantRules,
@@ -1124,7 +1183,20 @@ export function resolveComposedModule(
   return {
     boardParts: allParts,
     hardwareLines: agregadosHardware,
+    notices,
   };
+}
+
+function missingExternalDimsError(module: Module, purpose: string): ResolutionError {
+  return new ResolutionError(
+    `El mueble "${module.name}" (${module.code}) no tiene medidas externas y hacen falta para ${purpose}. Cargá ancho, alto y fondo.`,
+    { moduleCode: module.code, field: 'externalDims' },
+  );
+}
+
+/** Attach the resolve warnings; a BOM without warnings keeps its exact shape. */
+function withNotices(bom: ResolvedBom, notices: readonly string[]): ResolvedBom {
+  return notices.length > 0 ? { ...bom, notices } : bom;
 }
 
 /**
@@ -1172,6 +1244,7 @@ export function resolveBom(
   // Resolve the composed body (structure components) + module components.
   let allParts: BoardPart[] = [];
   let composedHardware: HardwareLine[] = [];
+  let notices: readonly string[] = [];
   if (module.structureId) {
     const found = catalog.structures?.find(
       (s) => s.id === module.structureId,
@@ -1245,6 +1318,7 @@ export function resolveBom(
     });
     allParts = [...composed.boardParts];
     composedHardware = [...composed.hardwareLines];
+    notices = composed.notices;
 
     // #1210: module/structure component-instance placements are hardware
     // demand — positions win over module bulk lines of the same resolved
@@ -1325,7 +1399,7 @@ export function resolveBom(
       ...(module.components ?? []),
     ]);
 
-    return withHingeBandDemand(
+    return withNotices(withHingeBandDemand(
       withPlacementHardwareDemand(
         resolveBoardPartsAndHardware(
           allParts,
@@ -1338,19 +1412,20 @@ export function resolveBom(
         placementCounts,
       ),
       hingeBand.lines,
-    );
+    ), notices);
   }
 
   // Fixed / non-composed path: still validate measurePresetId if presets exist.
   resolveModuleMeasurePreset(module, measurePresetId);
 
-  const dimsFallback = module.externalDims
-    ? {
-        width: module.externalDims.width,
-        height: module.externalDims.height,
-        depth: module.externalDims.depth,
-      }
-    : { width: 600, height: 720, depth: 560 };
+  // #1852: without external dims there is no measure to invent. 0 means
+  // "unknown": it only matters to agregados and to the base treatment, and
+  // both reject it by name below.
+  const dimsFallback = {
+    width: module.externalDims?.width ?? 0,
+    height: module.externalDims?.height ?? 0,
+    depth: module.externalDims?.depth ?? 0,
+  };
 
   // R-4: expand agregados even when the module has no structureId. A synthetic
   // empty structure lets resolveComposedModule handle the agregado expansion
@@ -1361,6 +1436,9 @@ export function resolveBom(
   // instances (and now trip the repeated-instance id guard).
   const hasAgregados = module.agregados && module.agregados.length > 0;
   if (hasAgregados) {
+    if (!(dimsFallback.width > 0 && dimsFallback.height > 0 && dimsFallback.depth > 0)) {
+      throw missingExternalDimsError(module, 'ubicar sus agregados');
+    }
     const syntheticStructure: Structure = {
       id: `synthetic-${module.id}`,
       code: module.code,
@@ -1381,6 +1459,7 @@ export function resolveBom(
     });
     allParts = [...composed.boardParts];
     composedHardware = [...composed.hardwareLines];
+    notices = composed.notices;
   }
 
   // #1210: module component-instance placements are hardware demand here too
@@ -1412,6 +1491,20 @@ export function resolveBom(
     optionChoices,
   );
 
+  if (
+    baseTreatmentLacksDims(
+      allParts,
+      [...composedHardware, ...bandedHardware],
+      resolveBaseModeWithContext(module, baseContext),
+      resolveBaseClearanceWithContext(module, baseContext),
+      dimsFallback.width,
+      dimsFallback.depth,
+      baseContext?.plinthSides,
+      optionChoices,
+    )
+  ) {
+    throw missingExternalDimsError(module, 'calcular el zócalo y las patas');
+  }
   const treatment = applyBaseTreatment(
     module.code,
     allParts,
@@ -1434,7 +1527,7 @@ export function resolveBom(
   // synthetic agregado structure carries no components).
   const componentCopies = effectiveComponentCopies(module.components ?? []);
 
-  return withHingeBandDemand(
+  return withNotices(withHingeBandDemand(
     withPlacementHardwareDemand(
       resolveBoardPartsAndHardware(
         allParts,
@@ -1447,7 +1540,7 @@ export function resolveBom(
       placementCounts,
     ),
     hingeBand.lines,
-  );
+  ), notices);
 }
 
 /**

@@ -614,6 +614,12 @@ export interface BoardPart {
    * modules. Absent on legacy template boardParts.
    */
   readonly componentPlacement?: ComponentPlacement;
+  /**
+   * #1852: catalog component an expanded part comes from, so per-component
+   * rules (the #1078 hinge exception) reach it. Mirrors Go
+   * BoardPart.CatalogComponentID.
+   */
+  readonly catalogComponentId?: string;
   readonly x?: number;
   readonly y?: number;
   readonly z?: number;
@@ -2120,6 +2126,12 @@ export interface ResolvedHardwareLine {
 export interface ResolvedBom {
   readonly boardParts: readonly ResolvedBoardPart[];
   readonly hardwareLines: readonly ResolvedHardwareLine[];
+  /**
+   * #1852: visible warnings of the resolve that no hardware line can carry —
+   * today, a bay where no variant of the recipe fits. Absent when there are
+   * none. Mirrors Go ResolvedBom.Notices.
+   */
+  readonly notices?: readonly string[];
 }
 
 export interface QuoteBreakdown {

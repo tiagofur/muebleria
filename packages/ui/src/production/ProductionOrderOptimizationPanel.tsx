@@ -25,6 +25,7 @@ import { planMatchesReleaseBase } from '@granete/domain';
 import type { ReleaseCutPlanSaveResult } from '@granete/storage';
 import {
   estimateBoardSheets,
+  hasSheetCount,
   generateProjectMaterialSummary,
   optimizeCutPlan,
   projectSheetCutProgram,
@@ -295,7 +296,7 @@ export function ProductionOrderOptimizationPanel({
       summary.materials,
       catalog.materials,
       null,
-    ).filter((s) => s.estimatedSheets > 0);
+    );
   }, [summary, catalog]);
 
   // #1769 review: a demand the optimizer cannot represent (e.g. a piece as
@@ -795,8 +796,9 @@ export function ProductionOrderOptimizationPanel({
                   <li key={s.materialId}>
                     <span className="prod-opt__name">{s.name}</span>
                     <span className="prod-opt__meta">
-                      ~{s.estimatedSheets} pliego{s.estimatedSheets === 1 ? '' : 's'}
-                      {s.sheetWidthMm > 0 ? ` · ${s.sheetWidthMm}×${s.sheetLengthMm} mm` : ''}
+                      {hasSheetCount(s)
+                        ? `~${s.estimatedSheets} pliego${s.estimatedSheets === 1 ? '' : 's'} · ${s.sheetWidthMm}×${s.sheetLengthMm} mm`
+                        : 'Falta el formato del tablero en el catálogo'}
                       {` · merma base ${s.wastePercent}%`}
                     </span>
                   </li>

@@ -116,7 +116,8 @@ func collectHingeBandDemand(
 
 	counts := make(map[string]int, len(demand))
 	lines := make([]domain.ResolvedHardwareLine, 0, len(demand))
-	for hwID, entry := range demand {
+	for _, hwID := range sortedKeys(demand) {
+		entry := demand[hwID]
 		counts[hwID] = entry.quantity
 		notice := ""
 		if entry.overflowHeightMm > 0 {

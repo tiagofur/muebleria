@@ -17,6 +17,7 @@ import type {
   Module,
   OptionGroup,
 } from '../types';
+import { evaluateFormulaExpression } from './formulaParser';
 
 /** Option-role convention for board-edge band choices (PRD §13.5). */
 export const EDGE_OPTION_ROLE = 'EDGE';
@@ -69,6 +70,11 @@ export function hasAnyEdgeEnabled(edges: readonly EdgeAssignment[]): boolean {
 // (Referenced indirectly via the W/H/D substitution below.)
 export type { Grain };
 
+/** Go's math.Round: nearest integer, half away from zero (Math.round goes half up). */
+export function roundMmLikeGo(value: number): number {
+  return value < 0 ? -Math.round(-value) : Math.round(value);
+}
+
 /**
  * Safely evaluates simple math formulas involving W, H, D, T, B, PW, PH, PD, N variables and numbers.
  * B = plinth / toe-kick height (zoclo), mm.
@@ -115,21 +121,6 @@ export function evaluatePartFormula(
     });
   }
 
-  // #1470 round-1 review: admitting I to the charset must not open a silent
-  // mis-evaluation surface. The Go parser fails closed on any I that is not a
-  // clean IW token (trailing-input / unknown-variable error); without this
-  // guard the substitutor would concatenate numbers instead — 'IWi' → 5640,
-  // '2IW' → 2564. '.' counts as glue on both sides (round-2 re-judgment):
-  // substitution would glue through it into a valid decimal — 'IW.5' → 564.5.
-  // Strip well-bounded IW tokens; any surviving I is malformed.
-  const withoutIwTokens = clean.replace(/(^|[^A-Za-z0-9.])IW(?![A-Za-z0-9.])/g, '$1');
-  if (/I/.test(withoutIwTokens)) {
-    throw new ValidationError(`La fórmula "${formula}" contiene un token I/IW mal formado.`, {
-      ...contextInfo,
-      field: contextInfo?.field,
-    });
-  }
-
   // Determine parent vs component variables
   const pw = dims.PW !== undefined ? dims.PW : dims.W;
   const ph = dims.PH !== undefined ? dims.PH : dims.H;
@@ -139,38 +130,26 @@ export function evaluatePartFormula(
   // Interior width (#1470): derived, never an input — mirrors the Go parser token.
   const iw = pw - 2 * t;
 
-  // Substitute variables (multi-letter tokens before single letters; the
-  // two-letter hardware tokens HW/HH/HD must run before H and D so their
-  // leading letter is never replaced out from under them).
-  const expr = clean
-    .replace(/HW/g, String(dims.HW ?? 0))
-    .replace(/HH/g, String(dims.HH ?? 0))
-    .replace(/HD/g, String(dims.HD ?? 0))
-    // IW before W (and before its own I reaching nothing else): PW's W must
-    // not consume the interior-width token's tail.
-    .replace(/IW/g, String(iw))
-    .replace(/PW/g, String(pw))
-    .replace(/PH/g, String(ph))
-    .replace(/PD/g, String(pd))
-    .replace(/W/g, String(dims.W))
-    .replace(/H/g, String(dims.H))
-    .replace(/D/g, String(dims.D))
-    .replace(/L/g, String(dims.D))
-    .replace(/T/g, String(t))
-    .replace(/B/g, String(b))
-    .replace(/i/g, String(dims.i ?? 0))
-    .replace(/N/g, String(dims.N ?? 0));
-
   try {
-    // Safe evaluation using Function context
-    const result = new Function(`return (${expr})`)();
-    if (typeof result !== 'number' || isNaN(result) || !isFinite(result)) {
-      throw new Error('No es un número válido');
-    }
-    // #1418 paridad con el evaluador Go (int(math.Round), half AWAY FROM
-    // ZERO): Math.round hace half hacia +∞ y divergía 1mm en seminegativos
-    // (−24.5 → −24 en TS vs −25 en Go). Mismo convenio explícito en ambos.
-    return result < 0 ? -Math.round(-result) : Math.round(result);
+    const result = evaluateFormulaExpression(clean, {
+      IW: iw,
+      PW: pw,
+      PH: ph,
+      PD: pd,
+      HW: dims.HW ?? 0,
+      HH: dims.HH ?? 0,
+      HD: dims.HD ?? 0,
+      W: dims.W,
+      H: dims.H,
+      D: dims.D,
+      L: dims.D,
+      T: t,
+      B: b,
+      i: dims.i ?? 0,
+      N: dims.N ?? 0,
+    });
+    // #1418 paridad con el evaluador Go: half AWAY FROM ZERO (−24.5 → −25).
+    return roundMmLikeGo(result);
   } catch (err) {
     throw new ValidationError(`La fórmula "${formula}" no se pudo evaluar correctamente.`, {
       ...contextInfo,
