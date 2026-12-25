@@ -11,6 +11,7 @@ import (
 
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/domain/engine"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
@@ -263,6 +264,7 @@ func (s *Server) HandleQuoteRevisionAccept(w http.ResponseWriter, r *http.Reques
 // (no existence oracle); lifecycle violations are typed 409s; ownership stays
 // 403. The command discriminates only the conflict copy.
 func respondWithQuoteLifecycleError(w http.ResponseWriter, err error, command string) {
+	var unpriceable *engine.UnitParametersError
 	switch {
 	case errors.Is(err, domain.ErrInvalidRevisionID):
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "revision ID inválido", nil)
@@ -292,6 +294,9 @@ func respondWithQuoteLifecycleError(w http.ResponseWriter, err error, command st
 		// #642 legacy recovery: modernization only applies to snapshot-less
 		// legacy rows; a modern latest revision continues through requote.
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "La última revisión ya tiene autoridad comercial moderna: usá re-cotización para crear la siguiente", nil)
+	case errors.As(err, &unpriceable):
+		// #1884: the text names the furniture and the parameter to correct.
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, unpriceable.Error(), nil)
 	case errors.Is(err, domain.ErrQuoteUnitUnfreezable):
 		// #1312: a specific unit cannot get its pricing context frozen — the
 		// wrapped detail names the unit and the fix, unlike a corrupt payload.

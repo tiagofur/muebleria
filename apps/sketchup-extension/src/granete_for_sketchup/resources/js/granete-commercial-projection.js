@@ -303,8 +303,15 @@
 
   function incompleteReason(issues) {
     var values = Array.isArray(issues) ? issues : [];
-    if (values.indexOf("working_item_parameters_not_priceable") !== -1) {
-      return "El diseño contiene parámetros que este presupuesto todavía no admite.";
+    var parameterCode = "working_item_parameters_not_priceable";
+    var parameterIssue = values.filter(function (value) {
+      return value === parameterCode || value.indexOf(parameterCode + ":") === 0;
+    })[0];
+    if (parameterIssue) {
+      // El servidor nombra el mueble y el parámetro después del código (#1884).
+      var detail = parameterIssue.slice(parameterCode.length + 1);
+      return detail ? detail.charAt(0).toUpperCase() + detail.slice(1) + "." :
+        "El diseño contiene parámetros que este presupuesto no admite.";
     }
     if (values.indexOf("commercial_amounts_withheld_for_organization") !== -1) {
       return "Los importes comerciales no están disponibles para esta organización.";

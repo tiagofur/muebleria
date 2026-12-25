@@ -53,6 +53,10 @@ type ProjectItem struct {
 	// InnerEdits (#1863): the edits made inside the designed unit this line
 	// prices. Server-derived from the design or the frozen quote, never wire.
 	InnerEdits *DesignInnerEdits `json:"-"`
+	// Parameters (#1884): the typed parameters of the designed unit this line
+	// prices, without dimensions. Server-derived like InnerEdits, never wire;
+	// nil = the line has no design values and prices the definition's defaults.
+	Parameters map[string]any `json:"-"`
 }
 
 type AuthoringSurface string

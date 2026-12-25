@@ -725,6 +725,25 @@ occurrence list means every occurrence was removed.
   - The web lists the edited furniture and what was edited, in the working copy
     and in each revision. It is read-only: editing them there is out of scope.
 
+### Typed parameters in the price (#1884)
+
+A furniture is charged for the pieces its typed parameters make the workshop
+cut. `engine.ComposePricedModule` applies component and agregado quantity and
+condition before pricing, with the same evaluation as the release unit, so the
+projection, design Q1, requote, price refresh and live price share one result.
+
+- **One count:** a quantity parameter owns how many parts there are; inner edits
+  place them. A shelf present in both is charged once, as it is cut.
+- **Live price:** each line takes the parameters its latest quote revision sold,
+  so an unquoted design change does not move it. A line without a design uses
+  the definition's defaults.
+- **Fails closed:** an unknown or invalid value names the furniture and the
+  parameter (`UnitParametersError`; the projection issue is
+  `working_item_parameters_not_priceable:<message>`). Published revisions keep
+  their frozen price.
+- **Delivery 2 (target):** the web detail and list show this server price
+  instead of the local total, which still prices the defaults.
+
 ### Design authoring defaults and overrides
 
 La working copy puede poseer defaults de autoría del **Design** para acelerar trabajo repetitivo, por ejemplo roles de material y elecciones de herrajes explícitamente soportadas por las definiciones.

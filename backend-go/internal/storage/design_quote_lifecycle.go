@@ -120,17 +120,17 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 	items := make([]CreateQuoteRevisionItemCommand, 0, len(wc.Items))
 	usedLines := map[string]bool{}
 	createdLines := []string{}
-	definitionsOf := s.moduleParameterDefinitionsLookup()
+	moduleOf := s.designModuleLookup()
 	for _, working := range wc.Items {
-		var definitions []domain.FurnitureParameterDefinition
-		if working.FurnitureDefinitionID != "" {
-			definitions, err = definitionsOf(ctx, working.FurnitureDefinitionID)
-			if err != nil {
-				return nil, err
-			}
-		}
-		if working.FurnitureDefinitionID == "" || !commercialProjectionParametersPriceable(working.Parameters, definitions, working.InnerEdits) {
+		if working.FurnitureDefinitionID == "" {
 			return nil, fmt.Errorf("%w: configuración no cotizable para la unidad %s", domain.ErrInvalidRevisionSnapshot, working.FurnitureInstanceID)
+		}
+		module, err := moduleOf(ctx, working.FurnitureDefinitionID)
+		if err != nil {
+			return nil, err
+		}
+		if err := designUnitParametersPriceable(working.Parameters, module); err != nil {
+			return nil, fmt.Errorf("%w: %w", domain.ErrQuoteUnitUnfreezable, err)
 		}
 		var lifecycle, lineID, moduleID string
 		var quantity int

@@ -745,6 +745,22 @@ func IsReservedFurnitureDimensionName(name string) bool {
 	return name == "widthMm" || name == "heightMm" || name == "depthMm"
 }
 
+// TypedFurnitureParameters returns a unit's parameters without its dimensions,
+// which travel as custom dims in the commercial lines. Nil when there are none.
+func TypedFurnitureParameters(parameters map[string]any) map[string]any {
+	var typed map[string]any
+	for name, value := range parameters {
+		if IsReservedFurnitureDimensionName(name) {
+			continue
+		}
+		if typed == nil {
+			typed = map[string]any{}
+		}
+		typed[name] = value
+	}
+	return typed
+}
+
 // ValidatePersistedFurnitureParameterDefinitions rejects projection-owned
 // dimensions so width/height/depth keep a single source of truth: module columns.
 func ValidatePersistedFurnitureParameterDefinitions(definitions []FurnitureParameterDefinition) []FurnitureParameterDefinitionIssue {

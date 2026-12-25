@@ -638,6 +638,11 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 	// #1811: a line created by the design-first Q1 carries the placed dims and
 	// no preset; without this the preset gate rejects the live estimate.
 	if err := s.Store.MarkDesignDimsAuthoritative(r.Context(), p); err != nil {
+		var unpriceable *engine.UnitParametersError
+		if errors.As(err, &unpriceable) {
+			respondWithError(w, http.StatusBadRequest, unpriceable.Error())
+			return
+		}
 		respondWithInternalError(w, err, "calculate: design dims authority")
 		return
 	}

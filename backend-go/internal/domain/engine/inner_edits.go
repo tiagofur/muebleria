@@ -252,8 +252,7 @@ func reconcileInnerCount(occurrences []domain.DesignInnerOccurrence, defaults []
 }
 
 // countBoundTemplate reports whether an evaluated quantity/condition parameter
-// owns the template's count. A pricing line evaluates none: there the edited
-// set is the count, so an added shelf is always charged.
+// owns the template's count.
 func countBoundTemplate(module domain.Module, values map[string]any, templateID string) bool {
 	for _, definition := range module.ParameterDefinitions {
 		binding := definition.Binding
@@ -422,11 +421,11 @@ func shiftHardwareDemand(lines []domain.ResolvedHardwareLine, hardwareID string,
 }
 
 // priceInnerEdits prices the edited furniture: an added shelf is paid for, a
-// moved one costs the same. The pricing line has no typed parameters: the
-// definition's own composition is the base, as for the rest of its BOM, and
-// the edited set is the count.
-func priceInnerEdits(bom domain.ResolvedBom, item domain.ProjectItem, module domain.Module, choices map[string]string, catalog domain.Catalog) (domain.ResolvedBom, error) {
-	input := AuthoringResolveInput{Module: module, Catalog: catalog, OptionChoices: choices}
+// moved one costs the same. bom is the one of prepared, the module with its
+// parameters applied; a quantity parameter owns the count here as in the
+// release, so a shelf present in both is charged once.
+func priceInnerEdits(bom domain.ResolvedBom, item domain.ProjectItem, module, prepared domain.Module, values map[string]any, choices map[string]string, catalog domain.Catalog) (domain.ResolvedBom, error) {
+	input := AuthoringResolveInput{Module: module, Catalog: catalog, OptionChoices: choices, EvaluatedParameters: values}
 	if item.CustomDims != nil {
 		input.Dims = &LayoutDims{WidthMm: item.CustomDims.WidthMm, HeightMm: item.CustomDims.HeightMm, DepthMm: item.CustomDims.DepthMm}
 	}
@@ -434,18 +433,5 @@ func priceInnerEdits(bom domain.ResolvedBom, item domain.ProjectItem, module dom
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}
-	return composed.applyToBom(bom, module, catalog, choices)
-}
-
-// InnerEditsPriceParameter reports whether a non-default value of a quantity
-// parameter is already priced through the edits: they carry exactly that many
-// occurrences of its component.
-func InnerEditsPriceParameter(definition domain.FurnitureParameterDefinition, value any, edits *domain.DesignInnerEdits) bool {
-	binding := definition.Binding
-	count, numeric := value.(float64)
-	if edits == nil || binding == nil || !numeric || binding.Kind != domain.FurnitureParameterBindingComponentQuantity {
-		return false
-	}
-	occurrences, edited := edits.Components["mod-"+binding.ComponentID]
-	return edited && float64(len(occurrences)) == count
+	return composed.applyToBom(bom, prepared, catalog, choices)
 }

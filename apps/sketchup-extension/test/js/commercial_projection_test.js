@@ -520,6 +520,7 @@ test('withheld amounts are explicit and cost rows stay hidden', () => {
 test('incomplete reasons distinguish unsupported parameters, missing pricing data and withheld amounts', () => {
   const cases = [
     ['working_item_parameters_not_priceable', 'parámetros'],
+    ['working_item_parameters_not_priceable:el mueble Alacena no se puede cotizar: el parámetro «Entrepaños» está fuera del rango permitido', 'El mueble Alacena no se puede cotizar: el parámetro «Entrepaños»'],
     ['working_item_pricing_context_missing', 'datos comerciales'],
     ['commercial_amounts_withheld_for_organization', 'esta organización']
   ];
