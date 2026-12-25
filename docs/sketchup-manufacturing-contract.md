@@ -885,7 +885,9 @@ Ediciones dentro de un mueble en el host (#1861):
   están, porque los slots default se reparten por ID;
 - el set persistido lleva la identidad que aceptó el server, nunca la propuesta;
 - estas ediciones viven hoy sólo en el modelo SketchUp: working copy, revisión
-  y despiece no las reciben.
+  y despiece no las reciben (#1863). Mientras tanto publicar se detiene con
+  `inner_edits_unpublished`, nombra los muebles y ofrece volverlos a su
+  definición en una sola operación (#1864).
 
 ### Response
 

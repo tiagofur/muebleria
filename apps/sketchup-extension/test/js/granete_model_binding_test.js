@@ -187,12 +187,12 @@ test('registration: namespace, exact public API and idempotent re-execution', ()
   const sandbox = runModule();
   const mb = sandbox.window.GraneteUI.modelBinding;
   assert.ok(mb, 'module registers window.GraneteUI.modelBinding');
-  ['init', 'setStatus', 'onResult', 'onPublishProgress', 'onPublishResult',
+  ['init', 'setStatus', 'onResult', 'onPublishProgress', 'onPublishResult', 'onInnerEditsDiscarded',
     'onDesignValidationProgress', 'onDesignValidationResult',
     'onBindingProjects', 'onBindingDesigns', 'isConnected', 'canEditWorkingCopy'].forEach((entry) => {
     assert.strictEqual(typeof mb[entry], 'function', 'public API entry: ' + entry);
   });
-  assert.strictEqual(Object.keys(mb).length, 11, 'exactly the 11 audited public entries');
+  assert.strictEqual(Object.keys(mb).length, 12, 'exactly the 12 audited public entries');
 
   const connectListenersBefore = el(sandbox, 'btn-binding-connect').listeners.click.length;
   const keydownBefore = sandbox.__documentListeners.keydown.length;
