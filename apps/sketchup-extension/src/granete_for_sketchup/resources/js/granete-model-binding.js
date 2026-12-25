@@ -215,6 +215,7 @@
   };
   var PUBLISH_ERROR_COPY = {
     unbound: "El modelo no está conectado a un diseño.",
+    inner_edits_unpublished: "Hay muebles con piezas o herrajes editados por dentro.",
     preflight_incomplete: "La publicación requiere verificar todos los muebles del diseño.",
     stale_base: "La base del diseño cambió en el servidor; actualizá la base de trabajo y volvé a publicar.",
     duplicate_furniture_identity: "Hay copias con la misma identidad física; resolvé los duplicados antes de publicar.",
@@ -402,6 +403,9 @@
     if (!result.ok && result.validation) {
       renderDesignValidation(result.validation);
     }
+    if (!result.ok && result.code === "inner_edits_unpublished") {
+      renderInnerEdits(result.furniture || []);
+    }
     if (bindingPublishBtn) {
       bindingPublishBtn.disabled = false;
       bindingPublishBtn.textContent = result.ok ? "Publicar diseño" : "Reintentar publicación";
@@ -433,6 +437,7 @@
     incompatible: "Contexto incompatible",
     terminal_or_orphan_local: "Identidad no vigente",
     unknown: "No verificable",
+    inner_edits: "Editado por dentro",
     unbound: "Sin conectar",
     unreachable: "Servidor no disponible"
   };
@@ -520,6 +525,56 @@
     }
     card.appendChild(actions);
     return card;
+  }
+
+  // #1864: the furniture whose inner edits the server does not store yet,
+  // plus the one way out. The first click only asks; the second discards.
+  function renderInnerEdits(furniture) {
+    if (!bindingPublishExceptions || !furniture.length) return;
+    bindingPublishExceptions.innerHTML = "";
+    furniture.forEach(function (item) {
+      bindingPublishExceptions.appendChild(validationExceptionCard({
+        furnitureInstanceId: item.furnitureInstanceId,
+        displayName: item.displayName,
+        state: "inner_edits",
+        reason: "Sus piezas movidas, agregadas o quitadas y sus herrajes editados no llegarían al despiece."
+      }));
+    });
+    var discard = document.createElement("button");
+    discard.type = "button";
+    discard.id = "btn-discard-inner-edits";
+    discard.className = "btn btn-secondary";
+    discard.textContent = "Volver a la definición";
+    var armed = false;
+    discard.addEventListener("click", function () {
+      if (!armed) {
+        armed = true;
+        discard.textContent = "Confirmar: se pierden esas ediciones";
+        return;
+      }
+      if (!window.sketchup || !window.sketchup.discard_inner_edits) return;
+      discard.disabled = true;
+      window.sketchup.discard_inner_edits(JSON.stringify({
+        furnitureInstanceIds: furniture.map(function (item) { return item.furnitureInstanceId; })
+      }));
+    });
+    bindingPublishExceptions.appendChild(discard);
+    bindingPublishExceptions.style.display = "block";
+  }
+
+  function handleInnerEditsDiscarded(result) {
+    result = result || { ok: false };
+    var discard = document.getElementById("btn-discard-inner-edits");
+    if (!result.ok) {
+      if (discard) discard.disabled = false;
+      deps.showToast("error", "No se cambió ningún mueble" + (result.reason ? ": " + result.reason : "."));
+      return;
+    }
+    clearPublishExceptions();
+    if (bindingPublishProgress) {
+      bindingPublishProgress.textContent = "Los muebles volvieron a su definición. Ya podés publicar.";
+    }
+    deps.showToast("success", "✓ Los muebles volvieron a su definición. Podés deshacerlo en SketchUp.");
   }
 
   // Summary line + exception cards (exceptions-only: the ready
@@ -890,6 +945,7 @@
     onResult: function (result) { requireDeps(); handleModelBindingResult(result); },
     onPublishProgress: function (payload) { requireDeps(); renderPublishProgress(payload); },
     onPublishResult: function (result) { requireDeps(); handlePublishResult(result); },
+    onInnerEditsDiscarded: function (result) { requireDeps(); handleInnerEditsDiscarded(result); },
     onDesignValidationProgress: function (payload) { requireDeps(); renderDesignValidationProgress(payload); },
     onDesignValidationResult: function (result) { requireDeps(); handleDesignValidationResult(result); },
     onBindingProjects: function (result) { requireDeps(); handleBindingProjects(result); },

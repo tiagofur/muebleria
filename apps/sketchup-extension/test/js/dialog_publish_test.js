@@ -86,6 +86,7 @@ function buildSandbox() {
         refresh_model_binding: () => bridgeCalls.push({ action: 'refresh_model_binding' }),
         adopt_binding_base: () => bridgeCalls.push({ action: 'adopt_binding_base' }),
         publish_design_revision: () => bridgeCalls.push({ action: 'publish_design_revision' }),
+        discard_inner_edits: (payload) => bridgeCalls.push({ action: 'discard_inner_edits', payload }),
         validate_design_revision: () => bridgeCalls.push({ action: 'validate_design_revision' }),
         select_project_furniture: (payload) =>
           bridgeCalls.push({ action: 'select_project_furniture', payload: payload }),
@@ -535,6 +536,28 @@ function runTests() {
 
     sandbox.window.GraneteDialog.onPublishResult({ ok: true, revisionNumber: 3 });
     assert.ok(!visible(el(sandbox, 'binding-publish-exceptions')));
+  });
+
+  // #1864: inner edits the server does not store block with a way out.
+  test('inner edits name the furniture and need a second click to discard', (sandbox) => {
+    pushGate(sandbox);
+    sandbox.window.GraneteDialog.onModelBindingStatus(status('connected'));
+    sandbox.window.GraneteDialog.onPublishResult({
+      ok: false, code: 'inner_edits_unpublished', reason: 'x',
+      furniture: [{ furnitureInstanceId: 'fi-1', displayName: 'Alacena' }]
+    });
+    const box = el(sandbox, 'binding-publish-exceptions');
+    assert.ok(visible(box));
+    const button = box.children[box.children.length - 1];
+    assert.equal(button.textContent, 'Volver a la definición');
+    const calls = () => sandbox.__bridge.filter((c) => c.action === 'discard_inner_edits');
+    button.click();
+    assert.equal(calls().length, 0, 'the first click only asks');
+    button.click();
+    assert.equal(calls().length, 1);
+
+    sandbox.window.GraneteDialog.onInnerEditsDiscarded({ ok: true, count: 1 });
+    assert.ok(!visible(box));
   });
 
   // Entrega D: Validar diseño runs the same batch without publishing.

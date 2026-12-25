@@ -15,6 +15,7 @@ module Granete
           dialog.add_action_callback('validate_design_revision') do |_c, _p|
             handle_validate_design_revision(dialog)
           end
+          register_inner_edits_callbacks(dialog)
         end
 
         # #392 / DT-8: publish the connected design as an immutable revision

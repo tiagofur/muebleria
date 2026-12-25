@@ -663,6 +663,34 @@ class DesignPublishTest < Minitest::Test
     assert_empty @transport.requests
   end
 
+  # #1864: the server would freeze the plain definition.
+  def test_publish_with_inner_edits_stops_before_any_write_and_names_the_furniture
+    create_managed_instance(furniture_instance_id: FI_1)
+    edited = create_managed_instance(furniture_instance_id: FI_2)
+    metadata = @metadata_store.read(edited)
+    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => { 'h1' => { 'offsetMm' => [1.0, 2.0] } } }
+    @metadata_store.write(edited, metadata)
+    seed_working_items(FI_1, FI_2)
+    stub_publish_routes
+
+    result = @publisher.publish
+
+    refute result['ok']
+    assert_equal 'inner_edits_unpublished', result['code']
+    assert_equal([FI_2], result['furniture'].map { |item| item['furnitureInstanceId'] })
+    assert(@transport.requests.none? { |request| %w[PUT POST PATCH].include?(request['method'].to_s.upcase) })
+  end
+
+  def test_an_empty_edit_set_never_blocks
+    instance = create_managed_instance(furniture_instance_id: FI_1)
+    metadata = @metadata_store.read(instance)
+    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => {} }
+    @metadata_store.write(instance, metadata)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    refute_equal 'inner_edits_unpublished', @publisher.publish['code']
+  end
+
   def test_publish_failure_at_finalize_keeps_binding_base
     create_managed_instance(furniture_instance_id: FI_1)
     seed_working_items(FI_1)

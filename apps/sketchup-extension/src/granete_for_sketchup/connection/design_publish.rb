@@ -389,10 +389,15 @@ module Granete
             end
             assert_context_current!(model, binding)
 
-            report(on_progress, 'syncing')
-            manifest = ManifestBuilder.build(model, binding, @metadata_store_factory.call(model),
+            metadata_store = @metadata_store_factory.call(model)
+            manifest = ManifestBuilder.build(model, binding, metadata_store,
                                              sketchup_version: host_sketchup_version,
                                              plugin_version: Granete::SketchUpExtension::EXTENSION_VERSION)
+            # #1864: before any write — the server would freeze another furniture.
+            inner_edits = InnerEditsGuard.failure(model, metadata_store, manifest, host)
+            return inner_edits if inner_edits
+
+            report(on_progress, 'syncing')
             sync_working_copy(binding, model, manifest)
             assert_context_current!(model, binding)
             # #1669 PS-6: the walls are read (never modified) before export; a
