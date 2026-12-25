@@ -230,6 +230,27 @@ class PositionSyncCoordinatorTest < Minitest::Test
     assert_equal [500.0, 0.0, 0.0], moved['translation_mm']
   end
 
+  # #1863: an added shelf and its quantity reach the design together.
+  def test_a_move_never_sends_pending_inner_edits_without_their_parameters
+    entity = create_managed_root(FI_1)
+    store = MS.new(@model)
+    definition_id = store.read(entity).dig('intent', 'furnitureDefinitionId')
+    stub_working_copy([{ 'furniture_instance_id' => FI_1, 'furniture_definition_id' => definition_id,
+                         'parameters' => {}, 'material_choices' => {},
+                         'transform' => { 'translation_mm' => [0.0, 0.0, 0.0], 'rotation_deg' => [0.0, 0.0, 0.0] } }])
+    sent = [true, false].map do |pending|
+      metadata = store.read(entity)
+      metadata['authoringEdits'] = { 'components' => { 'mod-shelf' => [] }, 'hardware' => {} }
+      pending ? metadata['authoringDirty'] = true : metadata.delete('authoringDirty')
+      store.write(entity, metadata)
+      entity.transformation = Geom::Transformation.translation(Geom::Vector3d.new(pending ? 10 : 20, 0, 0))
+      @coordinator.on_transaction_commit(@model)
+      @transport.requests_for('PUT', %r{/working-copy}).last['body']['items'].first['inner_edits']
+    end
+
+    assert_equal [nil, { 'components' => { 'mod-shelf' => [] } }], sent
+  end
+
   def test_converge_inserted_unit_handles_network_failure_without_rollback
     create_managed_root(FI_1)
     binding = MB::Store.new(@model).read

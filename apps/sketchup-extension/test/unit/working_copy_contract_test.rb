@@ -21,7 +21,8 @@ class WorkingCopyContractTest < Minitest::Test
       expected = scenario.fetch('request')
       expected_item = expected.fetch('items').first
       item = PF::WorkingCopyMerger.new_working_item(
-        expected_item.fetch('furniture_instance_id'), entity, scenario.fetch('intent'), locator
+        expected_item.fetch('furniture_instance_id'), entity, scenario.fetch('intent'), locator,
+        inner_edits: PF::InnerEditsContract.from_metadata(scenario)
       )
       actual = {
         'base_revision_id' => expected.fetch('base_revision_id'),
@@ -115,6 +116,59 @@ class WorkingCopyContractTest < Minitest::Test
     not_dirty = PF::WorkingCopyMerger.merge(working, server.furniture_instance_id, entity,
                                             intent: { 'gripRunBreaks' => [] }, authoring_dirty: false)
     assert_equal ['right'], not_dirty.first.grip_run_breaks
+  end
+
+  # #1863 — what was edited inside the furniture.
+  EDITED = { 'components' => { 'mod-shelf' => [{ 'componentInstanceId' => 's1', 'positionMm' => [nil, nil, 420] }] },
+             'hardware' => {} }.freeze
+  EDITED_WIRE = {
+    'components' => { 'mod-shelf' => [{ 'component_instance_id' => 's1', 'position_mm' => [nil, nil, 420.0] }] }
+  }.freeze
+  NO_EDITS = { 'components' => {}, 'hardware' => {} }.freeze
+
+  def merged_inner_edits(server_wire, local, dirty:, definition: 'def-1')
+    server = PF::Contract::WorkingItem.new(furniture_instance_id: 'fi-1', furniture_definition_id: 'def-1',
+                                           inner_edits: PF::InnerEditsContract.parse(server_wire))
+    PF::WorkingCopyMerger.merge(
+      PF::Contract::WorkingCopy.new(items: [server]), 'fi-1', Entity.new(Geom::Transformation.new),
+      intent: { 'furnitureDefinitionId' => definition }, authoring_dirty: dirty, inner_edits: local
+    ).first.to_contract_h['inner_edits']
+  end
+
+  def test_unsynchronized_inner_edits_replace_the_server_ones
+    other = { 'hardware' => { 'h1' => { 'offset_mm' => [1, 2] } } }
+    wire = merged_inner_edits(other, EDITED, dirty: true)
+    assert PF::InnerEditsContract.equal?(PF::InnerEditsContract.parse(EDITED_WIRE), PF::InnerEditsContract.parse(wire))
+    assert_equal({}, merged_inner_edits(EDITED_WIRE, NO_EDITS, dirty: true), 'the furniture is drawn without edits')
+    assert_nil merged_inner_edits(nil, NO_EDITS, dirty: true)
+  end
+
+  def test_the_server_inner_edits_stand_when_nothing_is_pending
+    other = { 'hardware' => { 'h1' => { 'offset_mm' => [1, 2] } } }
+    assert_equal other, merged_inner_edits(other, EDITED, dirty: false)
+    assert_equal EDITED_WIRE, merged_inner_edits(EDITED_WIRE, NO_EDITS, dirty: false)
+  end
+
+  # Furniture edited with a version that did not send them.
+  def test_inner_edits_the_server_never_received_are_stated
+    assert_equal 1, merged_inner_edits(nil, EDITED, dirty: false)['components'].length
+    assert_nil merged_inner_edits(nil, EDITED, dirty: false, definition: 'another'),
+               'edits of another definition never travel'
+  end
+
+  def test_inner_edits_equivalence_and_fail_closed_parse
+    contract = PF::InnerEditsContract
+    server = contract.parse(EDITED_WIRE)
+    assert contract.equal?(server, EDITED)
+    assert contract.equal?(server, nil)
+    assert contract.equal?(nil, NO_EDITS)
+    refute contract.equal?(nil, EDITED)
+    refute contract.equal?(server, NO_EDITS)
+    [[], { 'components' => [] }, { 'components' => { 'c' => [{}] } },
+     { 'components' => { 'c' => [{ 'component_instance_id' => 's', 'position_mm' => [1, 2] }] } },
+     { 'hardware' => { 'h' => {} } }, { 'hardware' => { 'h' => { 'offset_mm' => [1, nil] } } }].each do |raw|
+      assert_raises(PF::Contract::ContractError, raw.inspect) { contract.parse(raw) }
+    end
   end
 
   def test_grip_run_breaks_equivalence_and_fail_closed_parse

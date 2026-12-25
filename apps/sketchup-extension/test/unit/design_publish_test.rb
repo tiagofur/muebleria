@@ -664,22 +664,21 @@ class DesignPublishTest < Minitest::Test
     assert_empty @transport.requests
   end
 
-  # #1864: the server would freeze the plain definition.
-  def test_publish_with_inner_edits_stops_before_any_write_and_names_the_furniture
-    create_managed_instance(furniture_instance_id: FI_1)
-    edited = create_managed_instance(furniture_instance_id: FI_2)
+  # #1863: the revision freezes the furniture as it is drawn, even when it
+  # was edited with a version that did not send its inner edits.
+  def test_publish_carries_the_inner_edits
+    edited = create_managed_instance(furniture_instance_id: FI_1)
+    edits = { 'components' => {}, 'hardware' => { 'h1' => { 'offsetMm' => [1.0, 2.0] } } }
     metadata = @metadata_store.read(edited)
-    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => { 'h1' => { 'offsetMm' => [1.0, 2.0] } } }
+    metadata['authoringEdits'] = edits
+    seed_working_items(FI_1)
+    metadata['intent'] = { 'furnitureDefinitionId' => 'def-1', 'parameters' => {}, 'materialChoices' => {} }
+    @wc_service.get_working_copy(DESIGN_ID).items.first.furniture_definition_id = 'def-1'
     @metadata_store.write(edited, metadata)
-    seed_working_items(FI_1, FI_2)
     stub_publish_routes
 
-    result = @publisher.publish
-
-    refute result['ok']
-    assert_equal 'inner_edits_unpublished', result['code']
-    assert_equal([FI_2], result['furniture'].map { |item| item['furnitureInstanceId'] })
-    assert(@transport.requests.none? { |request| %w[PUT POST PATCH].include?(request['method'].to_s.upcase) })
+    assert @publisher.publish['ok']
+    assert_equal edits, @wc_service.update_calls.first['items'].first.inner_edits
   end
 
   # #1866: what is published includes the edits still waiting for their sync.
@@ -724,16 +723,6 @@ class DesignPublishTest < Minitest::Test
 
     assert_equal 'base_advance_failed', result['code']
     assert_includes result['reason'], 'la revisión se publicó'
-  end
-
-  def test_an_empty_edit_set_never_blocks
-    instance = create_managed_instance(furniture_instance_id: FI_1)
-    metadata = @metadata_store.read(instance)
-    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => {} }
-    @metadata_store.write(instance, metadata)
-    seed_working_items(FI_1)
-    stub_publish_routes
-    refute_equal 'inner_edits_unpublished', @publisher.publish['code']
   end
 
   def test_publish_failure_at_finalize_keeps_binding_base

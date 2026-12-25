@@ -52,6 +52,7 @@ module Granete
                 ProjectFurniture::Contract.authoritative_definition_version(intended_item.definition_version) &&
               server_item.room_id == intended_item.room_id &&
               grip_run_breaks_equal?(server_item.grip_run_breaks, intended_item.grip_run_breaks) &&
+              ProjectFurniture::InnerEditsContract.equal?(server_item.inner_edits, intended_item.inner_edits) &&
               transform_equivalent?(server_item.transform, intended_item.transform) &&
               locator_equal?(server_item.technical_client_locator, intended_item.technical_client_locator)
           end
@@ -173,16 +174,19 @@ module Granete
 
             intent = metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
             locator = ProjectFurniture::ManagedFurniture.persistent_locator(entity)
+            inner_edits = ProjectFurniture::InnerEditsContract.from_metadata(metadata)
 
             existing = items.find { |item| item.furniture_instance_id == id }
             if existing.nil?
-              item = ProjectFurniture::WorkingCopyMerger.new_working_item(id, entity, intent, locator)
+              item = ProjectFurniture::WorkingCopyMerger.new_working_item(id, entity, intent, locator,
+                                                                          inner_edits: inner_edits)
               return { items: items + [item], change: :added }
             end
 
             merged = ProjectFurniture::WorkingCopyMerger.merge(
               wrap(items), id, entity, intent: intent, locator: locator,
-                                       authoring_dirty: metadata['authoringDirty'] == true
+                                       authoring_dirty: metadata['authoringDirty'] == true,
+                                       inner_edits: inner_edits
             )
             merged_item = merged.find { |item| item.furniture_instance_id == id }
             return { items: items, change: nil } if ItemsEquivalence.equivalent_item?(existing, merged_item)

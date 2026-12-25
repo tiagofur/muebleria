@@ -73,7 +73,36 @@ func TestWorkingCopyContractFixture_AcceptedByGeneratedGoHandler(t *testing.T) {
 			} else if breaks != nil {
 				t.Fatalf("scenario %s must not state grip run breaks, got %v", scenario.ID, *breaks)
 			}
+			assertInnerEditsScenario(t, scenario.ID, store.updateDesignWorkingCopyCmd.Items[0].InnerEdits)
 		})
+	}
+}
+
+// assertInnerEditsScenario (#1863): what the plugin edited inside the furniture
+// reaches the command; every other scenario omits it (nil keeps what is stored).
+func assertInnerEditsScenario(t *testing.T, scenarioID string, edits *domain.DesignInnerEdits) {
+	t.Helper()
+	if scenarioID != "inner-edits-authored" {
+		if edits != nil {
+			t.Fatalf("scenario %s must not state inner edits, got %+v", scenarioID, *edits)
+		}
+		return
+	}
+	z, offset := 420.5, [2]float64{40, -12.5}
+	want := &domain.DesignInnerEdits{
+		Components: map[string][]domain.DesignInnerOccurrence{
+			"mod-shelf": {
+				{ComponentInstanceID: "mod-shelf-copy-0", PositionMm: &[3]*float64{nil, nil, &z}},
+				{ComponentInstanceID: "ci-0a1b2c3d4e5f6071"},
+			},
+			"mod-divider": {},
+		},
+		Hardware: map[string]domain.DesignInnerHardwareChange{
+			"mod-door-copy-0-handle": {CatalogHardwareID: "hw-pull-160", OffsetMm: &offset},
+		},
+	}
+	if !want.Equal(edits) {
+		t.Fatalf("inner edits = %+v, want %+v", edits, want)
 	}
 }
 

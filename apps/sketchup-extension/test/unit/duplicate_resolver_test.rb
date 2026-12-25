@@ -450,9 +450,12 @@ class DuplicateResolverTest < Minitest::Test
     original = create_managed_instance(furniture_instance_id: FI_1)
     copy = create_managed_instance(furniture_instance_id: FI_1)
     seed_original!(original)
+    edits = { 'components' => {}, 'hardware' => { 'h1' => { 'offsetMm' => [1.0, 2.0] } } }
+    @service.working_copy.items.last.inner_edits = edits
 
     assert @resolver.resolve_observed_addition(@model, copy)['ok']
     item = @service.working_copy.items.last
+    assert_equal edits, item.inner_edits
     assert_equal({ 'FRENTE' => 'design' }, item.material_choice_modes)
     assert_equal %w[left], item.grip_run_breaks
   end

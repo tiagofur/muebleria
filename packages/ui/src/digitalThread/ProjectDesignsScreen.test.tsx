@@ -1760,6 +1760,22 @@ describe('ProjectDesignsScreen — #640 authoritative artifact health', () => {
     expect(screen.queryByTestId('working-copy-banner')).not.toBeInTheDocument();
   });
 
+  it('#1863 shows which furniture of the working copy was edited inside', async () => {
+    setupFetchMock({
+      workingCopyByDesign: {
+        [DESIGN_1_ID]: {
+          ...mockWorkingCopy,
+          items: [{ ...mockWorkingCopy.items![0]!, inner_edits: { components: { 'mod-shelf': [] } } }],
+        },
+      },
+    });
+    renderScreen({ initialContext: { designId: DESIGN_1_ID, revisionId: REV_1_ID } });
+
+    const panel = await screen.findByTestId('working-inner-edits');
+    expect(panel).toHaveTextContent('Muebles editados por dentro (1)');
+    expect(panel).toHaveTextContent('Pieza interna: sin piezas (se quitaron todas)');
+  });
+
   // #810 — React stays a READER of the same backend truth: after a SketchUp
   // sync mutates the server WorkingCopy (parameter edit + removal + a new
   // workingVersion), an explicit refresh observes exactly that state. No

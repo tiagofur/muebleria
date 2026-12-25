@@ -27,8 +27,9 @@ RUN_REGEX="$(cat "${TMP_ROOT}/run-regex")"
 [ -n "${RUN_REGEX}" ] || { echo "storage shard has an empty run selection" >&2; exit 2; }
 
 # The canonical runner creates a dedicated PostgreSQL cluster and preserves -p 1
-# and -parallel 1. JSON is verified afterwards against the AST-selected roots.
-"${ROOT}/scripts/backend-test.sh" -json -run "${RUN_REGEX}" ./internal/storage | tee "${TMP_ROOT}/go-test.json"
+# and -parallel 1. A slow GitHub runner exceeds Go's default 10m, so the limit is
+# explicit. JSON is verified afterwards against the AST-selected roots.
+"${ROOT}/scripts/backend-test.sh" -json -timeout=20m -run "${RUN_REGEX}" ./internal/storage | tee "${TMP_ROOT}/go-test.json"
 REPORT="$(go run ./cmd/testshard verify -expected "${TMP_ROOT}/expected-roots" -json "${TMP_ROOT}/go-test.json")"
 # Successful verification proves every selected root passed and that neither it
 # nor any of its subtests skipped; only then may this summary state SKIP=0.

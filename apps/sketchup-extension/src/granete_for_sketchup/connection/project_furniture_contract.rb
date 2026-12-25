@@ -10,9 +10,10 @@ module Granete
         module Contract
           class ContractError < StandardError; end
 
+          # grip_run_breaks: #1584. inner_edits: #1863, Library::AuthoringEdits shape.
           WorkingItem = Struct.new(:furniture_instance_id, :furniture_definition_id, :definition_version,
                                    :parameters, :material_choices, :material_choice_modes,
-                                   :transform, :technical_client_locator, :room_id, :grip_run_breaks, # #1584
+                                   :transform, :technical_client_locator, :room_id, :grip_run_breaks, :inner_edits,
                                    keyword_init: true)
           # updated_at is the VERBATIM server string: the canonical
           # workingVersion token every write echoes back (#810).
@@ -36,7 +37,7 @@ module Granete
                                 # re-placement overlays it when the live item
                                 # is gone (nil when nothing was captured).
                                 :authoring_parameters, :authoring_material_choices,
-                                :authoring_material_choice_modes,
+                                :authoring_material_choice_modes, :authoring_inner_edits,
                                 keyword_init: true)
           # #784 R3: one role's server-side inheritance projection — the ONLY
           # badge authority (mode is persisted lineage, never derived from
@@ -78,6 +79,7 @@ module Granete
               item['technical_client_locator'] = technical_client_locator if technical_client_locator
               item['room_id'] = room_id if room_id
               item['grip_run_breaks'] = grip_run_breaks if grip_run_breaks.is_a?(Array)
+              item['inner_edits'] = InnerEditsContract.to_wire(inner_edits) unless inner_edits.nil?
               item
             end
 
@@ -168,9 +170,7 @@ module Granete
               lifecycle_status: entry['lifecycle_status'], version: entry['version'],
               display_name: name, display_dimensions: dims,
               display_material_choices: choices,
-              authoring_parameters: authoring[0],
-              authoring_material_choices: authoring[1],
-              authoring_material_choice_modes: authoring[2]
+              **authoring
             )
           end
 
@@ -178,7 +178,7 @@ module Granete
           # Absent/nil keeps every recovery field nil; a present-but-invalid
           # block raises — recovery never guesses from a malformed capture.
           def self.parse_authoring_snapshot!(snapshot)
-            return [nil, nil, nil] if snapshot.nil?
+            return {} if snapshot.nil?
 
             raise ContractError, 'authoring_snapshot inválido' unless snapshot.is_a?(Hash)
 
@@ -197,7 +197,9 @@ module Granete
               raise ContractError, 'authoring_snapshot material_choice_modes inválidos'
             end
 
-            [parameters, choices, modes]
+            { authoring_parameters: parameters, authoring_material_choices: choices,
+              authoring_material_choice_modes: modes,
+              authoring_inner_edits: InnerEditsContract.parse(snapshot['inner_edits']) }
           end
 
           # Working-copy (GET/PUT) parsing: same fail-closed rules, split
@@ -271,7 +273,8 @@ module Granete
                 parameters: shape[:parameters], material_choices: shape[:choices],
                 material_choice_modes: shape[:modes],
                 transform: shape[:transform], technical_client_locator: shape[:locator],
-                room_id: shape[:room_id], grip_run_breaks: shape[:grip_run_breaks]
+                room_id: shape[:room_id], grip_run_breaks: shape[:grip_run_breaks],
+                inner_edits: InnerEditsContract.parse(entry['inner_edits'])
               )
             end
 
@@ -620,7 +623,10 @@ module Granete
         module WorkingCopyMerger # rubocop:disable Metrics/ModuleLength
           module_function
 
-          def merge(working, furniture_instance_id, entity, intent: {}, locator: nil, authoring_dirty: false)
+          # inner_edits (#1863): the set this entity carries in the model
+          # (InnerEditsContract.from_metadata); nil states nothing.
+          def merge(working, furniture_instance_id, entity, intent: {}, locator: nil, authoring_dirty: false,
+                    inner_edits: nil)
             existing = working.items.find { |item| item.furniture_instance_id == furniture_instance_id }
             if existing
               updated = existing.dup
@@ -628,12 +634,13 @@ module Granete
               updated.technical_client_locator = locator
               apply_authoring_intent!(updated, intent) if authoring_dirty
               backfill_absent_definition!(updated, intent)
+              InnerEditsContract.apply_local!(updated, inner_edits, intent, authoring_dirty: authoring_dirty)
               return working.items.map do |item|
                 item.furniture_instance_id == furniture_instance_id ? updated : item
               end
             end
 
-            working.items + [new_working_item(furniture_instance_id, entity, intent, locator)]
+            working.items + [new_working_item(furniture_instance_id, entity, intent, locator, inner_edits: inner_edits)]
           end
 
           # #1272 repair: an item written by a pre-fix intent store carries a
@@ -706,7 +713,7 @@ module Granete
             item.material_choice_modes = item.material_choice_modes.slice(*item.material_choices.keys)
           end
 
-          def new_working_item(furniture_instance_id, entity, intent, locator)
+          def new_working_item(furniture_instance_id, entity, intent, locator, inner_edits: nil)
             parameters = intent['parameters'].is_a?(Hash) ? intent['parameters'] : {}
             choices = intent['materialChoices'].is_a?(Hash) ? intent['materialChoices'] : {}
             version = Contract.authoritative_definition_version(
@@ -719,7 +726,8 @@ module Granete
               parameters: parameters, material_choices: choices,
               material_choice_modes: build_material_choice_modes(choices, intent),
               transform: TransformContract.from_host(entity.transformation),
-              technical_client_locator: locator
+              technical_client_locator: locator,
+              inner_edits: Library::AuthoringEdits.empty?(inner_edits) ? nil : inner_edits
             ).tap { |item| apply_grip_run_breaks_intent!(item, intent) }
           end
 

@@ -1,4 +1,6 @@
 import type { DesignRevisionItem } from '@granete/storage';
+import { InnerEditsList } from './InnerEditsPanel';
+import { hasInnerEdits, type InnerEditsCatalog } from './innerEditsSummary';
 import './revisionSnapshotItems.css';
 
 const provenanceLabels = {
@@ -29,7 +31,11 @@ function TechnicalId({ label, value }: { readonly label: string; readonly value:
   );
 }
 
-export function RevisionSnapshotItemsPanel({ items }: { readonly items: ReadonlyArray<DesignRevisionItem> }) {
+export function RevisionSnapshotItemsPanel({ items, innerEditsCatalog }: {
+  readonly items: ReadonlyArray<DesignRevisionItem>;
+  /** Nombres del catálogo para las piezas y los herrajes editados (sólo texto). */
+  readonly innerEditsCatalog?: InnerEditsCatalog;
+}) {
   if (items.length === 0) return <p className="pd-empty-hint">Esta revisión no contiene unidades físicas.</p>;
 
   return (
@@ -73,6 +79,12 @@ export function RevisionSnapshotItemsPanel({ items }: { readonly items: Readonly
                   )}
                 </section>
               </>
+            )}
+            {hasInnerEdits(item.inner_edits) && (
+              <section aria-label="Editado por dentro">
+                <h5>Editado por dentro en SketchUp</h5>
+                <InnerEditsList edits={item.inner_edits} catalog={innerEditsCatalog} />
+              </section>
             )}
             <details className="revision-item-audit">
               <summary>Identificadores técnicos</summary>

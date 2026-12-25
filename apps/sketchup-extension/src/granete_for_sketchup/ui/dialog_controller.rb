@@ -21,7 +21,6 @@ module Granete
         include DesignInheritanceBridge
         include DesignHardwareGroupsBridge
         include DesignWorkflowBridge
-        include InnerEditsBridge
         include LayoutResolveBridge
         include FurnitureBridge
         include HostMutationBridge

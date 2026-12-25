@@ -607,6 +607,10 @@ module Granete
                         intent['materialChoices'] || {}
                       end
 
+          # What the copy draws; a source edited elsewhere still counts.
+          inner_edits = ProjectFurniture::InnerEditsContract.from_metadata(metadata)
+          inner_edits = source_item&.inner_edits if Library::AuthoringEdits.empty?(inner_edits)
+
           ProjectFurniture::Contract::WorkingItem.new(
             furniture_instance_id: new_id,
             furniture_definition_id: resolve_definition_id(source_item, metadata),
@@ -621,6 +625,7 @@ module Granete
             # The copy starts as its source: same finish lineage, same gola cuts.
             material_choice_modes: source_item&.material_choice_modes&.dup,
             grip_run_breaks: source_item&.grip_run_breaks&.dup,
+            inner_edits: inner_edits,
             transform: extract_transform(copy_entity),
             technical_client_locator: ProjectFurniture::ManagedFurniture.persistent_locator(copy_entity)
           )

@@ -25,6 +25,7 @@ module Granete
         connection/position_journal
         connection/managed_furniture
         connection/project_furniture_opening_contract
+        connection/inner_edits_contract
         connection/project_furniture_contract
         connection/host_reconciliation
         connection/host_restore
@@ -39,7 +40,6 @@ module Granete
         model/room_walls
         model/room_wall_placement
         model/room_wall_openings
-        connection/inner_edits_guard
         connection/design_publish
         connection/position_sync_coordinator
         assets/mount_frame
@@ -138,7 +138,6 @@ module Granete
         ui/bridges/design_inheritance_bridge
         ui/bridges/design_hardware_groups_bridge
         ui/bridges/design_workflow_bridge
-        ui/bridges/inner_edits_bridge
         ui/bridges/project_furniture_bridge
         ui/bridges/host_mutation_bridge
         ui/bridges/layout_resolve_bridge

@@ -126,7 +126,8 @@ module Granete
             furniture_instance_id,
             entity,
             intent: intent,
-            locator: locator
+            locator: locator,
+            inner_edits: read_inner_edits(captured_model, entity)
           )
 
           unless context_valid?(captured_model, captured_binding)
@@ -238,7 +239,8 @@ module Granete
               item[:id],
               item[:entity],
               intent: intent,
-              locator: locator
+              locator: locator,
+              inner_edits: read_inner_edits(captured_model, item[:entity])
             )
             current_working = Struct.new(:items).new(merged_items)
           end
@@ -395,7 +397,8 @@ module Granete
             locator = ProjectFurniture::ManagedFurniture.persistent_locator(entry[:entity])
             merged_items = ProjectFurniture::WorkingCopyMerger.merge(
               Struct.new(:items).new(merged_items),
-              entry[:id], entry[:entity], intent: intent, locator: locator
+              entry[:id], entry[:entity], intent: intent, locator: locator,
+                                          inner_edits: read_inner_edits(model, entry[:entity])
             )
           end
 
@@ -595,6 +598,15 @@ module Granete
           end
 
           metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
+        end
+
+        # Pending edits travel with their parameters (#810): sending an added
+        # shelf without its quantity would price it and not cut it.
+        def read_inner_edits(model, entity)
+          metadata = @metadata_store_factory.call(model).read(entity)
+          return nil if metadata.is_a?(Hash) && metadata['authoringDirty'] == true
+
+          ProjectFurniture::InnerEditsContract.from_metadata(metadata)
         end
 
         def active_model?(model)
