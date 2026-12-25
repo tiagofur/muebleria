@@ -105,6 +105,22 @@ describe('PurchasingScreen (Fase 3)', () => {
     expect(screen.getAllByText('Tirador aluminio 128mm').length).toBe(2);
   });
 
+  it('un tablero sin formato se muestra como bloqueo, no como 0 planchas (#1852)', () => {
+    const noFormat = {
+      ...sheetEstimate('mdf15', 'MDF-15', 'MDF 15mm', 0),
+      sheetWidthMm: 0,
+      sheetLengthMm: 0,
+      sheetAreaM2: 0,
+      estimatedSheets: null,
+    };
+    render(
+      <PurchasingScreen projects={[{ ...projects[0]!, sheetEstimates: [noFormat] }]} role="almacen" />,
+    );
+    fireEvent.click(screen.getByTestId('purch-tab-tableros'));
+    expect(screen.getByText(/MDF-15 · MDF 15mm: falta el formato/)).not.toBeNull();
+    expect(screen.queryByText(/~0 plancha/)).toBeNull();
+  });
+
   it('Tableros tab renders boards per project with planchas estimate', () => {
     render(<PurchasingScreen projects={projects} role="almacen" />);
     fireEvent.click(screen.getByTestId('purch-tab-tableros'));

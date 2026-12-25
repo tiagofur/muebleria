@@ -120,11 +120,10 @@ module Granete
           wall = RoomWalls.read_wall(group)
           raise DoesNotFitError, 'el muro no tiene datos de Granete válidos' unless wall
 
-          existing = read(group)
-          opening = plan(wall, existing, kind: kind, center_mm: offset_on_wall(wall, point_mm),
-                                         width_mm: width_mm.to_f, height_mm: height_mm.to_f, sill_mm: sill_mm.to_f,
-                                         id: id_generator.call)
-          write(group, existing + [opening])
+          opening = plan(wall, wall.openings, kind: kind, center_mm: offset_on_wall(wall, point_mm),
+                                              width_mm: width_mm.to_f, height_mm: height_mm.to_f, sill_mm: sill_mm.to_f,
+                                              id: id_generator.call)
+          write(group, read(group) + [Placement.stored_opening(opening, wall.scale)])
           RoomWalls.rebuild_geometry(group)
           opening
         end
@@ -132,8 +131,8 @@ module Granete
         def contract(wall_id, opening)
           {
             'openingId' => opening['opening_id'], 'wallId' => wall_id, 'kind' => opening['kind'],
-            'offsetMm' => opening['offset_mm'], 'widthMm' => opening['width_mm'],
-            'heightMm' => opening['height_mm'], 'sillMm' => opening['sill_mm']
+            'offsetMm' => round_mm(opening['offset_mm']), 'widthMm' => round_mm(opening['width_mm']),
+            'heightMm' => round_mm(opening['height_mm']), 'sillMm' => round_mm(opening['sill_mm'])
           }
         end
 

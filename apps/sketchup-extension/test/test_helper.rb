@@ -14,6 +14,8 @@ require 'extensions'
 # constants) load once here.
 require_relative '../src/granete_for_sketchup/tools/placement_preview_extents'
 require_relative '../src/granete_for_sketchup/identity'
+require_relative '../src/granete_for_sketchup/library/authoring_edits'
+require_relative '../src/granete_for_sketchup/library/furniture_authoring'
 require_relative '../src/granete_for_sketchup/auth/provider'
 
 # #848: los bridges del DialogController se cargan acá para los tests que
@@ -27,6 +29,8 @@ require_relative '../src/granete_for_sketchup/ui/bridges/commercial_bootstrap_br
 require_relative '../src/granete_for_sketchup/host/placement_environment'
 require_relative '../src/granete_for_sketchup/ui/bridges/placement_preview_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/design_workflow_bridge'
+require_relative '../src/granete_for_sketchup/connection/inner_edits_guard'
+require_relative '../src/granete_for_sketchup/ui/bridges/inner_edits_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/design_inspector_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/project_grip_bridge'
 require_relative '../src/granete_for_sketchup/ui/bridges/design_opening_geometry_bridge'

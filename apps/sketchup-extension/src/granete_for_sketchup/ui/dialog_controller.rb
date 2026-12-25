@@ -21,6 +21,7 @@ module Granete
         include DesignInheritanceBridge
         include DesignHardwareGroupsBridge
         include DesignWorkflowBridge
+        include InnerEditsBridge
         include LayoutResolveBridge
         include FurnitureBridge
         include HostMutationBridge
@@ -438,14 +439,15 @@ module Granete
           meta = store.read(target)
           return [false, 'la entidad no tiene metadatos de Granete'] unless meta && meta['identity']
 
-          active_model.start_operation('Eliminar Mueble', true)
+          started = active_model.start_operation('Eliminar Mueble', true)
           active_model.active_entities.erase_entities([target])
           active_model.commit_operation
           @logger.info('furniture_deleted', instance_id: instance_id || meta.dig('identity', 'instanceRef'))
           [true, nil]
         rescue StandardError => e
-          @logger.warn('furniture_delete_rejected_no_metadata', target_class: target.class.name, error: e)
-          [false, 'la entidad no tiene metadatos de Granete']
+          active_model.abort_operation if started
+          @logger.error('furniture_delete_failed', target_class: target.class.name, error: e)
+          [false, "SketchUp no pudo eliminar el mueble (#{e.message})"]
         end
 
         def notify_commercial_projection_local_delete(dialog)

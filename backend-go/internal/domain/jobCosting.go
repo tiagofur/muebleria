@@ -238,7 +238,8 @@ func ValueMaterialConsumptions(inputs []MaterialConsumptionInput) MaterialCostVa
 				break
 			}
 		}
-		if allActual {
+		// #1852: a material without a price makes the total partial, never real.
+		if allActual && len(missing) == 0 {
 			truth = CostTruthActual
 		}
 	}
@@ -313,15 +314,25 @@ func ComputeJobCostSummary(input JobCostSummaryInput) JobCostSummary {
 
 	laborMinutes := 0.0
 	laborCost := 0.0
+	// #1852: minutes frozen without a rate have an UNKNOWN cost. Setting the
+	// rate later does not reprice them, so the total stays unknown until they
+	// are voided and recorded again.
+	unratedMinutes := 0.0
 	for _, entry := range input.TimeEntries {
 		if entry.RemovedAt != nil {
 			continue
+		}
+		if !(entry.RatePerHour > 0) {
+			unratedMinutes += entry.Minutes
 		}
 		laborMinutes += entry.Minutes
 		laborCost += TimeEntryCost(entry)
 		minutesByCategory[string(entry.Category)] += entry.Minutes
 	}
 	if input.Rework != nil && input.Rework.LaborMinutes > 0 {
+		if !(input.LaborRatePerHour > 0) {
+			unratedMinutes += input.Rework.LaborMinutes
+		}
 		laborMinutes += input.Rework.LaborMinutes
 		laborCost += roundCost((input.Rework.LaborMinutes / 60) * input.LaborRatePerHour)
 	}
@@ -352,9 +363,8 @@ func ComputeJobCostSummary(input JobCostSummaryInput) JobCostSummary {
 	}
 	actualMaterialCost := roundCost(materialTotal + reworkMaterial)
 
-	laborConfigured := input.LaborRatePerHour > 0 || laborMinutes == 0
 	var actualLaborCost, actualDirectCost *float64
-	if laborConfigured {
+	if unratedMinutes == 0 {
 		v := roundCost(laborCost)
 		actualLaborCost = &v
 		direct := roundCost(actualMaterialCost + v + roundCost(otherCost))

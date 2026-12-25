@@ -108,6 +108,7 @@ import {
   nextModuleUnitStatus,
   type ModuleUnitExecution,
   type InstallationJob,
+  type ProfileDemandMatrix,
   type PartInstance,
 } from '@granete/domain';
 import {
@@ -413,7 +414,16 @@ export interface ProjectState {
     catalog?: Catalog,
     actor?: ProjectActor,
   ) => Promise<void>;
-  readonly markProjectProduced: (id: string, catalog: Catalog) => void;
+  /**
+   * `profileDemand` is the governed joinery demand the preview priced: a quote
+   * frozen here must cost the same (#1852). The server freezes its own when a
+   * closed project had no stored snapshot.
+   */
+  readonly markProjectProduced: (
+    id: string,
+    catalog: Catalog,
+    profileDemand?: ProfileDemandMatrix,
+  ) => void;
   /** roadmap-screens 2a.6 — create + persist the engineering log. */
   readonly startEngineering: (id: string, byUserId: string) => void;
   /** roadmap-screens 2a — stamp generatedBy/At when docs are exported. */
@@ -440,6 +450,7 @@ export interface ProjectState {
     id: string,
     status: ProjectStatus,
     catalog: Catalog,
+    profileDemand?: ProfileDemandMatrix,
   ) => void;
   readonly reopenProject: (
     id: string,
@@ -1434,7 +1445,7 @@ export function createProjectStore(options: InternalOptions) {
     },
 
     /** F036: accepted → produced (click-only; no export gate). */
-    markProjectProduced: (id, catalog) => {
+    markProjectProduced: (id, catalog, profileDemand) => {
       const project = get().projects.find((p) => p.id === id);
       if (!project || project.status !== 'accepted') return;
       const now = new Date().toISOString();
@@ -1448,7 +1459,7 @@ export function createProjectStore(options: InternalOptions) {
       };
       let withTransition: Project;
       try {
-        withTransition = transitionProjectStatus(project, 'produced', cat, now);
+        withTransition = transitionProjectStatus(project, 'produced', cat, now, profileDemand);
       } catch (err) {
         toastTransitionError('marcar la producción', err);
         return;
@@ -1554,7 +1565,7 @@ export function createProjectStore(options: InternalOptions) {
 
     /** Gap #3: draft→quoted, quoted→accepted. Reuses the same transition +
      *  snapshot machinery as markProduced/reopen. */
-    changeProjectStatus: (id, status, catalog) => {
+    changeProjectStatus: (id, status, catalog, profileDemand) => {
       const project = get().projects.find((p) => p.id === id);
       if (!project || project.status === status) return;
       const now = new Date().toISOString();
@@ -1568,7 +1579,7 @@ export function createProjectStore(options: InternalOptions) {
       };
       let withTransition: Project;
       try {
-        withTransition = transitionProjectStatus(project, status, cat, now);
+        withTransition = transitionProjectStatus(project, status, cat, now, profileDemand);
       } catch (err) {
         toastTransitionError('cambiar el estado de la cotización', err);
         return;

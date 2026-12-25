@@ -244,6 +244,40 @@ func synthesizeBaseHardwareLine(moduleCode, role string) domain.HardwareLine {
 	}
 }
 
+// baseTreatmentLacksDims (#1852) reports whether the base treatment would read
+// a cabinet measure nobody declared (0 = unknown). Mirrors TS
+// baseTreatmentLacksDims (packages/domain/src/plinth.ts).
+func baseTreatmentLacksDims(
+	parts []domain.BoardPart,
+	hardwareLines []domain.HardwareLine,
+	mode string,
+	baseClearanceMm, widthMm, depthMm int,
+	plinthSides *PlinthSides,
+	optionChoices map[string]string,
+) bool {
+	if mode == baseModeNone {
+		return false
+	}
+	hasPatasLine, legsFromWidth := false, false
+	for _, l := range hardwareLines {
+		if isPatasRole(l.OptionRole) {
+			hasPatasLine = true
+			legsFromWidth = legsFromWidth || !(l.Quantity > 0)
+		}
+	}
+	legsFromWidth = legsFromWidth || (!hasPatasLine && optionChoices[patasRole] != "")
+	boardPlinth := mode == baseModePlinthBoard && baseClearanceMm > 0
+	for _, p := range parts {
+		if isZocloBoardRole(p.OptionRole) {
+			boardPlinth = false
+		}
+	}
+	stripPlinth := mode == baseModePlinthStrip
+	returns := (boardPlinth || stripPlinth) && plinthSides != nil &&
+		(plinthSides.Left || plinthSides.Right || plinthSides.Back)
+	return ((legsFromWidth || boardPlinth || stripPlinth) && widthMm <= 0) || (returns && depthMm <= 0)
+}
+
 // applyBaseTreatment mirrors TS applyBaseTreatment: append the synthesized
 // base parts/lines the base mode needs and apply the mode's quantity rules.
 // Modules that already carry their own ZOCLO part or ZOCLO_PERFIL/PATAS

@@ -57,6 +57,9 @@ module Granete
           return result if result.is_a?(MutationOutcome)
 
           complete(command, request_context, result, command_message_id: command_message_id)
+        rescue StandardError
+          release_after_failure!
+          raise
         end
 
         # #471: ONE user batch command = N authoritative resolves BEFORE any
@@ -89,6 +92,9 @@ module Granete
             results << result
           end
           complete_batch(commands, request_contexts, results, command_message_id: command_message_id)
+        rescue StandardError
+          release_after_failure!
+          raise
         end
 
         # Async pair (late-response proof + future #467/#468 flows): parks
@@ -230,6 +236,13 @@ module Granete
         end
 
         private
+
+        # An unexpected error before the host apply must not leave the runtime
+        # busy: every later edit would answer «otra mutación está en curso»
+        # until SketchUp restarts.
+        def release_after_failure!
+          cancel_current!(reason: 'unexpected_error')
+        end
 
         def operation_name_for(command)
           if command.respond_to?(:operation_name) && command.operation_name

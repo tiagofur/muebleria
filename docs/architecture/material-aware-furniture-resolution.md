@@ -623,10 +623,19 @@ fallo loud para choice desconocido/inactivo o sin espesor válido.
   transform local→furniture publicado (`localTransform`) se deriva del mismo
   board ya resuelto con `T` efectivo (`boardLocalPose`), y el AABB se deriva
   del transform.
-- Componentes internos de agregados resuelven su propio rol de material. El
-  `T: 18` del contexto del box del agregado es el fallback legacy explícito
-  (el box no tiene binding de material propio; paridad con TS
-  `resolveComposedModule`).
+- Componentes internos de agregados resuelven su propio rol de material. El box
+  del agregado no tiene binding propio: su `T` es el espesor efectivo del primer
+  lateral de la estructura (`envelopeThicknessMm`, igual en TS y Go; #1852).
+  Sólo un mueble sin laterales conserva el fallback legacy de 18 mm. La paridad
+  se fija en `contracts/costsParity1852.contract.json`.
+- Medida del vano de un agregado (#1857), una sola regla en
+  `resolveAgregadoSubspaceBox` (TS) y `agregadoSubspaceBox` (Go) para despiece,
+  layout, ensambles y herrajes: manda la fórmula de la instancia; sin fórmula
+  valen el ancho y el alto propios de la receta, y el fondo es siempre el del
+  mueble (una puerta declara los 18 mm de su tablero, no el fondo de su vano).
+  Una fórmula que no da una medida positiva usa la del mueble.
+- Un mueble sin estructura también cotiza y corta las piezas de sus agregados;
+  sin ancho, alto y fondo propios se rechaza por nombre.
 - El stack legacy (`legacyBoardStack`) usa 18 mm sólo cuando el rol no tiene
   elección; con material seleccionado usa su espesor efectivo.
 - La regresión #405 vive en

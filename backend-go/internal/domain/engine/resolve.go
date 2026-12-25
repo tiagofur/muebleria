@@ -188,7 +188,9 @@ func resolveBomCommon(
 	baseClearance := ResolveBaseClearanceWithContext(module, baseContext)
 
 	var rawParts []domain.BoardPart
-	widthMm, depthMm := 600, 560
+	// #1852: 0 = nobody declared the measure. It only matters to the base
+	// treatment, which rejects it by name below — never an invented 600×560.
+	widthMm, depthMm := 0, 0
 	var moduleDims formulaDims
 	if strings.TrimSpace(module.StructureID) != "" {
 		composed, dims, err := expandComposedModulePartsWithDims(module, catalog, authority, measurePresetID, structureRevisionPin, customDims, optionChoices, baseMode, baseClearance)
@@ -200,8 +202,8 @@ func resolveBomCommon(
 		moduleDims = dims
 	} else {
 		rawParts = module.BoardParts
-		// TS parity (resolveBom non-composed dimsFallback): external dims if
-		// present, else 600×720×560.
+		// TS parity (resolveBom non-composed dimsFallback): declared external
+		// dims only.
 		if module.WidthMm > 0 {
 			widthMm = module.WidthMm
 		}
@@ -210,6 +212,19 @@ func resolveBomCommon(
 		}
 		if module.HeightMm > 0 {
 			moduleDims = formulaDims{W: widthMm, H: module.HeightMm, D: depthMm}
+		}
+		// #1857: a furniture without structure still buys and cuts its
+		// agregados (TS resolveBom R-4) — never a bay missing in silence.
+		if len(module.Agregados) > 0 {
+			if widthMm <= 0 || depthMm <= 0 || module.HeightMm <= 0 {
+				return domain.ResolvedBom{}, missingExternalDimsError(module, "ubicar sus agregados")
+			}
+			agregadoParts, err := expandAgregadoParts(module.Agregados, catalog, moduleDims,
+				legacyEnvelopeThicknessMm, optionChoices, baseMode, baseClearance)
+			if err != nil {
+				return domain.ResolvedBom{}, err
+			}
+			rawParts = append(append([]domain.BoardPart{}, rawParts...), agregadoParts...)
 		}
 	}
 
@@ -263,11 +278,11 @@ func resolveBomCommon(
 	// línea hingeband-agr del agregado (exclusiva): se deriva ANTES de la
 	// banda de módulo para excluir las puertas de esas instancias (mismo
 	// herraje, una sola línea) y para que la bulk de la receta del mismo
-	// herraje muera. Sólo el brazo compuesto tiene agregados.
+	// herraje muera.
 	var countRuleLines []domain.ResolvedHardwareLine
 	countRuleCovered := map[string]map[string]bool{}
 	var countRulePrefixes []string
-	if strings.TrimSpace(module.StructureID) != "" && moduleDims.H > 0 {
+	if (strings.TrimSpace(module.StructureID) != "" || len(module.Agregados) > 0) && moduleDims.H > 0 {
 		countRuleLines, countRuleCovered, countRulePrefixes = collectAgregadoHingeCountDemand(module, catalog, optionChoices, moduleDims, baseClearance)
 	}
 
@@ -317,6 +332,9 @@ func resolveBomCommon(
 	var sides *PlinthSides
 	if baseContext != nil {
 		sides = baseContext.PlinthSides
+	}
+	if baseTreatmentLacksDims(rawParts, hardware, baseMode, baseClearance, widthMm, depthMm, sides, optionChoices) {
+		return domain.ResolvedBom{}, missingExternalDimsError(module, "calcular el zócalo y las patas")
 	}
 	treatedParts, treatedHardware := applyBaseTreatment(
 		module.Code,
@@ -400,7 +418,15 @@ func resolveBomCommon(
 	// #1078: band demand rides the same appended channel as positioned
 	// lines (after them — origin-visible, priced identically). #1579 PR2:
 	// la demanda del patrón countRule viaja ya resuelta por el mismo canal.
-	return resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), countRuleLines...), depthReductions)
+	bom, err := resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), countRuleLines...), depthReductions)
+	if err != nil {
+		return domain.ResolvedBom{}, err
+	}
+	// #1852: a bay where no variant fits still quotes, but never in silence.
+	if moduleDims.W > 0 && moduleDims.H > 0 && moduleDims.D > 0 {
+		bom.Notices = collectVariantNotices(module, catalog, optionChoices, moduleDims, baseClearance)
+	}
+	return bom, nil
 }
 
 // resolveBomFromParts resolves material/edge/hardware IDs for already-expanded
@@ -672,123 +698,24 @@ func expandComposedModulePartsWithDims(
 	}
 	parts = append(parts, moduleParts...)
 
-	// Agregados from structure and module (#442 / #434 / #54c93646 parity with
-	// layout.go and TS bom.ts): evaluate sub-space box + units and disambiguate
-	// sibling agregado instances with stable instance tags so part identities
-	// match between BOM, layout and machining evidence without colliding on copy-0.
-	// #1472/#1473: counts and identity keys use the effectiveAgregadoID resolved by role.
-	agregadoInstances := append(append([]domain.ModuleAgregadoInstance{}, structure.Agregados...), module.Agregados...)
-	agregadoInstanceCount := map[string]int{}
-	for _, inst := range agregadoInstances {
-		effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
-		agregadoInstanceCount[effectiveID]++
+	agregadoParts, err := expandAgregadoParts(
+		append(append([]domain.ModuleAgregadoInstance{}, structure.Agregados...), module.Agregados...),
+		catalog, dims, structureEnvelopeThicknessMm(structure, optionChoices, catalog),
+		optionChoices, baseMode, baseClearance,
+	)
+	if err != nil {
+		return nil, formulaDims{}, err
 	}
-	seenInstanceIDs := map[string]bool{}
-	for _, agrInst := range agregadoInstances {
-		effectiveAgregadoID := ResolveEffectiveAgregadoID(agrInst, optionChoices)
-		if effectiveAgregadoID == "" {
-			return nil, formulaDims{}, fmt.Errorf("agregado role %q has no selection and instance has no fallback agregadoId", agrInst.OptionRole)
-		}
-		agr, ok := findAgregado(catalog, effectiveAgregadoID)
-		if !ok {
-			return nil, formulaDims{}, fmt.Errorf("agregado not found: %s", effectiveAgregadoID)
-		}
-		instanceTag := ""
-		if agregadoInstanceCount[effectiveAgregadoID] > 1 {
-			instanceID := strings.TrimSpace(agrInst.ID)
-			if instanceID == "" {
-				return nil, formulaDims{}, fmt.Errorf("repeated agregado %s requires a stable instance id", effectiveAgregadoID)
-			}
-			identityKey := effectiveAgregadoID + "\x00" + instanceID
-			if seenInstanceIDs[identityKey] {
-				return nil, formulaDims{}, fmt.Errorf("repeated agregado %s has duplicate instance id %s", effectiveAgregadoID, instanceID)
-			}
-			seenInstanceIDs[identityKey] = true
-			instanceTag = fmt.Sprintf("instance-%s-", instanceID)
-		}
-		parentDims := formulaDims{
-			W: dims.W, H: dims.H, D: dims.D,
-			PW: dims.W, PH: dims.H, PD: dims.D,
-			T: 18, B: baseClearance,
-		}
-		spaceW := float64(dims.W)
-		spaceH := float64(dims.H)
-		spaceD := float64(dims.D)
-		if agrInst.Dimensions != nil {
-			if agrInst.Dimensions.WidthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-					spaceW = float64(v)
-				}
-			} else if agr.WidthMm > 0 {
-				spaceW = float64(agr.WidthMm)
-			}
-			if agrInst.Dimensions.HeightFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-					spaceH = float64(v)
-				}
-			} else if agr.HeightMm > 0 {
-				spaceH = float64(agr.HeightMm)
-			}
-			if agrInst.Dimensions.DepthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-					spaceD = float64(v)
-				}
-			} else if agr.DepthMm > 0 {
-				spaceD = float64(agr.DepthMm)
-			}
-		} else {
-			if agr.WidthMm > 0 {
-				spaceW = float64(agr.WidthMm)
-			}
-			if agr.HeightMm > 0 {
-				spaceH = float64(agr.HeightMm)
-			}
-			if agr.DepthMm > 0 {
-				spaceD = float64(agr.DepthMm)
-			}
-		}
-
-		quantity := agrInst.Quantity
-		if quantity <= 0 {
-			quantity = 1
-		}
-		units := agregadoSubspaceUnits(quantity, spaceW, spaceH, spaceD, 0, 0, 0, agrInst.LayoutDirection, agrInst.GapMm)
-		// #1386: mirror expandLayoutAgregado — pose formulas using i/N make
-		// every unit full-size so BOM piece identities and dims match the
-		// layout exactly (the split stays off when formulas distribute).
-		if formulaUsesCopyIndex(agrInst.Position) {
-			units = make([]agregadoUnit, 0, quantity)
-			for idx := 0; idx < quantity; idx++ {
-				units = append(units, agregadoUnit{index: idx, w: spaceW, h: spaceH, d: spaceD})
-			}
-		}
-		for _, unit := range units {
-			unitDims := formulaDims{
-				W:  int(math.Round(unit.w)),
-				H:  int(math.Round(unit.h)),
-				D:  int(math.Round(unit.d)),
-				PW: int(math.Round(unit.w)),
-				PH: int(math.Round(unit.h)),
-				PD: int(math.Round(unit.d)),
-				T:  18,
-				B:  baseClearance,
-			}
-			idPrefix := fmt.Sprintf("agr-%s-%su%d-", effectiveAgregadoID, instanceTag, unit.index)
-			// #1493: reglas de dimensión por variante de ESTA bahía (mismo
-			// contexto que la vía de tableros del layout).
-			agrParts, err := expandComponentInstances(
-				filterInstancesForBaseMode(agr.Components, catalog, baseMode),
-				catalog, unitDims, idPrefix, optionChoices, baseClearance,
-				agregadoDimensionRuleContext(agr, unit),
-			)
-			if err != nil {
-				return nil, formulaDims{}, err
-			}
-			parts = append(parts, agrParts...)
-		}
-	}
+	parts = append(parts, agregadoParts...)
 
 	return parts, dims, nil
+}
+
+func missingExternalDimsError(module domain.Module, purpose string) error {
+	return fmt.Errorf(
+		"el mueble %q (%s) no tiene medidas externas y hacen falta para %s. Cargá ancho, alto y fondo",
+		module.Name, module.Code, purpose,
+	)
 }
 
 // resolveModuleDims picks commercial preset dims or falls back to module base size.

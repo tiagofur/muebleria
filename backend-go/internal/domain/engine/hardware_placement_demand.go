@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
@@ -83,7 +84,10 @@ func collectPlacementHardwareDemand(
 	}
 
 	positioned := make([]domain.ResolvedHardwareLine, 0, len(counts))
-	for hwID, quantity := range counts {
+	// #1852: id order, never Go's random map order — the same furniture
+	// must resolve to the same lines every time.
+	for _, hwID := range sortedKeys(counts) {
+		quantity := counts[hwID]
 		positioned = append(positioned, domain.ResolvedHardwareLine{
 			ID:         "placement-mod-" + hwID,
 			Quantity:   float64(quantity),
@@ -103,4 +107,14 @@ func resolvedBulkHardwareID(line domain.HardwareLine, optionChoices map[string]s
 		return id
 	}
 	return strings.TrimSpace(optionChoices[line.OptionRole])
+}
+
+// sortedKeys returns the map keys in ascending order.
+func sortedKeys[V any](m map[string]V) []string {
+	keys := make([]string, 0, len(m))
+	for key := range m {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }

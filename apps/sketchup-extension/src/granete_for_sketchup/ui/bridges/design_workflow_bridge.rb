@@ -15,6 +15,7 @@ module Granete
           dialog.add_action_callback('validate_design_revision') do |_c, _p|
             handle_validate_design_revision(dialog)
           end
+          register_inner_edits_callbacks(dialog)
         end
 
         # #392 / DT-8: publish the connected design as an immutable revision
@@ -152,7 +153,8 @@ module Granete
           end
         rescue StandardError => e
           @logger.error('design_validation_complete_failed', error: e)
-          finish_design_workflow(@dialog, 'publish', { 'ok' => false, 'code' => 'error', 'reason' => e.message })
+          kind = @design_workflow ? @design_workflow['kind'] : 'publish'
+          finish_design_workflow(@dialog, kind, { 'ok' => false, 'code' => 'error', 'reason' => e.message })
         end
 
         private

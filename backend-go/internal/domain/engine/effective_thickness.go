@@ -66,3 +66,53 @@ func effectiveThicknessMm(optionRole string, nominalMm int, optionChoices map[st
 	}
 	return material.ThicknessMm, nil
 }
+
+// legacyEnvelopeThicknessMm is the explicit fallback for a furniture without
+// side panels (contract §3.3: only when no material binding can be resolved).
+const legacyEnvelopeThicknessMm = 18
+
+// envelopeThicknessMm (#1852) is the T an agregado envelope sees. The box has
+// no board of its own, so `PW-2*T` means the furniture body: the effective
+// thickness of the structure's first side panel. An unusable material keeps
+// the fallback here because expanding that same panel already fails the
+// resolve loudly. Mirrors TS envelopeThicknessMm.
+func envelopeThicknessMm(structureID string, optionChoices map[string]string, catalog domain.Catalog) int {
+	structure, ok := findStructure(catalog, structureID)
+	if !ok {
+		return legacyEnvelopeThicknessMm
+	}
+	return structureEnvelopeThicknessMm(structure, optionChoices, catalog)
+}
+
+// structureEnvelopeThicknessMm is envelopeThicknessMm for callers that already
+// hold the (possibly revision-pinned) structure.
+func structureEnvelopeThicknessMm(structure domain.Structure, optionChoices map[string]string, catalog domain.Catalog) int {
+	for _, inst := range structure.Components {
+		comp, ok := findComponent(catalog, inst.ComponentID)
+		if !ok {
+			continue
+		}
+		placement := boardPlacementLabel(comp, inst)
+		if placement != string(domain.PlacementLateralIzquierdo) && placement != string(domain.PlacementLateralDerecho) {
+			continue
+		}
+		if thickness := componentThicknessOrLegacy(comp, optionChoices, catalog); thickness > 0 {
+			return thickness
+		}
+	}
+	return legacyEnvelopeThicknessMm
+}
+
+// componentThicknessOrLegacy is the effective thickness of one component for
+// contexts that evaluate its formulas outside the parts expansion.
+func componentThicknessOrLegacy(comp domain.Component, optionChoices map[string]string, catalog domain.Catalog) int {
+	role, err := materialBindingRole(comp)
+	if err != nil {
+		return legacyEnvelopeThicknessMm
+	}
+	thickness, err := effectiveThicknessMm(role, comp.ThicknessMm, optionChoices, catalog.Materials)
+	if err != nil {
+		return legacyEnvelopeThicknessMm
+	}
+	return thickness
+}

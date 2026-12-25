@@ -33,7 +33,7 @@ module Granete
 
       # openings (#1674 PS-11): the wall's openings as stored (Openings).
       Wall = Struct.new(:wall_id, :space_id, :space_name, :start_mm, :end_mm, :thickness_mm, :height_mm, :openings,
-                        keyword_init: true)
+                        :face_side, :scale, keyword_init: true)
 
       # Two groups share a wall id: a copy of a wall (Ctrl+move / copy-paste)
       # carries its dictionary. Publishing fails closed instead of guessing
@@ -178,11 +178,15 @@ module Granete
         local_end = get.call('local_end_mm')
         return nil unless valid_point?(local_start) && valid_point?(local_end)
 
+        scale, face_side = Placement.read(group, local_start, local_end)
+        return nil unless scale
+
         Wall.new(
           wall_id: get.call('wall_id'), space_id: get.call('space_id'), space_name: get.call('space_name'),
           start_mm: world_mm(group, local_start), end_mm: world_mm(group, local_end),
-          thickness_mm: get.call('thickness_mm').to_f, height_mm: get.call('height_mm').to_f,
-          openings: Openings.read(group)
+          thickness_mm: Placement.resize(get.call('thickness_mm'), scale.across),
+          height_mm: Placement.resize(get.call('height_mm'), scale.up),
+          openings: Placement.openings(Openings.read(group), scale), face_side: face_side, scale: scale
         )
       end
 
@@ -191,8 +195,7 @@ module Granete
       end
 
       def world_mm(group, local_mm)
-        point = Geom::Point3d.new(to_inches(local_mm[0]), to_inches(local_mm[1]), 0)
-        placed = group.respond_to?(:transformation) ? point.transform(group.transformation) : point
+        placed = Placement.point(group, local_mm)
         [round_mm(to_mm(placed.x)), round_mm(to_mm(placed.y))]
       end
 
@@ -233,7 +236,7 @@ module Granete
       def wall_contract(wall)
         {
           'wallId' => wall.wall_id, 'start' => wall.start_mm, 'end' => wall.end_mm,
-          'thicknessMm' => wall.thickness_mm, 'heightMm' => wall.height_mm, 'faceSide' => 'left'
+          'thicknessMm' => wall.thickness_mm, 'heightMm' => wall.height_mm, 'faceSide' => wall.face_side || 'left'
         }
       end
 

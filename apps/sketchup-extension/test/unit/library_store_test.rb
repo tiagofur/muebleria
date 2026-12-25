@@ -34,6 +34,18 @@ module Granete
           assert_equal content, read_back
         end
 
+        def test_a_damaged_object_is_never_served_and_is_repaired
+          content = '{"name":"Puerta ñ"}'
+          sha = Digest::SHA256.hexdigest(content)
+          path = @store.write_object(sha, content)
+          File.binwrite(path, content[0, 5])
+
+          assert_nil @store.read_object(sha)
+          refute @store.object_exist?(sha), 'the next sync must download it again'
+          @store.write_object(sha, content)
+          assert_equal content, @store.read_object(sha)
+        end
+
         def test_write_object_hash_mismatch_raises_integrity_error
           content = '{"id":"furniture-1"}'
           tampered_sha = 'a' * 64

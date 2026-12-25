@@ -1375,9 +1375,13 @@ export function AppContent({
   const markProjectProduced = useCallback(
     (id: string) => {
       if (!catalog) return;
-      projectActions.markProjectProduced(id, catalog);
+      projectActions.markProjectProduced(
+        id,
+        catalog,
+        selectedProjectId === id && profileDemand.status === 'ready' ? profileDemand.matrix : undefined,
+      );
     },
-    [projectActions, catalog],
+    [projectActions, catalog, selectedProjectId, profileDemand],
   );
   const startEngineering = useCallback(
     (projectId: string) => {

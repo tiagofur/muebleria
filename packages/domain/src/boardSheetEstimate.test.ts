@@ -57,7 +57,8 @@ describe('estimateBoardSheets', () => {
       ],
       [mat],
     );
-    expect(rows[0]!.estimatedSheets).toBe(0);
+    // #1852: unknown is not zero.
+    expect(rows[0]!.estimatedSheets).toBeNull();
     expect(rows[0]!.sheetAreaM2).toBe(0);
   });
 
@@ -66,7 +67,7 @@ describe('estimateBoardSheets', () => {
     const high = estimateBoardSheets([usage(5)], [mat], 50);
     expect(high[0]!.wastePercent).toBe(50);
     expect(high[0]!.estimatedSheets).toBeGreaterThanOrEqual(
-      base[0]!.estimatedSheets,
+      base[0]!.estimatedSheets!,
     );
   });
 });

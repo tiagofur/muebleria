@@ -133,7 +133,23 @@ func (s *Server) serverOwnedSnapshotForCostBlindActor(w http.ResponseWriter, r *
 		respondWithInternalError(w, err, "handler: load catalog for price snapshot")
 		return false
 	}
-	snap, err := engine.CaptureQuoteSnapshot(*p, catalog, time.Now().UTC())
+	return s.freezeProjectPrice(w, r, p, catalog)
+}
+
+// freezeProjectPrice captures the price snapshot with the same inputs as the
+// live estimate (HandleProjectCalculate): design-authoritative dims and the
+// governed profile hardware demand (#1852). Returns false after answering.
+func (s *Server) freezeProjectPrice(w http.ResponseWriter, r *http.Request, p *domain.Project, catalog domain.Catalog) bool {
+	if err := s.Store.MarkDesignDimsAuthoritative(r.Context(), p); err != nil {
+		respondWithInternalError(w, err, "handler: design dims authority for price snapshot")
+		return false
+	}
+	profileDemand, err := s.Store.DeriveLiveProfileDemand(r.Context(), p, catalog)
+	if err != nil {
+		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+err.Error())
+		return false
+	}
+	snap, err := engine.CaptureQuoteSnapshot(*p, catalog, profileDemand, time.Now().UTC())
 	if err != nil {
 		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+err.Error())
 		return false

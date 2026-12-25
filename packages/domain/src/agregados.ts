@@ -19,6 +19,7 @@ import {
   type HingeDemandPolicy,
 } from './hingeDemand';
 import { hingePolicyForDoor, type CatalogHingePolicySource } from './engine/hingeBandDemand';
+import { evaluatePartFormula } from './engine/shared';
 import { placementCopyCount } from './hardwarePlacement';
 import type {
   Agregado,
@@ -440,6 +441,40 @@ export interface SubspaceUnit {
   readonly width: number;
   readonly height: number;
   readonly depth: number;
+}
+
+/**
+ * Size of an agregado bay (#1857), the ONE rule for the cut list and the
+ * assemblies; mirrors Go agregadoSubspaceBox. The instance formula wins; with
+ * no formula the recipe's own width and height apply, but NEVER its depth — a
+ * door recipe declares the 18 mm of its board, and its bay is as deep as the
+ * furniture. A formula that gives nothing positive falls back to the furniture.
+ */
+export function resolveAgregadoSubspaceBox(
+  instance: Pick<ModuleAgregadoInstance, 'dimensions'>,
+  agregado: Pick<Agregado, 'code' | 'name' | 'externalDims'>,
+  parentDims: Parameters<typeof evaluatePartFormula>[1] & { readonly PW: number; readonly PH: number; readonly PD: number },
+): { width: number; height: number; depth: number } {
+  const side = (
+    formula: string | undefined,
+    field: 'width' | 'length',
+    own: number | undefined,
+    furniture: number,
+  ): number => {
+    const value = formula?.trim()
+      ? evaluatePartFormula(formula, parentDims, {
+          structureCode: agregado.code,
+          partDescription: agregado.name,
+          field,
+        })
+      : (own ?? 0);
+    return value > 0 ? value : furniture;
+  };
+  return {
+    width: side(instance.dimensions?.widthFormula, 'width', agregado.externalDims?.width, parentDims.PW),
+    height: side(instance.dimensions?.heightFormula, 'length', agregado.externalDims?.height, parentDims.PH),
+    depth: side(instance.dimensions?.depthFormula, 'length', undefined, parentDims.PD),
+  };
 }
 
 /**

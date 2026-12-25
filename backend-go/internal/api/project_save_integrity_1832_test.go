@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/domain/engine"
 )
 
 // #1832 — the project aggregate save keeps what the caller could not see or
@@ -330,5 +331,51 @@ func TestProjectCreate_TechnicalFieldsNeedTheWorkflowRole(t *testing.T) {
 	}
 	if p := store.lastCreatedProject; p.AssignedEngineerID == "" || p.InstallationScheduledDate == nil || *p.InstallationScheduledDate != "2027-01-01" {
 		t.Fatalf("admin technical fields lost: %+v", p)
+	}
+}
+
+// profileDemandStore prices governed joinery hardware like the real store.
+type profileDemandStore struct{ snapshotCaptureStore }
+
+func (s *profileDemandStore) DeriveLiveProfileDemand(_ context.Context, p *domain.Project, _ domain.Catalog) ([][]engine.HardwareProfileDemandLine, error) {
+	demand := make([][]engine.HardwareProfileDemandLine, len(p.Items))
+	for i := range demand {
+		demand[i] = []engine.HardwareProfileDemandLine{{HardwareID: "hw-prof", Quantity: 4}}
+	}
+	return demand, nil
+}
+
+// #1852 — a closed project that never had a snapshot is frozen by the server,
+// with the governed joinery hardware the live estimate prices.
+func TestProjectSave_LegacyClosedProjectIsFrozenWithProfileDemand(t *testing.T) {
+	stored := integrityProject()
+	stored.Status = domain.StatusAccepted
+	stored.LaborFixedCost = 0
+	stored.Items = []domain.ProjectItem{{ID: "44444444-4444-4444-4444-444444444444", ModuleID: "55555555-5555-5555-5555-555555555555", Quantity: 2}}
+	store := &profileDemandStore{}
+	store.projectReturnedByID = stored
+	store.catalogOverride = &domain.Catalog{
+		Modules:  []domain.Module{{ID: "55555555-5555-5555-5555-555555555555", Code: "MOD", Name: "Mueble", BaseMode: "none"}},
+		Hardware: []domain.Hardware{{ID: "hw-prof", Code: "PRF", Name: "Minifix", Unit: "piece", CostPerUnit: 2.5, Active: true}},
+	}
+	srv := &Server{Store: store}
+
+	raw, err := json.Marshal(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := withJSONField(t, raw, "price_snapshot", map[string]any{
+		"captured_at": "2026-12-24T00:00:00Z",
+		"breakdown":   map[string]any{"margin_factor": 1.5, "sale_price": 1},
+	})
+	if rr := integrityPut(srv, "admin", body); rr.Code != http.StatusOK {
+		t.Fatalf("PUT: %d %s", rr.Code, rr.Body.String())
+	}
+	// 4 × 2.5 × 2 muebles × margen 1.5.
+	if store.saved == nil || store.saved.Breakdown.SalePrice != 30 {
+		t.Fatalf("snapshot = %+v, want sale price 30", store.saved)
+	}
+	if store.saved.HardwareCostPerUnit["hw-prof"] != 2.5 {
+		t.Fatalf("the governed hardware price must be frozen too: %+v", store.saved.HardwareCostPerUnit)
 	}
 }

@@ -113,7 +113,7 @@ class PlacementPreviewFlowTest < Minitest::Test
       @definitions.find { |d| d['furniture_definition_id'] == id }
     end
 
-    def resolved_native_layout(_definition_id, _params = {}, choices = {}, design_id = nil)
+    def resolved_native_layout(_definition_id, _params = {}, choices = {}, design_id = nil, *)
       @layout_resolves << choices.dup
       @layout_design_ids << design_id
       LIB::LayoutContract.parse!(layout_body)

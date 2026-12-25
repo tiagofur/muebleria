@@ -272,6 +272,19 @@ class HostAuthoringMutationCoordinatorTest < Minitest::Test
     assert_empty restored_targets
   end
 
+  def test_an_unexpected_error_never_leaves_the_runtime_busy
+    broken = command(resolve: ->(_ctx) { raise KeyError, 'dato inesperado' })
+    lost = command(context_valid: -> { raise TypeError, 'reference to deleted Entity' })
+
+    assert_equal 'rejected', coordinator.execute(broken).outcome
+    refute coordinator.busy?
+    assert_equal 'rejected', coordinator.execute_batch([broken]).outcome
+    refute coordinator.busy?
+    assert_raises(TypeError) { coordinator.execute(lost) }
+
+    assert coordinator.execute(command).committed?, 'the next edit works'
+  end
+
   def test_double_submit_is_soft_cancelled_without_a_second_host_apply
     resolve_calls = 0
     resolve = lambda do |ctx|

@@ -542,7 +542,10 @@
     }
     var buttons = [];
     if (row.reconciliationState === "pending_confirmation") {
-      buttons.push(retrySyncButton(row), cancelPlacementButton(row));
+      buttons.push(retrySyncButton(row));
+      // #1866: a unit already in the design was only moved — there is no
+      // placement to cancel, and cancelling would erase it.
+      if (!row.workingCopyMatchCount) buttons.push(cancelPlacementButton(row));
     } else if (row.reconciliationState === "unplaced") {
       // #1189: a position recorded in THIS file offers the same restore the
       // #870 missing lane has. The journal is local recovery data — never a
@@ -968,7 +971,7 @@
       case "stale_base": return "El diseño avanzó en el servidor: actualizá la base de trabajo en la tarjeta Modelo / Diseño.";
       case "not_found": return "El mueble no pertenece al proyecto conectado.";
       case "terminal": return "El mueble fue eliminado del proyecto.";
-      case "duplicate_detected": return "Hay copias duplicadas del mismo mueble en el modelo; resolvé los duplicados antes.";
+      case "duplicate_detected": return "Hay copias duplicadas del mismo mueble en el modelo; usá Sincronizar diseño para separarlas o borrá la que sobra.";
       case "already_placed": return "El mueble ya está colocado.";
       case "not_placed": return "El mueble no está en el modelo; colocálo primero.";
       case "intent_mismatch": return "La identidad del mueble en el modelo no coincide; colocálo de nuevo.";

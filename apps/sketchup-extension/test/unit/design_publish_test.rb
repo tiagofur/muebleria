@@ -19,6 +19,7 @@ require_relative '../../src/granete_for_sketchup/connection/project_furniture'
 require_relative '../../src/granete_for_sketchup/connection/design_sync'
 require_relative '../../src/granete_for_sketchup/connection/duplicate_resolver'
 require_relative '../../src/granete_for_sketchup/model/room_walls'
+require_relative '../../src/granete_for_sketchup/model/room_wall_placement'
 require_relative '../../src/granete_for_sketchup/model/room_wall_openings'
 require_relative '../../src/granete_for_sketchup/connection/design_publish'
 
@@ -661,6 +662,78 @@ class DesignPublishTest < Minitest::Test
     refute result['ok']
     assert_equal 'unbound', result['code']
     assert_empty @transport.requests
+  end
+
+  # #1864: the server would freeze the plain definition.
+  def test_publish_with_inner_edits_stops_before_any_write_and_names_the_furniture
+    create_managed_instance(furniture_instance_id: FI_1)
+    edited = create_managed_instance(furniture_instance_id: FI_2)
+    metadata = @metadata_store.read(edited)
+    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => { 'h1' => { 'offsetMm' => [1.0, 2.0] } } }
+    @metadata_store.write(edited, metadata)
+    seed_working_items(FI_1, FI_2)
+    stub_publish_routes
+
+    result = @publisher.publish
+
+    refute result['ok']
+    assert_equal 'inner_edits_unpublished', result['code']
+    assert_equal([FI_2], result['furniture'].map { |item| item['furnitureInstanceId'] })
+    assert(@transport.requests.none? { |request| %w[PUT POST PATCH].include?(request['method'].to_s.upcase) })
+  end
+
+  # #1866: what is published includes the edits still waiting for their sync.
+  def test_publish_carries_pending_parameter_edits
+    instance = create_managed_instance(furniture_instance_id: FI_1)
+    metadata = @metadata_store.read(instance)
+    metadata['intent'] = { 'parameters' => { 'widthMm' => 777 }, 'materialChoices' => {} }
+    metadata['authoringDirty'] = true
+    @metadata_store.write(instance, metadata)
+    seed_working_items(FI_1)
+    stub_publish_routes
+
+    assert @publisher.publish['ok']
+    item = @wc_service.update_calls.first['items'].first
+    assert_equal({ 'widthMm' => 777 }, item.parameters)
+  end
+
+  def test_publish_never_denies_a_revision_that_exists
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    service = @service
+    test = self
+    service.define_singleton_method(:finalize_publish) do |*args, **options|
+      super(*args, **options).tap { test.instance_variable_set(:@model, TestModel.new) }
+    end
+
+    result = @publisher.publish
+
+    assert_equal 'base_advance_failed', result['code']
+    assert_includes result['reason'], 'R2 se publicó'
+    assert_equal 0, @base_advancer.calls, 'the base of another model is never advanced'
+  end
+
+  def test_a_base_that_cannot_be_written_is_not_a_failed_publish
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    @base_advancer.define_singleton_method(:call) { raise 'modelo de sólo lectura' }
+
+    result = @publisher.publish
+
+    assert_equal 'base_advance_failed', result['code']
+    assert_includes result['reason'], 'la revisión se publicó'
+  end
+
+  def test_an_empty_edit_set_never_blocks
+    instance = create_managed_instance(furniture_instance_id: FI_1)
+    metadata = @metadata_store.read(instance)
+    metadata['authoringEdits'] = { 'components' => {}, 'hardware' => {} }
+    @metadata_store.write(instance, metadata)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    refute_equal 'inner_edits_unpublished', @publisher.publish['code']
   end
 
   def test_publish_failure_at_finalize_keeps_binding_base

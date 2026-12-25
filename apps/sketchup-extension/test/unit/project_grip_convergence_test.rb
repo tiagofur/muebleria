@@ -215,6 +215,42 @@ class ProjectGripConvergenceTest < Minitest::Test
     assert_equal :style, @service.writes.last[0], 'undo replays the previous STYLE intention'
   end
 
+  def apply_style_then(*steps)
+    with_model_bound
+    @bridge.handle_apply_project_grip_style(
+      @dialog, JSON.generate({ 'requestId' => 'r', 'projectId' => PROJECT, 'gripStyleId' => STYLE_GOLA,
+                               'previousStyleId' => STYLE_JALADERA })
+    )
+    steps.each { |step| replay(step) }
+  end
+
+  def replay(step)
+    @bridge.public_send("handle_#{step}_project_grip", @dialog,
+                        JSON.generate({ 'requestId' => step.to_s, 'projectId' => PROJECT }))
+  end
+
+  def test_undo_and_redo_can_be_repeated
+    apply_style_then(:undo, :redo, :undo, :redo)
+
+    assert_equal([STYLE_GOLA, STYLE_JALADERA, STYLE_GOLA, STYLE_JALADERA, STYLE_GOLA],
+                 @service.writes.map { |write| write[2] })
+    assert pushed_payloads.last['canUndo']
+    refute pushed_payloads.last['canRedo']
+  end
+
+  def test_undo_survives_a_lost_connection_but_not_a_refusal
+    apply_style_then
+    error = Granete::SketchUpExtension::Connection::ProjectFurniture::Service::Error
+    [[nil, 1], [422, 0]].each do |status, kept|
+      @service.define_singleton_method(:put_project_grip_style) do |*_args, **_options|
+        raise error.new('sin conexión', status: status)
+      end
+      replay(:undo)
+      assert_equal 'error', pushed_payloads.last['status']
+      assert_equal kept, @bridge.project_grip_undo_stack[PROJECT].length, "status #{status.inspect}"
+    end
+  end
+
   # «Volver al del proyecto» rides the same furniture-override channel with a
   # null style — it converges exactly like an explicit pick.
   def test_clear_override_converges_the_model

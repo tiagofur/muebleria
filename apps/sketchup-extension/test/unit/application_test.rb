@@ -191,6 +191,7 @@ class ApplicationTest < Minitest::Test
       close_all_doors close_dialog component_viewport_move
       confirm_placement_instance
       connect_model connect_with_code create_project_furniture delete_selected_furniture dialog_ready
+      discard_inner_edits
       emit_initial_quote enroll
       get_catalog get_commercial_projection get_design_defaults get_design_inheritance
       get_hardware_groups

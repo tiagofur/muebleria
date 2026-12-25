@@ -185,7 +185,7 @@ class ProjectFurnitureTest < Minitest::Test
     # NativeLayout (#821): per-role board materials + photographic textures
     # when the choice maps to a catalog material, palette fallback otherwise —
     # the exact server semantics of the material-aware resolve boundary.
-    def resolved_native_layout(definition_id, parameters = {}, choices = {}, _design_id = nil)
+    def resolved_native_layout(definition_id, parameters = {}, choices = {}, *)
       @layout_resolves << { 'definition_id' => definition_id,
                             'parameters' => parameters.dup, 'choices' => choices.dup }
       LIB::LayoutContract.parse!(layout_body(choices))
@@ -879,6 +879,81 @@ class ProjectFurnitureTest < Minitest::Test
     assert_empty(@model.definitions.select { |d| d.name.start_with?('Granete · Parte ·') })
   end
 
+  # --- #1866: a drawn furniture is never lost ------------------------------
+
+  def place_and_confirm!
+    assert @placer.place(FI_1)['ok']
+    finalize_position!(@model, FI_1)
+    assert @placer.confirm_placement(FI_1)['ok']
+    put = @transport.requests_for('PUT', %r{/working-copy}).last
+    @transport.respond(:get, "/designs/#{DESIGN_ID}/working-copy", 200,
+                       working_copy_body(put['body']['items'].map(&:dup)))
+  end
+
+  def respond_put(status, body)
+    @transport.respond(:put, "/designs/#{DESIGN_ID}/working-copy", status, body)
+  end
+
+  def test_cancelling_never_erases_a_furniture_already_in_the_design
+    place_and_confirm!
+
+    result = @placer.cancel_placement(FI_1)
+
+    assert_equal [false, 'already_in_design'], result.values_at('ok', 'code')
+    assert_equal 1, top_level_furniture(@model).length
+  end
+
+  def test_a_refused_sync_keeps_a_furniture_already_in_the_design
+    place_and_confirm!
+    respond_put(400, { 'code' => 'BAD_REQUEST', 'message' => 'invalid' })
+
+    result = @placer.confirm_placement(FI_1)
+
+    assert_equal 'sync_failed', result['code']
+    assert_equal FI_1, result['instanceId']
+    assert_equal 1, top_level_furniture(@model).length
+  end
+
+  def test_a_transient_failure_keeps_the_new_placement_pending
+    [500, 401].each do |status|
+      assert @placer.place(FI_1)['ok']
+      respond_put(status, { 'message' => 'x' })
+
+      result = @placer.confirm_placement(FI_1)
+
+      refute result['ok']
+      assert_includes result['reason'], 'reintentar'
+      assert_equal 1, top_level_furniture(@model).length, "status #{status}"
+    end
+  end
+
+  def test_a_version_conflict_merges_once_over_the_fresh_design
+    assert @placer.place(FI_1)['ok']
+    attempts = 0
+    transport = @transport
+    accepted = transport.instance_variable_get(:@routes)[['PUT', "/designs/#{DESIGN_ID}/working-copy"]]
+    transport.define_singleton_method(:request) do |payload, authorization_header: nil|
+      if payload['method'].to_s.upcase == 'PUT' && (attempts += 1) == 1
+        next { 'status' => 409, 'body' => { 'code' => 'VERSION_CONFLICT', 'message' => 'x' } }
+      end
+
+      super(payload, authorization_header: authorization_header)
+    end
+    refute_nil accepted
+
+    assert @placer.confirm_placement(FI_1)['ok']
+    assert_equal 2, attempts
+  end
+
+  def test_a_lasting_version_conflict_keeps_the_furniture
+    assert @placer.place(FI_1)['ok']
+    respond_put(409, { 'code' => 'VERSION_CONFLICT', 'message' => 'x' })
+
+    refute @placer.confirm_placement(FI_1)['ok']
+    assert_equal 1, top_level_furniture(@model).length
+    assert_equal 2, @transport.requests_for('PUT', %r{/working-copy}).length
+  end
+
   def test_stale_base_fails_loud_without_any_write
     # §15: binding base R1 vs authoritative R2 → stale_base, nothing written
     # locally or remotely.
@@ -1251,6 +1326,24 @@ class ProjectFurnitureTest < Minitest::Test
     refute states.key?(FI_4), 'an inert terminal instance is outside the active reconciliation universe'
     assert_includes states.values, 'unknown'
     refute panel['clean']
+  end
+
+  # The synchronize button settles the copies: it must be enabled for them.
+  def test_pending_copies_count_as_local_changes
+    stub_project_furniture([instance_body(FI_1, 'quote')])
+    create_managed_root(FI_1)
+    create_managed_root(FI_1)
+    assert_equal 1, @placer.panel['dirty']
+
+    first, second = @model.entities.instances
+    @model.entities.erase_entities([second])
+    metadata = MS.new(@model).read(first)
+    metadata['identity']['duplicateStatus'] = 'unresolved'
+    MS.new(@model).write(first, metadata)
+    stub_working_copy(working_copy_body([wc_item(FI_1)]))
+    row = @placer.panel['items'].first
+    assert_equal ['present_synced', true], row.values_at('reconciliationState', 'copyPending')
+    assert_equal 1, @placer.panel['dirty']
   end
 
   def test_panel_distinct_error_states

@@ -396,10 +396,15 @@ module Granete
             end
             assert_context_current!(model, binding)
 
-            report(on_progress, 'syncing')
-            manifest = ManifestBuilder.build(model, binding, @metadata_store_factory.call(model),
+            metadata_store = @metadata_store_factory.call(model)
+            manifest = ManifestBuilder.build(model, binding, metadata_store,
                                              sketchup_version: host_sketchup_version,
                                              plugin_version: Granete::SketchUpExtension::EXTENSION_VERSION)
+            # #1864: before any write — the server would freeze another furniture.
+            inner_edits = InnerEditsGuard.failure(model, metadata_store, manifest, host)
+            return inner_edits if inner_edits
+
+            report(on_progress, 'syncing')
             sync_working_copy(binding, model, manifest)
             assert_context_current!(model, binding)
             # #1669 PS-6: the walls are read (never modified) before export; a
@@ -431,7 +436,10 @@ module Granete
                 idempotency_key: "pubfin:#{session.id}"
               )
 
-              assert_context_current!(model, binding)
+              # From here on the revision EXISTS: no answer may deny it. The
+              # base advancer writes the ACTIVE model, so it only runs there.
+              return published_elsewhere(revision) unless context_current?(model, binding)
+
               advance = advance_binding_base(revision)
               return advance unless advance['ok']
 
@@ -504,9 +512,14 @@ module Granete
               )['entity']
               next unless entity
 
+              # #1866: an edit still waiting for its sync is part of what is
+              # being published (#810 rule C), exactly like the panel sync.
+              metadata = ManifestBuilder.read_metadata(metadata_store, entity) || {}
               items = ProjectFurniture::WorkingCopyMerger.merge(
                 working, manifest_item['furnitureInstanceId'], entity,
-                locator: manifest_item['technicalClientLocator']
+                intent: metadata['intent'].is_a?(Hash) ? metadata['intent'] : {},
+                locator: manifest_item['technicalClientLocator'],
+                authoring_dirty: metadata['authoringDirty'] == true
               )
               working = ProjectFurniture::Contract::WorkingCopy.new(
                 design_id: working.design_id, project_id: working.project_id,
@@ -519,6 +532,12 @@ module Granete
               service: @working_copy_service, working: base_working,
               items: items, base_revision_id: binding.base_revision_id
             )
+          end
+
+          def published_elsewhere(revision)
+            failure('base_advance_failed',
+                    "la revisión R#{revision.revision_number} se publicó pero cambiaste de modelo; volvé a ese " \
+                    'archivo y usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
           end
 
           def upload_and_verify(model, binding, session, artifacts)
@@ -543,11 +562,7 @@ module Granete
           # trusts a client-side guess).
           def advance_binding_base(revision)
             result = @base_advancer.call
-            unless result['ok']
-              return failure('base_advance_failed',
-                             'la revisión se publicó pero el modelo no pudo actualizar su base; ' \
-                             'usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
-            end
+            return base_not_advanced unless result['ok']
 
             status = result['status'] || {}
             authoritative = status['authoritativeBaseRevisionId']
@@ -555,6 +570,16 @@ module Granete
 
             failure('base_advance_failed',
                     'la base autoritativa del servidor no coincide con la revisión publicada')
+          rescue StandardError => e
+            # The revision exists: a failure here is never a failed publish.
+            @logger.error('design_publish_base_advance_failed', error: e)
+            base_not_advanced
+          end
+
+          def base_not_advanced
+            failure('base_advance_failed',
+                    'la revisión se publicó pero el modelo no pudo actualizar su base; ' \
+                    'usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
           end
 
           # The walls' content fingerprint joins the key: changed walls never

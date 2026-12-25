@@ -469,6 +469,12 @@ func (s *Server) HandleProjectDesigns(w http.ResponseWriter, r *http.Request) {
 		}
 		designs, err := s.Store.ListDesignsByProject(r.Context(), projectID)
 		if err != nil {
+			if errors.Is(err, domain.ErrDesignNotFound) {
+				// The store answers it for a project that is gone or belongs to
+				// another organization.
+				respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "El proyecto no existe", nil)
+				return
+			}
 			respondWithInternalError(w, err, "list designs")
 			return
 		}

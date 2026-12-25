@@ -481,7 +481,7 @@ class DialogControllerTest < Minitest::Test
   end
 
   class StructuredFailingCatalog < Granete::SketchUpExtension::Library::StaticCatalogProvider
-    def resolved_native_layout(_definition_id, _parameters = {}, _choices = {}, _design_id = nil)
+    def resolved_native_layout(_definition_id, _parameters = {}, _choices = {}, *)
       raise StructuredIssueError
     end
   end
@@ -1113,6 +1113,41 @@ class DialogControllerTest < Minitest::Test
     dialog.callbacks.fetch('delete_selected_furniture').call(nil, JSON.generate({}))
 
     assert_includes @model.active_entities.groups, group
+  end
+
+  def test_synchronize_settles_pending_copies_first
+    order = []
+    resolver = Object.new
+    resolver.define_singleton_method(:rescan_and_resolve) { |_model| order << :copies }
+    synchronizer = Object.new
+    synchronizer.define_singleton_method(:synchronize_design) do |auto:|
+      order << [:sync, auto]
+      { 'ok' => false, 'code' => 'x', 'reason' => 'x' }
+    end
+    @controller.instance_variable_set(:@duplicate_resolver, resolver)
+    @controller.instance_variable_set(:@design_sync_synchronizer, synchronizer)
+
+    @controller.show.callbacks.fetch('synchronize_design').call(nil, JSON.generate({ 'isAuto' => false }))
+
+    assert_equal [:copies, [:sync, false]], order
+  end
+
+  def test_failed_delete_reverts_and_tells_the_real_reason
+    group = @model.active_entities.add_group
+    @store.write(group, {
+                   'namespace' => 'com.granete.sketchup_extension', 'metadataVersion' => 1,
+                   'kind' => 'furnitureInstance', 'identity' => { 'instanceRef' => 'inst-del-fail' }
+                 })
+    aborted = 0
+    @model.define_singleton_method(:abort_operation) { aborted += 1 }
+    @model.active_entities.define_singleton_method(:erase_entities) { |_| raise 'entidad bloqueada' }
+
+    dialog = @controller.show
+    dialog.callbacks.fetch('delete_selected_furniture').call(nil, JSON.generate({ 'instanceId' => 'inst-del-fail' }))
+
+    script = dialog.executed_scripts.find { |s| s.include?('onDeleteResult') }
+    assert_includes script, 'entidad bloqueada'
+    assert_equal 1, aborted
   end
 
   def test_successful_local_delete_refreshes_host_reconciliation_panel

@@ -381,6 +381,82 @@ class DuplicateResolverTest < Minitest::Test
   end
 
   # Proof 10: Ambiguous duplicate without locator evidence marks both unresolved
+  # --- copies made offline -------------------------------------------------
+
+  def seed_original!(entity)
+    @service.working_copy.items << PF::Contract::WorkingItem.new(
+      furniture_instance_id: FI_1, furniture_definition_id: DEFINITION_ID, parameters: { 'ancho' => 600 },
+      material_choices: { 'FRENTE' => 'mat-oak' }, material_choice_modes: { 'FRENTE' => 'design' },
+      grip_run_breaks: %w[left],
+      transform: { 'translation_mm' => [0.0, 0.0, 0.0], 'rotation_deg' => [0.0, 0.0, 0.0] },
+      technical_client_locator: PF::ManagedFurniture.persistent_locator(entity)
+    )
+  end
+
+  # The server refuses a write that carries an old version, like the real one.
+  def enforce_versions!
+    @service.define_singleton_method(:update_working_copy) do |design_id, expected_working_version:, **options|
+      unless expected_working_version == @working_copy.updated_at
+        raise PF::Service::Error.new(:conflict, 'x', status: 409, api_code: 'VERSION_CONFLICT')
+      end
+
+      super(design_id, expected_working_version: expected_working_version, **options)
+      @working_copy.updated_at = "v#{@working_copy.items.length}"
+      @working_copy
+    end
+  end
+
+  def test_several_copies_resolve_in_one_pass
+    original = create_managed_instance(furniture_instance_id: FI_1)
+    2.times { create_managed_instance(furniture_instance_id: FI_1) }
+    seed_original!(original)
+    enforce_versions!
+
+    assert_equal 2, @resolver.rescan_and_resolve(@model)['resolved']
+    assert_equal [FI_1, FI_2, FI_3], @service.working_copy.items.map(&:furniture_instance_id)
+    assert_empty @resolver.find_unsynced_entities(@model)
+  end
+
+  def test_an_offline_copy_never_leaves_the_original_blocked
+    original = create_managed_instance(furniture_instance_id: FI_1)
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_original!(original)
+    online = @model_binding_service
+    offline = Object.new
+    def offline.validate(*, **) = raise(MB::Service::Error.new(:unreachable, 'sin red'))
+    @resolver.instance_variable_set(:@model_binding_service, offline)
+    refute @resolver.rescan_and_resolve(@model)['ok']
+    assert_equal 2, @resolver.find_unresolved_entities(@model).length
+
+    @resolver.instance_variable_set(:@model_binding_service, online)
+    assert_equal 1, @resolver.rescan_and_resolve(@model)['resolved']
+    assert_empty @resolver.find_unresolved_entities(@model)
+    assert @resolver.validate_model(@model)['valid']
+  end
+
+  def test_deleting_the_extra_copy_unblocks_the_one_left
+    create_managed_instance(furniture_instance_id: FI_1)
+    copy = create_managed_instance(furniture_instance_id: FI_1)
+    @resolver.rescan_and_resolve(@model) # ambiguous: nobody is recorded as the original
+    @model.entities.erase_entities([copy])
+
+    @resolver.rescan_and_resolve(@model)
+
+    assert @resolver.validate_model(@model)['valid']
+    assert_empty @service.duplicate_calls
+  end
+
+  def test_the_copy_keeps_finish_lineage_and_gola_cuts
+    original = create_managed_instance(furniture_instance_id: FI_1)
+    copy = create_managed_instance(furniture_instance_id: FI_1)
+    seed_original!(original)
+
+    assert @resolver.resolve_observed_addition(@model, copy)['ok']
+    item = @service.working_copy.items.last
+    assert_equal({ 'FRENTE' => 'design' }, item.material_choice_modes)
+    assert_equal %w[left], item.grip_run_breaks
+  end
+
   def test_ambiguous_duplicate_without_locator_evidence_marks_unresolved
     inst1 = create_managed_instance(furniture_instance_id: FI_1)
     inst2 = create_managed_instance(furniture_instance_id: FI_1)

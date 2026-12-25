@@ -133,7 +133,8 @@ module Granete
             },
             context_valid: -> { update_context_valid?(entity, target) },
             apply: lambda { |result, host_context|
-              apply_update_result(host_context, entity, definition, params, choices, result)
+              apply_update_result(host_context, entity, definition, params, choices, result,
+                                  authoring_edits: base_ids[:edits])
             },
             restore_selection: lambda { |result|
               restore_component_selection(result, target, mutation_name, base_ids,
@@ -146,43 +147,56 @@ module Granete
         def resolve_component_mutation(entity, definition, params, choices, target,
                                        ctx:, mutation:, payload:, new_component_id:,
                                        base_ids:)
-          base_layout = resolve_layout_for(definition, params, choices)
-          raise Library::AuthoringResolveError, 'No se pudo resolver el layout del mueble' if base_layout.nil?
+          furniture = furniture_authoring_target(entity, definition, params, choices)
+          base = furniture_authoring.base(furniture)
+          raise Library::AuthoringResolveError, 'No se pudo resolver el layout del mueble' if base.nil?
 
-          base_ids[:ids] = base_layout.boards.map(&:component_instance_id)
-          board = base_layout.boards.find do |b|
-            b.component_instance_id == target['componentInstanceId']
-          end
+          # The furniture as it stands: the fresh definition plus everything
+          # already edited in it (#1861).
+          current = Library::AuthoringEdits.compose(base, furniture.edits, definition)
+          base_ids[:ids] = current.components.map { |component| component['componentInstanceId'] }
+          board = occurrence_board(base, current, target['componentInstanceId'])
           guard_against_non_authorable_component!(board, target['componentInstanceId'])
           base_ids[:target_def] = board.component_definition_id
 
-          components = component_occurrence_intents(base_layout, board, mutation, payload,
-                                                    new_component_id)
-          synced_params = component_quantity_parameters(definition, params, board, components,
-                                                        mutation)
+          translation = mutation == 'remove_component' ? nil : requested_translation(payload)
+          edits = Library::AuthoringEdits.with_component_mutation(
+            base, furniture.edits, definition, target['componentInstanceId'], mutation, translation,
+            new_component_id
+          )
+          composition = Library::AuthoringEdits.compose(base, edits, definition, reconcile: false)
           # Relationship topology is Granete's: EVERY mutation echoes the
           # last ACCEPTED set verbatim — including removals, whose stale
           # anchors the server prunes authoritatively. Ruby never filters
           # relationships and never decides dependencies.
-          relationships = persisted_furniture_relationships(entity)
-          hardware_placements = build_hardware_authoring_intents(base_layout, nil, nil, nil)
-          furniture_req = build_hardware_mutation_request(
-            definition, synced_params, choices, base_layout, hardware_placements, relationships,
-            components: components
+          result = submit_furniture_composition(
+            furniture, composition, ctx,
+            parameters: component_quantity_parameters(definition, params, board, composition.components, mutation)
           )
-
-          req_payload = Library::AuthoringResolveRequest.build_request(
-            message_id: ctx[:message_id] || "msg-#{SecureRandom.hex(4)}",
-            idempotency_key: ctx[:idempotency_key] || "idemp-#{SecureRandom.hex(4)}",
-            furniture: furniture_req
-          )
-
-          result = @catalog_provider.resolve_authoring(req_payload) if @catalog_provider.respond_to?(:resolve_authoring)
-          if result.nil?
-            raise Library::AuthoringResolveError, 'No se pudo resolver la autoría en el servidor autoritativo'
-          end
-
+          base_ids[:edits] = accepted_component_edits(edits, result, base_ids, new_component_id)
           result
+        end
+
+        # The reusable part behind an occurrence, whether the definition
+        # placed it or the designer added it.
+        def occurrence_board(base, current, component_id)
+          component = current.components.find { |entry| entry['componentInstanceId'] == component_id }
+          return nil if component.nil?
+
+          base.boards.find { |board| board.component_definition_id == component['componentDefinitionId'] }
+        end
+
+        # The server may settle another identity for the proposed occurrence:
+        # the furniture remembers the accepted one.
+        def accepted_component_edits(edits, result, base_ids, draft_id)
+          accepted = snapshot_components(result).select do |component|
+            component['componentDefinitionId'] == base_ids[:target_def]
+          end
+          ids = accepted.map { |component| component['componentInstanceId'] }
+          added = ids - base_ids[:ids]
+          return edits if ids.include?(draft_id) || added.length != 1
+
+          Library::AuthoringEdits.rename_occurrence(edits, draft_id, added.first)
         end
 
         # Fail-closed authoring boundary: only occurrences carrying the
@@ -216,49 +230,11 @@ module Granete
           Library::AuthoringResolveError.new(message, issues: [issue])
         end
 
-        # Occurrence snapshot echo with the semantic edit applied: every
-        # occurrence keeps its CURRENT authoritative assembly translation so
-        # a previously moved occurrence never resets to the default pose, a
-        # move overrides the target's transform with the requested position,
-        # add/duplicate append the proposed occurrence and remove drops the
-        # target. The server plans the result and owns every consequence.
-        def component_occurrence_intents(base_layout, board, mutation, payload, new_component_id)
-          intents = base_layout.boards.map do |b|
-            intent = {
-              'componentInstanceId' => b.component_instance_id,
-              'componentDefinitionId' => b.component_definition_id
-            }
-            if b.component_instance_id == board.component_instance_id &&
-               mutation == 'move_component'
-              intent['transform'] = requested_transform(payload)
-            elsif b.translation
-              # #414: the authoritative POSE is localTransform.translationMm
-              # (board.translation); the AABB is preview convenience and is
-              # never echoed as authoring truth.
-              intent['transform'] = { 'frame' => 'assembly', 'translationMm' => b.translation.map(&:to_f) }
-            end
-            intent
-          end
-
-          case mutation
-          when 'remove_component'
-            intents.reject { |intent| intent['componentInstanceId'] == board.component_instance_id }
-          when 'add_component', 'duplicate_component'
-            intents + [{
-              'componentInstanceId' => new_component_id,
-              'componentDefinitionId' => board.component_definition_id,
-              'transform' => requested_transform(payload)
-            }]
-          else
-            intents
-          end
-        end
-
         # Transport shape only: three finite numeric millimetres. Whether the
         # requested POSITION is allowed (envelope, clearances, interference,
         # relationship limits) is Granete's decision — the resolve rejects
         # with TRANSFORM_INVALID and the allowed range.
-        def requested_transform(payload)
+        def requested_translation(payload)
           raw = payload['translationMm']
           unless raw.is_a?(Array) && raw.length == 3 &&
                  raw.all? { |value| value.is_a?(Numeric) && value.to_f.finite? }
@@ -269,7 +245,7 @@ module Granete
             )
           end
 
-          { 'frame' => 'assembly', 'translationMm' => raw.map(&:to_f) }
+          raw.map(&:to_f)
         end
 
         # Keeps the occurrence snapshot consistent with every evaluated

@@ -273,3 +273,79 @@ func TestValidateJobCostingTransition(t *testing.T) {
 		t.Error("a void without author must be rejected")
 	}
 }
+
+// TestCostsParity1852_JobCosting: unrated hours and unpriced materials are
+// unknown, never a known cost (contracts/costsParity1852.contract.json; TS
+// mirror packages/domain/src/costsParity1852.contract.test.ts).
+func TestCostsParity1852_JobCosting(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "costsParity1852.contract.json"))
+	if err != nil {
+		t.Fatalf("read fixture: %v", err)
+	}
+	var fixture struct {
+		JobCosting []struct {
+			Name             string  `json:"name"`
+			LaborRatePerHour float64 `json:"laborRatePerHour"`
+			Entries          []struct {
+				Minutes     float64 `json:"minutes"`
+				RatePerHour float64 `json:"ratePerHour"`
+				Removed     bool    `json:"removed"`
+			} `json:"entries"`
+			ReworkMinutes     float64  `json:"reworkMinutes"`
+			ExpectedLaborCost *float64 `json:"expectedLaborCost"`
+		} `json:"jobCosting"`
+		MaterialTruth []struct {
+			Name   string `json:"name"`
+			Inputs []struct {
+				MaterialID string   `json:"materialId"`
+				Quantity   float64  `json:"quantity"`
+				POUnitCost *float64 `json:"poUnitCost"`
+			} `json:"inputs"`
+			ExpectedTruth string `json:"expectedTruth"`
+		} `json:"materialTruth"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatalf("decode fixture: %v", err)
+	}
+	if len(fixture.JobCosting) == 0 || len(fixture.MaterialTruth) == 0 {
+		t.Fatal("empty fixture")
+	}
+	removedAt := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
+	for _, c := range fixture.JobCosting {
+		t.Run(c.Name, func(t *testing.T) {
+			input := JobCostSummaryInput{LaborRatePerHour: c.LaborRatePerHour, Rework: &ReworkCostInput{LaborMinutes: c.ReworkMinutes}}
+			for _, e := range c.Entries {
+				entry := TimeEntry{Category: TimeCategoryCut, Minutes: e.Minutes, RatePerHour: e.RatePerHour}
+				if e.Removed {
+					entry.RemovedAt = &removedAt
+				}
+				input.TimeEntries = append(input.TimeEntries, entry)
+			}
+			got := ComputeJobCostSummary(input)
+			if c.ExpectedLaborCost == nil {
+				if got.ActualLaborCost != nil || got.ActualDirectCost != nil {
+					t.Fatalf("labor/direct = %v/%v, want unknown", got.ActualLaborCost, got.ActualDirectCost)
+				}
+				return
+			}
+			if got.ActualLaborCost == nil || *got.ActualLaborCost != *c.ExpectedLaborCost {
+				t.Fatalf("labor = %v, want %v", got.ActualLaborCost, *c.ExpectedLaborCost)
+			}
+		})
+	}
+	for _, c := range fixture.MaterialTruth {
+		t.Run(c.Name, func(t *testing.T) {
+			var inputs []MaterialConsumptionInput
+			for _, in := range c.Inputs {
+				inputs = append(inputs, MaterialConsumptionInput{MaterialID: in.MaterialID, Quantity: in.Quantity, POUnitCost: in.POUnitCost})
+			}
+			material := ValueMaterialConsumptions(inputs)
+			if string(material.Truth) != c.ExpectedTruth {
+				t.Errorf("truth = %s, want %s", material.Truth, c.ExpectedTruth)
+			}
+			if got := ComputeJobCostSummary(JobCostSummaryInput{Material: &material}); string(got.ActualMaterialTruth) != c.ExpectedTruth {
+				t.Errorf("summary truth = %s, want %s", got.ActualMaterialTruth, c.ExpectedTruth)
+			}
+		})
+	}
+}

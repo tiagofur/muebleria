@@ -60,6 +60,10 @@ type ResolvedHardwareLine struct {
 type ResolvedBom struct {
 	BoardParts    []ResolvedBoardPart    `json:"board_parts"`
 	HardwareLines []ResolvedHardwareLine `json:"hardware_lines"`
+	// Notices (#1852) are the visible warnings of the resolve that no hardware
+	// line can carry — today, a bay where no variant of the recipe fits.
+	// Mirrors TS ResolvedBom.notices.
+	Notices []string `json:"notices,omitempty"`
 }
 
 // ProductionCutRow is a flat Optimizer cut-list row (columns A–J).

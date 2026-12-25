@@ -37,7 +37,9 @@ module Granete
         connection/commercial_entry
         connection/duplicate_resolver
         model/room_walls
+        model/room_wall_placement
         model/room_wall_openings
+        connection/inner_edits_guard
         connection/design_publish
         connection/position_sync_coordinator
         assets/mount_frame
@@ -46,6 +48,8 @@ module Granete
         library/catalog_provider
         library/layout_contract
         library/authoring_resolve_contract
+        library/authoring_edits
+        library/furniture_authoring
         library/library_store
         library/manifest_hash
         library/library_synchronizer
@@ -78,6 +82,7 @@ module Granete
         overlay/entity_locator
         overlay/provenance_navigation
         overlay/issue_navigation
+        tools/screen_label
         overlay/inspection_tool
         overlay/manager
         assets/asset_resolver
@@ -133,6 +138,7 @@ module Granete
         ui/bridges/design_inheritance_bridge
         ui/bridges/design_hardware_groups_bridge
         ui/bridges/design_workflow_bridge
+        ui/bridges/inner_edits_bridge
         ui/bridges/project_furniture_bridge
         ui/bridges/host_mutation_bridge
         ui/bridges/layout_resolve_bridge

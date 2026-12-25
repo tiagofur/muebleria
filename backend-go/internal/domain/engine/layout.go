@@ -682,7 +682,7 @@ func resolveLayoutAssemblies(module domain.Module, catalog domain.Catalog, dims 
 	parentDims := formulaDims{
 		W: dims.WidthMm, H: dims.HeightMm, D: dims.DepthMm,
 		PW: dims.WidthMm, PH: dims.HeightMm, PD: dims.DepthMm,
-		T: 18, B: baseClearance,
+		T: envelopeThicknessMm(module.StructureID, optionChoices, catalog), B: baseClearance,
 	}
 	// #1453 F1: member offset formulas see HW/HH/HD from the catalog — built
 	// once for every agregado instance of this layout.
@@ -722,30 +722,7 @@ func resolveLayoutAssemblies(module domain.Module, catalog domain.Catalog, dims 
 		// altura Blum MERIVOBOX N/M/K/E distinta por bahía), así que la
 		// selección y el sync se hacen POR UNIDAD dentro del loop de abajo.
 
-		spaceW, spaceH, spaceD := float64(dims.WidthMm), float64(dims.HeightMm), float64(dims.DepthMm)
-		if agrInst.Dimensions != nil {
-			if agrInst.Dimensions.WidthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-					spaceW = float64(v)
-				}
-			} else if baseAgr.WidthMm > 0 {
-				spaceW = float64(baseAgr.WidthMm)
-			}
-			if agrInst.Dimensions.HeightFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-					spaceH = float64(v)
-				}
-			} else if baseAgr.HeightMm > 0 {
-				spaceH = float64(baseAgr.HeightMm)
-			}
-			if agrInst.Dimensions.DepthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-					spaceD = float64(v)
-				}
-			} else if baseAgr.DepthMm > 0 {
-				spaceD = float64(baseAgr.DepthMm)
-			}
-		}
+		spaceW, spaceH, spaceD := agregadoSubspaceBox(agrInst, baseAgr, parentDims)
 
 		spaceX, spaceY, spaceZ := 0.0, 0.0, 0.0
 		if agrInst.Position != nil {
@@ -1445,7 +1422,7 @@ func resolveLayoutBoards(module domain.Module, catalog domain.Catalog, dims Layo
 			seenInstanceIDs[identityKey] = true
 			instanceTag = fmt.Sprintf("instance-%s-", instanceID)
 		}
-		agrBoards, err := expandLayoutAgregado(agrInst, catalog, dims, b, baseMode, optionChoices, opts, instanceTag)
+		agrBoards, err := expandLayoutAgregado(agrInst, catalog, dims, b, baseMode, optionChoices, opts, instanceTag, envelopeThicknessMm(module.StructureID, optionChoices, catalog))
 		if err != nil {
 			return nil, err
 		}
@@ -1723,14 +1700,14 @@ func expandLayoutInstances(
 				if err != nil {
 					return nil, fmt.Errorf("component %s lengthRule: %w", comp.Code, err)
 				}
-				lengthMm = v
+				lengthMm = math.Round(v)
 			}
 			if inst.Overrides.WidthRule != nil {
 				v, err := EvaluateDimensionRule(*inst.Overrides.WidthRule, ruleCtx.params, ruleCtx.selected)
 				if err != nil {
 					return nil, fmt.Errorf("component %s widthRule: %w", comp.Code, err)
 				}
-				widthMm = v
+				widthMm = math.Round(v)
 			}
 		}
 
@@ -1885,7 +1862,7 @@ func pickRotation(compValue int, inst domain.ComponentInstance, placement string
 // thickness into its children (#402). instanceTag disambiguates sibling
 // instances of the SAME agregado in one module (empty for the single-instance
 // historical prefix).
-func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.Catalog, dims LayoutDims, baseClearance int, baseMode string, optionChoices map[string]string, opts resolveOptions, instanceTag string) ([]layoutBoard, error) {
+func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.Catalog, dims LayoutDims, baseClearance int, baseMode string, optionChoices map[string]string, opts resolveOptions, instanceTag string, envelopeT int) ([]layoutBoard, error) {
 	effectiveID := ResolveEffectiveAgregadoID(agrInst, optionChoices)
 	if effectiveID == "" {
 		return nil, fmt.Errorf("agregado role %q has no selection and instance has no fallback agregadoId", agrInst.OptionRole)
@@ -1895,53 +1872,17 @@ func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.
 		return nil, fmt.Errorf("agregado not found: %s", effectiveID)
 	}
 
-	// T here is the sub-space box's own context, not a board piece: the
-	// agregado box has no material binding of its own, so the 18 mm fallback is
-	// the explicit legacy fallback the contract allows (TS resolveComposedModule
-	// keeps the same parentDims T: 18). Piece-level T is resolved per inner
-	// component inside expandLayoutInstances.
+	// T here is the sub-space box's own context, not a board piece: the box has
+	// no material binding of its own, so it reads the furniture body's effective
+	// thickness (envelopeThicknessMm, #1852 — same as TS resolveComposedModule).
+	// Piece-level T is resolved per inner component inside expandLayoutInstances.
 	parentDims := formulaDims{
 		W: dims.WidthMm, H: dims.HeightMm, D: dims.DepthMm,
 		PW: dims.WidthMm, PH: dims.HeightMm, PD: dims.DepthMm,
-		T: 18, B: baseClearance,
+		T: envelopeT, B: baseClearance,
 	}
 
-	spaceW := float64(dims.WidthMm)
-	spaceH := float64(dims.HeightMm)
-	spaceD := float64(dims.DepthMm)
-	if agrInst.Dimensions != nil {
-		if agrInst.Dimensions.WidthFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-				spaceW = float64(v)
-			}
-		} else if agr.WidthMm > 0 {
-			spaceW = float64(agr.WidthMm)
-		}
-		if agrInst.Dimensions.HeightFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-				spaceH = float64(v)
-			}
-		} else if agr.HeightMm > 0 {
-			spaceH = float64(agr.HeightMm)
-		}
-		if agrInst.Dimensions.DepthFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-				spaceD = float64(v)
-			}
-		} else if agr.DepthMm > 0 {
-			spaceD = float64(agr.DepthMm)
-		}
-	} else {
-		if agr.WidthMm > 0 {
-			spaceW = float64(agr.WidthMm)
-		}
-		if agr.HeightMm > 0 {
-			spaceH = float64(agr.HeightMm)
-		}
-		if agr.DepthMm > 0 {
-			spaceD = float64(agr.DepthMm)
-		}
-	}
+	spaceW, spaceH, spaceD := agregadoSubspaceBox(agrInst, agr, parentDims)
 
 	spaceX, spaceY, spaceZ := 0.0, 0.0, 0.0
 	if agrInst.Position != nil {

@@ -36,6 +36,7 @@ module Granete
         LINE_WIDTH = 2
         AXIS_LINE_WIDTH = 3
         LABEL_SIZE = 13
+        LABEL_LIFT_PX = 18
 
         STATUS_TEXTS = {
           pick_a: 'Preparar montaje: Hacé clic para fijar el origen o punto A de montaje.',
@@ -404,8 +405,8 @@ module Granete
           view.draw_points([point_marker], 8, 2, color_for(view, rgb)) if view.respond_to?(:draw_points)
           return unless view.respond_to?(:draw_text)
 
-          label_pt = ::Geom::Point3d.new(point_marker.x, point_marker.y, point_marker.z + (6.0 / MM_PER_INCH))
-          view.draw_text(label_pt, label, size: LABEL_SIZE, color: color_for(view, rgb), bold: true)
+          view.draw_text(ScreenLabel.point(view, point_marker, lift: LABEL_LIFT_PX), label,
+                         size: LABEL_SIZE, color: color_for(view, rgb), bold: true)
         end
 
         def draw_mount_frame_gizmo(view)
@@ -434,7 +435,8 @@ module Granete
           return unless view.respond_to?(:draw_text)
 
           label_pt = axis_endpoint(tip, vec, 4.0)
-          view.draw_text(label_pt, axis[:name], size: LABEL_SIZE, color: color_for(view, axis[:color]), bold: true)
+          view.draw_text(ScreenLabel.point(view, label_pt), axis[:name],
+                         size: LABEL_SIZE, color: color_for(view, axis[:color]), bold: true)
         end
 
         def axis_endpoint(start_pt, vec, length_mm)

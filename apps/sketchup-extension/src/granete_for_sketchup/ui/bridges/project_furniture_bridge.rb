@@ -57,6 +57,9 @@ module Granete
         # explicit sync (user's conscious decision) — never silently.
         def handle_synchronize_design(dialog, payload_json = nil)
           payload = payload_json.is_a?(String) && !payload_json.strip.empty? ? JSON.parse(payload_json) : {}
+          # Copies made offline (or in another session) get their own identity
+          # first; a synchronize with shared identities is refused.
+          duplicate_resolver&.rescan_and_resolve(active_model)
           result = design_sync_synchronizer.synchronize_design(auto: payload['isAuto'] == true)
           execute_bridge(dialog, 'onSynchronizeDesignResult', result)
           if result['ok']

@@ -236,7 +236,7 @@ func roundHardwarePurchaseQuantity(quantity float64, packageSize *float64) (purc
 }
 
 // collectUsedUnitPrices gathers unit prices for materials/edges/hardware in the BOM.
-func collectUsedUnitPrices(project domain.Project, catalog domain.Catalog) (
+func collectUsedUnitPrices(project domain.Project, catalog domain.Catalog, profileDemandPerItem [][]HardwareProfileDemandLine) (
 	materialCostPerM2 map[string]float64,
 	edgeCostPerMl map[string]float64,
 	hardwareCostPerUnit map[string]float64,
@@ -251,20 +251,12 @@ func collectUsedUnitPrices(project domain.Project, catalog domain.Catalog) (
 		return nil, nil, nil, err
 	}
 
-	for _, item := range project.Items {
+	for i, item := range project.Items {
 		module, ok := findModule(catalog, item.ModuleID)
 		if !ok {
 			continue
 		}
-		bom, resolveErr := ResolveBomWithContext(
-			module,
-			choicesForItem(project, item),
-			catalog,
-			resolveBaseContextForItem(layoutBase, project, item, &catalog),
-			item.MeasurePresetID,
-			item.StructureRevisionPin,
-			item.CustomDims,
-		)
+		bom, resolveErr := resolveProjectItemBom(project, item, module, catalog, layoutBase)
 		if resolveErr != nil {
 			return nil, nil, nil, resolveErr
 		}
@@ -283,15 +275,26 @@ func collectUsedUnitPrices(project domain.Project, catalog domain.Catalog) (
 				hardwareCostPerUnit[hw.ID] = hw.CostPerUnit
 			}
 		}
+		if i < len(profileDemandPerItem) {
+			for _, line := range profileDemandPerItem[i] {
+				if hw, ok := findHardware(catalog, line.HardwareID); ok {
+					hardwareCostPerUnit[hw.ID] = hw.CostPerUnit
+				}
+			}
+		}
 	}
 	return materialCostPerM2, edgeCostPerMl, hardwareCostPerUnit, nil
 }
 
 // CaptureQuoteSnapshot freezes live breakdown + unit prices used (PRD §7.4).
 // Always uses live catalog prices — never reads an existing snapshot.
+// profileDemandPerItem (#1852) is the SAME governed demand the live estimate
+// prices (DeriveLiveProfileDemand); without it the frozen price would be lower
+// than the one the user saw.
 func CaptureQuoteSnapshot(
 	project domain.Project,
 	catalog domain.Catalog,
+	profileDemandPerItem [][]HardwareProfileDemandLine,
 	capturedAt time.Time,
 ) (domain.QuotePriceSnapshot, error) {
 	// Force live calc: ignore any existing snapshot by using a draft-like path.
@@ -299,11 +302,11 @@ func CaptureQuoteSnapshot(
 	live.PriceSnapshot = nil
 	live.Status = domain.StatusDraft
 
-	breakdown, err := CalcProjectBreakdown(live, catalog)
+	breakdown, err := CalcProjectBreakdownWithProfileDemand(live, catalog, profileDemandPerItem)
 	if err != nil {
 		return domain.QuotePriceSnapshot{}, err
 	}
-	mat, edge, hw, err := collectUsedUnitPrices(project, catalog)
+	mat, edge, hw, err := collectUsedUnitPrices(project, catalog, profileDemandPerItem)
 	if err != nil {
 		return domain.QuotePriceSnapshot{}, err
 	}
@@ -332,6 +335,7 @@ func TransitionProjectStatus(
 	project domain.Project,
 	newStatus domain.ProjectStatus,
 	catalog domain.Catalog,
+	profileDemandPerItem [][]HardwareProfileDemandLine,
 	capturedAt time.Time,
 ) (domain.Project, error) {
 	wasClosed := IsProjectClosed(project.Status)
@@ -340,7 +344,7 @@ func TransitionProjectStatus(
 	out := project
 
 	if !wasClosed && willClose {
-		snap, err := CaptureQuoteSnapshot(project, catalog, capturedAt)
+		snap, err := CaptureQuoteSnapshot(project, catalog, profileDemandPerItem, capturedAt)
 		if err != nil {
 			return domain.Project{}, err
 		}
@@ -363,7 +367,7 @@ func TransitionProjectStatus(
 	if wasClosed && willClose {
 		out.Status = newStatus
 		if project.PriceSnapshot == nil {
-			snap, err := CaptureQuoteSnapshot(project, catalog, capturedAt)
+			snap, err := CaptureQuoteSnapshot(project, catalog, profileDemandPerItem, capturedAt)
 			if err != nil {
 				return domain.Project{}, err
 			}

@@ -23,7 +23,7 @@
  */
 
 import { computeProductionTotals } from './productionTotals';
-import { estimateBoardSheets } from './boardSheetEstimate';
+import { estimateBoardSheets, hasSheetCount, missingSheetFormatMessage } from './boardSheetEstimate';
 import { generateCutRows } from './engine/cut';
 import { generateHardwareList, generateProjectMaterialSummary } from './engine/labels';
 import { ValidationError } from './errors';
@@ -136,17 +136,28 @@ export function requirementLinesFromContext(
     }
   }
   const summary = generateProjectMaterialSummary(context, catalog);
-  for (const sheet of estimateBoardSheets(summary.materials, catalogMaterials)) {
-    if (sheet.estimatedSheets > 0) {
-      lines.push({ kind: 'tableros', materialId: sheet.materialId, quantity: sheet.estimatedSheets });
-    }
+  const sheets = estimateBoardSheets(summary.materials, catalogMaterials);
+  // #1852: a material that cannot be counted blocks the derivation by name.
+  // Skipping it would leave the shop without boards nobody asked for. Go's
+  // RequirementLinesFromResolvedBOMs fails closed on the same inputs.
+  const unknown = sheets.filter((sheet) => !hasSheetCount(sheet));
+  if (unknown.length > 0) {
+    throw new ValidationError(missingSheetFormatMessage(unknown), { field: 'materials' });
+  }
+  for (const sheet of sheets.filter(hasSheetCount)) {
+    lines.push({ kind: 'tableros', materialId: sheet.materialId, quantity: sheet.estimatedSheets });
   }
   const totals = computeProductionTotals(generateCutRows(context, catalog));
   for (const edge of totals.edges) {
+    if (!(edge.ml > 0)) continue;
     const id = edgeIdByCode[edge.edgeBandCode ?? edge.key];
-    if (id && edge.ml > 0) {
-      lines.push({ kind: 'cintillas', materialId: id, quantity: edge.ml });
+    if (!id) {
+      throw new ValidationError(
+        `No se puede pedir la cintilla ${edge.edgeBandCode ?? edge.key}: no está en el catálogo.`,
+        { field: 'edges' },
+      );
     }
+    lines.push({ kind: 'cintillas', materialId: id, quantity: edge.ml });
   }
   return lines;
 }
