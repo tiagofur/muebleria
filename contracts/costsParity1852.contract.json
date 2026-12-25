@@ -1,0 +1,76 @@
+{
+  "description": "#1852 — reglas de costo y medidas que la web (packages/domain) y el servidor (backend-go/internal/domain) resuelven igual. Una divergencia rompe CI en algún lado: actualizar fixture + ambas implementaciones juntas. 'jobCosting' fija cuándo un costo es conocido; 'catalog'+'cases' fijan piezas, herrajes, avisos y precio de un mueble compuesto; 'formulas' fija el evaluador.",
+  "jobCosting": [
+    { "name": "todas las horas con tarifa", "laborRatePerHour": 500, "entries": [{ "minutes": 120, "ratePerHour": 500 }], "reworkMinutes": 0, "expectedLaborCost": 1000 },
+    { "name": "hora registrada sin tarifa: costo desconocido aunque hoy haya tarifa", "laborRatePerHour": 500, "entries": [{ "minutes": 120, "ratePerHour": 0 }], "reworkMinutes": 0, "expectedLaborCost": null },
+    { "name": "mezcla con y sin tarifa: desconocido, nunca parcial", "laborRatePerHour": 500, "entries": [{ "minutes": 60, "ratePerHour": 500 }, { "minutes": 60, "ratePerHour": 0 }], "reworkMinutes": 0, "expectedLaborCost": null },
+    { "name": "la hora sin tarifa anulada no cuenta", "laborRatePerHour": 500, "entries": [{ "minutes": 60, "ratePerHour": 500 }, { "minutes": 60, "ratePerHour": 0, "removed": true }], "reworkMinutes": 0, "expectedLaborCost": 500 },
+    { "name": "retrabajo sin tarifa vigente", "laborRatePerHour": 0, "entries": [], "reworkMinutes": 30, "expectedLaborCost": null },
+    { "name": "sin minutos: cero conocido", "laborRatePerHour": 0, "entries": [], "reworkMinutes": 0, "expectedLaborCost": 0 }
+  ],
+  "materialTruth": [
+    { "name": "todo valorado con OC", "inputs": [{ "materialId": "a", "quantity": 1, "poUnitCost": 100 }], "expectedTruth": "actual" },
+    { "name": "un material sin precio: nunca real", "inputs": [{ "materialId": "a", "quantity": 1, "poUnitCost": 100 }, { "materialId": "b", "quantity": 1 }], "expectedTruth": "proxy" },
+    { "name": "nada valorado", "inputs": [{ "materialId": "b", "quantity": 1 }], "expectedTruth": "missing" }
+  ],
+  "formulas": [
+    { "formula": "PH-H", "dims": { "W": 10, "H": -5, "D": 10, "PH": 100 }, "expected": 105 },
+    { "formula": "PH*H", "dims": { "W": 10, "H": -5, "D": 10, "PH": 100 }, "expected": -500 },
+    { "formula": "--5+W", "dims": { "W": 10, "H": 1, "D": 1 }, "expected": 15 },
+    { "formula": "(PW-2*T)/2", "dims": { "W": 600, "H": 1, "D": 1, "T": 15 }, "expected": 285 },
+    { "formula": "2W", "dims": { "W": 600, "H": 1, "D": 1 }, "error": true },
+    { "formula": "2**3", "dims": { "W": 600, "H": 1, "D": 1 }, "error": true },
+    { "formula": "W/(H-H)", "dims": { "W": 600, "H": 1, "D": 1 }, "error": true }
+  ],
+  "module": { "widthMm": 600, "heightMm": 900, "depthMm": 560, "carcassThicknessMm": 15, "frontThicknessMm": 19 },
+  "cases": [
+    {
+      "name": "envolvente del agregado con el espesor real del cuerpo (15, no 18)",
+      "agregado": { "widthMm": 0, "heightMm": 0, "depthMm": 0 },
+      "instance": { "quantity": 1, "widthFormula": "PW-2*T", "heightFormula": "PH" },
+      "part": { "lengthFormula": "PH", "widthFormula": "PW" },
+      "expectedParts": [{ "lengthMm": 900, "widthMm": 570 }]
+    },
+    {
+      "name": "bahía fraccionaria: la fórmula ve el milímetro entero",
+      "agregado": { "widthMm": 0, "heightMm": 0, "depthMm": 0 },
+      "instance": { "quantity": 7, "layoutDirection": "vertical" },
+      "part": { "lengthFormula": "PH*5", "widthFormula": "PW" },
+      "expectedParts": [
+        { "lengthMm": 645, "widthMm": 600 }, { "lengthMm": 645, "widthMm": 600 }, { "lengthMm": 645, "widthMm": 600 },
+        { "lengthMm": 645, "widthMm": 600 }, { "lengthMm": 645, "widthMm": 600 }, { "lengthMm": 645, "widthMm": 600 },
+        { "lengthMm": 645, "widthMm": 600 }
+      ]
+    },
+    {
+      "name": "regla dimensional fraccionaria: 0.5 × 455 = 227.5 → 228",
+      "agregado": { "widthMm": 0, "heightMm": 0, "depthMm": 0, "variantNominalMm": 455 },
+      "instance": { "quantity": 1 },
+      "part": { "lengthFormula": "PH", "widthFormula": "PW", "lengthRuleFactor": 0.5 },
+      "expectedParts": [{ "lengthMm": 228, "widthMm": 600 }]
+    },
+    {
+      "name": "variante que no entra: se avisa y se usa la fórmula",
+      "agregado": { "widthMm": 0, "heightMm": 0, "depthMm": 0, "variantNominalMm": 700 },
+      "instance": { "quantity": 1 },
+      "part": { "lengthFormula": "PH", "widthFormula": "PW", "lengthRuleFactor": 0.5 },
+      "expectedParts": [{ "lengthMm": 900, "widthMm": 600 }],
+      "expectedNotices": ["Agregado AGR-1: ninguna variante de «set-1» entra en el espacio de 560 mm. Se usan las medidas base."]
+    }
+  ],
+  "hingeException": {
+    "comment": "La excepción de bisagras por componente llega a la puerta de un mueble compuesto: 5 bisagras y no las 2 de la escalera.",
+    "doorHeightMm": 880,
+    "exceptionHinges": 5,
+    "expectedHinges": 5,
+    "expectedWithoutException": 2
+  },
+  "frozenQuote": {
+    "comment": "El precio congelado incluye los mismos herrajes por perfil que la vista previa.",
+    "marginFactor": 1.5,
+    "itemQuantity": 2,
+    "profileDemand": [{ "hardwareId": "hw-prof", "quantity": 4 }],
+    "hardwareCostPerUnit": 2.5,
+    "expectedDemandInSalePrice": 30
+  }
+}

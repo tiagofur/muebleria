@@ -30,6 +30,7 @@ import {
   findMaterial,
   findModule,
   hasAnyEdgeEnabled,
+  roundMmLikeGo,
 } from './shared';
 import { isProjectClosed } from './validate';
 
@@ -110,7 +111,13 @@ export function calcBoardLineCost(
     ...part,
     quantity: part.quantity * quantityMultiplier,
   };
-  const { areaM2, edgeMl } = calcBoardLineMetrics(scaled);
+  // #1317/#1852: a finished measure can be decimal; the cost sees the nearest
+  // millimetre, exactly like Go CalcProjectBreakdownWithProfileDemand.
+  const { areaM2, edgeMl } = calcBoardLineMetrics({
+    ...scaled,
+    lengthMm: roundMmLikeGo(scaled.lengthMm),
+    widthMm: roundMmLikeGo(scaled.widthMm),
+  });
   const boardCost = areaM2 * material.costPerM2;
 
   let edgeCost = 0;
@@ -232,7 +239,7 @@ export function calcLineCost(
 function calcLiveProjectBreakdown(
   project: Project,
   catalog: Catalog,
-  profileDemandPerItem?: ReadonlyArray<readonly ProfileDemandLine[] | undefined>,
+  profileDemandPerItem?: ProfileDemandMatrix,
 ): QuoteBreakdown {
   if (!(project.marginFactor > 0)) {
     throw new ValidationError(
@@ -343,6 +350,7 @@ function calcLiveProjectBreakdown(
 function collectUsedUnitPrices(
   project: Project,
   catalog: Catalog,
+  profileDemandPerItem?: ProfileDemandMatrix,
 ): Pick<
   QuotePriceSnapshot,
   'materialCostPerM2' | 'edgeCostPerMl' | 'hardwareCostPerUnit'
@@ -350,8 +358,12 @@ function collectUsedUnitPrices(
   const materialCostPerM2: Record<string, number> = {};
   const edgeCostPerMl: Record<string, number> = {};
   const hardwareCostPerUnit: Record<string, number> = {};
+  const recordHardware = (hardwareId: string) => {
+    const hardware = findHardware(catalog, hardwareId);
+    if (hardware) hardwareCostPerUnit[hardware.id] = hardware.costPerUnit;
+  };
 
-  for (const item of project.items) {
+  for (const [itemIndex, item] of project.items.entries()) {
     const module = findModule(catalog, item.moduleId);
     if (!module) continue;
 
@@ -378,12 +390,8 @@ function collectUsedUnitPrices(
       }
     }
 
-    for (const hw of bom.hardwareLines) {
-      const hardware = findHardware(catalog, hw.hardwareId);
-      if (hardware) {
-        hardwareCostPerUnit[hardware.id] = hardware.costPerUnit;
-      }
-    }
+    for (const hw of bom.hardwareLines) recordHardware(hw.hardwareId);
+    for (const line of profileDemandPerItem?.[itemIndex] ?? []) recordHardware(line.hardwareId);
   }
 
   return {
@@ -396,14 +404,18 @@ function collectUsedUnitPrices(
 /**
  * Capture live breakdown + unit prices used (for close / audit).
  * Always uses live catalog prices — never reads an existing snapshot.
+ *
+ * #1852 (D5): `profileDemandPerItem` is the SAME governed demand the preview
+ * prices; without it the frozen price would be lower than the shown one.
  */
 export function captureQuoteSnapshot(
   project: Project,
   catalog: Catalog,
   capturedAt: string = new Date().toISOString(),
+  profileDemandPerItem?: ProfileDemandMatrix,
 ): QuotePriceSnapshot {
-  const breakdown = calcLiveProjectBreakdown(project, catalog);
-  const unitPrices = collectUsedUnitPrices(project, catalog);
+  const breakdown = calcLiveProjectBreakdown(project, catalog, profileDemandPerItem);
+  const unitPrices = collectUsedUnitPrices(project, catalog, profileDemandPerItem);
   return {
     capturedAt,
     breakdown,
@@ -426,6 +438,7 @@ export function transitionProjectStatus(
   newStatus: ProjectStatus,
   catalog: Catalog,
   capturedAt?: string,
+  profileDemandPerItem?: ProfileDemandMatrix,
 ): Project {
   const wasClosed = isProjectClosed(project.status);
   const willClose = isProjectClosed(newStatus);
@@ -434,7 +447,7 @@ export function transitionProjectStatus(
     return {
       ...project,
       status: newStatus,
-      priceSnapshot: captureQuoteSnapshot(project, catalog, capturedAt),
+      priceSnapshot: captureQuoteSnapshot(project, catalog, capturedAt, profileDemandPerItem),
       // #108 — freeze each item to its module's current structure revision.
       items: captureProjectItemStructurePins(project.items, catalog),
     };
@@ -456,7 +469,7 @@ export function transitionProjectStatus(
     return {
       ...project,
       status: newStatus,
-      priceSnapshot: captureQuoteSnapshot(project, catalog, capturedAt),
+      priceSnapshot: captureQuoteSnapshot(project, catalog, capturedAt, profileDemandPerItem),
       items: captureProjectItemStructurePins(project.items, catalog),
     };
   }
@@ -488,6 +501,8 @@ export function calcProjectBreakdown(
  */
 export type ProfileDemandLine = { readonly hardwareId: string; readonly quantity: number };
 
+export type ProfileDemandMatrix = ReadonlyArray<readonly ProfileDemandLine[] | undefined>;
+
 /**
  * Live/frozen breakdown plus the per-item governed joinery demand (#986) —
  * the TS mirror of engine.CalcProjectBreakdownWithProfileDemand. Demand joins
@@ -499,7 +514,7 @@ export type ProfileDemandLine = { readonly hardwareId: string; readonly quantity
 export function calcProjectBreakdownWithProfileDemand(
   project: Project,
   catalog: Catalog,
-  profileDemandPerItem?: ReadonlyArray<readonly ProfileDemandLine[] | undefined>,
+  profileDemandPerItem?: ProfileDemandMatrix,
 ): QuoteBreakdown {
   if (isProjectClosed(project.status) && project.priceSnapshot) {
     return project.priceSnapshot.breakdown;

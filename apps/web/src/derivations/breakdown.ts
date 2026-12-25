@@ -40,9 +40,8 @@ function modulePreviewNotices(
   measurePresetId: string | undefined,
 ): readonly string[] {
   try {
-    return resolvedHardwareNotices(
-      resolveBom(module, choices, catalog, measurePresetId).hardwareLines,
-    );
+    const bom = resolveBom(module, choices, catalog, measurePresetId);
+    return [...resolvedHardwareNotices(bom.hardwareLines), ...(bom.notices ?? [])];
   } catch {
     return [];
   }

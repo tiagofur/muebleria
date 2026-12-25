@@ -485,6 +485,20 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 		if costBlind && !s.serverOwnedSnapshotForCostBlindActor(w, r, &p, existing) {
 			return
 		}
+		// #1852: a closed project without a stored snapshot (legacy) gets its
+		// price frozen by the server — the browser's copy cannot always price
+		// the governed profile hardware.
+		if !costBlind && p.PriceSnapshot != nil && existing.PriceSnapshot == nil &&
+			engine.IsProjectClosed(existing.Status) && engine.IsProjectClosed(p.Status) {
+			catalog, cerr := s.Store.GetFullCatalog(r.Context())
+			if cerr != nil {
+				respondWithInternalError(w, cerr, "handler: load catalog for price snapshot")
+				return
+			}
+			if !s.freezeProjectPrice(w, r, &p, catalog) {
+				return
+			}
+		}
 		// OC-010 server authority: lifecycle events also arrive via the project
 		// aggregate (dual-write). New event ids must pass the same vocabulary +
 		// RBAC gates as POST /api/projects/{id}/events; resending the existing

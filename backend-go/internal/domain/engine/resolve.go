@@ -188,7 +188,9 @@ func resolveBomCommon(
 	baseClearance := ResolveBaseClearanceWithContext(module, baseContext)
 
 	var rawParts []domain.BoardPart
-	widthMm, depthMm := 600, 560
+	// #1852: 0 = nobody declared the measure. It only matters to the base
+	// treatment, which rejects it by name below — never an invented 600×560.
+	widthMm, depthMm := 0, 0
 	var moduleDims formulaDims
 	if strings.TrimSpace(module.StructureID) != "" {
 		composed, dims, err := expandComposedModulePartsWithDims(module, catalog, authority, measurePresetID, structureRevisionPin, customDims, optionChoices, baseMode, baseClearance)
@@ -200,8 +202,8 @@ func resolveBomCommon(
 		moduleDims = dims
 	} else {
 		rawParts = module.BoardParts
-		// TS parity (resolveBom non-composed dimsFallback): external dims if
-		// present, else 600×720×560.
+		// TS parity (resolveBom non-composed dimsFallback): declared external
+		// dims only.
 		if module.WidthMm > 0 {
 			widthMm = module.WidthMm
 		}
@@ -318,6 +320,12 @@ func resolveBomCommon(
 	if baseContext != nil {
 		sides = baseContext.PlinthSides
 	}
+	if baseTreatmentLacksDims(rawParts, hardware, baseMode, baseClearance, widthMm, depthMm, sides, optionChoices) {
+		return domain.ResolvedBom{}, fmt.Errorf(
+			"el mueble %q (%s) no tiene medidas externas y hacen falta para calcular el zócalo y las patas. Cargá ancho, alto y fondo",
+			module.Name, module.Code,
+		)
+	}
 	treatedParts, treatedHardware := applyBaseTreatment(
 		module.Code,
 		rawParts,
@@ -400,7 +408,15 @@ func resolveBomCommon(
 	// #1078: band demand rides the same appended channel as positioned
 	// lines (after them — origin-visible, priced identically). #1579 PR2:
 	// la demanda del patrón countRule viaja ya resuelta por el mismo canal.
-	return resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), countRuleLines...), depthReductions)
+	bom, err := resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), countRuleLines...), depthReductions)
+	if err != nil {
+		return domain.ResolvedBom{}, err
+	}
+	// #1852: a bay where no variant fits still quotes, but never in silence.
+	if moduleDims.W > 0 && moduleDims.H > 0 && moduleDims.D > 0 {
+		bom.Notices = collectVariantNotices(module, catalog, optionChoices, moduleDims, baseClearance)
+	}
+	return bom, nil
 }
 
 // resolveBomFromParts resolves material/edge/hardware IDs for already-expanded
@@ -684,6 +700,7 @@ func expandComposedModulePartsWithDims(
 		agregadoInstanceCount[effectiveID]++
 	}
 	seenInstanceIDs := map[string]bool{}
+	envelopeT := structureEnvelopeThicknessMm(structure, optionChoices, catalog)
 	for _, agrInst := range agregadoInstances {
 		effectiveAgregadoID := ResolveEffectiveAgregadoID(agrInst, optionChoices)
 		if effectiveAgregadoID == "" {
@@ -709,7 +726,7 @@ func expandComposedModulePartsWithDims(
 		parentDims := formulaDims{
 			W: dims.W, H: dims.H, D: dims.D,
 			PW: dims.W, PH: dims.H, PD: dims.D,
-			T: 18, B: baseClearance,
+			T: envelopeT, B: baseClearance,
 		}
 		spaceW := float64(dims.W)
 		spaceH := float64(dims.H)
@@ -770,7 +787,7 @@ func expandComposedModulePartsWithDims(
 				PW: int(math.Round(unit.w)),
 				PH: int(math.Round(unit.h)),
 				PD: int(math.Round(unit.d)),
-				T:  18,
+				T:  envelopeT,
 				B:  baseClearance,
 			}
 			idPrefix := fmt.Sprintf("agr-%s-%su%d-", effectiveAgregadoID, instanceTag, unit.index)

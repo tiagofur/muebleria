@@ -218,7 +218,7 @@ function buildCard(
 ): FabricProjectCard {
   const metrics = input.metricsByProject[project.id];
   const sheetByCode = new Map(
-    metrics?.sheetEstimates.map((estimate) => [estimate.code, estimate.estimatedSheets]) ?? [],
+    metrics?.sheetEstimates.map((estimate) => [estimate.code, estimate.estimatedSheets ?? undefined]) ?? [],
   );
   const boardsPickingState = input.pickingStates.find(
     (state) => state.projectId === project.id && state.material === 'tableros',

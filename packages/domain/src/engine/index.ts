@@ -44,6 +44,7 @@ export {
   calcProjectBreakdownWithProfileDemand,
   calcProfileDemandHardwareTotal,
   type ProfileDemandLine,
+  type ProfileDemandMatrix,
   captureQuoteSnapshot,
   transitionProjectStatus,
 } from './pricing';

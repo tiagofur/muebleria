@@ -361,6 +361,7 @@ export {
   calcProjectBreakdownWithProfileDemand,
   calcProfileDemandHardwareTotal,
   type ProfileDemandLine,
+  type ProfileDemandMatrix,
   isProjectClosed,
   projectAllowsContentMutation,
   projectAllowsReopenToDraft,
@@ -573,8 +574,8 @@ export {
   legacyFrontAliasTargets,
 } from './materialRole';
 
-export { estimateBoardSheets } from './boardSheetEstimate';
-export type { BoardSheetEstimate } from './boardSheetEstimate';
+export { estimateBoardSheets, hasSheetCount, missingSheetFormatMessage } from './boardSheetEstimate';
+export type { BoardSheetEstimate, KnownBoardSheetEstimate } from './boardSheetEstimate';
 
 export {
   buildProductionElevations,

@@ -183,6 +183,23 @@ func CalcBoardLineCost(part domain.BoardPart, material domain.MaterialBoard, edg
 	}, nil
 }
 
+// resolveProjectItemBom resolves one quote line with its own authority — the
+// ONE path the live price and the frozen unit prices share (#1852).
+//
+// #974: the design estimate prices the placed physical truth — explicit
+// dimensions are authoritative and measure presets are neither required nor
+// consulted (the same #727 authority boundary as releases). Quotation keeps
+// commercialPresetAuthority and its preset gate untouched.
+func resolveProjectItemBom(project domain.Project, item domain.ProjectItem, module domain.Module, catalog domain.Catalog, layoutBase *kitchenLayoutBaseInfo) (domain.ResolvedBom, error) {
+	choices := choicesForItem(project, item)
+	baseContext := resolveBaseContextForItem(layoutBase, project, item, &catalog)
+	if item.DimsAuthoritative {
+		return ResolveBomForRelease(module, choices, catalog, item.CustomDims, baseContext)
+	}
+	return ResolveBomWithContext(module, choices, catalog, baseContext,
+		item.MeasurePresetID, item.StructureRevisionPin, item.CustomDims)
+}
+
 func CalcProjectBreakdown(project domain.Project, catalog domain.Catalog) (domain.QuoteBreakdown, error) {
 	return CalcProjectBreakdownWithProfileDemand(project, catalog, nil)
 }
@@ -248,28 +265,7 @@ func CalcProjectBreakdownWithProfileDemand(
 		// context-aware resolver — NEVER iterate module.BoardParts alone (empty
 		// after F053 composition). Mirrors packages/domain
 		// calcLiveProjectBreakdown → resolveBom(..., baseContextForItem(...)).
-		choices := choicesForItem(project, item)
-		baseContext := resolveBaseContextForItem(layoutBase, project, item, &catalog)
-		// #974: the design estimate prices the placed physical truth —
-		// explicit dimensions are authoritative and measure presets are
-		// neither required nor consulted (the same #727 authority boundary
-		// as releases). Quotation keeps commercialPresetAuthority and its
-		// preset gate untouched.
-		var bom domain.ResolvedBom
-		var err error
-		if item.DimsAuthoritative {
-			bom, err = ResolveBomForRelease(module, choices, catalog, item.CustomDims, baseContext)
-		} else {
-			bom, err = ResolveBomWithContext(
-				module,
-				choices,
-				catalog,
-				baseContext,
-				item.MeasurePresetID,
-				item.StructureRevisionPin,
-				item.CustomDims,
-			)
-		}
+		bom, err := resolveProjectItemBom(project, item, module, catalog, layoutBase)
 		if err != nil {
 			return domain.QuoteBreakdown{}, err
 		}

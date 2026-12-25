@@ -72,7 +72,7 @@ func TestRegression108_ClosedQuoteKeepsRev1BOM(t *testing.T) {
 	at := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
 
 	// 2. Close the project.
-	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, at)
+	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, nil, at)
 	if err != nil {
 		t.Fatalf("TransitionProjectStatus close: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestRegression108_ReopenConservesPins(t *testing.T) {
 	catalog, project := regression108Fixture(t)
 	at := time.Date(2026, 7, 17, 12, 0, 0, 0, time.UTC)
 
-	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, at)
+	closed, err := TransitionProjectStatus(project, domain.StatusQuoted, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestRegression108_ReopenConservesPins(t *testing.T) {
 		t.Fatal("expected pin after close")
 	}
 
-	reopened, err := TransitionProjectStatus(closed, domain.StatusDraft, catalog, at)
+	reopened, err := TransitionProjectStatus(closed, domain.StatusDraft, catalog, nil, at)
 	if err != nil {
 		t.Fatal(err)
 	}

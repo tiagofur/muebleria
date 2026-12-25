@@ -197,6 +197,18 @@ describe('requirementLinesFromContext — canonical vs quote-state parity (#577)
     expect(lines.every((l) => l.kind !== 'herrajes')).toBe(true);
   });
 
+  // #1852: lo que no se puede contar bloquea con nombre; antes desaparecía.
+  it('un material sin formato bloquea los requerimientos', () => {
+    const noFormat = cat.materials.map((m) => ({ ...m, widthMm: 0, lengthMm: 0 }));
+    expect(() => requirementLinesFromContext(quoteStateProject(), cat, noFormat, edgeIdByCode)).toThrow(
+      /TAB-A · Mat A: falta el formato/,
+    );
+  });
+
+  it('una cintilla fuera del catálogo bloquea los requerimientos', () => {
+    expect(() => requirementLinesFromContext(quoteStateProject(), cat, cat.materials, {})).toThrow(/CAN-A/);
+  });
+
   it('does NOT follow a later project.items mutation — the release snapshot is the input', () => {
     const mutatedQuoteState = {
       ...quoteStateProject(),

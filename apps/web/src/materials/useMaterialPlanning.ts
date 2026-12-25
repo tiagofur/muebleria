@@ -200,7 +200,16 @@ export function useMaterialPlanning({
           toast({ type: 'error', message: 'No se puede leer la revisión liberada en esta conexión' });
           return;
         }
-        const lines = requirementLinesFor(projectId);
+        let lines: ReturnType<typeof requirementLinesFor>;
+        try {
+          lines = requirementLinesFor(projectId);
+        } catch (err) {
+          toast({
+            type: 'error',
+            message: err instanceof Error && err.message ? err.message : 'No se pudieron calcular los requerimientos',
+          });
+          return;
+        }
         if (lines.length === 0) {
           toast({ type: 'error', message: 'El BOM liberado no produjo líneas de requerimiento' });
           return;

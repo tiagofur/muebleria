@@ -20,10 +20,24 @@ export type BoardSheetEstimate = {
   readonly wastePercent: number;
   /**
    * Estimated sheets: ceil(areaM2 * (1 + waste/100) / sheetAreaM2).
-   * Minimum 1 when areaM2 > 0.
+   * Minimum 1 when areaM2 > 0. `null` when the catalog has no board format for
+   * the material (#1852): the quantity is unknown, not zero.
    */
-  readonly estimatedSheets: number;
+  readonly estimatedSheets: number | null;
 };
+
+/** An estimate with a known sheet count. */
+export type KnownBoardSheetEstimate = BoardSheetEstimate & { readonly estimatedSheets: number };
+
+export function hasSheetCount(sheet: BoardSheetEstimate): sheet is KnownBoardSheetEstimate {
+  return sheet.estimatedSheets !== null;
+}
+
+/** The one sentence every surface shows for a material without a board format. */
+export function missingSheetFormatMessage(sheets: readonly Pick<BoardSheetEstimate, 'code' | 'name'>[]): string {
+  const names = sheets.map((sheet) => `${sheet.code} · ${sheet.name}`).join(', ');
+  return `No se pueden calcular los tableros de ${names}: falta el formato (ancho y largo) en el catálogo.`;
+}
 
 /**
  * Estimate full sheets needed per material from aggregated m² usage.
@@ -55,7 +69,7 @@ export function estimateBoardSheets(
         : 0;
     const wastePercent =
       override != null ? override : (mat?.wastePercent ?? 0);
-    let estimatedSheets = 0;
+    let estimatedSheets: number | null = null;
     if (sheetAreaM2 > 0) {
       const withWaste = row.areaM2 * (1 + Math.max(0, wastePercent) / 100);
       estimatedSheets = Math.max(1, Math.ceil(withWaste / sheetAreaM2 - 1e-12));

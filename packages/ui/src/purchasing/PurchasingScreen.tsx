@@ -30,6 +30,8 @@ import {
   stockStatus,
   stockUnitLabel,
   stockUnitPlural,
+  hasSheetCount,
+  missingSheetFormatMessage,
   type BoardSheetEstimate,
   type HardwarePurchaseRow,
   type MaterialStock,
@@ -850,11 +852,9 @@ export function PurchasingScreen({
                 {p.sheetEstimates.map((s) => (
                   <div key={s.materialId} className="purch-card__sheets-row">
                     <span>
-                      {s.name} · ~{s.estimatedSheets} plancha
-                      {s.estimatedSheets === 1 ? '' : 's'}
-                      {s.sheetWidthMm > 0
-                        ? ` (${s.sheetWidthMm}×${s.sheetLengthMm} mm)`
-                        : ''}
+                      {hasSheetCount(s)
+                        ? `${s.name} · ~${s.estimatedSheets} plancha${s.estimatedSheets === 1 ? '' : 's'} (${s.sheetWidthMm}×${s.sheetLengthMm} mm)`
+                        : missingSheetFormatMessage([s])}
                     </span>
                     {renderStockChip('tableros', s.materialId)}
                   </div>
