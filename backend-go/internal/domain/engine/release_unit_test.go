@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
@@ -195,8 +196,69 @@ func TestResolveReleaseUnitDefaultsConditionAndMetadata(t *testing.T) {
 	duplicate.Name = "otherCondition"
 	catalog.Modules[0].ParameterDefinitions = append(catalog.Modules[0].ParameterDefinitions, duplicate)
 	delete(item.Parameters, "shelves")
-	if result, err := ResolveReleaseUnit(item, catalog); err == nil || result != nil {
-		t.Fatal("competing consumers accepted")
+	if result, err := ResolveReleaseUnit(item, catalog); err == nil || result != nil || !strings.Contains(err.Error(), "competing consumers for component "+definition.Binding.ComponentID) {
+		t.Fatalf("competing consumers accepted: %v", err)
+	}
+}
+
+// #1886: parameters on different agregados never compete; two on the same
+// target still fail closed and name it.
+func TestResolveReleaseUnitAgregadoConsumers(t *testing.T) {
+	quantity, condition := domain.FurnitureParameterBindingAgregadoQuantity, domain.FurnitureParameterBindingAgregadoCondition
+	bound := func(name, kind, agregadoID string) domain.FurnitureParameterDefinition {
+		definition := domain.FurnitureParameterDefinition{Name: name, Label: name, Type: domain.FurnitureParameterTypeNumber,
+			Category: domain.FurnitureParameterCategoryConfiguration, Integer: true, Required: true,
+			Binding: &domain.FurnitureParameterBinding{Version: 1, Kind: kind, AgregadoID: agregadoID}}
+		if kind == condition {
+			definition.Type, definition.Integer = domain.FurnitureParameterTypeBoolean, false
+		}
+		return definition
+	}
+	cases := []struct {
+		name          string
+		second        domain.FurnitureParameterDefinition
+		value         any
+		drawers, door int
+		conflict      string
+	}{
+		{"two quantities", bound("doors", quantity, "agr-door"), float64(3), 2, 3, ""},
+		{"quantity and true condition", bound("doors", condition, "agr-door"), true, 2, 1, ""},
+		{"quantity and false condition", bound("doors", condition, "agr-door"), false, 2, 0, ""},
+		{"same agregado", bound("doors", quantity, "agr-drawer"), float64(3), 0, 0, "competing consumers for agregado agr-drawer: parameters drawers and doors"},
+	}
+	for _, scenario := range cases {
+		t.Run(scenario.name, func(t *testing.T) {
+			item, catalog := releaseUnitFixture(t)
+			module := &catalog.Modules[0]
+			for _, id := range []string{"agr-drawer", "agr-door"} {
+				catalog.Agregados = append(catalog.Agregados, domain.Agregado{ID: id, Code: id, Name: id, Active: true,
+					Components: []domain.ComponentInstance{{ComponentID: module.Components[0].ComponentID, Quantity: 1}}})
+				module.Agregados = append(module.Agregados, domain.ModuleAgregadoInstance{ID: "placed-" + id, AgregadoID: id, Quantity: 1})
+			}
+			module.ParameterDefinitions = append(module.ParameterDefinitions, bound("drawers", quantity, "agr-drawer"), scenario.second)
+			item.Parameters["drawers"], item.Parameters["doors"] = float64(2), scenario.value
+			result, err := ResolveReleaseUnit(item, catalog)
+			if scenario.conflict != "" {
+				if err == nil || result != nil || !strings.Contains(err.Error(), scenario.conflict) {
+					t.Fatalf("expected %q, got %+v, %v", scenario.conflict, result, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			drawers, doors := 0, 0
+			for _, part := range result.BOM.BoardParts {
+				if strings.Contains(part.ID, "agr-drawer") {
+					drawers++
+				} else if strings.Contains(part.ID, "agr-door") {
+					doors++
+				}
+			}
+			if drawers != scenario.drawers || doors != scenario.door || len(result.BOM.BoardParts) != 2+drawers+doors {
+				t.Fatalf("got %d drawers, %d doors, %d parts", drawers, doors, len(result.BOM.BoardParts))
+			}
+		})
 	}
 }
 
