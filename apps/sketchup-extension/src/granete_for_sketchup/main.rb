@@ -46,6 +46,8 @@ module Granete
         library/catalog_provider
         library/layout_contract
         library/authoring_resolve_contract
+        library/authoring_edits
+        library/furniture_authoring
         library/library_store
         library/manifest_hash
         library/library_synchronizer

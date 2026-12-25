@@ -871,6 +871,22 @@ Reglas de ocurrencias:
 - el orden del array no decide nada: sin transform se asignan slots default
   por ID ordenado (determinista e insensible al orden).
 
+Ediciones dentro de un mueble en el host (#1861):
+
+- el mueble guarda en su metadata (`authoringEdits`) sólo lo que la persona
+  editó: posición de internos movibles y offset/sustitución de herraje manual.
+  Una coordenada `null` sigue a la definición;
+- TODA vía que resuelve un mueble existente (medidas, materiales, componentes,
+  herrajes, convergencia de apertura/agarre, inspección y preflight) parte de
+  un resolve fresco y aplica ese set encima (`Library::FurnitureAuthoring` +
+  `Library::AuthoringEdits`), con el `designId` y el `furnitureInstanceId` del
+  mueble. Ninguna vía arma su propio request;
+- al editar una ocurrencia, sus hermanas del mismo template se fijan donde
+  están, porque los slots default se reparten por ID;
+- el set persistido lleva la identidad que aceptó el server, nunca la propuesta;
+- estas ediciones viven hoy sólo en el modelo SketchUp: working copy, revisión
+  y despiece no las reciben.
+
 ### Response
 
 ```text

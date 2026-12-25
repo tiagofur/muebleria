@@ -81,10 +81,12 @@ module Granete
       # so this is authoritative resolve — not a local guess — but it carries
       # no machining fingerprint, and its degraded semantics reflect that.
       class LayoutResolveResult
-        attr_reader :layout, :correlation, :resolve_kind
+        attr_reader :layout, :correlation, :resolve_kind, :normalized_snapshot
 
-        def initialize(layout:, message_id:, idempotency_key:, resolve_kind: 'native_layout')
+        def initialize(layout:, message_id:, idempotency_key:, resolve_kind: 'native_layout',
+                       normalized_snapshot: nil)
           @layout = layout
+          @normalized_snapshot = normalized_snapshot
           @resolve_kind = resolve_kind
           @correlation = {
             'responseMessageId' => "resolve-#{message_id}",
@@ -106,10 +108,6 @@ module Granete
         end
 
         def catalog_revision
-          nil
-        end
-
-        def normalized_snapshot
           nil
         end
       end

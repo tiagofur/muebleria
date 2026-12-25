@@ -123,43 +123,42 @@ module Granete
             current&.dig('identity', 'instanceRef') == instance_ref && model.entities.to_a.include?(root)
           }
 
+          accepted = {}
           Host::MutationCommand.new(
             name: 'update_furniture',
             operation_name: "Aplicar Apertura · #{definition['name']}",
             semantic_target: target,
-            resolve: design_opening_rebuild_resolve(definition, intent, design_id, server_id),
+            resolve: design_opening_rebuild_resolve(root, definition, intent, design_id, accepted),
             context_valid: context_guard,
-            apply: design_opening_rebuild_apply(root, definition, intent, channel_spec, channel_results)
+            apply: design_opening_rebuild_apply(root, definition, intent, accepted, channel_spec, channel_results)
           )
         end
 
-        def design_opening_rebuild_resolve(definition, intent, design_id, furniture_instance_id = nil)
-          parameters = intent['parameters'] || {}
-          choices = intent['materialChoices'] || {}
+        # `accepted` carries the reconciled in-furniture edits (#1861) to apply.
+        def design_opening_rebuild_resolve(root, definition, intent, design_id, accepted)
           lambda { |ctx|
-            layout = @catalog_provider.resolved_native_layout(
-              definition['furniture_definition_id'], parameters, choices, design_id,
-              furniture_instance_id
-            )
+            target = furniture_authoring_target(root, definition, intent['parameters'],
+                                                intent['materialChoices'], design_id)
+            result, accepted[:edits] = resolve_furniture_composition(target, ctx)
             # Fail-closed: never rebuild to a generic preview.
-            if layout.nil?
+            if result.nil? || (result.accepted? && result.layout.nil?)
               raise Library::LayoutResolutionError,
                     'el canal de resolución de autoría no está disponible para actualizar la apertura'
             end
 
-            Host::LayoutResolveResult.new(layout: layout, message_id: ctx[:message_id],
-                                          idempotency_key: ctx[:idempotency_key])
+            result
           }
         end
 
-        def design_opening_rebuild_apply(root, definition, intent, channel_spec = nil, channel_results = nil)
+        def design_opening_rebuild_apply(root, definition, intent, accepted, channel_spec = nil, channel_results = nil)
           parameters = intent['parameters'] || {}
           choices = intent['materialChoices'] || {}
           lambda { |result, _host_context|
             outcome = furniture_builder_for(active_model).update_furniture(
               active_model, root, definition, parameters,
               resolved_layout: result.layout, material_choices: choices,
-              transaction: false, authoring_dirty: false
+              transaction: false, authoring_dirty: false, authoring_edits: accepted[:edits],
+              relationships: result.normalized_snapshot&.fetch('relationships', nil)
             )
             raise Host::MutationCommand::ApplyRefused, outcome['error'].to_s unless outcome['success'] == true
 

@@ -1517,7 +1517,8 @@ module Granete
         # rubocop:disable Metrics/ParameterLists
         def update_furniture(model, furniture, definition, raw_parameters = {}, resolved_layout: nil,
                              material_choices: nil, material_choice_modes: nil, removed_material_choices: nil,
-                             transaction: true, relationships: nil, authoring_dirty: true)
+                             transaction: true, relationships: nil, authoring_dirty: true,
+                             authoring_edits: nil)
           # rubocop:enable Metrics/ParameterLists
           # Host-accurate native check: in SketchUp a Group ALSO responds to
           # #definition, so entity type — not duck typing — is the only safe
@@ -1560,7 +1561,7 @@ module Granete
               material_choices: merged_material_choices, existing_metadata: existing_meta,
               material_choice_modes: material_choice_modes,
               relationships: relationships, authoring_dirty: authoring_dirty,
-              placement_envelope: placement_envelope(resolved_layout)
+              placement_envelope: placement_envelope(resolved_layout), authoring_edits: authoring_edits
             )
             model.commit_operation if transaction
           rescue StandardError => e
@@ -1794,7 +1795,7 @@ module Granete
         def write_furniture(store, furniture, instance_id, definition, parameters,
                             material_choices: nil, material_choice_modes: nil, existing_metadata: nil,
                             migrated_from: nil, identity: nil, relationships: nil,
-                            authoring_dirty: false, placement_envelope: nil)
+                            authoring_dirty: false, placement_envelope: nil, authoring_edits: nil)
           return unless store
 
           proj_ref = store.respond_to?(:project_ref) ? store.project_ref : 'project-sketchup-active'
@@ -1815,6 +1816,7 @@ module Granete
           end
           metadata_payload['provenance'] = representation_migration(migrated_from) if migrated_from
           apply_relationship_state(metadata_payload, relationships)
+          Library::AuthoringEdits.write_to(metadata_payload, authoring_edits)
           store.write(furniture, metadata_payload)
         end
 
