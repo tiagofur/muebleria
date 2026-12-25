@@ -299,7 +299,7 @@ module Granete
           end
 
           def conflict_message(response)
-            response.dig('body', 'error', 'message') || 'el diseño cambió en el servidor'
+            Transport::ErrorBody.message(response, 'el diseño cambió en el servidor')
           end
 
           def error_details(response)
@@ -308,7 +308,7 @@ module Granete
           end
 
           def error_message(response)
-            response.dig('body', 'error', 'message') || response.dig('body', 'message') || 'solicitud inválida'
+            Transport::ErrorBody.message(response, 'solicitud inválida')
           end
         end
 

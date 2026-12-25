@@ -710,11 +710,12 @@ module Granete
             logger&.info('layout_license_blocked')
             raise LayoutResolutionError.new('Licencia requerida para composición 3D', status: 403)
           when 422
-            msg = response.dig('body', 'error') || 'Composición no resoluble para los parámetros seleccionados'
+            msg = Transport::ErrorBody.message(response,
+                                               'Composición no resoluble para los parámetros seleccionados')
             logger&.info('layout_resolution_unprocessable', error: msg)
             raise LayoutResolutionError.new(msg, status: 422)
           else
-            msg = response.dig('body', 'error') || "Error del servidor al resolver composición (HTTP #{status})"
+            msg = Transport::ErrorBody.message(response, "Error del servidor al resolver composición (HTTP #{status})")
             logger&.info('layout_remote_unavailable', status: status)
             raise LayoutResolutionError.new(msg, status: status)
           end

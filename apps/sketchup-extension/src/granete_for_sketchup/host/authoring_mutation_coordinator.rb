@@ -26,13 +26,6 @@ module Granete
       # resolve/apply failures — it returns the terminal MutationOutcome.
       # rubocop:disable-next Metrics/ClassLength
       class AuthoringMutationCoordinator
-        RESOLVE_ERROR_CLASSES = [
-          Library::AuthoringResolveError,
-          Library::LayoutResolutionError,
-          Library::AuthoringResolveContract::ContractError,
-          Transport::RequestError
-        ].freeze
-
         attr_reader :interaction_state, :last_outcome, :pending_request_context, :preflight_tracker
 
         def initialize(model_provider:, logger:, selection_restorer: nil, preflight_tracker: nil)
@@ -107,13 +100,16 @@ module Granete
           raise DuplicateSubmitError, 'otra mutación está en curso' if busy?
 
           target = CommandContract.parse_semantic_target(command.semantic_target)
+          # Built before the first transition: a command that cannot describe
+          # its furniture never leaves the machine busy (#1858).
+          furniture = command.build_furniture_request
           @interaction_state.transition!('editing_intent')
           @interaction_state.transition!('resolving')
           identity = MessageIdentity.allocate
           context = {
             message_id: identity[:message_id],
             idempotency_key: identity[:idempotency_key],
-            furniture: command.build_furniture_request,
+            furniture: furniture,
             semantic_target: target
           }
           @pending = { command: command, context: context }
@@ -261,19 +257,26 @@ module Granete
           @interaction_state.transition!('cancelled')
           log_event('mutation_cancelled', command, request_context, reason: e.message)
           finish_with(build_outcome(command, 'cancelled', reason: e.message, request_context: request_context))
-        rescue *RESOLVE_ERROR_CLASSES => e
-          category = ErrorTaxonomy.category_for(e)
+        rescue StandardError => e
+          resolve_failed(command, request_context, e)
+        end
+
+        # #1858: nothing has touched the host yet, so EVERY resolve error ends
+        # in a terminal outcome and returns the machine to idle. An error that
+        # escaped here left it at `resolving` and refused every later edit.
+        def resolve_failed(command, request_context, error, event_prefix: 'mutation', reason: error.message)
+          category = ErrorTaxonomy.category_for(error)
           outcome_name = case category
                          when 'network_unavailable', 'authentication', 'license_capability' then 'unavailable'
                          when 'stale_conflict' then 'stale'
                          else 'rejected'
                          end
           @interaction_state.transition!(outcome_name)
-          log_event("mutation_#{outcome_name}", command, request_context,
-                    category: category, error: e.message)
+          log_event("#{event_prefix}_#{outcome_name}", command, request_context,
+                    category: category, error: error.message)
           finish_with(
-            build_outcome(command, outcome_name, category: category, reason: e.message,
-                                                 issues: issues_of(e), request_context: request_context)
+            build_outcome(command, outcome_name, category: category, reason: reason,
+                                                 issues: issues_of(error), request_context: request_context)
           )
         end
 
@@ -302,21 +305,14 @@ module Granete
             )
           end
           result
-        rescue *RESOLVE_ERROR_CLASSES => e
-          category = ErrorTaxonomy.category_for(e)
-          outcome_name = case category
-                         when 'network_unavailable', 'authentication', 'license_capability' then 'unavailable'
-                         when 'stale_conflict' then 'stale'
-                         else 'rejected'
-                         end
-          @interaction_state.transition!(outcome_name)
-          log_event("batch_mutation_#{outcome_name}", command, request_context,
-                    category: category, error: e.message)
-          finish_with(
-            build_outcome(command, outcome_name, category: category,
-                                                 reason: "lote detenido en #{batch_member_ref(command)}: #{e.message}",
-                                                 issues: issues_of(e), request_context: request_context)
-          )
+        rescue CancelledError => e
+          @interaction_state.transition!('cancelled')
+          log_event('batch_mutation_cancelled', command, request_context, reason: e.message)
+          finish_with(build_outcome(command, 'cancelled', reason: e.message, request_context: request_context))
+        rescue StandardError => e
+          resolve_failed(command, request_context, e,
+                         event_prefix: 'batch_mutation',
+                         reason: "lote detenido en #{batch_member_ref(command)}: #{e.message}")
         end
 
         # Batch completion: every member context must still be valid, then

@@ -392,7 +392,7 @@ module Granete
             when 403 then raise Error.new(:unauthorized, 'no tenés permiso para este proyecto o diseño')
             when 404 then raise Error.new(:not_found, 'proyecto, diseño o revisión inexistente')
             when 409
-              message = response.dig('body', 'message') || 'conflicto con el estado del servidor'
+              message = Transport::ErrorBody.message(response, 'conflicto con el estado del servidor')
               raise Error.new(:conflict, message)
             else raise Error.new(:bad_response, "respuesta inesperada del servidor (#{status})")
             end

@@ -17,6 +17,8 @@ module Granete
       module SecretStorage
         SECRET_KEY = 'granete_sketchup_device_secret'
         SERVICE_NAME = 'granete_sketchup'
+        # Printable ASCII without space, double quote or backslash.
+        KEYCHAIN_SAFE_SECRET = /\A[!#-\[\]-~]+\z/
 
         # Raised when the platform has no secure store. Callers must fail
         # closed: never downgrade the secret to a plain file.
@@ -58,11 +60,26 @@ module Granete
           end
         end
 
+        # #1858: the secret travels over stdin (`security -i`), never on the
+        # command line, where process listings would expose it. The value
+        # comes from a server and is quoted into that command, so anything
+        # that could end the quoting is refused.
         def store_mac_keychain(secret)
-          if secret.nil? || secret.empty?
-            `security delete-generic-password -s "#{SECRET_KEY}" -a "#{SERVICE_NAME}" 2>/dev/null`
-          else
-            `security add-generic-password -U -s "#{SECRET_KEY}" -a "#{SERVICE_NAME}" -w "#{secret}"`
+          unless secret.to_s.match?(KEYCHAIN_SAFE_SECRET)
+            raise SecureStorageUnavailableError, 'El servidor entregó una credencial con formato inválido.'
+          end
+
+          run_security_commands(
+            %(add-generic-password -U -s "#{SECRET_KEY}" -a "#{SERVICE_NAME}" -w "#{secret}"\n)
+          )
+          nil
+        end
+
+        def run_security_commands(input)
+          IO.popen(%w[security -i], 'r+', err: File::NULL) do |io|
+            io.write(input)
+            io.close_write
+            io.read
           end
         end
 
@@ -196,6 +213,63 @@ module Granete
         end
       end
 
+      # #1858 — which server the stored device secret belongs to, so it is
+      # never sent to another one.
+      module SecretCustody
+        # #1858: the server that issued the stored device secret. The secret
+        # is only ever sent there. Absent = written by an older build, whose
+        # secret belongs to the configured server; empty = no usable secret.
+        KEY_SECRET_SERVER = 'device_secret_server'
+
+        private
+
+        # Points the transport at the server being enrolled. Success adopts it
+        # and drops the previous server's bearer; anything else returns to the
+        # session that was already working.
+        def on_candidate_server(server_url)
+          previous_url = @transport.base_url
+          adopted = false
+          pin_secret_to(previous_url)
+          @transport.base_url = server_url
+          result = yield @transport
+          if result['success']
+            adopted = true
+            @access_token = nil unless @transport.base_url == previous_url
+            write_value(DeviceProvider::KEY_SERVER_URL, @transport.base_url.to_s)
+          end
+          result
+        ensure
+          @transport.base_url = previous_url unless adopted
+        end
+
+        def pin_secret_to(server_url)
+          write_value(KEY_SECRET_SERVER, server_url.to_s) if server_url && @store[KEY_SECRET_SERVER].nil?
+        end
+
+        def secret_issued_by_current_server?
+          issuer = @store[KEY_SECRET_SERVER]
+          issuer.nil? || issuer == @transport.base_url.to_s
+        end
+
+        # The OS tools do not report a failed write reliably, so the stored
+        # value is read back. The issuer is emptied first: an interruption can
+        # never pair this secret with the previous server.
+        def store_device_secret(secret)
+          if secret.empty?
+            raise SecretStorage::SecureStorageUnavailableError, 'El servidor no entregó la credencial del dispositivo.'
+          end
+
+          write_value(KEY_SECRET_SERVER, '')
+          secure_store_secret(secret)
+          unless secure_read_secret == secret
+            raise SecretStorage::SecureStorageUnavailableError,
+                  'No se pudo guardar la credencial en el almacenamiento seguro del sistema.'
+          end
+
+          write_value(KEY_SECRET_SERVER, @transport.base_url.to_s)
+        end
+      end
+
       # DeviceProvider implements the Auth::Provider interface using the SEC-6
       # device credential flow. It stores a revocable device secret securely
       # and exchanges it for short-lived access tokens.
@@ -203,6 +277,7 @@ module Granete
         include SecretStorage
         include WindowsVaultStorage
         include SessionStore
+        include SecretCustody
 
         AUTH_TRANSPORT = 'sketchup'
         KEY_SERVER_URL = 'server_url'
@@ -231,18 +306,17 @@ module Granete
 
         # Initiates the enrollment flow. Returns { id, code, expires_at }
         def enroll(server_url, display_name)
-          adapter = @transport
-          adapter.base_url = server_url
-          response = adapter.request(
-            { 'method' => 'POST', 'path' => '/auth/devices/enroll',
-              'body' => { 'client_type' => 'sketchup', 'display_name' => display_name } }
-          )
-          if response['status'] == 201
-            body = response['body'].is_a?(Hash) ? response['body'] : {}
-            write_value(KEY_SERVER_URL, adapter.base_url.to_s)
-            { 'success' => true, 'id' => body['id'], 'code' => body['code'], 'expires_at' => body['expires_at'] }
-          else
-            { 'success' => false, 'error' => "El servidor rechazó el registro (#{response['status']})." }
+          on_candidate_server(server_url) do |adapter|
+            response = adapter.request(
+              { 'method' => 'POST', 'path' => '/auth/devices/enroll',
+                'body' => { 'client_type' => 'sketchup', 'display_name' => display_name } }
+            )
+            if response['status'] == 201
+              body = response['body'].is_a?(Hash) ? response['body'] : {}
+              { 'success' => true, 'id' => body['id'], 'code' => body['code'], 'expires_at' => body['expires_at'] }
+            else
+              { 'success' => false, 'error' => "El servidor rechazó el registro (#{response['status']})." }
+            end
           end
         rescue Transport::RequestError, Transport::NotConfiguredError => e
           { 'success' => false, 'error' => e.message }
@@ -277,7 +351,7 @@ module Granete
           if response['status'] == 200
             body = response['body'].is_a?(Hash) ? response['body'] : {}
             begin
-              secure_store_secret(body['device_secret'])
+              store_device_secret(body['device_secret'].to_s)
             rescue SecureStorageUnavailableError => e
               # Fail closed: never keep the secret in memory-only or plain
               # storage when the OS has no secure store.
@@ -295,11 +369,14 @@ module Granete
           @access_token = nil
           write_value(KEY_SESSION_STATE, '')
           secure_delete_secret
+          delete_value(KEY_SECRET_SERVER)
           @transport.base_url = nil
           nil
         end
 
         def configured?
+          return false unless secret_issued_by_current_server?
+
           secret = secure_read_secret
           !secret.nil? && !secret.empty? && @transport.configured?
         end

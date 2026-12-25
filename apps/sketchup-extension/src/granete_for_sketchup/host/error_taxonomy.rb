@@ -59,6 +59,7 @@ module Granete
           when Library::AuthoringResolveError, Library::LayoutResolutionError
             from_resolve_error(error)
           when Transport::RequestError then 'network_unavailable'
+          when Auth::NotConfiguredError, Transport::NotConfiguredError then 'authentication'
           else
             'host_apply_failure'
           end

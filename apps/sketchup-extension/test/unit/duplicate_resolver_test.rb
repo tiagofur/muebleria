@@ -404,6 +404,62 @@ class DuplicateResolverTest < Minitest::Test
     refute precheck['valid']
   end
 
+  def offline_resolver
+    offline = Object.new
+    def offline.validate(*)
+      raise MB::Service::Error.new(:unreachable, 'sin conexión')
+    end
+    DR.new(model_provider: -> { @model }, binding_store_factory: -> { @binding_store },
+           model_binding_service: offline, service: @service,
+           metadata_store_factory: ->(m) { MS.new(m) },
+           logger: Granete::SketchUpExtension::SafeLogger.new)
+  end
+
+  # #1858 S2: opening offline marks every member; reconnecting must leave the
+  # ORIGINAL clean too, or the design can never be published again.
+  def test_offline_scan_then_reconnect_leaves_the_model_publishable
+    original = create_managed_instance(furniture_instance_id: FI_1)
+    copy = create_managed_instance(furniture_instance_id: FI_1)
+    refute offline_resolver.rescan_and_resolve(@model)['ok']
+    assert_equal 'unresolved', @metadata_store.read(original)['identity']['duplicateStatus']
+
+    @service.working_copy.items << PF::Contract::WorkingItem.new(
+      furniture_instance_id: FI_1,
+      transform: { 'translation_mm' => [0.0, 0.0, 0.0], 'rotation_deg' => [0.0, 0.0, 0.0] },
+      technical_client_locator: PF::ManagedFurniture.persistent_locator(original)
+    )
+    assert_equal 1, @resolver.rescan_and_resolve(@model)['resolved']
+
+    refute @metadata_store.read(original)['identity'].key?('duplicateStatus')
+    assert_equal FI_2, @metadata_store.read(copy)['identity']['furnitureInstanceId']
+    assert_equal 'valid', @resolver.validate_model(@model)['code']
+  end
+
+  # #1858 S2: deleting one side of an ambiguous pair resolves the ambiguity.
+  def test_ambiguous_pair_with_one_deleted_is_publishable
+    survivor = create_managed_instance(furniture_instance_id: FI_1)
+    deleted = create_managed_instance(furniture_instance_id: FI_1)
+    @resolver.rescan_and_resolve(@model)
+    refute @resolver.validate_model(@model)['valid']
+
+    @model.entities.erase_entities([deleted])
+
+    assert_equal 'valid', @resolver.validate_model(@model)['code']
+    @resolver.rescan_and_resolve(@model)
+    refute @metadata_store.read(survivor)['identity'].key?('duplicateStatus')
+  end
+
+  # #1858 S5: a nested call must not release the outer call's guard.
+  def test_nested_resolution_keeps_the_outer_guard
+    nested = nil
+    @resolver.send(:with_reentrancy_guard) do
+      nested = @resolver.send(:with_reentrancy_guard) { flunk 'la llamada anidada no debe ejecutarse' }
+      assert @resolver.instance_variable_get(:@resolving)
+    end
+    assert_equal 'resolution_in_progress', nested['code']
+    refute @resolver.instance_variable_get(:@resolving)
+  end
+
   # Proof 11: EntitiesObserver integration
   def test_entities_observer_dispatches_to_resolver
     committed = 0

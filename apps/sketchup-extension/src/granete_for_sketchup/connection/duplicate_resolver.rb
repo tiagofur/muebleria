@@ -112,6 +112,17 @@ module Granete
           unresolved
         end
 
+        # #1858: a mark whose identity is no longer shared by another root has
+        # nothing left to resolve (the other copy was deleted or already got
+        # its own identity). It must not block publishing.
+        def pending_unresolved_entities(model)
+          store = metadata_store(model)
+          shared = scan_duplicates(model)
+          find_unresolved_entities(model).select do |entity|
+            shared.key?(safe_read_metadata(store, entity).dig('identity', 'furnitureInstanceId'))
+          end
+        end
+
         # Scans for entities that have an allocated duplicate ID but failed working copy sync.
         def find_unsynced_entities(model)
           return [] unless model.respond_to?(:entities)
@@ -206,6 +217,7 @@ module Granete
           working_copy = fetch_working_copy(context['binding'].design_id)
           count = retry_all_unsynced(model, context['binding'], unsynced, working_copy)
           count += resolve_all_duplicates(model, context['binding'], duplicates, working_copy)
+          clear_stale_unresolved_marks(model)
 
           { 'ok' => true, 'code' => 'duplicates_resolved', 'resolved' => count }
         end
@@ -289,12 +301,31 @@ module Granete
               next
             end
 
+            # #1858: the original keeps its identity whatever happens to its
+            # copies; an offline scan may have marked it too.
+            clear_unresolved_mark(model, original)
             copies.each do |copy|
               result = resolve_copy(model, binding, original, copy, source_id, working_copy: working_copy)
               count += 1 if result['ok']
             end
           end
           count
+        end
+
+        def clear_stale_unresolved_marks(model)
+          (find_unresolved_entities(model) - pending_unresolved_entities(model)).each do |entity|
+            clear_unresolved_mark(model, entity)
+          end
+        end
+
+        def clear_unresolved_mark(model, entity)
+          store = metadata_store(model)
+          metadata = safe_read_metadata(store, entity)
+          return unless metadata.is_a?(Hash) && metadata.dig('identity', 'duplicateStatus') == 'unresolved'
+
+          metadata['identity'].delete('duplicateStatus')
+          metadata['identity'].delete('duplicateSourceInstanceId')
+          store.write(entity, metadata)
         end
 
         def validate_duplicates(model)
@@ -312,8 +343,7 @@ module Granete
         end
 
         def validate_unresolved_and_unsynced(model)
-          unresolved = find_unresolved_entities(model)
-          if unresolved.any?
+          if pending_unresolved_entities(model).any?
             return {
               'valid' => false,
               'code' => 'unresolved_duplicate_identity',
@@ -630,12 +660,16 @@ module Granete
         end
 
         def with_reentrancy_guard
-          return if @resolving
+          # #1858: a nested call must not reach the ensure below, which would
+          # release the outer call's guard.
+          return { 'ok' => false, 'code' => 'resolution_in_progress' } if @resolving
 
-          @resolving = true
-          yield
-        ensure
-          @resolving = false
+          begin
+            @resolving = true
+            yield
+          ensure
+            @resolving = false
+          end
         end
 
         def metadata_store(model)
