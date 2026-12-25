@@ -32,6 +32,7 @@ module Granete
         connection/panel_state
         connection/project_furniture
         connection/design_sync
+        connection/undone_authoring
         connection/commercial_projection
         connection/project_bootstrap
         connection/initial_quote
@@ -74,6 +75,7 @@ module Granete
         host/design_preflight_batch
         host/save_awareness
         host/position_sync_observer
+        host/undo_observer
         overlay/manufacturing_feature_view
         overlay/feature_projector
         overlay/screen_picker

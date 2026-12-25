@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'minitest/mock'
 require_relative '../test_helper'
 
 # Boots the real support entrypoint (composition root) exactly as the host
@@ -32,17 +33,36 @@ class RuntimeLifecycleTest < Minitest::Test
     assert_equal 1, SketchupStub.observers.length
   end
 
-  def test_single_host_observer_rebinds_persistent_save_observer_on_model_activation
+  # #1883: the Undo observer is the second one that outlives the dialog.
+  def test_single_host_observer_rebinds_persistent_model_observers_on_model_activation
+    persistent = %w[SaveAwarenessModelObserver UndoObserver]
     Granete::SketchUpExtension::Runtime.start
     original = SketchupStub.active_model
     other = SketchupStub::ModelStub.new
 
-    assert_equal 1, original.observers.length
+    assert_equal persistent, original.observers.map { |o| o.class.name.split('::').last }.sort
     SketchupStub.active_model = other
     SketchupStub.observers.first.onActivateModel(other)
 
     assert_empty original.observers
-    assert_equal 1, other.observers.length
+    assert_equal persistent, other.observers.map { |o| o.class.name.split('::').last }.sort
+  end
+
+  # #1883: Windows opens documents in the same model object.
+  def test_opening_a_document_drops_what_the_previous_one_confirmed
+    Granete::SketchUpExtension::Runtime.start
+    memory = Granete::SketchUpExtension::Runtime.application.instance_variable_get(:@undone_authoring)
+    forgotten = []
+    model = SketchupStub.active_model
+
+    memory.stub(:forget, ->(opened) { forgotten << opened }) do
+      SketchupStub.observers.first.onActivateModel(model)
+      assert_empty forgotten, 'switching windows keeps the memory'
+      SketchupStub.observers.first.onOpenModel(model)
+      SketchupStub.observers.first.onNewModel(model)
+    end
+
+    assert_equal [model, model], forgotten
   end
 
   def test_start_returns_the_same_application

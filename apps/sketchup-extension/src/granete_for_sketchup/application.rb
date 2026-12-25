@@ -69,6 +69,11 @@ module Granete
         # confirmed placement syncs, forget on terminal remove) and the
         # position sync coordinator (writes at every confirmed readback).
         @position_journal = Connection::PositionJournal::Store.new
+        # #1883: one memory of what was confirmed, shared by every writer.
+        @undone_authoring = Connection::UndoneAuthoring.new(
+          binding_store_factory: ->(model) { Connection::ModelBinding::Store.new(model) },
+          metadata_store_factory: method(:metadata_store)
+        )
         @project_furniture_placer = project_furniture_placer || build_project_furniture_placer(
           resolved_catalog_provider
         )
@@ -101,6 +106,7 @@ module Granete
           service: @design_publish_service,
           working_copy_service: @project_furniture_placer.service,
           host_reconciliation: @host_reconciliation,
+          undone_authoring: @undone_authoring,
           base_advancer: -> { @model_binding_connector.adopt_authoritative_base },
           metadata_store_factory: method(:metadata_store),
           logger: logger
@@ -136,6 +142,7 @@ module Granete
           host_reconciliation: @host_reconciliation,
           intent_store: @project_furniture_placer.intent_store,
           mutation_coordinator: mutation_coordinator,
+          undone_authoring: @undone_authoring,
           position_journal: @position_journal,
           logger: logger
         )
@@ -166,8 +173,13 @@ module Granete
             model_binding_service: @model_binding_connector.service,
             service: @project_furniture_placer.service,
             metadata_store_factory: method(:metadata_store),
+            undone_authoring: @undone_authoring,
             logger: logger
           )
+        )
+        @undo_observer = Host::UndoObserver.new(
+          memory: @undone_authoring, logger: logger,
+          on_change: ->(_model) { @dialog.handle_authoring_reverted }
         )
         @save_awareness_lifecycle = Host::SaveAwarenessLifecycle.new(
           model_provider: method(:active_model), state: @save_awareness, logger: logger,
@@ -187,6 +199,7 @@ module Granete
       def start
         @lifecycle.start
         @save_awareness_lifecycle.start
+        @undo_observer.rebind(active_model)
         refresh_library_pin
         self
       end
@@ -243,6 +256,7 @@ module Granete
 
       def shutdown
         @position_sync_coordinator.shutdown
+        @undo_observer.detach
         @save_awareness_lifecycle.shutdown
         @lifecycle.shutdown
       end
@@ -265,8 +279,15 @@ module Granete
       end
 
       def handle_active_model_change(model)
+        @undo_observer.rebind(model)
         @save_awareness_lifecycle.rebind(model)
         @position_sync_coordinator.rebind(model) if @dialog&.visible?
+      end
+
+      # Windows opens documents in the same model object: nothing confirmed
+      # for the previous one speaks for this one (#1883).
+      def handle_document_opened(model)
+        @undone_authoring.forget(model)
       end
 
       def metadata_store(model)
@@ -357,6 +378,7 @@ module Granete
             )
           },
           position_journal: @position_journal,
+          undone_authoring: @undone_authoring,
           logger: @logger
         )
       end

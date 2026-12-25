@@ -288,6 +288,16 @@ module Granete
           handle_get_project_furniture(@dialog) if @dialog&.visible?
         end
 
+        # #1883: the panel shows the undone furniture as pending and its own
+        # automatic sync takes it from there. Deferred: SketchUp is still
+        # inside the Undo/Redo notification.
+        def handle_authoring_reverted
+          return unless @dialog&.visible?
+          return refresh_project_furniture unless defined?(::UI) && ::UI.respond_to?(:start_timer)
+
+          ::UI.start_timer(0.2, false) { refresh_project_furniture }
+        end
+
         def handle_observed_working_copy_commit
           notify_commercial_projection_synchronization(:partial)
           refresh_project_furniture

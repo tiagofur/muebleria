@@ -348,16 +348,51 @@ module Granete
           end
         end
 
+        # The working items a publication freezes: the server's, merged with
+        # what every furniture in the manifest draws.
+        module DrawnItems
+          module_function
+
+          def build(model, binding, metadata_store, manifest, working, undone_authoring)
+            working = working.dup
+            local = {}
+            conflicts = []
+            manifest['items'].each do |manifest_item|
+              id = manifest_item['furnitureInstanceId']
+              entity = ProjectFurniture::ManagedFurniture.locate(model, metadata_store, id)['entity']
+              next unless entity
+
+              # #1866: an edit still waiting for its sync is part of what is
+              # being published (#810 rule C), exactly like the panel sync.
+              metadata = ManifestBuilder.read_metadata(metadata_store, entity) || {}
+              statement = ProjectFurniture::AuthoringStatement.for(
+                undone_authoring, model, binding.design_id,
+                working.items.find { |item| item.furniture_instance_id == id }, metadata
+              )
+              conflicts << entity if statement.conflict?
+              local[id] = [{ metadata: metadata }]
+              working.items = ProjectFurniture::WorkingCopyMerger.merge(
+                working, id, entity, locator: manifest_item['technicalClientLocator'], **statement.merge_options
+              )
+            end
+            { items: working.items, local: local,
+              conflict: conflicts.any? ? ProjectFurniture::AuthoringStatement.conflict_reason(conflicts) : nil }
+          end
+        end
+
         # Orchestrates the publish sequence. Progress is reported through
         # on_progress(step) so the dialog can surface honest intermediate
         # states; every failure returns a typed payload and NEVER advances
         # the binding base.
         class Publisher
           class ContextChangedError < StandardError; end
+          class UndoConflictError < StandardError; end
 
+          # rubocop:disable-next Metrics/ParameterLists
           def initialize(model_provider:, binding_store_factory:, duplicate_resolver:,
                          service:, working_copy_service:, base_advancer:,
-                         metadata_store_factory:, host_reconciliation: nil, logger: SafeLogger.new,
+                         metadata_store_factory:, host_reconciliation: nil, undone_authoring: nil,
+                         logger: SafeLogger.new,
                          room_geometry_provider: ->(model) { RoomWalls.for_model(model) })
             @model_provider = model_provider
             @binding_store_factory = binding_store_factory
@@ -367,6 +402,7 @@ module Granete
             @base_advancer = base_advancer
             @metadata_store_factory = metadata_store_factory
             @host_reconciliation = host_reconciliation
+            @undone_authoring = undone_authoring
             @logger = logger
             # #1669 PS-6: reads the walls drawn with «Granete: dibujar muros».
             @room_geometry_provider = room_geometry_provider
@@ -455,6 +491,8 @@ module Granete
             end
           rescue ContextChangedError => e
             failure('context_changed', e.message)
+          rescue UndoConflictError => e
+            failure('undo_conflict', e.message)
           rescue RoomWalls::DuplicateWallError => e
             failure('room_walls_duplicated', e.message)
           rescue Service::Error => e
@@ -499,37 +537,19 @@ module Granete
           # write goes through the canonical #810 frontier with the
           # workingVersion token, converging a lost-response retry.
           def sync_working_copy(binding, model, manifest)
-            base_working = @working_copy_service.get_working_copy(binding.design_id)
-            working = base_working
-            metadata_store = @metadata_store_factory.call(model)
-            items = working.items
-            manifest['items'].each do |manifest_item|
-              entity = ProjectFurniture::ManagedFurniture.locate(
-                model, metadata_store, manifest_item['furnitureInstanceId']
-              )['entity']
-              next unless entity
+            working = @working_copy_service.get_working_copy(binding.design_id)
+            drawing = DrawnItems.build(model, binding, @metadata_store_factory.call(model), manifest, working,
+                                       @undone_authoring)
+            # #1883: another computer changed what was undone here — nothing
+            # is written and no revision is created.
+            raise UndoConflictError, drawing[:conflict] if drawing[:conflict]
 
-              # #1866: an edit still waiting for its sync is part of what is
-              # being published (#810 rule C), exactly like the panel sync.
-              metadata = ManifestBuilder.read_metadata(metadata_store, entity) || {}
-              items = ProjectFurniture::WorkingCopyMerger.merge(
-                working, manifest_item['furnitureInstanceId'], entity,
-                intent: metadata['intent'].is_a?(Hash) ? metadata['intent'] : {},
-                locator: manifest_item['technicalClientLocator'],
-                authoring_dirty: metadata['authoringDirty'] == true,
-                inner_edits: ProjectFurniture::InnerEditsContract.from_metadata(metadata)
-              )
-              working = ProjectFurniture::Contract::WorkingCopy.new(
-                design_id: working.design_id, project_id: working.project_id,
-                base_revision_id: working.base_revision_id, updated_at: working.updated_at,
-                items: items
-              )
-            end
             assert_context_current!(model, binding)
-            DesignSync::SafeWrite.write(
-              service: @working_copy_service, working: base_working,
-              items: items, base_revision_id: binding.base_revision_id
+            outcome = DesignSync::SafeWrite.write(
+              service: @working_copy_service, working: working,
+              items: drawing[:items], base_revision_id: binding.base_revision_id
             )
+            @undone_authoring&.observe(model, binding.design_id, outcome['working'].items, drawing[:local])
           end
 
           def published_elsewhere(revision)

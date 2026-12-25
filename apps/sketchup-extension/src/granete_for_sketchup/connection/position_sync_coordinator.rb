@@ -24,7 +24,7 @@ module Granete
         # rubocop:disable-next Metrics/ParameterLists
         def initialize(model_provider:, binding_store_factory:, service:,
                        metadata_store_factory:, host_reconciliation:,
-                       intent_store: nil, mutation_coordinator: nil,
+                       intent_store: nil, mutation_coordinator: nil, undone_authoring: nil,
                        preflight_session: nil, on_sync_complete: nil,
                        on_sync_outcome: nil, position_journal: nil,
                        logger: SafeLogger.new)
@@ -34,6 +34,7 @@ module Granete
           @metadata_store_factory = metadata_store_factory
           @host_reconciliation = host_reconciliation
           @intent_store = intent_store
+          @undone_authoring = undone_authoring
           @mutation_coordinator = mutation_coordinator
           @preflight_session = preflight_session
           @on_sync_complete = on_sync_complete
@@ -604,9 +605,16 @@ module Granete
         # shelf without its quantity would price it and not cut it.
         def read_inner_edits(model, entity)
           metadata = @metadata_store_factory.call(model).read(entity)
-          return nil if metadata.is_a?(Hash) && metadata['authoringDirty'] == true
+          return nil if metadata.is_a?(Hash) && (metadata['authoringDirty'] == true || undone?(model, metadata))
 
           ProjectFurniture::InnerEditsContract.from_metadata(metadata)
+        end
+
+        # #1883: an undone edit travels whole with the design sync, never here.
+        def undone?(model, metadata)
+          design_id = binding_for(model)&.design_id
+          id = metadata.dig('identity', 'furnitureInstanceId')
+          !design_id.nil? && @undone_authoring&.undone?(model, design_id, id, metadata) == true
         end
 
         def active_model?(model)

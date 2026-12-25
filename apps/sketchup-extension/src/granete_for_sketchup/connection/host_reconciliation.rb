@@ -14,11 +14,12 @@ module Granete
           CLEAN_STATES = %w[unplaced present_synced].freeze
 
           def initialize(model_provider:, binding_store_factory:, service:, metadata_store_factory:,
-                         logger: SafeLogger.new)
+                         undone_authoring: nil, logger: SafeLogger.new)
             @model_provider = model_provider
             @binding_store_factory = binding_store_factory
             @service = service
             @metadata_store_factory = metadata_store_factory
+            @undone_authoring = undone_authoring
             @logger = logger
           end
 
@@ -88,8 +89,9 @@ module Granete
 
           def build(model, binding, instances, working)
             local = ManagedFurniture.index(model, @metadata_store_factory.call(model))
+            @undone_authoring&.observe(model, binding.design_id, working.items, local[:by_id])
             indexes = authority_indexes(instances, working, local)
-            items = reconcile_items(indexes, local, binding)
+            items = reconcile_items(model, indexes, local, binding)
             payload = connected_payload(binding, items)
             payload['snapshot'] = snapshot(binding, instances, working, local)
             payload
@@ -103,10 +105,12 @@ module Granete
             }
           end
 
-          def reconcile_items(indexes, local, binding)
+          def reconcile_items(model, indexes, local, binding)
             items = reconciliation_ids(indexes).map do |id|
-              classify(id, index_entries(indexes, :instances, id), index_entries(indexes, :working, id),
-                       index_entries(indexes, :local, id), binding)
+              working_items = index_entries(indexes, :working, id)
+              local_entries = index_entries(indexes, :local, id)
+              classify(id, index_entries(indexes, :instances, id), working_items, local_entries, binding)
+                .merge('authoringDirty' => authoring_pending?(model, binding, working_items, local_entries))
             end
             items.concat(local[:invalid].map { |entry| issue_row('unknown', entry[:reason]) })
           end
@@ -146,17 +150,23 @@ module Granete
               'workingCopyMatchCount' => working_items.length,
               'localPresence' => local_entries.length == 1,
               'localMatchCount' => local_entries.length,
-              # #810: a locally edited entity still owes the working copy its
-              # authoring fields; the explicit design sync clears the flag
-              # after confirmed readback.
-              'authoringDirty' => local_entries.length == 1 &&
-                local_entries.first[:metadata]['authoringDirty'] == true,
               # A copy whose own identity is still being settled (#391).
               'copyPending' => local_entries.any? { |entry| entry[:metadata].dig('identity', 'duplicateStatus') },
               'reconciliationState' => state,
               'blocking' => !CLEAN_STATES.include?(state),
               'reason' => reason
             }.compact
+          end
+
+          # #810: a locally edited entity still owes the working copy its
+          # authoring fields; the explicit design sync clears the flag after
+          # confirmed readback. #1883: so does an undone synchronized edit.
+          def authoring_pending?(model, binding, working_items, local_entries)
+            return false unless local_entries.length == 1
+
+            statement = AuthoringStatement.for(@undone_authoring, model, binding.design_id, working_items.first,
+                                               local_entries.first[:metadata])
+            statement.conflict? || statement.merge_options[:authoring_dirty]
           end
 
           def reconciliation_state(instances, working_items, local_entries, binding)
