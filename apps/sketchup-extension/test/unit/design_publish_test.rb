@@ -681,6 +681,38 @@ class DesignPublishTest < Minitest::Test
     assert(@transport.requests.none? { |request| %w[PUT POST PATCH].include?(request['method'].to_s.upcase) })
   end
 
+  # #1866: what is published includes the edits still waiting for their sync.
+  def test_publish_carries_pending_parameter_edits
+    instance = create_managed_instance(furniture_instance_id: FI_1)
+    metadata = @metadata_store.read(instance)
+    metadata['intent'] = { 'parameters' => { 'widthMm' => 777 }, 'materialChoices' => {} }
+    metadata['authoringDirty'] = true
+    @metadata_store.write(instance, metadata)
+    seed_working_items(FI_1)
+    stub_publish_routes
+
+    assert @publisher.publish['ok']
+    item = @wc_service.update_calls.first['items'].first
+    assert_equal({ 'widthMm' => 777 }, item.parameters)
+  end
+
+  def test_publish_never_denies_a_revision_that_exists
+    create_managed_instance(furniture_instance_id: FI_1)
+    seed_working_items(FI_1)
+    stub_publish_routes
+    service = @service
+    test = self
+    service.define_singleton_method(:finalize_publish) do |*args, **options|
+      super(*args, **options).tap { test.instance_variable_set(:@model, TestModel.new) }
+    end
+
+    result = @publisher.publish
+
+    assert_equal 'base_advance_failed', result['code']
+    assert_includes result['reason'], 'R2 se publicó'
+    assert_equal 0, @base_advancer.calls, 'the base of another model is never advanced'
+  end
+
   def test_an_empty_edit_set_never_blocks
     instance = create_managed_instance(furniture_instance_id: FI_1)
     metadata = @metadata_store.read(instance)

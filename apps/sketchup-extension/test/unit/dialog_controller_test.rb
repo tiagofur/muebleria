@@ -1115,6 +1115,24 @@ class DialogControllerTest < Minitest::Test
     assert_includes @model.active_entities.groups, group
   end
 
+  def test_failed_delete_reverts_and_tells_the_real_reason
+    group = @model.active_entities.add_group
+    @store.write(group, {
+                   'namespace' => 'com.granete.sketchup_extension', 'metadataVersion' => 1,
+                   'kind' => 'furnitureInstance', 'identity' => { 'instanceRef' => 'inst-del-fail' }
+                 })
+    aborted = 0
+    @model.define_singleton_method(:abort_operation) { aborted += 1 }
+    @model.active_entities.define_singleton_method(:erase_entities) { |_| raise 'entidad bloqueada' }
+
+    dialog = @controller.show
+    dialog.callbacks.fetch('delete_selected_furniture').call(nil, JSON.generate({ 'instanceId' => 'inst-del-fail' }))
+
+    script = dialog.executed_scripts.find { |s| s.include?('onDeleteResult') }
+    assert_includes script, 'entidad bloqueada'
+    assert_equal 1, aborted
+  end
+
   def test_successful_local_delete_refreshes_host_reconciliation_panel
     placer = Object.new
     placer.define_singleton_method(:panel) { { 'state' => 'connected', 'items' => [] } }

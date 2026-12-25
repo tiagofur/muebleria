@@ -429,7 +429,10 @@ module Granete
                 idempotency_key: "pubfin:#{session.id}"
               )
 
-              assert_context_current!(model, binding)
+              # From here on the revision EXISTS: no answer may deny it. The
+              # base advancer writes the ACTIVE model, so it only runs there.
+              return published_elsewhere(revision) unless context_current?(model, binding)
+
               advance = advance_binding_base(revision)
               return advance unless advance['ok']
 
@@ -502,9 +505,14 @@ module Granete
               )['entity']
               next unless entity
 
+              # #1866: an edit still waiting for its sync is part of what is
+              # being published (#810 rule C), exactly like the panel sync.
+              metadata = ManifestBuilder.read_metadata(metadata_store, entity) || {}
               items = ProjectFurniture::WorkingCopyMerger.merge(
                 working, manifest_item['furnitureInstanceId'], entity,
-                locator: manifest_item['technicalClientLocator']
+                intent: metadata['intent'].is_a?(Hash) ? metadata['intent'] : {},
+                locator: manifest_item['technicalClientLocator'],
+                authoring_dirty: metadata['authoringDirty'] == true
               )
               working = ProjectFurniture::Contract::WorkingCopy.new(
                 design_id: working.design_id, project_id: working.project_id,
@@ -517,6 +525,12 @@ module Granete
               service: @working_copy_service, working: base_working,
               items: items, base_revision_id: binding.base_revision_id
             )
+          end
+
+          def published_elsewhere(revision)
+            failure('base_advance_failed',
+                    "la revisión R#{revision.revision_number} se publicó pero cambiaste de modelo; volvé a ese " \
+                    'archivo y usá Actualizar base de trabajo en la tarjeta Modelo / Diseño')
           end
 
           def upload_and_verify(model, binding, session, artifacts)

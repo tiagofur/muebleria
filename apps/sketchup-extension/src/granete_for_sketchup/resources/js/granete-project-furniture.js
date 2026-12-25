@@ -542,7 +542,10 @@
     }
     var buttons = [];
     if (row.reconciliationState === "pending_confirmation") {
-      buttons.push(retrySyncButton(row), cancelPlacementButton(row));
+      buttons.push(retrySyncButton(row));
+      // #1866: a unit already in the design was only moved — there is no
+      // placement to cancel, and cancelling would erase it.
+      if (!row.workingCopyMatchCount) buttons.push(cancelPlacementButton(row));
     } else if (row.reconciliationState === "unplaced") {
       // #1189: a position recorded in THIS file offers the same restore the
       // #870 missing lane has. The journal is local recovery data — never a
