@@ -140,7 +140,7 @@ module Granete
 
           return unless active && view.respond_to?(:draw_text)
 
-          view.draw_text(feature.center, active_label(feature),
+          view.draw_text(Tools::ScreenLabel.point(view, feature.center), active_label(feature),
                          size: LABEL_SIZE, color: color_for(view, color),
                          bold: true)
         end

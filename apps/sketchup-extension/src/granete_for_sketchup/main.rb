@@ -78,6 +78,7 @@ module Granete
         overlay/entity_locator
         overlay/provenance_navigation
         overlay/issue_navigation
+        tools/screen_label
         overlay/inspection_tool
         overlay/manager
         assets/asset_resolver

@@ -240,6 +240,25 @@ class RemoteCatalogProviderTest < Minitest::Test
     assert_equal 'error', provider.last_source
   end
 
+  def test_unavailable_catalog_never_offers_the_packaged_demo_hardware
+    provider = build_provider(status: 500, body: {})
+
+    assert_equal [], provider.all_hardware
+  end
+
+  def test_one_panel_refresh_waits_for_a_dead_connection_only_once
+    transport = FakeTransport.new(nil, error: Granete::SketchUpExtension::Transport::RequestError.new('down'))
+    provider = build_provider(transport: transport)
+
+    provider.all_definitions
+    provider.all_materials
+    provider.all_hardware
+    assert_equal 1, transport.requests
+
+    provider.all_definitions(force: true)
+    assert_equal 2, transport.requests, 'an explicit refresh always asks again'
+  end
+
   def test_unconfigured_session_returns_empty_catalog
     provider = Granete::SketchUpExtension::Library::RemoteCatalogProvider.new(
       transport: FakeTransport.new(nil), auth_provider: FakeAuth.new(configured: false)
