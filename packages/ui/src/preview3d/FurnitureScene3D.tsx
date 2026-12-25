@@ -22,7 +22,6 @@ import {
   PerspectiveCamera,
   OrthographicCamera,
   Edges,
-  useTexture,
 } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -90,6 +89,7 @@ import {
 } from './AmbientMeshes';
 import { isPastDragThreshold } from './moduleDragGesture';
 import { WallDragGuides } from './WallDragGuides';
+import { useRepeatedTexture } from './useRepeatedTexture';
 import {
   BOARD_PAINT_DRAG_MIME,
   LIBRARY_DRAG_MIME,
@@ -694,21 +694,13 @@ function PlinthPanelMesh({
   readonly crossMm: number;
   readonly texture: MaterialTextureEntry;
 }): ReactNode {
-  const map = useTexture(texture.url);
-  useEffect(() => {
-    const [u, v] = textureUvRepeat(
-      longMm,
-      crossMm,
-      texture.tileWidthMm,
-      texture.tileLengthMm,
-    );
-    map.wrapS = THREE.RepeatWrapping;
-    map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(u, v);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
-    map.needsUpdate = true;
-  }, [map, longMm, crossMm, texture]);
+  const [u, v] = textureUvRepeat(
+    longMm,
+    crossMm,
+    texture.tileWidthMm,
+    texture.tileLengthMm,
+  );
+  const map = useRepeatedTexture(texture.url, u, v);
   return (
     <mesh position={position as [number, number, number]} userData={{ plinth: true }}>
       <boxGeometry args={size as [number, number, number]} />
@@ -790,16 +782,8 @@ function CountertopTextureMaterial({
   readonly tileLengthMm?: number;
   readonly phys: ReturnType<typeof resolveCountertopPhysical>;
 }): ReactNode {
-  const map = useTexture(url);
-  useEffect(() => {
-    const [u, v] = textureUvRepeat(widthMm, depthMm, tileWidthMm, tileLengthMm);
-    map.wrapS = THREE.RepeatWrapping;
-    map.wrapT = THREE.RepeatWrapping;
-    map.repeat.set(u, v);
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.anisotropy = 4;
-    map.needsUpdate = true;
-  }, [map, widthMm, depthMm, tileWidthMm, tileLengthMm]);
+  const [u, v] = textureUvRepeat(widthMm, depthMm, tileWidthMm, tileLengthMm);
+  const map = useRepeatedTexture(url, u, v);
   return (
     <meshPhysicalMaterial
       map={map}

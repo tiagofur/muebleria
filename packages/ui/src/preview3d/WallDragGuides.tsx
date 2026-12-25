@@ -1,8 +1,45 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { planBoxForModule, resolveDragGuide } from './dragGuides';
+import { planBoxForModule, resolveDragGuide, type DragGuide } from './dragGuides';
 import type { FurnitureScene3DProps, FurnitureSceneModule } from './FurnitureScene3D';
+
+/**
+ * Línea de la guía, montada con `<primitive>`: R3F no libera lo que recibe por
+ * ahí, así que se libera acá (#1851). La geometría cambia con cada movimiento;
+ * el material dura todo el arrastre, porque liberar el último que usa un
+ * shader obliga a Three a recompilarlo.
+ */
+export function useDragGuideLine(guide: DragGuide | null): THREE.Line | null {
+  const material = useMemo(
+    () =>
+      new THREE.LineBasicMaterial({
+        color: 0xf5c542,
+        transparent: true,
+        opacity: 0.9,
+      }),
+    [],
+  );
+  useEffect(() => () => material.dispose(), [material]);
+
+  const line = useMemo(() => {
+    if (!guide) return null;
+    const points =
+      guide.kind === 'x'
+        ? [
+            new THREE.Vector3(guide.fromX, 30, guide.atY),
+            new THREE.Vector3(guide.toX, 30, guide.atY),
+          ]
+        : [
+            new THREE.Vector3(guide.atX, 30, guide.fromY),
+            new THREE.Vector3(guide.atX, 30, guide.toY),
+          ];
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), material);
+  }, [guide, material]);
+  useEffect(() => () => line?.geometry.dispose(), [line]);
+
+  return line;
+}
 
 /**
  * F143 — guía temporal de distancia durante el drag de un mueble: gap al
@@ -44,25 +81,7 @@ export function WallDragGuides({
     return resolveDragGuide(planBoxForModule(dragged), peers);
   }, [modules, draggedKey, wallDragByKey]);
 
-  const lineObject = useMemo(() => {
-    if (!guide) return null;
-    const geometry =
-      guide.kind === 'x'
-        ? new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(guide.fromX, 30, guide.atY),
-            new THREE.Vector3(guide.toX, 30, guide.atY),
-          ])
-        : new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(guide.atX, 30, guide.fromY),
-            new THREE.Vector3(guide.atX, 30, guide.toY),
-          ]);
-    const material = new THREE.LineBasicMaterial({
-      color: 0xf5c542,
-      transparent: true,
-      opacity: 0.9,
-    });
-    return new THREE.Line(geometry, material);
-  }, [guide]);
+  const lineObject = useDragGuideLine(guide);
 
   if (!guide || !lineObject) return null;
   const mid =
