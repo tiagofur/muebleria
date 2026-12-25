@@ -697,12 +697,22 @@ occurrence list means every occurrence was removed.
 - **Never lost silently:** publish freezes them, reset restores them from the
   revision, and dropping the item keeps them in the #977 recovery snapshot. A
   malformed set is rejected with 400 and never replaces the stored one.
-- **Delivery 1 (implemented):** persistence and contract. The release preflight
-  blocks a revision that carries edits (`release_snapshot_resolution`), because
-  BOM, hardware and machining still resolve the plain definition.
-- **Delivery 2 (target):** BOM, hardware, machining, manufacturing fingerprint
-  and quote reconciliation use the set. Adding or removing a part or swapping
-  hardware asks for a requote; only moving is a manufacturing change.
+- **Delivery 1 (implemented):** persistence and contract.
+- **Delivery 2 (implemented):** the release cut list, hardware and machining, the
+  design projection and the quotes resolve the furniture WITH its edits
+  (`engine/inner_edits.go`, the Go mirror of the plugin's `AuthoringEdits`;
+  parity in `contracts/designInnerEdits.contract.json`). An added part is cut,
+  drilled and charged with the hardware it carries; a removed one is not. An
+  edit the definition can no longer carry blocks the release naming its code
+  and the furniture; it is never dropped.
+- **Sold edits:** each quote revision freezes them in its commercial snapshot
+  (`units[].pricingContext.innerEdits`), so requotes, price refreshes and the
+  live estimate price the same furniture.
+- **Quote vs. design** (owner decision, 2026-12-25): `innerEdits.parts.*` and
+  `innerEdits.hardware.*` are commercial and ask for a requote;
+  `innerEdits.layout` (something moved) is manufacturing only and changes the
+  manufacturing fingerprint. `innerEdits.unresolved` means the two sides could
+  not be compared and counts as commercial.
 - **Delivery 3 (target):** the plugin sends the set, the web shows it and the
   publish block of #1864 goes away.
 

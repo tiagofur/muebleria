@@ -175,6 +175,10 @@ type CommercialItemSnapshot struct {
 	MaterialChoices       map[string]string `json:"materialChoices,omitempty"`
 	OptionFinishes        map[string]string `json:"optionFinishes,omitempty"`
 	LifecycleStatus       string            `json:"lifecycleStatus,omitempty"`
+	// InnerEdits (#1863): the edits inside the unit the quote priced.
+	// InnerEffect is what they change of what was sold (nil = unresolved).
+	InnerEdits  *DesignInnerEdits       `json:"innerEdits,omitempty"`
+	InnerEffect *DesignInnerEditsEffect `json:"-"`
 
 	// Spatial evidence is OPTIONAL and is never persisted in
 	// quote_revision_items (#394 / digital-thread §20: a QuoteRevision stores
@@ -200,6 +204,9 @@ type DesignRevisionSnapshot struct {
 	ProjectID        string               `json:"projectId"`
 	DesignRevisionID string               `json:"designRevisionId"`
 	Items            []DesignRevisionItem `json:"items"`
+	// InnerEffects (#1863) keys the resolved effect of each unit's inner
+	// edits; a missing entry means it could not be resolved.
+	InnerEffects map[string]*DesignInnerEditsEffect `json:"-"`
 }
 
 // Reconcile performs a pure, deterministic comparison between an exact QuoteRevision
@@ -376,6 +383,7 @@ func Reconcile(quote QuoteRevisionSnapshot, design DesignRevisionSnapshot) (*Rec
 		}
 
 		diffs := compareItems(qItem, dItem)
+		diffs = append(diffs, compareInnerEdits(qItem, dItem, design.InnerEffects[id])...)
 		if len(diffs) > 0 {
 			recItem := ReconciliationItem{
 				FurnitureInstanceID: id,

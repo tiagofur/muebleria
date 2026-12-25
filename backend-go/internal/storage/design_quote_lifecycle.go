@@ -129,7 +129,7 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 				return nil, err
 			}
 		}
-		if working.FurnitureDefinitionID == "" || !commercialProjectionParametersPriceable(working.Parameters, definitions) {
+		if working.FurnitureDefinitionID == "" || !commercialProjectionParametersPriceable(working.Parameters, definitions, working.InnerEdits) {
 			return nil, fmt.Errorf("%w: configuración no cotizable para la unidad %s", domain.ErrInvalidRevisionSnapshot, working.FurnitureInstanceID)
 		}
 		var lifecycle, lineID, moduleID string
@@ -224,7 +224,7 @@ func (s *PostgresStore) CreateInitialDesignQuoteRevision(ctx context.Context, cm
 			}
 		}
 		usedLines[lineID] = true
-		items = append(items, CreateQuoteRevisionItemCommand{QuoteLineID: lineID, FurnitureInstanceID: working.FurnitureInstanceID, FurnitureDefinitionID: working.FurnitureDefinitionID, DefinitionVersion: working.DefinitionVersion, Parameters: working.Parameters, MaterialChoices: working.MaterialChoices, OptionFinishes: working.OptionFinishes, LifecycleStatus: lifecycle})
+		items = append(items, CreateQuoteRevisionItemCommand{QuoteLineID: lineID, FurnitureInstanceID: working.FurnitureInstanceID, FurnitureDefinitionID: working.FurnitureDefinitionID, DefinitionVersion: working.DefinitionVersion, Parameters: working.Parameters, MaterialChoices: working.MaterialChoices, OptionFinishes: working.OptionFinishes, InnerEdits: working.InnerEdits, LifecycleStatus: lifecycle})
 	}
 	var liveLineCount int
 	if err := s.db(ctx).QueryRow(ctx, `SELECT count(*) FROM project_items WHERE project_id=$1`, cmd.ProjectID).Scan(&liveLineCount); err != nil {

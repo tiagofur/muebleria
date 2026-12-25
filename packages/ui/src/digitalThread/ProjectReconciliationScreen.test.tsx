@@ -1410,6 +1410,14 @@ describe('reconciliationWorkspace pure model (#502)', () => {
     expect(formatDifferencePath('materialChoices.BODY')).toBe('Material (BODY)');
     expect(formatDifferencePath('transform.translationMm')).toBe('Posición (translationMm)');
     expect(formatDifferencePath('furnitureDefinitionId')).toBe('Definición de mueble');
+    expect(formatDifferencePath('innerEdits.layout')).toBe('Disposición interna');
+    expect(formatDifferencePath('innerEdits.unresolved')).toBe(
+      'Ediciones internas que no se pudieron comparar',
+    );
+    expect(formatDifferencePath('innerEdits.parts.mod-1')).toBe(
+      'Piezas internas de más o de menos (mod-1)',
+    );
+    expect(formatDifferencePath('innerEdits.hardware.h-1')).toBe('Herraje cambiado (h-1)');
     expect(formatDifferencePath('some.unknown.path')).toBe('some.unknown.path');
   });
 

@@ -82,6 +82,8 @@ const DIFFERENCE_PATH_LABELS: Readonly<Record<string, string>> = {
   furnitureDefinitionId: 'Definición de mueble',
   definitionVersion: 'Versión de definición',
   room: 'Ambiente',
+  'innerEdits.layout': 'Disposición interna',
+  'innerEdits.unresolved': 'Ediciones internas que no se pudieron comparar',
 };
 
 export function formatDifferencePath(path: string): string {
@@ -98,6 +100,15 @@ export function formatDifferencePath(path: string): string {
   const finishPrefix = 'optionFinishes.';
   if (path.startsWith(finishPrefix)) {
     return `Acabado (${path.slice(finishPrefix.length)})`;
+  }
+  // #1863: parts added/removed and hardware swapped inside the furniture.
+  const innerPartsPrefix = 'innerEdits.parts.';
+  if (path.startsWith(innerPartsPrefix)) {
+    return `Piezas internas de más o de menos (${path.slice(innerPartsPrefix.length)})`;
+  }
+  const innerHardwarePrefix = 'innerEdits.hardware.';
+  if (path.startsWith(innerHardwarePrefix)) {
+    return `Herraje cambiado (${path.slice(innerHardwarePrefix.length)})`;
   }
   if (path.startsWith(transformPrefix)) {
     return `Posición (${path.slice(transformPrefix.length)})`;

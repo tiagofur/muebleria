@@ -218,6 +218,7 @@ func (s *PostgresStore) RequoteProjectQuote(ctx context.Context, cmd RequoteProj
 			OptionFinishes:        optionFinishes,
 			LifecycleStatus:       item.LifecycleStatus,
 			PricingContext:        domain.CloneQuoteCommercialPricingContext(sourceUnit.PricingContext),
+			InnerEdits:            item.InnerEdits,
 		}
 	}
 

@@ -143,6 +143,16 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	// #1863: the line pays for what was added inside its unit.
+	editsByLine := make(map[string]*domain.DesignInnerEdits, len(items))
+	for _, item := range items {
+		if !item.InnerEdits.IsEmpty() {
+			editsByLine[item.QuoteLineID] = item.InnerEdits
+		}
+	}
+	for i := range projectItems {
+		projectItems[i].InnerEdits = editsByLine[projectItems[i].ID]
+	}
 	projectItemByID := make(map[string]domain.ProjectItem, len(projectItems))
 	for _, projectItem := range projectItems {
 		projectItemByID[projectItem.ID] = projectItem
@@ -216,6 +226,7 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 			return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 		}
 		items[i].PricingContext.BaseMode = engine.ResolveBaseModeWithContext(module, baseContext)
+		items[i].PricingContext.InnerEdits = items[i].InnerEdits.Clone()
 		if intersectConsumable {
 			// #1815: with the effective base mode now known, a base role the
 			// project defaults merged (e.g. ZOCLO on legs) that the unit can
@@ -393,6 +404,8 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		if module, ok := moduleByID[item.FurnitureDefinitionID]; ok {
 			item.PricingContext.AccessoryChoices = engine.FrozenAccessoryChoices(module, catalog, item.MaterialChoices)
 		}
+		// #1863: the edits this revision sells, never those of its source.
+		item.PricingContext.InnerEdits = item.InnerEdits.Clone()
 		choices := item.MaterialChoices
 		if choices == nil {
 			choices = map[string]string{}
@@ -409,6 +422,7 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 			StructureRevisionPin: pricingContext.StructureRevisionPin,
 			FrozenPricingContext: pricingContext,
 			DimsAuthoritative:    pricingContext.DimsAuthoritative,
+			InnerEdits:           pricingContext.InnerEdits,
 		})
 	}
 	if len(pricingItems) == 0 {

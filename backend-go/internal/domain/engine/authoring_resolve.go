@@ -279,20 +279,9 @@ func ResolveAuthoringLayout(input AuthoringResolveInput) (*AuthoringResolveResul
 	// 1. Dry-run the default expansion to collect the template index the
 	// snapshot must map onto (structure/module/agregado walk, same code path
 	// as the real resolve).
-	templateIndex := &authoringTemplateIndex{}
-	_, defaultBoards, err := resolveFurnitureLayoutOpts(input.Module, input.Catalog, input.Dims, input.OptionChoices, resolveOptions{templateCollector: templateIndex, fronts: input.Fronts})
+	templateIndex, _, err := resolveDefaultTemplates(input)
 	if err != nil {
 		return nil, err
-	}
-	for _, board := range defaultBoards {
-		template := templateIndex.entries[board.defID]
-		if template == nil {
-			continue
-		}
-		if template.defaultOccurrenceIDs == nil {
-			template.defaultOccurrenceIDs = map[string]struct{}{}
-		}
-		template.defaultOccurrenceIDs[board.id] = struct{}{}
 	}
 
 	// 2. Validate + plan the occurrence snapshot.
@@ -419,6 +408,28 @@ func ResolveAuthoringLayout(input AuthoringResolveInput) (*AuthoringResolveResul
 		DoorSwingAccessoriesGroups: doorGroups,
 		ResolvedAgregadoMotions:    agregadoMotions,
 	}, nil
+}
+
+// resolveDefaultTemplates dry-runs the default expansion of a module whose
+// bindings are already applied: its boards and the template index an
+// occurrence snapshot must map onto.
+func resolveDefaultTemplates(input AuthoringResolveInput) (*authoringTemplateIndex, []layoutBoard, error) {
+	templateIndex := &authoringTemplateIndex{}
+	_, defaultBoards, err := resolveFurnitureLayoutOpts(input.Module, input.Catalog, input.Dims, input.OptionChoices, resolveOptions{templateCollector: templateIndex, fronts: input.Fronts})
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, board := range defaultBoards {
+		template := templateIndex.entries[board.defID]
+		if template == nil {
+			continue
+		}
+		if template.defaultOccurrenceIDs == nil {
+			template.defaultOccurrenceIDs = map[string]struct{}{}
+		}
+		template.defaultOccurrenceIDs[board.id] = struct{}{}
+	}
+	return templateIndex, defaultBoards, nil
 }
 
 func filterDisabledConditionDependents(input *AuthoringResolveInput) {

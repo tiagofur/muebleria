@@ -28,6 +28,8 @@ type unitConsumption struct {
 // commercial seed with extra roles — exactly what callers want classified,
 // not rejected here (the strict gate keeps owning rejection).
 func resolveUnitConsumption(item domain.DesignRevisionItem, catalog domain.Catalog) (*unitConsumption, error) {
+	// #1863: which roles a definition consumes never depends on the edits.
+	item.InnerEdits = nil
 	unit, err := resolveReleaseUnitOpt(item, catalog, nil, false, nil, nil)
 	if err != nil {
 		return nil, err

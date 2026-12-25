@@ -94,6 +94,7 @@ func ProjectItemAsDemandUnit(item domain.ProjectItem) domain.DesignRevisionItem 
 		FurnitureDefinitionID: item.ModuleID,
 		Parameters:            map[string]any{},
 		MaterialChoices:       item.OptionChoices,
+		InnerEdits:            item.InnerEdits,
 	}
 	if item.CustomDims != nil {
 		converted.Parameters["widthMm"] = float64(item.CustomDims.WidthMm)

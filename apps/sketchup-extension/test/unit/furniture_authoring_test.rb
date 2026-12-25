@@ -91,6 +91,51 @@ class FurnitureAuthoringTest < Minitest::Test
     assert_equal(%w[s1 ci-1], Edits.compose(base, added, definition).components.map { |c| c['componentInstanceId'] })
   end
 
+  # #1863 — the backend manufactures exactly what the plugin shows.
+  def test_compose_matches_the_backend
+    path = File.expand_path('../../../../contracts/designInnerEdits.contract.json', __dir__)
+    JSON.parse(File.read(path, encoding: 'UTF-8'))['scenarios'].each do |scenario|
+      composition = Edits.compose(contract_base(scenario), contract_edits(scenario),
+                                  contract_definition(scenario))
+      pieces = composition.components.map do |entry|
+        { 'ID' => entry['componentInstanceId'], 'Definition' => entry['componentDefinitionId'],
+          'TranslationMm' => entry.dig('transform', 'translationMm') }
+      end
+      assert_equal scenario['Pieces'], pieces.sort_by { |entry| entry['ID'] }, scenario['Name']
+      placed = composition.hardware_placements.map do |entry|
+        { 'ID' => entry['hardwarePlacementId'], 'Host' => entry['hostComponentInstanceId'],
+          'Hardware' => entry['catalogHardwareId'], 'OffsetMm' => entry['offsetMm'] }
+      end
+      assert_equal scenario['Placed'], placed.sort_by { |entry| entry['ID'] }, scenario['Name']
+    end
+  end
+
+  # The backend stores the set in snake_case.
+  def contract_edits(scenario)
+    json = JSON.generate(scenario['Edits'])
+    { 'component_instance_id' => 'componentInstanceId', 'position_mm' => 'positionMm',
+      'catalog_hardware_id' => 'catalogHardwareId', 'offset_mm' => 'offsetMm' }.each do |wire, own|
+      json = json.gsub(%("#{wire}"), %("#{own}"))
+    end
+    Edits.normalize(JSON.parse(json))
+  end
+
+  def contract_base(scenario)
+    boards = scenario['Boards'].map do |board|
+      Board.new(board['ID'], board['Definition'], board['TranslationMm'], 'z', nil)
+    end
+    placements = scenario['Hardware'].map do |entry|
+      { 'hardwarePlacementId' => entry['ID'], 'hostComponentInstanceId' => entry['Host'],
+        'catalogHardwareId' => entry['Hardware'], 'offsetMm' => entry['OffsetMm'] }
+    end
+    Base.new(boards, placements)
+  end
+
+  def contract_definition(scenario)
+    binding = { 'kind' => 'componentQuantity', 'componentId' => 'comp-shelf' }
+    { 'parameters' => scenario['QuantityBound'] ? [{ 'name' => 'shelfCount', 'binding' => binding }] : [] }
+  end
+
   class RecordingProvider
     attr_reader :base_call, :request
 

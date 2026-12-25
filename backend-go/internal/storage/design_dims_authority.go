@@ -44,6 +44,10 @@ func (s *PostgresStore) MarkDesignDimsAuthoritative(ctx context.Context, project
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	rows.Close()
+	if len(designLines) == 0 {
+		return nil
+	}
 	for i := range project.Items {
 		item := &project.Items[i]
 		dims := item.CustomDims
@@ -51,5 +55,5 @@ func (s *PostgresStore) MarkDesignDimsAuthoritative(ctx context.Context, project
 			item.DimsAuthoritative = true
 		}
 	}
-	return nil
+	return s.attachQuotedInnerEdits(ctx, project)
 }

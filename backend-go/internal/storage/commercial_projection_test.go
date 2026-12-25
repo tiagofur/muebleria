@@ -75,12 +75,12 @@ func TestMapDesignPricingPlacements_DropsUnitsAbsentFromWorkingCopy(t *testing.T
 }
 
 func TestCommercialProjectionParametersPriceable_FailsClosedOutsideCompleteDimensions(t *testing.T) {
-	if !commercialProjectionParametersPriceable(map[string]any{}, nil) {
+	if !commercialProjectionParametersPriceable(map[string]any{}, nil, nil) {
 		t.Fatal("empty parameters should use the catalog definition")
 	}
 	if !commercialProjectionParametersPriceable(map[string]any{
 		"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560),
-	}, nil) {
+	}, nil, nil) {
 		t.Fatal("complete dimensions should be priceable")
 	}
 	for _, parameters := range []map[string]any{
@@ -88,7 +88,7 @@ func TestCommercialProjectionParametersPriceable_FailsClosedOutsideCompleteDimen
 		{"shelfCount": float64(3)},
 		{"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560), "hasBack": false},
 	} {
-		if commercialProjectionParametersPriceable(parameters, nil) {
+		if commercialProjectionParametersPriceable(parameters, nil, nil) {
 			t.Fatalf("parameters %#v must fail closed", parameters)
 		}
 	}
@@ -111,7 +111,7 @@ func TestCommercialProjectionParametersPriceable_TypedDefaults_1809(t *testing.T
 		}
 		return out
 	}
-	if !commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4), "tornillosRespaldo": float64(2), "hasBack": true}), definitions) {
+	if !commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4), "tornillosRespaldo": float64(2), "hasBack": true}), definitions, nil) {
 		t.Fatal("typed values equal to their defaults must be priceable (the owner's MOD-BAJ-1P-IZQ)")
 	}
 	for name, parameters := range map[string]map[string]any{
@@ -121,11 +121,11 @@ func TestCommercialProjectionParametersPriceable_TypedDefaults_1809(t *testing.T
 		"declared without default":   dims(map[string]any{"sinDefault": float64(1)}),
 		"incomplete dimensions":      {"widthMm": float64(400), "tornillosPiso": float64(4)},
 	} {
-		if commercialProjectionParametersPriceable(parameters, definitions) {
+		if commercialProjectionParametersPriceable(parameters, definitions, nil) {
 			t.Fatalf("%s: %#v must fail closed", name, parameters)
 		}
 	}
-	if commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4)}), nil) {
+	if commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4)}), nil, nil) {
 		t.Fatal("a module without definitions cannot vouch for a typed value")
 	}
 }
@@ -151,4 +151,21 @@ func TestCommercialProjectionCostsVisibleToOrganization_OwningAuthorityOnly(t *t
 
 func projectionSnapshot(total float64) *domain.QuoteCommercialSnapshot {
 	return &domain.QuoteCommercialSnapshot{Currency: "MXN", Breakdown: domain.QuoteBreakdown{SalePrice: total}}
+}
+
+// #1863: a shelf count above its default is priceable only when the edits
+// carry exactly those shelves — pieces are charged, a bare number is not.
+func TestCommercialProjectionParametersPriceable_InnerEditsCarryTheCount(t *testing.T) {
+	definitions := []domain.FurnitureParameterDefinition{{Name: "shelfCount", DefaultValue: 1.0,
+		Binding: &domain.FurnitureParameterBinding{Kind: domain.FurnitureParameterBindingComponentQuantity, ComponentID: "shelf"}}}
+	edits := &domain.DesignInnerEdits{Components: map[string][]domain.DesignInnerOccurrence{"mod-shelf": {{ComponentInstanceID: "a"}, {ComponentInstanceID: "b"}}}}
+	for _, tc := range []struct {
+		count float64
+		edits *domain.DesignInnerEdits
+		want  bool
+	}{{1, nil, true}, {2, nil, false}, {2, edits, true}, {3, edits, false}} {
+		if got := commercialProjectionParametersPriceable(map[string]any{"shelfCount": tc.count}, definitions, tc.edits); got != tc.want {
+			t.Errorf("count=%v edits=%v: priceable=%v", tc.count, tc.edits != nil, got)
+		}
+	}
 }

@@ -87,6 +87,10 @@ type QuoteCommercialPricingContext struct {
 	// units that mount no insert group): the release then leaves those groups
 	// without insert unless the item chose one explicitly (owner decision).
 	AccessoryChoices map[string]string `json:"accessoryChoices,omitempty"`
+	// InnerEdits (#1863): the edits made inside the unit that this price
+	// includes. Later comparisons, requotes and price refreshes read them
+	// here; nil = the plain definition was sold.
+	InnerEdits *DesignInnerEdits `json:"innerEdits,omitempty"`
 }
 
 // QuoteCommercialUnit is the frozen customer-facing descriptor of ONE physical
@@ -475,6 +479,9 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 			if context.BaseClearanceMm == nil || *context.BaseClearanceMm < 0 {
 				return fmt.Errorf("%w: commercial snapshot unit %s has invalid base clearance", ErrInvalidRevisionSnapshot, unit.FurnitureInstanceID)
 			}
+			if err := context.InnerEdits.Validate(); err != nil {
+				return fmt.Errorf("%w: commercial snapshot unit %s has invalid inner edits: %v", ErrInvalidRevisionSnapshot, unit.FurnitureInstanceID, err)
+			}
 		}
 		if instanceLine[unit.FurnitureInstanceID] != unit.QuoteLineID {
 			return fmt.Errorf("%w: commercial snapshot unit %s is not bound to quote line %s", ErrInvalidRevisionSnapshot, unit.FurnitureInstanceID, unit.QuoteLineID)
@@ -640,6 +647,7 @@ func CloneQuoteCommercialPricingContext(source *QuoteCommercialPricingContext) *
 		return nil
 	}
 	cloned := *source
+	cloned.InnerEdits = source.InnerEdits.Clone()
 	if source.StructureRevisionPin != nil {
 		pin := *source.StructureRevisionPin
 		cloned.StructureRevisionPin = &pin

@@ -232,7 +232,12 @@ func (s *PostgresStore) priceRefreshItems(ctx context.Context, revisionID string
 				finishes[option.GroupCode] = option.FinishID
 			}
 		}
+		var innerEdits *domain.DesignInnerEdits
+		if unit.PricingContext != nil {
+			innerEdits = unit.PricingContext.InnerEdits.Clone()
+		}
 		items = append(items, CreateQuoteRevisionItemCommand{
+			InnerEdits:            innerEdits,
 			FurnitureInstanceID:   instanceID,
 			QuoteLineID:           unit.QuoteLineID,
 			FurnitureDefinitionID: definitionID,

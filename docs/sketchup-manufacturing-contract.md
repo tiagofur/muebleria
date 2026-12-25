@@ -885,8 +885,8 @@ Ediciones dentro de un mueble en el host (#1861):
   están, porque los slots default se reparten por ID;
 - el set persistido lleva la identidad que aceptó el server, nunca la propuesta;
 - el servidor ya puede guardarlas en la working copy y congelarlas en la
-  revisión (`inner_edits`, #1863 entrega 1), pero el plugin todavía no las
-  envía y despiece, herrajes y taladrado todavía no las usan. Mientras tanto
+  revisión (`inner_edits`, #1863), y despiece, herrajes, taladrado y cotización
+  las usan (entregas 1 y 2); falta que el plugin las envíe. Mientras tanto
   publicar se detiene con `inner_edits_unpublished`, nombra los muebles y
   ofrece volverlos a su definición en una sola operación (#1864).
 

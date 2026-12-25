@@ -193,11 +193,18 @@ func CalcBoardLineCost(part domain.BoardPart, material domain.MaterialBoard, edg
 func resolveProjectItemBom(project domain.Project, item domain.ProjectItem, module domain.Module, catalog domain.Catalog, layoutBase *kitchenLayoutBaseInfo) (domain.ResolvedBom, error) {
 	choices := choicesForItem(project, item)
 	baseContext := resolveBaseContextForItem(layoutBase, project, item, &catalog)
+	var bom domain.ResolvedBom
+	var err error
 	if item.DimsAuthoritative {
-		return ResolveBomForRelease(module, choices, catalog, item.CustomDims, baseContext)
+		bom, err = ResolveBomForRelease(module, choices, catalog, item.CustomDims, baseContext)
+	} else {
+		bom, err = ResolveBomWithContext(module, choices, catalog, baseContext,
+			item.MeasurePresetID, item.StructureRevisionPin, item.CustomDims)
 	}
-	return ResolveBomWithContext(module, choices, catalog, baseContext,
-		item.MeasurePresetID, item.StructureRevisionPin, item.CustomDims)
+	if err != nil || item.InnerEdits.IsEmpty() {
+		return bom, err
+	}
+	return priceInnerEdits(bom, item, module, choices, catalog)
 }
 
 func CalcProjectBreakdown(project domain.Project, catalog domain.Catalog) (domain.QuoteBreakdown, error) {

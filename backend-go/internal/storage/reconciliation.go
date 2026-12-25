@@ -54,6 +54,9 @@ type CreateQuoteRevisionItemCommand struct {
 	// PricingContext is transient capture provenance stored in the canonical
 	// commercial snapshot, not in quote_revision_items.
 	PricingContext *domain.QuoteCommercialPricingContext
+	// InnerEdits (#1863): the edits this unit is priced with; frozen in the
+	// pricing context.
+	InnerEdits *domain.DesignInnerEdits
 }
 
 // CreateQuoteRevision persists an immutable historical commercial revision snapshot and its items.
@@ -599,8 +602,10 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 				finishesByUnit[unit.FurnitureInstanceID][option.GroupCode] = option.FinishID
 			}
 		}
+		editsByUnit := frozenInnerEdits(commercialSnapshot)
 		for i := range commercialItems {
 			commercialItems[i].OptionFinishes = finishesByUnit[commercialItems[i].FurnitureInstanceID]
+			commercialItems[i].InnerEdits = editsByUnit[commercialItems[i].FurnitureInstanceID]
 		}
 	}
 
@@ -618,7 +623,8 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			material_choices,
 			option_finishes,
 			transform,
-			COALESCE(room_id, '')
+			COALESCE(room_id, ''),
+			inner_edits
 		FROM design_revision_items
 		WHERE design_revision_id = $1
 		ORDER BY furniture_instance_id
@@ -630,7 +636,7 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 
 	for dRows.Next() {
 		var item domain.DesignRevisionItem
-		var paramsJSON, matJSON, finishesJSON, transformJSON []byte
+		var paramsJSON, matJSON, finishesJSON, transformJSON, innerEditsJSON []byte
 		var defVersion *int
 		if err := dRows.Scan(
 			&item.ID,
@@ -644,8 +650,12 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			&finishesJSON,
 			&transformJSON,
 			&item.RoomID,
+			&innerEditsJSON,
 		); err != nil {
 			return nil, err
+		}
+		if item.InnerEdits, err = decodeInnerEdits(innerEditsJSON); err != nil {
+			return nil, domain.ErrInvalidRevisionSnapshot
 		}
 		item.DefinitionVersion = defVersion
 		item.Parameters = make(map[string]any)
@@ -677,6 +687,11 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 	if err := dRows.Err(); err != nil {
 		return nil, err
 	}
+	dRows.Close()
+	designEffects, err := s.resolveInnerEditEffects(ctx, commercialItems, designItems)
+	if err != nil {
+		return nil, err
+	}
 
 	return &reconciliationInputs{
 		ProjectID:        projectID,
@@ -695,6 +710,7 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			ProjectID:        projectID,
 			DesignRevisionID: designRevisionID,
 			Items:            designItems,
+			InnerEffects:     designEffects,
 		},
 	}, nil
 }
