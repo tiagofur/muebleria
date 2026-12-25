@@ -113,13 +113,19 @@ func resolveReleaseUnitOpt(item domain.DesignRevisionItem, catalog domain.Catalo
 	if issues := domain.ValidateModuleFurnitureParameterConsumers(module, catalog); len(issues) > 0 {
 		return nil, &domain.FurnitureParameterDefinitionsError{Issues: issues}
 	}
-	targets := map[string]bool{}
+	// Component and agregado bindings name their target in different fields:
+	// the kind of target is part of the identity (#1886).
+	targets := map[string]string{}
 	for _, definition := range module.ParameterDefinitions {
 		if definition.Binding != nil {
-			if targets[definition.Binding.ComponentID] {
-				return nil, fmt.Errorf("release unit has competing consumers for component %s", definition.Binding.ComponentID)
+			target := "component " + definition.Binding.ComponentID
+			if definition.Binding.AgregadoID != "" {
+				target = "agregado " + definition.Binding.AgregadoID
 			}
-			targets[definition.Binding.ComponentID] = true
+			if other, taken := targets[target]; taken {
+				return nil, fmt.Errorf("release unit has competing consumers for %s: parameters %s and %s", target, other, definition.Name)
+			}
+			targets[target] = definition.Name
 		}
 		// Relationship bindings of GOVERNED kinds are allowed since the v2
 		// routing program (#577/#875): the BOM itself never materializes

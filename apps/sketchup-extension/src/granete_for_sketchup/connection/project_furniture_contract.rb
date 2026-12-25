@@ -620,6 +620,40 @@ module Granete
           end
         end
 
+        # What one drawn furniture states to its existing working item: rule C
+        # of #810, unless Undo/Redo took it away from what was confirmed
+        # (#1883, UndoneAuthoring).
+        AuthoringStatement = Struct.new(:verdict, :merge_options) do
+          def self.for(undone_authoring, model, design_id, item, metadata)
+            metadata = {} unless metadata.is_a?(Hash)
+            intent = metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
+            verdict = undone_authoring&.verdict(model, design_id, item, metadata)
+            if verdict == :send
+              modes = undone_authoring.restored_modes(model, design_id, item.furniture_instance_id, metadata)
+              intent = intent.merge('materialChoiceModes' => modes) if modes
+            end
+            silent = %i[settled conflict].include?(verdict)
+            new(verdict, { intent: intent,
+                           authoring_dirty: verdict ? verdict == :send : metadata['authoringDirty'] == true,
+                           inner_edits: silent ? nil : InnerEditsContract.from_metadata(metadata) })
+          end
+
+          def self.conflict_reason(entities)
+            names = entities.map do |entity|
+              [entity, entity.respond_to?(:definition) ? entity.definition : nil]
+                .filter_map { |named| named.name.to_s.strip if named.respond_to?(:name) }
+                .find { |name| !name.empty? } || 'un mueble'
+            end
+            "deshiciste cambios en #{names.join(', ')}, pero otra computadora lo modificó mientras tanto; no se " \
+              'sobrescribió nada. Para conservar lo dibujado, volvé a editarlo; para usar lo del diseño, borralo ' \
+              'del modelo y restauralo desde Proyecto'
+          end
+
+          def conflict?
+            verdict == :conflict
+          end
+        end
+
         module WorkingCopyMerger # rubocop:disable Metrics/ModuleLength
           module_function
 
