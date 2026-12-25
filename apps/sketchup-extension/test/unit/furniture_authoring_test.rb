@@ -110,14 +110,8 @@ class FurnitureAuthoringTest < Minitest::Test
     end
   end
 
-  # The backend stores the set in snake_case.
   def contract_edits(scenario)
-    json = JSON.generate(scenario['Edits'])
-    { 'component_instance_id' => 'componentInstanceId', 'position_mm' => 'positionMm',
-      'catalog_hardware_id' => 'catalogHardwareId', 'offset_mm' => 'offsetMm' }.each do |wire, own|
-      json = json.gsub(%("#{wire}"), %("#{own}"))
-    end
-    Edits.normalize(JSON.parse(json))
+    Granete::SketchUpExtension::Connection::ProjectFurniture::InnerEditsContract.parse(scenario['Edits'])
   end
 
   def contract_base(scenario)

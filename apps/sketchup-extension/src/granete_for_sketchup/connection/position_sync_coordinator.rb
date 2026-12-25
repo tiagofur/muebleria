@@ -126,7 +126,8 @@ module Granete
             furniture_instance_id,
             entity,
             intent: intent,
-            locator: locator
+            locator: locator,
+            inner_edits: read_inner_edits(captured_model, entity)
           )
 
           unless context_valid?(captured_model, captured_binding)
@@ -238,7 +239,8 @@ module Granete
               item[:id],
               item[:entity],
               intent: intent,
-              locator: locator
+              locator: locator,
+              inner_edits: read_inner_edits(captured_model, item[:entity])
             )
             current_working = Struct.new(:items).new(merged_items)
           end
@@ -395,7 +397,8 @@ module Granete
             locator = ProjectFurniture::ManagedFurniture.persistent_locator(entry[:entity])
             merged_items = ProjectFurniture::WorkingCopyMerger.merge(
               Struct.new(:items).new(merged_items),
-              entry[:id], entry[:entity], intent: intent, locator: locator
+              entry[:id], entry[:entity], intent: intent, locator: locator,
+                                          inner_edits: read_inner_edits(model, entry[:entity])
             )
           end
 
@@ -595,6 +598,10 @@ module Granete
           end
 
           metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
+        end
+
+        def read_inner_edits(model, entity)
+          ProjectFurniture::InnerEditsContract.from_metadata(@metadata_store_factory.call(model).read(entity))
         end
 
         def active_model?(model)

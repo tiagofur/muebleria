@@ -19,6 +19,7 @@ require_relative '../../src/granete_for_sketchup/connection/panel_state'
 require_relative '../../src/granete_for_sketchup/connection/project_furniture'
 require_relative '../../src/granete_for_sketchup/library/catalog_provider'
 require_relative '../../src/granete_for_sketchup/library/layout_contract'
+require_relative '../../src/granete_for_sketchup/library/authoring_resolve_contract'
 require_relative '../../src/granete_for_sketchup/model/furniture_builder'
 
 # Namespaced shorthands for readability.
@@ -2037,6 +2038,80 @@ class ProjectFurnitureTest < Minitest::Test
                  @model.operations.drop(operations_before)
     assert_empty @transport.requests_for('POST', %r{/furniture-instances})
     assert_empty @transport.requests_for('PUT', %r{/working-copy})
+  end
+
+  # #1863 — a furniture edited inside comes back as it was left.
+  EDITED_WIRE = {
+    'components' => { 'st-frentes' => [{ 'component_instance_id' => 'st-frentes-copy-1',
+                                         'position_mm' => [nil, nil, 333.0] }] }
+  }.freeze
+  EDITED_LOCAL = {
+    'components' => { 'st-frentes' => [{ 'componentInstanceId' => 'st-frentes-copy-1',
+                                         'positionMm' => [nil, nil, 333.0] }] },
+    'hardware' => {}
+  }.freeze
+
+  # The server draws the occurrences the request states.
+  def answer_authoring!
+    submitted = []
+    result = Struct.new(:layout)
+    @catalog.define_singleton_method(:resolve_authoring) do |request|
+      furniture = request['furniture']
+      submitted << furniture
+      body = layout_body(furniture['materialChoices'])
+      body['components'].each do |board|
+        stated = furniture['components'].find { |entry| entry['componentInstanceId'] == board['componentInstanceId'] }
+        position = stated&.dig('transform', 'translationMm')
+        board['localTransform']['translationMm'] = position if position
+      end
+      result.new(LIB::LayoutContract.parse!(body))
+    end
+    submitted
+  end
+
+  def front_z(root)
+    front = root.definition.entities.to_a.find { |child| MS.new(@model).read(child).to_s.include?('st-frentes-copy-1') }
+    (front.transformation.origin.z * 25.4).round
+  end
+
+  def test_restore_draws_and_keeps_the_inner_edits
+    submitted = answer_authoring!
+    stub_working_copy(working_copy_body([restore_item.merge('inner_edits' => EDITED_WIRE)]))
+
+    result = @placer.restore(FI_1)
+
+    assert result['ok'], result.inspect
+    assert_equal [FI_1, DESIGN_ID], submitted.last.values_at('furnitureInstanceId', 'designId')
+    root = top_level_furniture(@model).first
+    assert_equal 333, front_z(root)
+    assert_equal EDITED_LOCAL, MS.new(@model).read(root)['authoringEdits']
+    assert_equal false, @placer.restore(FI_1)['restored'], 'the root is recognised as the exact one'
+  end
+
+  def test_an_edited_unit_is_never_drawn_plain
+    stub_working_copy(working_copy_body([restore_item.merge('inner_edits' => EDITED_WIRE)]))
+
+    result = @placer.restore(FI_1)
+
+    refute result['ok']
+    assert_includes result['reason'], 'piezas editadas'
+    assert_empty top_level_furniture(@model)
+  end
+
+  def test_a_unit_placed_again_recovers_its_inner_edits_and_sends_them
+    answer_authoring!
+    stub_unplaced_unit(authoring: { 'parameters' => { 'widthMm' => 650 }, 'inner_edits' => EDITED_WIRE })
+    @transport.respond(:put, "/designs/#{DESIGN_ID}/working-copy", 200, working_copy_body([]))
+    preview = @placer.prepare_placement_preview(FI_1)
+
+    result = @placer.place(FI_1, transformation: accepted_preview_transform,
+                                 expected_layout_signature: preview['layout_signature'])
+
+    assert result['ok'], result.inspect
+    assert_equal 333, front_z(top_level_furniture(@model).first)
+    @placer.confirm_placement(FI_1)
+    sent = @transport.requests_for('PUT', %r{/working-copy}).last['body']['items'].first
+    assert_equal EDITED_WIRE, sent['inner_edits']
   end
 
   def test_restore_accepts_equivalent_positive_and_negative_gimbal_pitch

@@ -802,7 +802,7 @@ module Granete
                                      material_choice_modes: nil,
                                      project_id: nil, design_id: nil, relationships: nil,
                                      transformation: nil, prepare: true, preserve_parameters: false,
-                                     transaction: true)
+                                     transaction: true, authoring_edits: nil)
           unless furniture_instance_id.is_a?(String) && !furniture_instance_id.strip.empty?
             return { 'success' => false,
                      'error' => 'Se requiere la identidad (furnitureInstanceId) del mueble del proyecto' }
@@ -838,7 +838,7 @@ module Granete
                                            material_choice_modes: material_choice_modes,
                                            identity: { server: true, project_id: project_id,
                                                        design_id: design_id },
-                                           relationships: relationships,
+                                           relationships: relationships, authoring_edits: authoring_edits,
                                            placement_envelope: placement_envelope(resolved_layout))
             model.commit_operation if transaction
           rescue StandardError => e

@@ -293,6 +293,98 @@
           }
         ]
       }
+    },
+    {
+      "id": "inner-edits-authored",
+      "intent": {
+        "furnitureDefinitionId": "50000000-0000-0000-0000-0000000000d1",
+        "definitionVersion": 7,
+        "parameters": {},
+        "materialChoices": {}
+      },
+      "request": {
+        "base_revision_id": "53000000-0000-0000-0000-000000000001",
+        "expected_working_version": "2026-09-21T00:00:00.000000Z",
+        "items": [
+          {
+            "furniture_instance_id": "51000000-0000-0000-0000-0000000000f1",
+            "furniture_definition_id": "50000000-0000-0000-0000-0000000000d1",
+            "definition_version": 7,
+            "parameters": {},
+            "material_choices": {},
+            "transform": {
+              "translation_mm": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotation_deg": [
+                0.0,
+                0.0,
+                0.0
+              ]
+            },
+            "technical_client_locator": {
+              "kind": "sketchup_persistent_id",
+              "value": "4242"
+            },
+            "inner_edits": {
+              "components": {
+                "mod-shelf": [
+                  {
+                    "component_instance_id": "mod-shelf-copy-0",
+                    "position_mm": [
+                      null,
+                      null,
+                      420.5
+                    ]
+                  },
+                  {
+                    "component_instance_id": "ci-0a1b2c3d4e5f6071"
+                  }
+                ],
+                "mod-divider": []
+              },
+              "hardware": {
+                "mod-door-copy-0-handle": {
+                  "catalog_hardware_id": "hw-pull-160",
+                  "offset_mm": [
+                    40.0,
+                    -12.5
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "authoringEdits": {
+        "components": {
+          "mod-shelf": [
+            {
+              "componentInstanceId": "mod-shelf-copy-0",
+              "positionMm": [
+                null,
+                null,
+                420.5
+              ]
+            },
+            {
+              "componentInstanceId": "ci-0a1b2c3d4e5f6071"
+            }
+          ],
+          "mod-divider": []
+        },
+        "hardware": {
+          "mod-door-copy-0-handle": {
+            "catalogHardwareId": "hw-pull-160",
+            "offsetMm": [
+              40.0,
+              -12.5
+            ]
+          }
+        }
+      }
     }
   ],
   "invalidRequest": {

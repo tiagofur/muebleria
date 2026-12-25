@@ -32,6 +32,8 @@ export interface JoineryResolveItem {
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly materialChoices: Readonly<Record<string, string>>;
   readonly displayName?: string;
+  /** #1863: el resultado de acá es el de la definición, sin esas ediciones. */
+  readonly editedInside?: boolean;
 }
 
 export interface JoineryResolveSectionProps {
@@ -102,6 +104,12 @@ function JoineryResolveItemSection({
     <div data-testid={`joinery-resolve-item-${item.id}`}>
       {item.displayName ? (
         <div className="pd-card__title"><strong>{title}</strong></div>
+      ) : null}
+      {item.editedInside ? (
+        <p className="pd-empty-hint" data-testid={`joinery-resolve-edited-${item.id}`}>
+          Este mueble fue editado por dentro en SketchUp: acá se muestran las uniones de su definición, sin esas
+          ediciones. El despiece sí las usa.
+        </p>
       ) : null}
       <JoineryStatusPanel
         joineryStatuses={query.data?.joineryStatuses ?? null}

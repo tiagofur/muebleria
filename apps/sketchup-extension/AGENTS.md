@@ -33,6 +33,11 @@ resto. Los marcados con JS tienen además fila en el mapa de abajo.
 | `grip_run_break_bridge.rb`, `project_grip_bridge.rb` | Corte de corrida de gola; agarre del proyecto |
 | `observer_bridge.rb`, `migration_bridge.rb` | Observers de selección/entidades; migración de representaciones legacy |
 
+Lo editado dentro de un mueble (piezas y herrajes, #1861/#1863): el set vive en
+`library/authoring_edits.rb`; su viaje al diseño y su redibujo, en
+`connection/inner_edits_contract.rb`. Pruebas: `furniture_authoring_test.rb` y
+`working_copy_contract_test.rb`.
+
 **Runtime y evidencia.** Usa Ruby `3.2.11` — confirma con `ruby -v` antes
 de la suite. Cualquier instalación 3.2.11 válida sirve (rbenv o Homebrew
 `ruby@3.2`); si una no puede cargar la extensión nativa del bundle

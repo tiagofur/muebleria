@@ -884,11 +884,11 @@ Ediciones dentro de un mueble en el host (#1861):
 - al editar una ocurrencia, sus hermanas del mismo template se fijan donde
   están, porque los slots default se reparten por ID;
 - el set persistido lleva la identidad que aceptó el server, nunca la propuesta;
-- el servidor ya puede guardarlas en la working copy y congelarlas en la
-  revisión (`inner_edits`, #1863), y despiece, herrajes, taladrado y cotización
-  las usan (entregas 1 y 2); falta que el plugin las envíe. Mientras tanto
-  publicar se detiene con `inner_edits_unpublished`, nombra los muebles y
-  ofrece volverlos a su definición en una sola operación (#1864).
+- viajan al servidor como `inner_edits` al sincronizar, confirmar y publicar
+  (#1863): la working copy las guarda, la revisión las congela, y despiece,
+  herrajes, taladrado y cotización las usan. Restaurar, volver a colocar y
+  copiar un mueble lo dibuja con ellas; sin respuesta del servidor no se dibuja
+  (`Connection::ProjectFurniture::EditedUnitLayout`).
 
 ### Response
 

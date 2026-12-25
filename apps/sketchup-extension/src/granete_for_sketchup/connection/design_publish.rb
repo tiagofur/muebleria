@@ -400,9 +400,6 @@ module Granete
             manifest = ManifestBuilder.build(model, binding, metadata_store,
                                              sketchup_version: host_sketchup_version,
                                              plugin_version: Granete::SketchUpExtension::EXTENSION_VERSION)
-            # #1864: before any write — the server would freeze another furniture.
-            inner_edits = InnerEditsGuard.failure(model, metadata_store, manifest, host)
-            return inner_edits if inner_edits
 
             report(on_progress, 'syncing')
             sync_working_copy(binding, model, manifest)
@@ -519,7 +516,8 @@ module Granete
                 working, manifest_item['furnitureInstanceId'], entity,
                 intent: metadata['intent'].is_a?(Hash) ? metadata['intent'] : {},
                 locator: manifest_item['technicalClientLocator'],
-                authoring_dirty: metadata['authoringDirty'] == true
+                authoring_dirty: metadata['authoringDirty'] == true,
+                inner_edits: ProjectFurniture::InnerEditsContract.from_metadata(metadata)
               )
               working = ProjectFurniture::Contract::WorkingCopy.new(
                 design_id: working.design_id, project_id: working.project_id,

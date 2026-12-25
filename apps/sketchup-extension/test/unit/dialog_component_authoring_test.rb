@@ -646,46 +646,6 @@ class DialogComponentAuthoringTest < Minitest::Test
     assert_equal 420.0, shelf_z(furniture, 'shelf-accepted-01')
   end
 
-  def give_identity(furniture, id)
-    metadata = @store.read(furniture)
-    metadata['identity']['furnitureInstanceId'] = id
-    @store.write(furniture, metadata)
-  end
-
-  def discard(dialog, *ids)
-    dialog.callbacks.fetch('discard_inner_edits').call(nil, JSON.generate('furnitureInstanceIds' => ids))
-    script = dialog.executed_scripts.reverse.find { |entry| entry.include?('onInnerEditsDiscarded') }
-    JSON.parse(script[/onInnerEditsDiscarded\((.*)\)/m, 1])
-  end
-
-  # #1864: the way out of the publication guard.
-  def test_discarding_inner_edits_returns_to_the_definition
-    furniture = place_canonical_cabinet('inst-discard')
-    dialog = @controller.show
-    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
-    give_identity(furniture, 'fi-discard')
-
-    assert_equal({ 'ok' => true, 'count' => 1, 'reason' => nil }, discard(dialog, 'fi-discard'))
-    assert_equal 150, shelf_z(furniture)
-    assert_nil @store.read(furniture)['authoringEdits']
-    assert_equal 0, discard(dialog, 'fi-discard')['count']
-  end
-
-  def test_failed_discard_keeps_every_edit
-    furniture = place_canonical_cabinet('inst-discard-fail')
-    dialog = @controller.show
-    run_component(dialog, 'move_component', { 'translationMm' => [18, 18, 520] })
-    give_identity(furniture, 'fi-discard-fail')
-    before = @store.read(furniture)
-    @catalog.define_singleton_method(:resolved_native_layout) { |*| nil }
-
-    result = discard(dialog, 'fi-discard-fail')
-
-    refute result['ok']
-    refute_empty result['reason']
-    assert_equal before, @store.read(furniture)
-  end
-
   # A new opening/grip redraws the placed furniture: what was edited inside
   # it stays.
   def test_opening_convergence_keeps_the_edits

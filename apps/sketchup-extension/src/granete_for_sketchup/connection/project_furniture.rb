@@ -397,7 +397,7 @@ module Granete
           end
 
           # Authoritative inputs for placing an existing unit (#389 §8 +
-          # #620). Returns [parameters, choices, lineage modes] — the modes
+          # #620). Returns [parameters, choices, lineage modes, inner edits] — the modes
           # always ride the SAME source that won the choices, so a re-placed
           # unit keeps its #784 lineage. A pending create-and-place intent is
           # resumed verbatim; with a live working item, parameters seed from
@@ -418,12 +418,12 @@ module Granete
             if item
               return [WorkingCopyMerger.placement_parameters(instance, definition),
                       compose_effective_choices(instance, item.material_choices),
-                      item.material_choice_modes]
+                      item.material_choice_modes, item.inner_edits]
             end
 
             [WorkingCopyMerger.recovery_placement_parameters(instance, definition),
              compose_effective_choices(instance, instance.authoring_material_choices),
-             instance.authoring_material_choice_modes]
+             instance.authoring_material_choice_modes, instance.authoring_inner_edits]
           end
 
           # base = frozen display choices; overlay = explicit authored/intent
@@ -659,10 +659,10 @@ module Granete
             resolved = preview_inputs(context, unit['unit'], missing_manual)
             return resolved unless resolved.is_a?(Array)
 
-            definition, params, choices, = resolved
+            definition, params, choices, _modes, inner_edits = resolved
             unit_id = unit['unit'].id
-            layout = WorkingCopyMerger.resolve_layout(@catalog_provider, definition, params, choices,
-                                                      context['binding'].design_id, unit_id)
+            layout = EditedUnitLayout.resolve(@catalog_provider, definition, params, choices, inner_edits,
+                                              context['binding'].design_id, unit_id)
             { 'ok' => true, 'code' => 'preview_ready', 'instanceId' => unit_id,
               'definition' => definition, 'parameters' => params,
               'material_choices' => choices, 'layout' => layout,
@@ -1010,14 +1010,14 @@ module Granete
             inputs = resolve_placement_inputs(binding, instance, definition, missing_manual)
             return inputs unless inputs.is_a?(Array)
 
-            params, choices, modes = inputs
-            layout = WorkingCopyMerger.resolve_layout(@catalog_provider, definition, params, choices,
-                                                      binding.design_id, instance.id)
+            params, choices, modes, inner_edits = inputs
+            layout = EditedUnitLayout.resolve(@catalog_provider, definition, params, choices, inner_edits,
+                                              binding.design_id, instance.id)
             signature_mismatch = composition_mismatch(expected_layout_signature, layout)
             return signature_mismatch if signature_mismatch
 
             insert_physical_unit(model, binding, instance, definition, params, choices, layout,
-                                 material_choice_modes: modes,
+                                 material_choice_modes: modes, inner_edits: inner_edits,
                                  transformation: transformation, prepare: transformation.nil?,
                                  preserve_parameters: missing_manual)
           end
@@ -1035,7 +1035,7 @@ module Granete
 
           # rubocop:disable-next Metrics/ParameterLists
           def insert_physical_unit(model, binding, instance, definition, parameters, choices, layout,
-                                   material_choice_modes: nil,
+                                   material_choice_modes: nil, inner_edits: nil,
                                    transformation: nil, prepare: true, preserve_parameters: false)
             result = @furniture_builder_factory.call(model).place_existing_furniture(
               model, furniture_instance_id: instance.id, definition: definition,
@@ -1043,7 +1043,7 @@ module Granete
                      material_choice_modes: material_choice_modes,
                      project_id: binding.project_id, design_id: binding.design_id,
                      transformation: transformation, prepare: prepare,
-                     preserve_parameters: preserve_parameters
+                     preserve_parameters: preserve_parameters, authoring_edits: inner_edits
             )
             return failure(:placement_failed, result['error']) unless result['success']
 
@@ -1079,7 +1079,7 @@ module Granete
 
           # Definition + composition inputs for the #469 preview: the
           # exact catalog definition plus the lane-appropriate inputs.
-          # Returns a failure answer, or [definition, params, choices].
+          # Returns a failure answer, or [definition, *placement inputs].
           def preview_inputs(context, instance, missing_manual)
             definition = @catalog_provider.find_definition(instance.furniture_definition_id)
             unless definition
@@ -1112,7 +1112,8 @@ module Granete
             recovered = missing_unit_inputs(binding, instance)
             return recovered unless recovered['ok']
 
-            [recovered['parameters'], recovered['material_choices'], recovered['material_choice_modes']]
+            [recovered['parameters'], recovered['material_choices'], recovered['material_choice_modes'],
+             recovered['inner_edits']]
           end
 
           # #870 — manual recovery of a missing_local unit resolves its
@@ -1130,7 +1131,7 @@ module Granete
 
             { 'ok' => true, 'parameters' => item.parameters || {},
               'material_choices' => item.material_choices || {},
-              'material_choice_modes' => item.material_choice_modes }
+              'material_choice_modes' => item.material_choice_modes, 'inner_edits' => item.inner_edits }
           end
 
           # Phase 4 — sync with the FINAL transform: GET → merge by
@@ -1162,7 +1163,8 @@ module Granete
             merged = WorkingCopyMerger.merge(working, furniture_instance_id, entity,
                                              intent: placement_intent(entity, furniture_instance_id) || {},
                                              locator: ManagedFurniture.persistent_locator(entity),
-                                             authoring_dirty: authoring_dirty?(entity, furniture_instance_id))
+                                             authoring_dirty: authoring_dirty?(entity, furniture_instance_id),
+                                             inner_edits: placed_inner_edits(entity))
             DesignSync::SafeWrite.write(service: @service, working: working, items: merged,
                                         base_revision_id: binding.base_revision_id)
           rescue Service::Error => e
@@ -1233,6 +1235,10 @@ module Granete
             end
 
             metadata['intent'].is_a?(Hash) ? metadata['intent'] : {}
+          end
+
+          def placed_inner_edits(entity)
+            InnerEditsContract.from_metadata(@metadata_store_factory.call(@model_provider.call).read(entity))
           end
 
           # #810 rule C: a locally edited entity carries the persisted

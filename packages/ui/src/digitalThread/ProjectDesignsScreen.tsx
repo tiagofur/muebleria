@@ -53,6 +53,8 @@ import { resolveDesignArtifactUrl } from './designArtifactUrl';
 import { SketchUpPairingModal } from './SketchUpPairingModal';
 import { RevisionSnapshotItemsPanel } from './RevisionSnapshotItemsPanel';
 import { DesignWorkingMaterialsPanel } from './DesignWorkingMaterialsPanel';
+import { WorkingInnerEditsPanel } from './InnerEditsPanel';
+import { hasInnerEdits, type InnerEditsCatalog } from './innerEditsSummary';
 import { JoineryResolveSection, type JoineryResolveItem } from './JoineryResolveSection';
 import './digitalThread.css';
 import '../common/alert.css';
@@ -151,6 +153,8 @@ export interface ProjectDesignsScreenProps {
    * mutación viven en el servidor).
    */
   readonly catalogMaterials?: readonly MaterialBoard[];
+  /** #1863: nombres de piezas y herrajes para describir lo editado en SketchUp. */
+  readonly innerEditsCatalog?: InnerEditsCatalog;
 }
 
 type ArtifactAccessErrorKind =
@@ -440,6 +444,7 @@ export function ProjectDesignsScreen({
   onOpenReconciliation,
   canMutate = false,
   catalogMaterials,
+  innerEditsCatalog,
 }: ProjectDesignsScreenProps): ReactNode {
   const queryClient = useQueryClient();
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -557,6 +562,13 @@ export function ProjectDesignsScreen({
 
   const workingCopy = workingCopyQuery.data ?? null;
 
+  // #1863: nombres de las unidades editadas por dentro; sin ellas no se piden.
+  const editedInstancesQuery = useQuery({
+    queryKey: queryKeys.furnitureInstances,
+    queryFn: ({ signal }) => api.listProjectFurnitureInstances(token, projectId, signal),
+    enabled: (workingCopy?.items ?? []).some((item) => hasInnerEdits(item.inner_edits)),
+  });
+
   // #875: content-addressed catalog revision pin for the authoring resolve
   // (cached per session; a stale pin surfaces as a structured server error
   // with retry, never silently resolved against moved truth).
@@ -570,6 +582,7 @@ export function ProjectDesignsScreen({
     furnitureDefinitionId: item.furniture_definition_id ?? '',
     parameters: item.parameters,
     materialChoices: item.material_choices,
+    editedInside: hasInnerEdits(item.inner_edits),
   })).filter((item) => item.furnitureDefinitionId !== '');
   // #641: only a successful 404 is honest absence; any other failure of the
   // working-copy request is a visible, actionable error (never a hidden banner).
@@ -1207,6 +1220,12 @@ export function ProjectDesignsScreen({
                 />
               )}
 
+              <WorkingInnerEditsPanel
+                items={workingCopy?.items ?? []}
+                instances={editedInstancesQuery.data}
+                catalog={innerEditsCatalog}
+              />
+
               {/* #875 — Construcción y uniones: estados joinery resueltos por el
                   motor canónico de Go para cada mueble del borrador. React sólo
                   arma el request y muestra la respuesta; nunca resuelve
@@ -1557,7 +1576,10 @@ export function ProjectDesignsScreen({
                       </div>
                     </div>
 
-                    <RevisionSnapshotItemsPanel items={selectedRevisionDetail.items} />
+                    <RevisionSnapshotItemsPanel
+                      items={selectedRevisionDetail.items}
+                      innerEditsCatalog={innerEditsCatalog}
+                    />
                   </div>
                 </div>
 

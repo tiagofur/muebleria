@@ -91,8 +91,9 @@ module Granete
             raise RestoreFailure.new('duplicate_detected', DUPLICATE_MESSAGE) if initial[:local].length > 1
 
             source = restore_source(model, initial)
-            layout = WorkingCopyMerger.resolve_layout(
+            layout = EditedUnitLayout.resolve(
               @catalog_provider, source[:definition], source[:item].parameters, source[:item].material_choices,
+              source[:item].inner_edits,
               binding.design_id, furniture_instance_id
             )
 
@@ -129,7 +130,8 @@ module Granete
               model, furniture_instance_id: furniture_instance_id, definition: source[:definition],
                      parameters: source[:item].parameters, material_choices: source[:item].material_choices,
                      resolved_layout: layout, project_id: binding.project_id, design_id: binding.design_id,
-                     transformation: source[:transform], prepare: false, preserve_parameters: true, transaction: false
+                     transformation: source[:transform], prepare: false, preserve_parameters: true, transaction: false,
+                     authoring_edits: source[:item].inner_edits
             )
             raise RestoreFailure.new('placement_failed', inserted['error']) unless inserted['success']
 
@@ -183,7 +185,8 @@ module Granete
             material_choices = PlacementGuards.compose_effective_choices(unit, unit.authoring_material_choices)
             item = Contract::WorkingItem.new(
               furniture_instance_id: unit.id, furniture_definition_id: unit.furniture_definition_id,
-              parameters: parameters, material_choices: material_choices, transform: recorded
+              parameters: parameters, material_choices: material_choices, transform: recorded,
+              inner_edits: unit.authoring_inner_edits
             )
             { item: item, definition: definition, transform: exact_transform!(recorded),
               expected_state: 'pending_confirmation' }
@@ -298,6 +301,7 @@ module Granete
                     intent&.dig('furnitureDefinitionId') == item.furniture_definition_id &&
                     intent&.dig('parameters') == item.parameters &&
                     (intent&.dig('materialChoices') || {}) == (item.material_choices || {}) &&
+                    InnerEditsContract.equal?(InnerEditsContract.from_metadata(metadata), item.inner_edits) &&
                     TransformContract.equivalent_to_host?(item.transform, entity.transformation)
             return if exact
 

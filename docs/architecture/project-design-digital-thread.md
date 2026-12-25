@@ -713,8 +713,17 @@ occurrence list means every occurrence was removed.
   `innerEdits.layout` (something moved) is manufacturing only and changes the
   manufacturing fingerprint. `innerEdits.unresolved` means the two sides could
   not be compared and counts as commercial.
-- **Delivery 3 (target):** the plugin sends the set, the web shows it and the
-  publish block of #1864 goes away.
+- **Delivery 3 (implemented, plugin 0.1.160):** the plugin sends the set
+  (`connection/inner_edits_contract.rb` is the one mapping) and draws it again
+  on restore, placement, preview and copies; the #1864 publish block is gone.
+  - Unsynchronized local edits replace the server's, including «none» (#810
+    rule C). Otherwise the server's stand; the one exception is a set the
+    server never received (edited with an older plugin), which is stated on the
+    next sync or publish while the definition is still the same.
+  - An edited furniture is never drawn plain: without the server's answer
+    nothing is placed.
+  - The web lists the edited furniture and what was edited, in the working copy
+    and in each revision. It is read-only: editing them there is out of scope.
 
 ### Design authoring defaults and overrides
 

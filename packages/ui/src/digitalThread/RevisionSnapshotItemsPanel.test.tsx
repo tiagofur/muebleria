@@ -38,6 +38,15 @@ describe('RevisionSnapshotItemsPanel', () => {
     expect(screen.getByRole('button', { name: 'Copiar FurnitureInstance ID' })).toBeTruthy();
   });
 
+  it('shows what was edited inside a frozen furniture (#1863)', () => {
+    const edited = { ...base, inner_edits: { components: { 'mod-shelf': [] } } };
+    render(<RevisionSnapshotItemsPanel items={[edited]} innerEditsCatalog={{ components: [{ id: 'shelf', name: 'Entrepaño' }] }} />);
+    expect(screen.getByText('Entrepaño: sin piezas (se quitaron todas)')).toBeTruthy();
+    cleanup();
+    render(<RevisionSnapshotItemsPanel items={[base]} />);
+    expect(screen.queryByText('Editado por dentro en SketchUp')).toBeNull();
+  });
+
   it('labels legacy revisions honestly without a mutable catalog projection', () => {
     render(<RevisionSnapshotItemsPanel items={[{ ...base, descriptor_state: 'unavailable_legacy', presentation_snapshot: undefined }]} />);
     expect(screen.getByText('Descripción histórica no disponible')).toBeTruthy();

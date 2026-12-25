@@ -458,6 +458,31 @@ class DesignSyncTest < Minitest::Test
     assert(items.none? { |item| item['furniture_instance_id'] == FI_3 })
   end
 
+  # #1863: what was edited inside the furniture reaches the design, and a
+  # furniture that only moved never erases it.
+  def test_sync_sends_inner_edits_and_a_later_move_keeps_them
+    entity = place_local_root(FI_1)
+    metadata = read_metadata(FI_1)
+    metadata['authoringEdits'] = {
+      'components' => { 'mod-shelf' => [{ 'componentInstanceId' => 's1', 'positionMm' => [nil, nil, 420.0] }] },
+      'hardware' => {}
+    }
+    metadata['authoringDirty'] = true
+    MS.new(@model).write(entity, metadata)
+    stub_working_copy([working_item(FI_1, { 'shelfCount' => 1 }, entity)])
+
+    assert_equal [FI_1], @synchronizer.synchronize_design['changes']['updated']
+    expected = { 'components' => { 'mod-shelf' => [{ 'component_instance_id' => 's1',
+                                                     'position_mm' => [nil, nil, 420.0] }] } }
+    sent = -> { @transport.working_copy_puts.last['body']['items'].first['inner_edits'] }
+    assert_equal expected, sent.call
+    assert_empty @synchronizer.synchronize_design['changes']['updated'], 'nothing is pending afterwards'
+
+    move_root!(FI_1, [500, 0, 0])
+    assert_equal [FI_1], @synchronizer.synchronize_design['changes']['updated']
+    assert_equal expected, sent.call
+  end
+
   # #1177 smoke fix: the debounced AUTO sync never carries removals — a
   # deleted component's "↶ Restaurar posición" recovery lane dies the moment
   # the Working Copy drops the item, and 1.5s is no recovery window. Adds
