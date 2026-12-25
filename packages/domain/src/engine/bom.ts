@@ -15,6 +15,7 @@ import { applyPanelThicknessDim } from '../itemDims';
 import {
   calculateAgregadoSubspaceUnits,
   hasHingeCountRuleDoor,
+  resolveAgregadoSubspaceBox,
   resolveAgregadoInstance,
   resolveEffectiveAgregadoId,
   type HingeCountRuleContext,
@@ -29,6 +30,7 @@ import {
   type AssemblyResolutionParams,
   type SelectedAssemblyVariant,
 } from '../agregadoAssembly';
+import { envelopeThicknessMm, getComponentThickness, LEGACY_ENVELOPE_THICKNESS_MM } from './envelopeThickness';
 import { agregadoBayKey, effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
 import {
   applyBaseTreatment,
@@ -476,35 +478,6 @@ function withPlacementHardwareDemand(bom: ResolvedBom, counts: Map<string, numbe
 }
 
 /**
- * Resolve a composed module (structure + component instances) into board parts.
- *
- * Since F053 a Structure no longer carries its own board parts; instead it
- * composes reusable Component instances. So the composed board parts come from
- * BOTH the structure's component instances and the module's own component
- * instances, each expanded per quantity.
- */
-function getComponentThickness(
-  component: Component,
-  optionChoices: OptionChoices,
-  catalog: Catalog,
-): number {
-  // #403 / MT-2: single canonical binding role — multiple distinct roles are
-  // ambiguous and fail loudly instead of silently honoring only the first.
-  const role = materialBindingRole(component);
-  const choiceId = resolveBoardOptionChoiceId(role, optionChoices);
-  if (choiceId) {
-    const materials = catalog.materials ?? [];
-    const material = materials.find((m) => m.id === choiceId);
-    if (material) {
-      return material.thicknessMm;
-    }
-  }
-  return component.geometry.kind === 'rectangular_board'
-    ? component.geometry.thicknessMm
-    : 18;
-}
-
-/**
  * #1493: contexto de variantes por bahía — habilita las reglas declarativas
  * de dimensión (`overrides.lengthRule/widthRule` con `selected_variant`) sobre
  * los componentes del agregado. Ausente (estructura/módulo o selección que no
@@ -719,30 +692,6 @@ export interface ComposedModuleResult {
   readonly notices: readonly string[];
 }
 
-/**
- * Thickness T an agregado envelope sees (#1852): the box has no board of its
- * own, so `PW-2*T` means the furniture body — the effective thickness of the
- * structure's first side panel. LEGACY_ENVELOPE_THICKNESS_MM stays only for a
- * furniture without side panels. Mirrors Go envelopeThicknessMm.
- */
-const LEGACY_ENVELOPE_THICKNESS_MM = 18;
-
-function envelopeThicknessMm(
-  structure: Pick<Structure, 'components'>,
-  optionChoices: OptionChoices,
-  catalog: Catalog,
-): number {
-  for (const instance of structure.components ?? []) {
-    const component = catalog.components?.find((c) => c.id === instance.componentId);
-    if (!component) continue;
-    const placement = instance.placementOverride?.trim() || component.placement;
-    if (placement !== 'lateral_izquierdo' && placement !== 'lateral_derecho') continue;
-    const thickness = getComponentThickness(component, optionChoices, catalog);
-    if (thickness > 0) return thickness;
-  }
-  return LEGACY_ENVELOPE_THICKNESS_MM;
-}
-
 /** Warning for a bay where no variant fits. Mirrors Go variantNotFittingNotice byte for byte. */
 function variantNotFittingNotice(
   agregadoCode: string,
@@ -752,6 +701,14 @@ function variantNotFittingNotice(
   return `Agregado ${agregadoCode}: ninguna variante de «${error.variantSetId}» entra en el espacio de ${roundMmLikeGo(error.requestedSpaceMm)} mm. Se usan las medidas base${declaresVariantKit ? ' y no se compra el kit de la variante' : ''}.`;
 }
 
+/**
+ * Resolve a composed module (structure + component instances) into board parts.
+ *
+ * Since F053 a Structure no longer carries its own board parts; instead it
+ * composes reusable Component instances. So the composed board parts come from
+ * BOTH the structure's component instances and the module's own component
+ * instances, each expanded per quantity.
+ */
 export function resolveComposedModule(
   input: ComposedModuleInput,
 ): ComposedModuleResult {
@@ -886,36 +843,7 @@ export function resolveComposedModule(
 
     // Evaluate sub-assembly space bounding box and origin position in parent furniture space
     const parentDims = { W: PW, H: PH, D: PD, PW, PH, PD, T: envelopeT, B };
-    const rawW = agrInst.dimensions?.widthFormula?.trim()
-      ? evaluatePartFormula(agrInst.dimensions.widthFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'width',
-        })
-      : agregado.externalDims?.width && agregado.externalDims.width > 0
-        ? agregado.externalDims.width
-        : PW;
-    const spaceW = rawW > 0 ? rawW : PW;
-
-    const rawH = agrInst.dimensions?.heightFormula?.trim()
-      ? evaluatePartFormula(agrInst.dimensions.heightFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'length',
-        })
-      : agregado.externalDims?.height && agregado.externalDims.height > 0
-        ? agregado.externalDims.height
-        : PH;
-    const spaceH = rawH > 0 ? rawH : PH;
-
-    const rawD = agrInst.dimensions?.depthFormula?.trim()
-      ? evaluatePartFormula(agrInst.dimensions.depthFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'length',
-        })
-      : PD;
-    const spaceD = rawD > 0 ? rawD : PD;
+    const { width: spaceW, height: spaceH, depth: spaceD } = resolveAgregadoSubspaceBox(agrInst, agregado, parentDims);
 
     const spaceX = agrInst.position?.xFormula
       ? evaluatePartFormula(agrInst.position.xFormula, parentDims, {

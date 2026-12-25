@@ -722,30 +722,7 @@ func resolveLayoutAssemblies(module domain.Module, catalog domain.Catalog, dims 
 		// altura Blum MERIVOBOX N/M/K/E distinta por bahía), así que la
 		// selección y el sync se hacen POR UNIDAD dentro del loop de abajo.
 
-		spaceW, spaceH, spaceD := float64(dims.WidthMm), float64(dims.HeightMm), float64(dims.DepthMm)
-		if agrInst.Dimensions != nil {
-			if agrInst.Dimensions.WidthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-					spaceW = float64(v)
-				}
-			} else if baseAgr.WidthMm > 0 {
-				spaceW = float64(baseAgr.WidthMm)
-			}
-			if agrInst.Dimensions.HeightFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-					spaceH = float64(v)
-				}
-			} else if baseAgr.HeightMm > 0 {
-				spaceH = float64(baseAgr.HeightMm)
-			}
-			if agrInst.Dimensions.DepthFormula != "" {
-				if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-					spaceD = float64(v)
-				}
-			} else if baseAgr.DepthMm > 0 {
-				spaceD = float64(baseAgr.DepthMm)
-			}
-		}
+		spaceW, spaceH, spaceD := agregadoSubspaceBox(agrInst, baseAgr, parentDims)
 
 		spaceX, spaceY, spaceZ := 0.0, 0.0, 0.0
 		if agrInst.Position != nil {
@@ -1905,42 +1882,7 @@ func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.
 		T: envelopeT, B: baseClearance,
 	}
 
-	spaceW := float64(dims.WidthMm)
-	spaceH := float64(dims.HeightMm)
-	spaceD := float64(dims.DepthMm)
-	if agrInst.Dimensions != nil {
-		if agrInst.Dimensions.WidthFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.WidthFormula, parentDims); err == nil {
-				spaceW = float64(v)
-			}
-		} else if agr.WidthMm > 0 {
-			spaceW = float64(agr.WidthMm)
-		}
-		if agrInst.Dimensions.HeightFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.HeightFormula, parentDims); err == nil {
-				spaceH = float64(v)
-			}
-		} else if agr.HeightMm > 0 {
-			spaceH = float64(agr.HeightMm)
-		}
-		if agrInst.Dimensions.DepthFormula != "" {
-			if v, err := evaluatePartFormula(agrInst.Dimensions.DepthFormula, parentDims); err == nil {
-				spaceD = float64(v)
-			}
-		} else if agr.DepthMm > 0 {
-			spaceD = float64(agr.DepthMm)
-		}
-	} else {
-		if agr.WidthMm > 0 {
-			spaceW = float64(agr.WidthMm)
-		}
-		if agr.HeightMm > 0 {
-			spaceH = float64(agr.HeightMm)
-		}
-		if agr.DepthMm > 0 {
-			spaceD = float64(agr.DepthMm)
-		}
-	}
+	spaceW, spaceH, spaceD := agregadoSubspaceBox(agrInst, agr, parentDims)
 
 	spaceX, spaceY, spaceZ := 0.0, 0.0, 0.0
 	if agrInst.Position != nil {

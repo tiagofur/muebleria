@@ -628,6 +628,14 @@ fallo loud para choice desconocido/inactivo o sin espesor válido.
   lateral de la estructura (`envelopeThicknessMm`, igual en TS y Go; #1852).
   Sólo un mueble sin laterales conserva el fallback legacy de 18 mm. La paridad
   se fija en `contracts/costsParity1852.contract.json`.
+- Medida del vano de un agregado (#1857), una sola regla en
+  `resolveAgregadoSubspaceBox` (TS) y `agregadoSubspaceBox` (Go) para despiece,
+  layout, ensambles y herrajes: manda la fórmula de la instancia; sin fórmula
+  valen el ancho y el alto propios de la receta, y el fondo es siempre el del
+  mueble (una puerta declara los 18 mm de su tablero, no el fondo de su vano).
+  Una fórmula que no da una medida positiva usa la del mueble.
+- Un mueble sin estructura también cotiza y corta las piezas de sus agregados;
+  sin ancho, alto y fondo propios se rechaza por nombre.
 - El stack legacy (`legacyBoardStack`) usa 18 mm sólo cuando el rol no tiene
   elección; con material seleccionado usa su espesor efectivo.
 - La regresión #405 vive en

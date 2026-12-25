@@ -27,13 +27,14 @@ import type {
   OptionGroup,
   Structure,
 } from './types';
-import { calculateAgregadoSubspaceUnits, resolveEffectiveAgregadoId, type SubspaceUnit } from './agregados';
+import { calculateAgregadoSubspaceUnits, resolveAgregadoSubspaceBox, resolveEffectiveAgregadoId, type SubspaceUnit } from './agregados';
 import { ACCESSORY_CHOICE_NONE, accessoryKitMemberHardwareIds, agregadoBayKey, effectiveAccessoryChoice, ensureAgregadoKitParts, isNoAccessoryChoice } from './hardwareKit';
 import type { HardwareDesignPart } from './hardwareDesignParts';
 import { resolveHardwareDimensions, type EffectiveHardwareDimensions } from './hardwarePlacement';
 import { evaluatePartFormula } from './engine/shared';
 import { materialBindingRole } from './materialRole';
-import { resolveBoardOptionChoiceId } from './plinth';
+import { envelopeThicknessMm } from './engine/envelopeThickness';
+import { resolveBaseClearanceWithContext, resolveBoardOptionChoiceId } from './plinth';
 import {
   type GlbSourceUnits,
   type GlbUpAxis,
@@ -2220,7 +2221,13 @@ export function resolveModuleAgregadoAssembliesDetailed(
   const PW = moduleDims.width;
   const PH = moduleDims.height;
   const PD = moduleDims.depth;
-  const parentDims = { PW, PH, PD, W: PW, H: PH, D: PD };
+  // T and B like the cut list and Go resolveLayoutAssemblies (#1857): without
+  // them `W-2*T` drew the bay as wide as the furniture.
+  const parentDims = {
+    PW, PH, PD, W: PW, H: PH, D: PD,
+    T: envelopeThicknessMm(structure ?? {}, options.optionChoices ?? {}, catalog),
+    B: resolveBaseClearanceWithContext(module),
+  };
 
   const out: ResolvedModuleAssembly[] = [];
   // #1493 slice 2: el preview nunca vuelve a romper por una bahía — cada
@@ -2278,32 +2285,7 @@ export function resolveModuleAgregadoAssembliesDetailed(
       continue;
     }
 
-    const rawW = agrInst.dimensions?.widthFormula
-      ? evaluatePartFormula(agrInst.dimensions.widthFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'width',
-        })
-      : PW;
-    const spaceW = rawW > 0 ? rawW : PW;
-
-    const rawH = agrInst.dimensions?.heightFormula
-      ? evaluatePartFormula(agrInst.dimensions.heightFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'length',
-        })
-      : PH;
-    const spaceH = rawH > 0 ? rawH : PH;
-
-    const rawD = agrInst.dimensions?.depthFormula
-      ? evaluatePartFormula(agrInst.dimensions.depthFormula, parentDims, {
-          structureCode: agregado.code,
-          partDescription: agregado.name,
-          field: 'length',
-        })
-      : PD;
-    const spaceD = rawD > 0 ? rawD : PD;
+    const { width: spaceW, height: spaceH, depth: spaceD } = resolveAgregadoSubspaceBox(agrInst, agregado, parentDims);
 
     const spaceX = agrInst.position?.xFormula
       ? evaluatePartFormula(agrInst.position.xFormula, parentDims, {
