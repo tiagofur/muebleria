@@ -45,15 +45,19 @@ module Granete
         end
 
         def object_exist?(sha256)
-          path = object_path(sha256)
-          path && File.file?(path) && File.size(path).positive?
+          !read_object(sha256).nil?
         end
 
+        # nil when absent OR damaged (#1866): a truncated or altered file is
+        # never served, and the next sync downloads it again.
         def read_object(sha256)
           path = object_path(sha256)
           return nil unless path && File.file?(path)
 
-          File.read(path)
+          raw = File.binread(path)
+          return nil unless Digest::SHA256.hexdigest(raw) == clean_sha(sha256)
+
+          raw.force_encoding(Encoding::UTF_8)
         rescue StandardError
           nil
         end
@@ -68,7 +72,7 @@ module Granete
           end
 
           target_path = object_path(expected_hex)
-          return target_path if File.file?(target_path)
+          return target_path if object_exist?(expected_hex)
 
           FileUtils.mkdir_p(File.dirname(target_path))
           atomic_write(target_path, raw_bytes)

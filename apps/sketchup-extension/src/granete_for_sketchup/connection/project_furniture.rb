@@ -542,6 +542,9 @@ module Granete
         class Placer # rubocop:disable Metrics/ClassLength
           attr_reader :intent_store, :service, :host_reconciliation
 
+          # HTTP answers after which retrying the same placement cannot work.
+          DEFINITIVE_REFUSALS = [400, 403, 404, 409, 422].freeze
+
           # rubocop:disable-next Metrics/ParameterLists
           def initialize(model_provider:, binding_store_factory:, model_binding_service:,
                          service:, metadata_store_factory:, catalog_provider:,
@@ -800,8 +803,7 @@ module Granete
 
             active_guard = validate_instance_active(context['binding'], furniture_instance_id)
             unless active_guard['ok']
-              builder = @furniture_builder_factory.call(model)
-              rollback_local(model, builder, entity, furniture_instance_id)
+              rollback_unplaced(model, context['binding'], furniture_instance_id, entity)
               return active_guard
             end
 
@@ -826,6 +828,9 @@ module Granete
             return failure(:duplicate_detected, DUPLICATE_MESSAGE) if located['duplicates'] > 1
 
             if located['entity']
+              blocked = cancel_blocker(model, furniture_instance_id)
+              return blocked if blocked
+
               builder = @furniture_builder_factory.call(model)
               rolled = builder.rollback_placement(model, located['entity'])
               return failure(:cancel_failed, 'no se pudo revertir la colocación local') unless rolled
@@ -1128,18 +1133,9 @@ module Granete
 
           # Phase 4 — sync with the FINAL transform: GET → merge by
           # furnitureInstanceId → PUT complete state (#389 §14, #810
-          # frontier). Existing items keep every field SketchUp does not
-          # own; a PUT failure rolls the local placement back (#389 §18).
+          # frontier). Existing items keep every field SketchUp does not own.
           def sync_placement(model, binding, furniture_instance_id, entity)
-            working = @service.get_working_copy(binding.design_id)
-            intent = placement_intent(entity, furniture_instance_id) || {}
-            locator = ManagedFurniture.persistent_locator(entity)
-            merged = WorkingCopyMerger.merge(working, furniture_instance_id, entity,
-                                             intent: intent, locator: locator,
-                                             authoring_dirty: authoring_dirty?(entity, furniture_instance_id))
-            @service.update_working_copy(binding.design_id, items: merged,
-                                                            base_revision_id: binding.base_revision_id,
-                                                            expected_working_version: working.updated_at)
+            write_placement(model, binding, furniture_instance_id, entity)
             # #1189: the placement is authoritatively confirmed — record the
             # final transform in the durable per-file position journal so a
             # later design-sync drop can still offer "↶ Restaurar posición".
@@ -1151,12 +1147,74 @@ module Granete
                          project_id: binding.project_id, design_id: binding.design_id)
             { 'ok' => true, 'code' => 'placed', 'instanceId' => furniture_instance_id }
           rescue Service::Error => e
-            builder = @furniture_builder_factory.call(model)
-            rollback_local(model, builder, entity, furniture_instance_id)
             @logger.error('project_furniture_sync_failed', error: e,
                                                            furniture_instance_id: furniture_instance_id)
-            failure(:sync_failed,
-                    "el diseño no se pudo actualizar (#{e.message}); se revirtió la colocación local")
+            failed_sync_answer(model, binding, furniture_instance_id, entity, e)
+          end
+
+          # The merge only touches this unit, so a design that moved on is
+          # re-read and merged once more: the newer state of every other
+          # furniture travels verbatim. SafeWrite converges a lost response.
+          def write_placement(model, binding, furniture_instance_id, entity, retried: false)
+            working = @service.get_working_copy(binding.design_id)
+            merged = WorkingCopyMerger.merge(working, furniture_instance_id, entity,
+                                             intent: placement_intent(entity, furniture_instance_id) || {},
+                                             locator: ManagedFurniture.persistent_locator(entity),
+                                             authoring_dirty: authoring_dirty?(entity, furniture_instance_id))
+            DesignSync::SafeWrite.write(service: @service, working: working, items: merged,
+                                        base_revision_id: binding.base_revision_id)
+          rescue Service::Error => e
+            raise if retried || !DesignSync::SafeWrite.version_conflict?(e)
+
+            write_placement(model, binding, furniture_instance_id, entity, retried: true)
+          end
+
+          # #1866: a failed sync only erases what the server definitely
+          # refused AND the design never had (#389 §18). Anything transient
+          # keeps the drawn furniture, pending and retryable.
+          def failed_sync_answer(model, binding, furniture_instance_id, entity, error)
+            if DEFINITIVE_REFUSALS.include?(error.status) && !DesignSync::SafeWrite.version_conflict?(error) &&
+               rollback_unplaced(model, binding, furniture_instance_id, entity)
+              return failure(:sync_failed,
+                             "el diseño no se pudo actualizar (#{error.message}); se revirtió la colocación local")
+            end
+
+            failure(:sync_failed, "el diseño no se pudo actualizar (#{error.message}); el mueble sigue en el modelo " \
+                                  'y podés reintentar').merge('instanceId' => furniture_instance_id)
+          end
+
+          # #1866: a furniture that is already in the design is «pending» too
+          # after being moved. Cancelling a placement must never erase it.
+          def cancel_blocker(model, furniture_instance_id)
+            binding = binding_store(model).read
+            return nil unless binding
+
+            case in_design?(binding, furniture_instance_id)
+            when true
+              failure(:already_in_design, 'este mueble ya está en el diseño y no se borró; ' \
+                                          'para volver a su posición anterior usá Deshacer')
+            when nil
+              failure(:cancel_unverified, 'no se pudo comprobar si el mueble ya está en el diseño; ' \
+                                          'no se borró nada')
+            end
+          end
+
+          # Erases a local placement the design never had. Returns nil, and
+          # touches nothing, when it is part of the design or that is unknown.
+          def rollback_unplaced(model, binding, furniture_instance_id, entity)
+            return nil unless in_design?(binding, furniture_instance_id) == false
+
+            rollback_local(model, @furniture_builder_factory.call(model), entity, furniture_instance_id)
+            :erased
+          end
+
+          # true/false, or nil when the server could not answer.
+          def in_design?(binding, furniture_instance_id)
+            @service.get_working_copy(binding.design_id).items
+                    .any? { |item| item.furniture_instance_id == furniture_instance_id }
+          rescue Service::Error => e
+            @logger.error('project_furniture_design_read_failed', error: e)
+            nil
           end
 
           # Reads the placed entity's semantic metadata and verifies the

@@ -441,6 +441,18 @@ test('pending_confirmation row offers confirm + cancel with exact payloads', () 
   assert.equal(sandbox.__bridge.find((c) => c.action === 'cancel_placement_instance').payload.furnitureInstanceId, FI_1);
 });
 
+// #1866: a unit already in the design was only moved; cancelling erased it.
+test('a moved unit of the design offers no cancel', () => {
+  const sandbox = buildSandbox();
+  const pf = runModule(sandbox);
+  const panel = connectedPanel();
+  panel.items[0].reconciliationState = 'pending_confirmation';
+  panel.items[0].workingCopyMatchCount = 1;
+  pf.renderProjectFurniture(panel);
+  const actions = el(sandbox, 'pf-pending-list').children[0].children[1];
+  assert.equal(actions.children.some((b) => b.textContent === 'Cancelar'), false);
+});
+
 // ---------------------------------------------------------------------
 // #870 — missing_local dual recovery (restore recorded position + manual
 // placement of the SAME existing unit through the shared #469 preview)

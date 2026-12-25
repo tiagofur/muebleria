@@ -153,7 +153,8 @@ module Granete
           end
         rescue StandardError => e
           @logger.error('design_validation_complete_failed', error: e)
-          finish_design_workflow(@dialog, 'publish', { 'ok' => false, 'code' => 'error', 'reason' => e.message })
+          kind = @design_workflow ? @design_workflow['kind'] : 'publish'
+          finish_design_workflow(@dialog, kind, { 'ok' => false, 'code' => 'error', 'reason' => e.message })
         end
 
         private
