@@ -50,6 +50,9 @@ type ProjectItem struct {
 	// accepted from Project APIs; requote pricing uses it instead of mutable
 	// project layout/base state.
 	FrozenPricingContext *QuoteCommercialPricingContext `json:"-"`
+	// InnerEdits (#1863): the edits made inside the designed unit this line
+	// prices. Server-derived from the design or the frozen quote, never wire.
+	InnerEdits *DesignInnerEdits `json:"-"`
 }
 
 type AuthoringSurface string

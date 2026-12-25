@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"strings"
 )
 
@@ -103,4 +104,57 @@ func (e *DesignInnerEdits) Validate() error {
 		return invalid("more than %d entries", maxDesignInnerEditEntries)
 	}
 	return nil
+}
+
+// Clone returns an independent copy; an empty set is nil.
+func (e *DesignInnerEdits) Clone() *DesignInnerEdits {
+	if e.IsEmpty() {
+		return nil
+	}
+	clone := &DesignInnerEdits{}
+	if len(e.Components) > 0 {
+		clone.Components = make(map[string][]DesignInnerOccurrence, len(e.Components))
+		for id, occurrences := range e.Components {
+			copies := make([]DesignInnerOccurrence, len(occurrences))
+			for i, occurrence := range occurrences {
+				copies[i] = DesignInnerOccurrence{ComponentInstanceID: occurrence.ComponentInstanceID}
+				if occurrence.PositionMm == nil {
+					continue
+				}
+				position := [3]*float64{}
+				for axis, value := range occurrence.PositionMm {
+					if value != nil {
+						coordinate := *value
+						position[axis] = &coordinate
+					}
+				}
+				copies[i].PositionMm = &position
+			}
+			clone.Components[id] = copies
+		}
+	}
+	if len(e.Hardware) > 0 {
+		clone.Hardware = make(map[string]DesignInnerHardwareChange, len(e.Hardware))
+		for id, change := range e.Hardware {
+			if change.OffsetMm != nil {
+				offset := *change.OffsetMm
+				change.OffsetMm = &offset
+			}
+			clone.Hardware[id] = change
+		}
+	}
+	return clone
+}
+
+// Equal compares two edit sets; nil and empty are the same.
+func (e *DesignInnerEdits) Equal(other *DesignInnerEdits) bool {
+	return reflect.DeepEqual(e.Clone(), other.Clone())
+}
+
+// DesignInnerEditsEffect is the sold part of an edit set, resolved against the
+// definition: occurrences added (+) or removed (-) per component, and the
+// hardware each placement was swapped to.
+type DesignInnerEditsEffect struct {
+	Parts    map[string]int
+	Hardware map[string]string
 }

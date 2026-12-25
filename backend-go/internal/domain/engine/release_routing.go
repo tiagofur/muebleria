@@ -188,8 +188,8 @@ func deriveReleaseRoutingUnit(item domain.DesignRevisionItem, unit ResolvedRelea
 		return nil, nil, err
 	}
 
-	// Definition-default resolve (#477): no authored occurrences, no
-	// authored relationships, catalog hardware placements materialized as
+	// Definition-default resolve (#477) plus the furniture's inner edits
+	// (#1863): no authored relationships, catalog hardware placements materialized as
 	// the effective manual set. Same binding application and part identity
 	// namespace the BOM resolution already used for this unit. Server
 	// inputs (#875 slice 2) inject what the organization contributes to
@@ -227,11 +227,24 @@ func deriveReleaseRoutingUnit(item domain.DesignRevisionItem, unit ResolvedRelea
 		input.OpeningMembers = opening.Members
 		input.OpeningBodyModifiers = opening.Modifiers
 	}
+	// #1863: the SAME edits the cut list consumed place the parts and the
+	// hardware the machining derives from.
+	if !item.InnerEdits.IsEmpty() {
+		composed, err := composeInnerEdits(input, item.InnerEdits)
+		if err != nil {
+			return nil, nil, err
+		}
+		input.Occurrences = composed.occurrences
+		input.ManualPlacements, input.ManualPlacementsPresent = composed.placements, true
+	}
 	resolved, err := ResolveAuthoringLayout(input)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(resolved.StructuralIssues) > 0 {
+		if !item.InnerEdits.IsEmpty() {
+			return nil, nil, innerEditErrorFromIssue(resolved.StructuralIssues[0])
+		}
 		return nil, nil, fmt.Errorf("authoring resolve rejected the definition-default state: %s", resolved.StructuralIssues[0].Message)
 	}
 	for _, issue := range resolved.ValidationIssues {

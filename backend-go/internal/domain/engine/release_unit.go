@@ -216,6 +216,24 @@ func resolveReleaseUnitOpt(item domain.DesignRevisionItem, catalog domain.Catalo
 			return nil, err
 		}
 	}
+	// #1863: the choices above are judged on the plain definition — removing
+	// every shelf never turns the shelf material into a surplus choice.
+	if !item.InnerEdits.IsEmpty() {
+		input := AuthoringResolveInput{Module: module, Catalog: catalog, OptionChoices: item.MaterialChoices, EvaluatedParameters: values}
+		if dims != nil {
+			input.Dims = &LayoutDims{WidthMm: dims.WidthMm, HeightMm: dims.HeightMm, DepthMm: dims.DepthMm}
+		}
+		if opening != nil {
+			input.Fronts = opening.Fronts
+		}
+		composed, err := composeInnerEdits(input, item.InnerEdits)
+		if err != nil {
+			return nil, err
+		}
+		if bom, err = composed.applyToBom(bom, prepared, catalog, item.MaterialChoices); err != nil {
+			return nil, err
+		}
+	}
 	// #793 — freeze the module's industrial identity with the same catalog
 	// read that resolved the BOM. Effective dims: the item's explicit
 	// dimensions when the unit is parametric, else the definition's declared

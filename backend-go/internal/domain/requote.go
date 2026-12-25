@@ -276,6 +276,7 @@ func commercialItemFromDesign(d DesignRevisionItem) CommercialItemSnapshot {
 			item.OptionFinishes[k] = v
 		}
 	}
+	item.InnerEdits = d.InnerEdits.Clone()
 	return item
 }
 
@@ -302,6 +303,7 @@ func cloneCommercialItem(q CommercialItemSnapshot) CommercialItemSnapshot {
 			q.MaterialChoices[k] = v
 		}
 	}
+	q.InnerEdits = q.InnerEdits.Clone()
 	q.Transform = nil
 	q.RoomID = ""
 	return q

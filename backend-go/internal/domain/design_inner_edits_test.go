@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"testing"
 )
 
@@ -69,16 +70,77 @@ func TestDesignInnerEditsEveryOccurrenceRemovedIsAnEdit(t *testing.T) {
 	}
 }
 
-func TestRunManufacturingPreflight_InnerEditsBlockUntilTheyAreManufactured(t *testing.T) {
+func TestManufacturingFingerprint_InnerEditsCountAndEmptyOnesDoNot(t *testing.T) {
 	item := releaseTestItem("fi-1", map[string]any{"width": 600.0}, map[string]string{"body": "melamina-blanca"})
-	materials := map[string]bool{"melamina-blanca": true}
-	if result := RunManufacturingPreflight("rev-1", []DesignRevisionItem{item}, approvalTestDefinitions(), materials); result.Status != ManufacturingPreflightReady {
-		t.Fatalf("baseline must be ready: %+v", result.Issues)
+	fingerprint := func(edits *DesignInnerEdits) string {
+		t.Helper()
+		item.InnerEdits = edits
+		value, err := ManufacturingFingerprint([]DesignRevisionItem{item})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
 	}
-	item.InnerEdits = &DesignInnerEdits{Components: map[string][]DesignInnerOccurrence{"mod-shelf": {}}}
-	result := RunManufacturingPreflight("rev-1", []DesignRevisionItem{item}, approvalTestDefinitions(), materials)
-	if result.Status != ManufacturingPreflightBlocked || len(result.Issues) != 1 ||
-		result.Issues[0].Code != PreflightIssueSnapshotResolution || result.Issues[0].FurnitureInstanceID != "fi-1" {
-		t.Fatalf("inner edits must block the release naming the furniture: %+v", result)
+	plain := fingerprint(nil)
+	if fingerprint(&DesignInnerEdits{}) != plain {
+		t.Fatal("an empty set is the plain furniture")
+	}
+	moved := func(z float64) *DesignInnerEdits {
+		return &DesignInnerEdits{Components: map[string][]DesignInnerOccurrence{"mod-shelf": {{ComponentInstanceID: "s1", PositionMm: &[3]*float64{nil, nil, mm(z)}}}}}
+	}
+	if at520 := fingerprint(moved(520)); at520 == plain || at520 == fingerprint(moved(521)) || at520 != fingerprint(moved(520)) {
+		t.Fatal("every edited position is its own manufacturing state")
+	}
+}
+
+func TestReconcile_InnerEditsFollowTheOwnerDecision(t *testing.T) {
+	moved := &DesignInnerEdits{Components: map[string][]DesignInnerOccurrence{"mod-shelf": {{ComponentInstanceID: "s1", PositionMm: &[3]*float64{nil, nil, mm(520)}}}}}
+	none := &DesignInnerEditsEffect{}
+	cases := []struct {
+		name         string
+		sold         *DesignInnerEdits
+		soldEffect   *DesignInnerEditsEffect
+		design       *DesignInnerEdits
+		designEffect *DesignInnerEditsEffect
+		paths        []string
+		requote      bool
+	}{
+		{"unedited", nil, nil, nil, nil, nil, false},
+		{"same edits", moved, nil, moved.Clone(), nil, nil, false},
+		{"only moved", nil, nil, moved, none, []string{"innerEdits.layout"}, false},
+		{"part added", nil, nil, moved, &DesignInnerEditsEffect{Parts: map[string]int{"mod-shelf": 1}}, []string{"innerEdits.layout", "innerEdits.parts.mod-shelf"}, true},
+		{"hardware swapped", nil, nil, moved, &DesignInnerEditsEffect{Hardware: map[string]string{"h1": "hw-2"}}, []string{"innerEdits.hardware.h1", "innerEdits.layout"}, true},
+		{"sold edit undone", moved, &DesignInnerEditsEffect{Parts: map[string]int{"mod-shelf": 1}}, nil, nil, []string{"innerEdits.layout", "innerEdits.parts.mod-shelf"}, true},
+		{"cannot be compared", nil, nil, moved, nil, []string{"innerEdits.layout", "innerEdits.unresolved"}, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			item := releaseTestItem("fi-1", map[string]any{}, map[string]string{})
+			quote := commercialItemFromDesign(item)
+			quote.InnerEdits, quote.InnerEffect, item.InnerEdits = tc.sold, tc.soldEffect, tc.design
+			effects := map[string]*DesignInnerEditsEffect{}
+			if tc.designEffect != nil {
+				effects["fi-1"] = tc.designEffect
+			}
+			result, err := Reconcile(QuoteRevisionSnapshot{ProjectID: "p", QuoteRevisionID: "q", Items: []CommercialItemSnapshot{quote}},
+				DesignRevisionSnapshot{ProjectID: "p", DesignRevisionID: "d", Items: []DesignRevisionItem{item}, InnerEffects: effects})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var paths []string
+			for _, difference := range result.Items[0].Differences {
+				paths = append(paths, difference.Path)
+			}
+			if !reflect.DeepEqual(paths, tc.paths) {
+				t.Fatalf("paths=%v want=%v", paths, tc.paths)
+			}
+			classification, err := ClassifyReconciliation(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if classification.Summary.RequiresRequote != tc.requote {
+				t.Fatalf("requote=%v want=%v", classification.Summary.RequiresRequote, tc.requote)
+			}
+		})
 	}
 }

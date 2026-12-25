@@ -106,7 +106,7 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		if defErr != nil {
 			return nil, defErr
 		}
-		if !commercialProjectionParametersPriceable(item.Parameters, definitions) {
+		if !commercialProjectionParametersPriceable(item.Parameters, definitions, item.InnerEdits) {
 			result.Issues = append(result.Issues, "working_item_parameters_not_priceable")
 			continue
 		}
@@ -129,7 +129,7 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		pricingItems = append(pricingItems, domain.ProjectItem{
 			ID: item.FurnitureInstanceID, ModuleID: item.FurnitureDefinitionID, Quantity: 1,
 			OptionChoices: choices, CustomDims: domain.CommercialDimsFromParameters(item.Parameters), BaseMode: baseMode,
-			DimsAuthoritative: true,
+			DimsAuthoritative: true, InnerEdits: item.InnerEdits,
 		})
 	}
 	if len(wc.Items) == 0 {
@@ -257,10 +257,12 @@ func (s *PostgresStore) commercialProjectionPricingContexts(ctx context.Context,
 	return contexts, rows.Err()
 }
 
-func commercialProjectionParametersPriceable(parameters map[string]any, definitions []domain.FurnitureParameterDefinition) bool {
+func commercialProjectionParametersPriceable(parameters map[string]any, definitions []domain.FurnitureParameterDefinition, edits *domain.DesignInnerEdits) bool {
 	dimensionKeys := map[string]struct{}{"widthMm": {}, "heightMm": {}, "depthMm": {}}
 	defaults := make(map[string]any, len(definitions))
+	byName := make(map[string]domain.FurnitureParameterDefinition, len(definitions))
 	for _, definition := range definitions {
+		byName[definition.Name] = definition
 		if definition.DefaultValue != nil {
 			defaults[definition.Name] = definition.DefaultValue
 		}
@@ -277,6 +279,11 @@ func commercialProjectionParametersPriceable(parameters map[string]any, definiti
 		// writes every typed default into the working item); any other value,
 		// or a key the module does not declare, still fails closed instead of
 		// silently pricing a composition the unit does not have.
+		// #1863: a quantity the furniture's inner edits carry piece by piece is
+		// priced through them.
+		if definition, known := byName[key]; known && engine.InnerEditsPriceParameter(definition, value, edits) {
+			continue
+		}
 		declared, ok := defaults[key]
 		if !ok || !furnitureParameterValueEqual(value, declared) {
 			return false

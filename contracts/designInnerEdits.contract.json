@@ -1,0 +1,1164 @@
+{
+  "comment": "#1863: ediciones internas de un mueble. Generado por Go (inner_edits_test.go); lo verifica el plugin (furniture_authoring_test.rb).",
+  "scenarios": [
+    {
+      "Name": "moved",
+      "QuantityBound": true,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "components": {
+          "mod-comp-shelf": [
+            {
+              "component_instance_id": "mod-comp-shelf-copy-0",
+              "position_mm": [
+                null,
+                null,
+                520
+              ]
+            }
+          ]
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            520
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "added",
+      "QuantityBound": false,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "components": {
+          "mod-comp-shelf": [
+            {
+              "component_instance_id": "mod-comp-shelf-copy-0",
+              "position_mm": [
+                null,
+                null,
+                150
+              ]
+            },
+            {
+              "component_instance_id": "ci-new",
+              "position_mm": [
+                null,
+                30,
+                460
+              ]
+            }
+          ]
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "ci-new",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            30,
+            460
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "ci-new-hw-0",
+          "Host": "ci-new",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "removed",
+      "QuantityBound": false,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "components": {
+          "mod-comp-shelf": []
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "parameter grew",
+      "QuantityBound": true,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-1",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            350
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-2",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            550
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-1-hw-0",
+          "Host": "mod-comp-shelf-copy-1",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-2-hw-0",
+          "Host": "mod-comp-shelf-copy-2",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "components": {
+          "mod-comp-shelf": [
+            {
+              "component_instance_id": "ci-new",
+              "position_mm": [
+                null,
+                null,
+                460
+              ]
+            }
+          ]
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "ci-new",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            460
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": null
+        },
+        {
+          "ID": "mod-comp-shelf-copy-1",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "ci-new-hw-0",
+          "Host": "ci-new",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-1-hw-0",
+          "Host": "mod-comp-shelf-copy-1",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "parameter shrank",
+      "QuantityBound": true,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "components": {
+          "mod-comp-shelf": [
+            {
+              "component_instance_id": "ci-a",
+              "position_mm": [
+                null,
+                null,
+                300
+              ]
+            },
+            {
+              "component_instance_id": "ci-b"
+            },
+            {
+              "component_instance_id": "ci-c",
+              "position_mm": [
+                null,
+                null,
+                500
+              ]
+            }
+          ]
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "ci-a",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            300
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "ci-a-hw-0",
+          "Host": "ci-a",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        }
+      ]
+    },
+    {
+      "Name": "hardware edited",
+      "QuantityBound": true,
+      "Boards": [
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": [
+            582,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": [
+            18,
+            0,
+            0
+          ]
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": [
+            18,
+            0,
+            702
+          ]
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": [
+            15,
+            0,
+            15
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": [
+            18,
+            18,
+            150
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": [
+            2,
+            560,
+            2
+          ]
+        }
+      ],
+      "Hardware": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge",
+          "OffsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ],
+      "Edits": {
+        "hardware": {
+          "mod-comp-door-copy-0-hw-0": {
+            "catalog_hardware_id": "hw-hinge-b",
+            "offset_mm": [
+              298,
+              140
+            ]
+          }
+        }
+      },
+      "Pieces": [
+        {
+          "ID": "mod-comp-door-copy-0",
+          "Definition": "mod-comp-door",
+          "TranslationMm": null
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0",
+          "Definition": "mod-comp-shelf",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-back-copy-0",
+          "Definition": "st-comp-back",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-base-copy-0",
+          "Definition": "st-comp-base",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-copy-0",
+          "Definition": "st-comp-side",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-side-r-copy-0",
+          "Definition": "st-comp-side-r",
+          "TranslationMm": null
+        },
+        {
+          "ID": "st-comp-top-copy-0",
+          "Definition": "st-comp-top",
+          "TranslationMm": null
+        }
+      ],
+      "Placed": [
+        {
+          "ID": "mod-comp-door-copy-0-hw-0",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-hinge-b",
+          "OffsetMm": [
+            298,
+            140
+          ]
+        },
+        {
+          "ID": "mod-comp-door-copy-0-hw-1",
+          "Host": "mod-comp-door-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            40,
+            360
+          ]
+        },
+        {
+          "ID": "mod-comp-shelf-copy-0-hw-0",
+          "Host": "mod-comp-shelf-copy-0",
+          "Hardware": "hw-handle",
+          "OffsetMm": [
+            50,
+            60
+          ]
+        }
+      ]
+    }
+  ]
+}

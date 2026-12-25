@@ -90,6 +90,10 @@ const (
 	diffPathParamPrefix    = "parameters."
 	diffPathMaterialPrefix = "materialChoices."
 	diffPathFinishPrefix   = "optionFinishes."
+	diffPathInnerParts     = "innerEdits.parts."
+	diffPathInnerHardware  = "innerEdits.hardware."
+	diffPathInnerLayout    = "innerEdits.layout"
+	diffPathInnerUnknown   = "innerEdits.unresolved"
 	diffPathTransformPre   = "transform."
 	diffPathRoom           = "room"
 )
@@ -125,6 +129,12 @@ func ClassifyDifferencePath(path string) ChangeImpact {
 		return CommercialAndManufacturingImpact
 	case strings.HasPrefix(path, diffPathMaterialPrefix), strings.HasPrefix(path, diffPathFinishPrefix):
 		return CommercialAndManufacturingImpact
+	case strings.HasPrefix(path, diffPathInnerParts), strings.HasPrefix(path, diffPathInnerHardware):
+		return CommercialAndManufacturingImpact
+	case path == diffPathInnerLayout:
+		// #1863 (owner decision): moving a shelf costs the same but is
+		// drilled somewhere else.
+		return ChangeImpact{Manufacturing: true}
 	case strings.HasPrefix(path, diffPathTransformPre), path == diffPathRoom:
 		return spatialOnly()
 	default:
