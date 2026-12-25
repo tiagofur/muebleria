@@ -255,9 +255,7 @@ test('#642 discovers one UI-created draft project with canonical P1 on the produ
   await lineModal.getByRole('button', { name: 'Agregar', exact: true }).click();
   await expect(lineModal).not.toBeVisible();
 
-  const editableProject = await (
-    await fetch(`${apiBase}/projects/${project.id}`, { headers: { Authorization: `Bearer ${owner.token}` } })
-  ).json() as {
+  type EditableProject = {
     items: Array<{
       id: string;
       module_id: string;
@@ -267,7 +265,19 @@ test('#642 discovers one UI-created draft project with canonical P1 on the produ
       base_mode: string;
     }>;
   };
-  expect(editableProject.items).toHaveLength(1);
+  let editableProject!: EditableProject;
+  // The dialog closes before the save lands: wait for the line on the server.
+  await expect
+    .poll(
+      async () => {
+        editableProject = (await (
+          await fetch(`${apiBase}/projects/${project.id}`, { headers: { Authorization: `Bearer ${owner.token}` } })
+        ).json()) as EditableProject;
+        return editableProject.items.length;
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(1);
   const quoteLine = editableProject.items[0]!;
   expect(quoteLine).toMatchObject({
     module_id: MODULE_ID,

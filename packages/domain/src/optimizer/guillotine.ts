@@ -761,10 +761,11 @@ function runPackingStrategy(
   materialName: string,
   thicknessMm: number | undefined,
   config: CutPlanConfig,
+  sheetIndexBase = 0,
 ): StrategyCandidate {
   const sheets: PlacementResult[] = [];
   let remainingToPlace = [...unrolled];
-  let sheetIdx = 0;
+  let sheetIdx = sheetIndexBase;
 
   try {
     while (remainingToPlace.length > 0) {
@@ -936,6 +937,9 @@ function optimizeSingleMaterial(
   materialName: string,
   thicknessMm: number | undefined,
   config: CutPlanConfig,
+  // #1850 E5: sheets and pieces of earlier materials, so sheet indexes,
+  // piece ids and remnant ids are unique across the whole plan.
+  bases: { readonly sheetIndexBase: number; readonly pieceSeqBase: number } = { sheetIndexBase: 0, pieceSeqBase: 0 },
 ): PlacementResult[] {
   if (config.cutStrategy === 'cnc-nesting') {
     return optimizeSingleMaterialNesting(
@@ -946,10 +950,11 @@ function optimizeSingleMaterial(
       materialName,
       thicknessMm,
       config,
+      bases,
     );
   }
 
-  const unrolled = unrollRows(materialRows, config.deductEdgeBand ?? true);
+  const unrolled = unrollRows(materialRows, config.deductEdgeBand ?? true, bases.pieceSeqBase);
   // Sort descending by area and longer dimension
   unrolled.sort((a, b) => b.length * b.width - a.length * a.width || b.length - a.length);
 
@@ -966,7 +971,7 @@ function optimizeSingleMaterial(
     ? ['best-fit-h', 'strip']
     : ['best-fit-v', 'best-fit-h', 'strip'];
   const candidates = strategies.map((strategy) =>
-    runPackingStrategy(strategy, unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config),
+    runPackingStrategy(strategy, unrolled, sheetLengthMm, sheetWidthMm, materialCode, materialName, thicknessMm, config, bases.sheetIndexBase),
   );
 
   // Empty demand is a valid, compatible case: no sheets, no programs.
@@ -1048,13 +1053,37 @@ export function optimizeCutPlan(
   stats: CutPlanStats;
   usefulRemnants: readonly CutPlanRemnant[];
 } {
+  // #1850 E1: a board is identified by id/code, never by its display name
+  // (names are not unique), and a board the catalog cannot describe fails
+  // closed — no invented 2440×1830 sheet.
+  const materialsById = new Map(catalogMaterials.map((m) => [m.id, m]));
   const materialsByCode = new Map(catalogMaterials.map((m) => [m.code, m]));
-  const materialsByName = new Map(catalogMaterials.map((m) => [m.name, m]));
+  const rowMaterialKey = (row: ProductionCutRow): string => {
+    if (row.releaseMaterialIdentity?.materialId) return `id:${row.releaseMaterialIdentity.materialId}`;
+    if (row.materialCode) return `code:${row.materialCode}`;
+    return `name:${row.materialName}`;
+  };
+  const resolveCatalogMaterial = (row: ProductionCutRow): MaterialBoard | undefined => {
+    const byId = row.releaseMaterialIdentity?.materialId
+      ? materialsById.get(row.releaseMaterialIdentity.materialId)
+      : undefined;
+    if (byId) return byId;
+    if (row.materialCode) return materialsByCode.get(row.materialCode);
+    // Legacy rows without a code: a name resolves only when it is unique.
+    const named = catalogMaterials.filter((m) => m.name === row.materialName);
+    return named.length === 1 ? named[0] : undefined;
+  };
 
-  // Group cut rows by material
+  // Group cut rows by material identity
   const byMaterial = new Map<string, ProductionCutRow[]>();
   for (const row of cutRows) {
-    const key = row.materialName || row.materialCode || 'Sin material';
+    if (!(row.quantity > 0) || !Number.isFinite(row.quantity)) {
+      throw new ValidationError(
+        `La fila de corte ${row.partCode || row.description || row.materialName} tiene una cantidad inválida (${row.quantity}).`,
+        { code: 'cut_plan.invalid_quantity', quantity: row.quantity },
+      );
+    }
+    const key = rowMaterialKey(row);
     const arr = byMaterial.get(key) ?? [];
     arr.push(row);
     byMaterial.set(key, arr);
@@ -1062,18 +1091,33 @@ export function optimizeCutPlan(
 
   const allPlacementResults: PlacementResult[] = [];
   const materialStats: CutPlanMaterialStat[] = [];
+  let pieceSeqBase = 0;
 
-  for (const [matKey, rows] of byMaterial) {
-    const catMat = materialsByName.get(matKey) || materialsByCode.get(matKey);
-    const sheetLengthMm = catMat && catMat.lengthMm > 0 ? catMat.lengthMm : 2440;
-    const sheetWidthMm = catMat && catMat.widthMm > 0 ? catMat.widthMm : 1830;
-    const thicknessMm = catMat?.thicknessMm ?? rows[0]?.thicknessMm;
+  for (const [, rows] of byMaterial) {
+    const first = rows[0]!;
+    const catMat = resolveCatalogMaterial(first);
+    const label = first.materialCode || first.materialName || 'Sin material';
+    if (!catMat) {
+      throw new ValidationError(
+        `El material ${label} de la demanda de corte no está en el catálogo (o su nombre no es único): no se puede planificar sin su formato de tablero.`,
+        { code: 'cut_plan.material_unknown', materialCode: first.materialCode, materialName: first.materialName },
+      );
+    }
+    if (!(catMat.lengthMm > 0) || !(catMat.widthMm > 0)) {
+      throw new ValidationError(
+        `El material ${catMat.code} no tiene formato de tablero (largo × ancho): cargalo en el catálogo antes de planificar el corte.`,
+        { code: 'cut_plan.material_without_format', materialCode: catMat.code },
+      );
+    }
+    const sheetLengthMm = catMat.lengthMm;
+    const sheetWidthMm = catMat.widthMm;
+    const thicknessMm = catMat.thicknessMm ?? first.thicknessMm;
     // #793 — industrial identity prefers the ROW's code (snapshot-frozen on
     // release plans); the catalog board remains the authority for geometry
     // (sheet sizes, thickness) only. Legacy rows carry the catalog code
     // anyway, so this preference changes nothing outside frozen releases.
-    const matCode = rows[0]?.materialCode || catMat?.code || matKey;
-    const matName = catMat?.name || rows[0]?.materialName || matKey;
+    const matCode = first.materialCode || catMat.code;
+    const matName = catMat.name || first.materialName;
 
     const placements = optimizeSingleMaterial(
       rows,
@@ -1083,14 +1127,16 @@ export function optimizeCutPlan(
       matName,
       thicknessMm,
       config,
+      { sheetIndexBase: allPlacementResults.length, pieceSeqBase },
     );
+    for (const r of rows) pieceSeqBase += r.quantity;
 
     allPlacementResults.push(...placements);
 
     let matNetArea = 0;
     let matPiecesCount = 0;
     for (const r of rows) {
-      const q = Math.max(1, r.quantity);
+      const q = r.quantity;
       matPiecesCount += q;
       matNetArea += (r.lengthMm * r.widthMm * q) / 1_000_000;
     }

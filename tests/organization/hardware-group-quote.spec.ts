@@ -127,6 +127,16 @@ test.describe.serial('#1046 — bisagra por grupo: elección en proyecto con dem
     // La elección Blum hecha EN EL PROYECTO, desde la UI.
     await choice.selectOption(HWG_BLUM);
     await expect(choice).toHaveValue(HWG_BLUM);
+    // El select cambia antes de que el guardado llegue: Q1 se pide por API, así
+    // que primero hay que ver la elección en el servidor.
+    await expect
+      .poll(
+        async () =>
+          (await repository.getProject(HWG_PROJECT))?.items.find((item) => item.id === HWG_LINE)
+            ?.optionChoices['BISAGRA'],
+        { timeout: 20_000 },
+      )
+      .toBe(HWG_BLUM);
 
     // Q1 congela la verdad comercial con esa elección.
     const q1 = await client.createInitialProjectQuoteRevision(owner.token, HWG_PROJECT, {

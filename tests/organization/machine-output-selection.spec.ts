@@ -116,7 +116,11 @@ async function seedCuttingProject(repository: APIWorkspaceRepository, projectId 
     // #781 r4: every real app flow assigns workshop codes; the synthetic
     // seed carries one so the plan models production data.
     partCode: 'P01', partName: 'Panel E2E', moduleCode: 'MOD-E2E', labelRef: 'MOD-E2E-P01',
-  }], [], undefined, 'Salida CADmatic 4 E2E');
+  }], [{
+    // #1850 E1: a plan needs the real board; there is no default format.
+    id: 'mdf-e2e', code: 'MDF-E2E', name: 'MDF E2E', lengthMm: 2440, widthMm: 1830, thicknessMm: 18,
+    costPerM2: 0, wastePercent: 0, boardPrice: 0, grainDefault: false, active: true,
+  }], undefined, 'Salida CADmatic 4 E2E');
   await repository.saveProject({
     id: projectId, name: 'Salida CADmatic 4 E2E', customerId: customer.id,
     currency: 'MXN', marginFactor: 1.3, laborFixedCost: 0, status: 'draft', createdAt: now,

@@ -534,15 +534,15 @@ export const GOLDEN_R4_MAPPING = {
     "A-1-s0": 1,
     "B-2-s0": 2,
     "C-3-s0": 3,
-    "D-1-s0": 4,
-    "D-2-s1": 5
+    "D-4-s1": 4,
+    "D-5-s2": 5
   },
   "pieceRefByPartIndex": [
     "A-1-s0",
     "B-2-s0",
     "C-3-s0",
-    "D-1-s0",
-    "D-2-s1"
+    "D-4-s1",
+    "D-5-s2"
   ],
   "offcutRegionRefByOffcutIndex": [
     {

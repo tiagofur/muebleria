@@ -28,6 +28,9 @@ export interface PieceLabelsPdfInput {
   readonly qrHost?: string;
 }
 
+/** Label as printed: one physical copy when `perUnit`. */
+type PrintLabel = PieceLabel & { readonly copyIndex?: number };
+
 const PAGE_WIDTH = 595.28; // A4
 const PAGE_HEIGHT = 841.89;
 const MARGIN = 36;
@@ -157,9 +160,7 @@ function drawLabelCard(
   const qrSize = qrImage ? Math.min(52, height - pad * 2) : 0;
   let cursorY = yTop - pad - 11;
   const maxW = width - pad * 2 - (qrSize > 0 ? qrSize + 8 : 0);
-  const title = label.partCode
-    ? `${label.partCode} · ${label.description}`
-    : label.description;
+  const title = [label.workshopId, label.partCode, label.description].filter(Boolean).join(' · ');
   cursorY -= drawText(page, title, x + pad, cursorY, fontBold, 10, maxW);
   cursorY -= drawText(
     page,
@@ -225,14 +226,22 @@ export async function pieceLabelsPdfExport(
   const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
   const contentWidth = PAGE_WIDTH - MARGIN * 2;
 
-  const printLabels: PieceLabel[] = input.perUnit
+  const printLabels: PrintLabel[] = input.perUnit
     ? input.labels.flatMap((label) => {
         const copies = Math.max(1, Math.floor(label.quantity));
-        return Array.from({ length: copies }, () => ({ ...label, quantity: 1 }));
+        // #1850 E8: each physical copy carries its own workshop ID, with the
+        // same `-C<n>` rule the cut plan uses (copy 1 stays bare).
+        return Array.from({ length: copies }, (_, index) => ({
+          ...label,
+          quantity: 1,
+          workshopId:
+            label.workshopId && index > 0 ? `${label.workshopId}-C${index + 1}` : label.workshopId,
+          copyIndex: copies > 1 ? index + 1 : undefined,
+        }));
       })
     : [...input.labels];
 
-  const chunks: PieceLabel[][] = [];
+  const chunks: PrintLabel[][] = [];
   for (let i = 0; i < printLabels.length; i += LABELS_PER_PAGE) {
     chunks.push(printLabels.slice(i, i + LABELS_PER_PAGE));
   }
@@ -266,6 +275,8 @@ export async function pieceLabelsPdfExport(
         projectId: input.projectId,
         moduleCode: label.moduleCode,
         partCode: label.partCode,
+        workshopId: label.workshopId,
+        unitIndex: label.copyIndex,
         description: label.description,
         materialCode: label.materialCode,
         lengthMm: label.lengthMm,

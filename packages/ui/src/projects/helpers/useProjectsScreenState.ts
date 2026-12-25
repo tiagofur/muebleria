@@ -294,9 +294,13 @@ export function useProjectsScreenState({
   );
 
   // URL → state restore. Deliberately uses the raw setter (no publish):
-  // the shell already owns the URL for this id.
+  // the shell already owns the URL for this id. Open dialogs are reset only
+  // when the URL moves to another project: `projects` also changes on every
+  // save response, and that must not close a form the user is filling in.
+  const restoredIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (openProjectId == null || openProjectId === '') {
+      restoredIdRef.current = null;
       setSelectedIdState(null);
       setConfirmDelete(false);
       setConfirmRemoveItemId(null);
@@ -307,6 +311,8 @@ export function useProjectsScreenState({
     }
     if (!projects.some((p) => p.id === openProjectId)) return;
     setSelectedIdState(openProjectId);
+    if (restoredIdRef.current === openProjectId) return;
+    restoredIdRef.current = openProjectId;
     setConfirmDelete(false);
     setConfirmRemoveItemId(null);
     setItemError(null);

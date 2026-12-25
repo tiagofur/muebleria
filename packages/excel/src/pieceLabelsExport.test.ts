@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import QRCode from 'qrcode';
 import { PDFDocument } from 'pdf-lib';
-import { ValidationError, type PieceLabel } from '@granete/domain';
+import { parsePieceLabelScan, ValidationError, type PieceLabel } from '@granete/domain';
 import { pieceLabelsPdfExport } from './pieceLabelsExport';
 
 const sampleLabel: PieceLabel = {
@@ -54,5 +55,37 @@ describe('pieceLabelsPdfExport (F046 / #96)', () => {
     await expect(
       pieceLabelsPdfExport({ projectId: 'p', projectName: 'X', labels: [] }),
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  async function qrPayloads(label: PieceLabel, perUnit: boolean): Promise<string[]> {
+    const spy = vi.spyOn(QRCode, 'toDataURL');
+    try {
+      await pieceLabelsPdfExport({ projectId: 'p', projectName: 'X', labels: [label], perUnit });
+      return spy.mock.calls.map((call) => String(call[0]));
+    } finally {
+      spy.mockRestore();
+    }
+  }
+
+  it('#1850 E8: dos copias llevan QR distintos con el ID de taller del plan de corte', async () => {
+    const payloads = await qrPayloads({ ...sampleLabel, workshopId: '1-P01' }, true);
+    expect(payloads).toHaveLength(2);
+    expect(new Set(payloads).size).toBe(2);
+    expect(
+      payloads.map((payload) => {
+        const scan = parsePieceLabelScan(payload);
+        return scan?.kind === 'payload' ? scan.fields.workshopId : null;
+      }),
+    ).toEqual(['1-P01', '1-P01-C2']);
+  });
+
+  it('#1850 E8: sin ID de taller las copias se distinguen por su número', async () => {
+    const payloads = await qrPayloads(sampleLabel, true);
+    expect(payloads.map((payload) => JSON.parse(payload).uIdx)).toEqual([1, 2]);
+  });
+
+  it('#1850 E8: una etiqueta por fila conserva el ID y la cantidad', async () => {
+    const [payload] = await qrPayloads({ ...sampleLabel, workshopId: '1-P01' }, false);
+    expect(JSON.parse(payload!)).toMatchObject({ piece: '1-P01', qty: 2 });
   });
 });

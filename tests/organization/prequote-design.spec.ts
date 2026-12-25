@@ -111,6 +111,10 @@ test('#831 React-first creates draft units before Q1 through normal browser acti
   const project = await createDraftProjectViaUI(page, 'Prequote UI E2E');
   await addDraftLineViaUI(page);
   await addDraftLineViaUI(page);
+  // The dialog closes before the save lands: wait for both lines.
+  await expect
+    .poll(async () => (await appRoleRead(project.id, project.organization_id)).lines.length, { timeout: 20_000 })
+    .toBe(2);
 
   const before = await appRoleRead(project.id, project.organization_id);
   expect(before.lines).toHaveLength(2);

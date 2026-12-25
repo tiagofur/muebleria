@@ -7,6 +7,7 @@
  * cutting sequence — the CNC consumes the DXF layout, not manual instructions.
  */
 
+import { ValidationError } from '../errors';
 import type { ProductionCutRow } from '../types';
 import type { PieceToPlace, PlacementResult } from './pieces';
 import { isUsefulRemnant, unrollRows } from './pieces';
@@ -258,15 +259,16 @@ export function optimizeSingleMaterialNesting(
   materialName: string,
   thicknessMm: number | undefined,
   config: CutPlanConfig,
+  bases: { readonly sheetIndexBase: number; readonly pieceSeqBase: number } = { sheetIndexBase: 0, pieceSeqBase: 0 },
 ): PlacementResult[] {
-  const unrolled = unrollRows(materialRows, config.deductEdgeBand ?? true);
+  const unrolled = unrollRows(materialRows, config.deductEdgeBand ?? true, bases.pieceSeqBase);
   // Largest first keeps early sheets dense and lets small parts fill the gaps
   // between large ones — the whole point of nesting vs strip cutting.
   unrolled.sort((a, b) => b.length * b.width - a.length * a.width || b.length - a.length);
 
   const results: PlacementResult[] = [];
   let remaining = [...unrolled];
-  let sheetIndex = 0;
+  let sheetIndex = bases.sheetIndexBase;
   while (remaining.length > 0) {
     const res = packSingleSheetMaxRects(
       remaining,
@@ -279,8 +281,32 @@ export function optimizeSingleMaterialNesting(
       thicknessMm,
     );
     if (res.sheet.pieces.length === 0) {
-      // Piece larger than usable sheet
-      break;
+      // #1850 E2: a piece larger than the usable sheet must never vanish
+      // from the plan — reject naming it, like the guillotine candidates.
+      const names = [
+        ...new Set(
+          remaining.map(
+            (piece) =>
+              piece.originalRow.partCode ||
+              piece.originalRow.partName ||
+              piece.originalRow.description ||
+              piece.id,
+          ),
+        ),
+      ];
+      throw new ValidationError(
+        `${names.length === 1 ? 'La pieza' : 'Las piezas'} ${names.join(', ')} no entra${names.length === 1 ? '' : 'n'} en el tablero ${materialName} (${sheetLengthMm}×${sheetWidthMm} mm, refilado y separación de herramienta incluidos).`,
+        {
+          code: 'cut_plan.pieces_not_placed',
+          strategy: 'cnc-nesting',
+          materialCode,
+          pieces: remaining.map((piece) => ({
+            id: piece.id,
+            lengthMm: piece.length,
+            widthMm: piece.width,
+          })),
+        },
+      );
     }
     results.push(res.sheet);
     remaining = res.remaining;
