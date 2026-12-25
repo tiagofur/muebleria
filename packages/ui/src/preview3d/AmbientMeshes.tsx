@@ -11,14 +11,14 @@
  *    jsdom. These encode the spec acceptance criteria (catalog gating,
  *    backward-compat defaults, ceiling default-off, room-box gating).
  *  - R3F mesh components (Floor/Wall/BackWall/Ceiling/Baseboard): thin wrappers
- *    over drei `useTexture` + the ambient UV fns from ambientUvRepeat.ts.
+ *    over `useRepeatedTexture` + the ambient UV fns from ambientUvRepeat.ts.
  *    Mirrors BoardMeshMaterial.tsx's pattern. Rendering needs WebGL; jsdom-safe
  *    callers mock the viewer (repo convention).
  */
 
-import { Suspense, useEffect, useMemo, type ReactNode } from 'react';
-import { Edges, useTexture } from '@react-three/drei';
-import { DoubleSide, RepeatWrapping, SRGBColorSpace } from 'three';
+import { Suspense, useMemo, type ReactNode } from 'react';
+import { Edges } from '@react-three/drei';
+import { DoubleSide } from 'three';
 import { splitWallSegments, type AmbientMaterial } from '@granete/domain';
 import { boardPhysicalResponse, type SceneLightingMode } from './sceneLighting';
 import {
@@ -26,6 +26,7 @@ import {
   floorPlaneUvRepeat,
   wallBoxUvRepeat,
 } from './ambientUvRepeat';
+import { useRepeatedTexture } from './useRepeatedTexture';
 import type { FurnitureSceneWall } from './FurnitureScene3D';
 
 // ---------------------------------------------------------------------------
@@ -186,19 +187,6 @@ function resolveAmbientPhysical(
 
 type Vec3 = readonly [number, number, number];
 
-function applyRepeat(
-  map: { wrapS: number; wrapT: number; repeat: { set: (u: number, v: number) => void }; colorSpace: string; anisotropy: number; needsUpdate: boolean },
-  u: number,
-  v: number,
-): void {
-  map.wrapS = RepeatWrapping;
-  map.wrapT = RepeatWrapping;
-  map.repeat.set(u, v);
-  map.colorSpace = SRGBColorSpace;
-  map.anisotropy = 4;
-  map.needsUpdate = true;
-}
-
 /** Textured floor surface (photo material + ambient UV repeat). */
 function FloorTextureMaterial({
   url,
@@ -215,11 +203,8 @@ function FloorTextureMaterial({
   readonly tileLengthMm?: number;
   readonly phys: AmbientPhysical;
 }): ReactNode {
-  const map = useTexture(url);
-  useEffect(() => {
-    const [u, v] = floorPlaneUvRepeat(widthMm, depthMm, tileWidthMm, tileLengthMm);
-    applyRepeat(map, u, v);
-  }, [map, widthMm, depthMm, tileWidthMm, tileLengthMm]);
+  const [u, v] = floorPlaneUvRepeat(widthMm, depthMm, tileWidthMm, tileLengthMm);
+  const map = useRepeatedTexture(url, u, v);
   return (
     <meshPhysicalMaterial
       map={map}
@@ -351,11 +336,8 @@ function WallTextureMaterial({
   readonly selected?: boolean;
   readonly ghost?: boolean;
 }): ReactNode {
-  const map = useTexture(url);
-  useEffect(() => {
-    const [u, v] = wallBoxUvRepeat(lengthMm, heightMm, tileWidthMm, tileLengthMm);
-    applyRepeat(map, u, v);
-  }, [map, lengthMm, heightMm, tileWidthMm, tileLengthMm]);
+  const [u, v] = wallBoxUvRepeat(lengthMm, heightMm, tileWidthMm, tileLengthMm);
+  const map = useRepeatedTexture(url, u, v);
   return (
     <meshPhysicalMaterial
       map={map}

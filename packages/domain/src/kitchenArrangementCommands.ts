@@ -115,15 +115,17 @@ function clashOnWall(
       p.wallId === sel.wallId &&
       !selectedKeys.has(`${p.itemId}#${p.instanceIndex}`),
   );
-  const all = [...others, ...nextPlacements];
-  const sorted = [...all].sort((a, b) => a.offsetMm - b.offsetMm);
-  for (let i = 0; i < sorted.length - 1; i++) {
-    const a = sorted[i]!;
-    const b = sorted[i + 1]!;
-    if (a.elevation !== b.elevation) continue;
-    if (a.offsetMm + widthByKey(a) > b.offsetMm + 1) return true;
-  }
-  return false;
+  const collide = (a: ProjectItemPlacement, b: ProjectItemPlacement): boolean =>
+    a.elevation === b.elevation &&
+    a.offsetMm + widthByKey(a) > b.offsetMm + 1 &&
+    b.offsetMm + widthByKey(b) > a.offsetMm + 1;
+  // Todos los pares que toca el comando: comparar sólo vecinos por offset
+  // esconde el choque si hay otra elevación o un mueble ancho de por medio.
+  return nextPlacements.some(
+    (moved, i) =>
+      others.some((peer) => collide(moved, peer)) ||
+      nextPlacements.slice(i + 1).some((peer) => collide(moved, peer)),
+  );
 }
 
 /**

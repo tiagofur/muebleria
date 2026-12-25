@@ -8,7 +8,6 @@
  */
 
 import { useEffect, useMemo, type ReactNode } from 'react';
-import { useTexture } from '@react-three/drei';
 import {
   CanvasTexture,
   RepeatWrapping,
@@ -20,6 +19,7 @@ import {
   type BoardPartVisual,
 } from './boardPartVisual';
 import { createGrainCanvas } from './grainTexture';
+import { useRepeatedTexture } from './useRepeatedTexture';
 import {
   boardPhysicalResponse,
   type SceneLightingMode,
@@ -86,10 +86,8 @@ function PhotoTextureMaterial({
   readonly tileLengthMm: number;
   readonly shared: SharedMatProps;
 }): ReactNode {
-  const map = useTexture(url);
-  useEffect(() => {
-    applyUv(map, widthMm, lengthMm, tileWidthMm, tileLengthMm);
-  }, [map, widthMm, lengthMm, tileWidthMm, tileLengthMm]);
+  const [u, v] = textureUvRepeat(widthMm, lengthMm, tileWidthMm, tileLengthMm);
+  const map = useRepeatedTexture(url, u, v);
 
   const phys = boardPhysicalResponse({
     hasMap: true,

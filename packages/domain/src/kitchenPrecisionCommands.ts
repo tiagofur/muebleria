@@ -18,6 +18,7 @@ import type {
 import {
   findPlacement,
   footprintMap,
+  depthOf,
   widthOf,
   type LayoutCommandResult,
   type PlacementKey,
@@ -25,13 +26,6 @@ import {
 
 function wallNameOf(layout: ProjectKitchenLayout, wallId: string): string {
   return layout.walls.find((w) => w.id === wallId)?.name?.trim() || 'el muro';
-}
-
-function depthOf(
-  fpByKey: Map<PlacementKey, KitchenFootprint>,
-  key: PlacementKey,
-): number {
-  return fpByKey.get(key)?.depth ?? 600;
 }
 
 function replacePlacements(

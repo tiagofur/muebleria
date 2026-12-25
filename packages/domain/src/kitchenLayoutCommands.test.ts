@@ -263,7 +263,7 @@ describe('pasteRelativeCommand', () => {
   const items = [item('i1'), item('i2')];
   const fps = [footprint('i1', 0), footprint('i2', 0, 500)];
   const entries: readonly ClipboardEntry[] = [
-    { key: 'i2#0', itemId: 'i2', instanceIndex: 0, widthMm: 500, placement: null },
+    { key: 'i2#0', itemId: 'i2', instanceIndex: 0, widthMm: 500, depthMm: 580, placement: null },
   ];
 
   it('pega a la derecha de la referencia', () => {
