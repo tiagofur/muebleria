@@ -34,6 +34,8 @@ import { ProjectTemplatesManagementModal } from './ProjectTemplatesManagementMod
 import { ProjectPresentationMode } from './ProjectPresentationMode';
 import { ProjectSpatialStudio } from './ProjectSpatialStudio';
 import type { ProjectDraft } from '../projectHelpers';
+import { quotedLinePrices } from '../quoteRevisionPresentation';
+import type { ProjectDetailQuoteAuthority } from './projectDetailContext';
 
 export interface ProjectModalsContainerProps {
   readonly selectedProject: Project | null;
@@ -93,6 +95,7 @@ export interface ProjectModalsContainerProps {
   };
   readonly breakdown?: QuoteBreakdown | null;
   readonly projectEstimates?: Readonly<Record<string, number | null>>;
+  readonly quoteAuthority?: ProjectDetailQuoteAuthority;
   readonly spatialBootstrap: {
     listFilter?: 'all' | 'unplaced' | 'placed';
     selectKey?: string | null;
@@ -192,6 +195,7 @@ export function ProjectModalsContainer({
   project3dCatalog,
   breakdown,
   projectEstimates = {},
+  quoteAuthority,
   spatialBootstrap,
   planActor,
   resolveImageUrl,
@@ -324,6 +328,7 @@ export function ProjectModalsContainer({
                 ? (projectEstimates[selectedProject.id] as number)
                 : null)
             }
+            quotedLinePrices={quotedLinePrices(quoteAuthority, showCosts ?? false)}
             bootstrap={spatialBootstrap}
             onInsertFromCatalog={
               canEditProyectar ? onInsertCatalogItem : undefined

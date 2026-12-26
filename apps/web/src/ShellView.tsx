@@ -337,7 +337,7 @@ export interface ShellViewCtx {
   readonly dashboardHomeMode: "default" | "sales" | "engineering";
   readonly dashboardOwnerBreakdown: readonly OwnerPortfolioRow[] | undefined;
   readonly dashboardRecent: { id: string; name: string; customerLabel: string }[];
-  readonly dashboardStats: { activeProjects: number; monthlyQuotedTotal: number; modulesCount: number; activeMaterials: number; };
+  readonly dashboardStats: { activeProjects: number; monthlyQuotedTotal: number; monthlyUnpriced?: number; pricesLoading?: boolean; modulesCount: number; activeMaterials: number; };
   readonly deleteAgregado: (id: string) => Promise<void>;
   readonly deleteAmbientCategory: (id: string) => Promise<void>;
   readonly deleteCategory: (id: string) => Promise<void>;

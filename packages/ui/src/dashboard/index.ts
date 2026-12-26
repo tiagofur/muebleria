@@ -18,6 +18,7 @@ export {
   formatDashboardMoney,
   selectRecentProjects,
   shouldShowGettingStarted,
+  countMonthlyUnpriced,
   sumMonthlyQuotedTotal,
   yearMonthKey,
   type ActiveFlag,

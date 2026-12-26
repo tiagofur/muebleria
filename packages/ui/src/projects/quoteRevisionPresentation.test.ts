@@ -11,6 +11,7 @@ import {
   formatCommercialSummaryBadge,
   formatLifecycleStatus,
   formatRevisionUnitDimensions,
+  quotedLinePrices,
 } from './quoteRevisionPresentation';
 
 describe('quoteRevisionPresentation', () => {
@@ -583,5 +584,35 @@ describe('quoteRevisionPresentation', () => {
       const noMatch = filterProjectsByCommercialStatus(projects, 'placard', 'accepted', [], summaries);
       expect(noMatch).toEqual([]);
     });
+  });
+});
+
+describe('quotedLinePrices (#1884)', () => {
+  const snapshot = {
+    units: [],
+    lines: [
+      { quoteLineId: 'l1', quantity: 2, furnitureInstanceIds: [], amounts: { salePrice: 140 } },
+    ],
+  } as unknown as QuoteCommercialSnapshot;
+  const ready = {
+    kind: 'ready',
+    snapshot,
+    items: [],
+  } as unknown as Parameters<typeof quotedLinePrices>[0];
+
+  it('gives the quoted price of each line', () => {
+    expect(quotedLinePrices(ready, true)).toEqual({ l1: 140 });
+  });
+
+  it('hides amounts the role or the organization may not see', () => {
+    expect(quotedLinePrices(ready, false)).toEqual({ l1: null });
+    expect(quotedLinePrices({ ...ready, amountsWithheld: true } as typeof ready, true)).toEqual({
+      l1: null,
+    });
+  });
+
+  it('has no prices while unknown, and is absent only without a server', () => {
+    expect(quotedLinePrices({ kind: 'loading' }, true)).toEqual({});
+    expect(quotedLinePrices(undefined, true)).toBeUndefined();
   });
 });

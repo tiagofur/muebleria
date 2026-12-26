@@ -741,8 +741,14 @@ projection, design Q1, requote, price refresh and live price share one result.
   parameter (`UnitParametersError`; the projection issue is
   `working_item_parameters_not_priceable:<message>`). Published revisions keep
   their frozen price.
-- **Delivery 2 (target):** the web detail and list show this server price
-  instead of the local total, which still prices the defaults.
+- **Web:** with a session, every project price is the server's: the list and the
+  detail read the frozen revision, and Inicio, Producción, the presentation and
+  read-only Proyectar use the frozen one or `POST /projects/{id}/calculate`.
+  Without an answer they show no price, and Inicio says how many projects its
+  monthly total is missing. The local total, which prices the defaults, is only
+  for guest mode and for the line estimate while editing in Proyectar. The A/B
+  option comparison is computed locally too, and is refused when its side A is
+  not the server's price.
 
 ### Design authoring defaults and overrides
 

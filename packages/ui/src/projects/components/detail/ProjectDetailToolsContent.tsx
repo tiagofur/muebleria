@@ -149,6 +149,7 @@ export function ProjectDetailToolsContent({
           optionGroups={optionGroups}
           canApply={canEditContent && Boolean(onApplyScenarioB)}
           currency={project.currency}
+          serverSalePrice={ctx.serverSalePrice}
           onApplyB={
             canEditContent && onApplyScenarioB
               ? (role, choiceId) => onApplyScenarioB(project.id, role, choiceId)

@@ -278,6 +278,11 @@ export type ProjectSpatialStudioProps = {
   /** Project sale total (read-only context in chrome). */
   readonly quoteSalePrice?: number | null;
   /**
+   * Sale price per quote line as the server quoted it (#1884). Present = the
+   * read-only studio shows these or nothing; absent = no server (guest).
+   */
+  readonly quotedLinePrices?: Readonly<Record<string, number | null>>;
+  /**
    * Open/focus studio without forcing after every quote add.
    * Used by "Colocar en Proyectar" cue, tools CTA, and re-focus when
    * adding while the studio is already open (re-applies when prop changes).
@@ -455,6 +460,7 @@ export function ProjectSpatialStudio({
   onRestoreItems,
   resolveMediaUrl,
   quoteSalePrice = null,
+  quotedLinePrices,
   bootstrap = null,
   onInsertFromCatalog,
   materialCategories = [],
@@ -1111,10 +1117,12 @@ export function ProjectSpatialStudio({
     };
   }, [catalog]);
 
+  const showsQuotedLines = !statusCanEdit && quotedLinePrices !== undefined;
   const selectedLineSale = useMemo(() => {
     if (!selectedItem) return null;
+    if (showsQuotedLines) return quotedLinePrices?.[selectedItem.id] ?? null;
     return estimateLineSalePrice(project, selectedItem.id, pricingCatalog);
-  }, [selectedItem, project, pricingCatalog]);
+  }, [selectedItem, project, pricingCatalog, showsQuotedLines, quotedLinePrices]);
 
   const optionGroupsForItem = useMemo(
     () =>
@@ -5317,7 +5325,7 @@ export function ProjectSpatialStudio({
                     {formatProjectMoney(selectedLineSale, project.currency)}
                     <span className="spatial-studio__line-price-hint">
                       {' '}
-                      · est. sin MO fija
+                      {showsQuotedLines ? '· cotizado' : '· est. sin MO fija'}
                     </span>
                   </p>
                 ) : null}

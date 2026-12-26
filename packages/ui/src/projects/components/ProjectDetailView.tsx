@@ -116,6 +116,7 @@ export interface ProjectDetailViewProps {
   readonly breakdown?: QuoteBreakdown | null;
   readonly materialSummary?: ProjectMaterialSummary | null;
   readonly breakdownLoading?: boolean;
+  readonly serverSalePrice?: number | null;
   readonly breakdownError?: string | null;
   readonly previewBlocked?: boolean;
   readonly missingGroups?: readonly string[];
@@ -821,6 +822,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
     breakdown = null,
     materialSummary = null,
     breakdownLoading = false,
+    serverSalePrice,
     breakdownError = null,
     previewBlocked = false,
     missingGroups = [],
@@ -941,6 +943,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
       breakdown,
       materialSummary,
       breakdownLoading,
+      serverSalePrice,
       breakdownError,
       previewBlocked,
       missingGroups,
@@ -1065,6 +1068,7 @@ export function ProjectDetailView(props: ProjectDetailViewProps): ReactNode {
       breakdown,
       materialSummary,
       breakdownLoading,
+      serverSalePrice,
       breakdownError,
       previewBlocked,
       missingGroups,

@@ -777,3 +777,26 @@ describe('Dashboard — pedidos atrasados (#1648)', () => {
     expect(screen.queryByTestId('dashboard-delivery-risk')).toBeNull();
   });
 });
+
+describe('Dashboard monthly total without every price (#1884)', () => {
+  const withStats = (stats: Partial<DashboardProps['stats']>) =>
+    renderDashboard({ stats: { ...baseProps.stats, ...stats } });
+  afterEach(cleanup);
+
+  it('says how many projects the total is missing', () => {
+    withStats({ monthlyUnpriced: 2 });
+    expect(screen.getByTestId('stat-monthly-unpriced').textContent).toBe(
+      'Faltan 2 obras sin precio disponible',
+    );
+  });
+
+  it('says it is still calculating while the server answers', () => {
+    withStats({ monthlyUnpriced: 2, pricesLoading: true });
+    expect(screen.getByTestId('stat-monthly-unpriced').textContent).toBe('Calculando precios…');
+  });
+
+  it('stays quiet when every price is there', () => {
+    withStats({ monthlyUnpriced: 0 });
+    expect(screen.queryByTestId('stat-monthly-unpriced')).toBeNull();
+  });
+});

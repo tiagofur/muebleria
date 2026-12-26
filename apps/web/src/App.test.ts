@@ -37,8 +37,6 @@ import {
   hardwareListFileName,
 } from './exportHardwareList';
 import { buildOptimizerExport, optimizerFileName } from './exportOptimizer';
-import { resolveDisplayBreakdown } from './derivations/breakdown';
-import type { QuoteBreakdown } from '@granete/domain';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -49,45 +47,6 @@ const appContentSrc = () =>
 /** F121: the AppShell render lives in ShellView.tsx now. */
 const shellViewSrc = () =>
   readFileSync(join(here, 'ShellView.tsx'), 'utf8');
-
-const localBd: QuoteBreakdown = {
-  materialsCost: 100,
-  edgeTotal: 10,
-  hardwareTotal: 20,
-  directCost: 130,
-  laborModular: 0,
-  laborFixedCost: 0,
-  marginFactor: 1.35,
-  salePrice: 175.5,
-};
-const remoteBd: QuoteBreakdown = {
-  materialsCost: 101,
-  edgeTotal: 11,
-  hardwareTotal: 20,
-  directCost: 132,
-  laborModular: 0,
-  laborFixedCost: 0,
-  marginFactor: 1.35,
-  salePrice: 178.2,
-};
-
-describe('resolveDisplayBreakdown (list vs detail parity)', () => {
-  it('with costs visible prefers local so detail matches list estimate', () => {
-    expect(resolveDisplayBreakdown(localBd, remoteBd, true)).toBe(localBd);
-  });
-
-  it('cost-redacted roles prefer remote salePrice (server authoritative)', () => {
-    expect(resolveDisplayBreakdown(localBd, remoteBd, false)).toBe(remoteBd);
-  });
-
-  it('falls back to remote when local is null', () => {
-    expect(resolveDisplayBreakdown(null, remoteBd, true)).toBe(remoteBd);
-  });
-
-  it('falls back to local when remote is null', () => {
-    expect(resolveDisplayBreakdown(localBd, null, false)).toBe(localBd);
-  });
-});
 
 describe('@granete/web #15 setState side effects / stale patches', () => {
   it('project mutations live in projectStore; catalog mutations in catalogStore (F063)', () => {
@@ -165,7 +124,6 @@ describe('@granete/web reliability (issues #11–#13)', () => {
     expect(shellViewSrc()).toContain("breakdownLoading={quoteAuthority.kind === 'loading'}");
     expect(shellViewSrc()).toContain("breakdownError={'message' in quoteAuthority");
     expect(shellViewSrc()).toContain("breakdown={quoteAuthority.kind === 'ready'");
-    expect(shellViewSrc()).not.toContain('resolveDisplayBreakdown(');
     expect(shellViewSrc()).not.toContain(
       'breakdown={backendBreakdown ?? projectQuote.breakdown}',
     );

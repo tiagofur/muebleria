@@ -99,6 +99,12 @@ export interface ProjectReconciliationQueryKeys {
   readonly productionReleases: QueryKey;
 }
 
+/**
+ * Prefix of the live server price of every project (#1884). Shared so a quote
+ * change can refresh prices whose project `updatedAt` it does not touch.
+ */
+export const PROJECT_SERVER_ESTIMATES_QUERY_KEY = ['project-server-estimates'] as const;
+
 export function projectReconciliationQueryKeys(
   scopeKey: readonly unknown[],
   projectId: string,
@@ -477,6 +483,8 @@ export function ProjectReconciliationScreen({
       // #642 / 2A: every commercial revision transition refreshes the
       // Cotizaciones list summaries in the same invalidation pass.
       queryClient.invalidateQueries({ queryKey: queryKeys.commercialSummaries }),
+      // #1884: the live price sells what the latest revision quoted.
+      queryClient.invalidateQueries({ queryKey: PROJECT_SERVER_ESTIMATES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: [...queryKeys.root, 'reconciliation'] }),
     ]);
   };
