@@ -128,6 +128,7 @@ import {
   type OptionGroupDraft,
   type ProjectDraft,
   type ActiveProjectMaterial,
+  type CanonicalPickHandler,
   PurchasingScreen,
   WarehouseDashboard,
   type PoLineInput,
@@ -446,6 +447,7 @@ export interface ShellViewCtx {
   readonly handleReleaseToDelivery: (projectId: string) => Promise<void>;
   readonly handleSavePurchaseOrder: (data: { id?: string | undefined; supplierId: string; notes?: string | undefined; items: readonly PoLineInput[]; }) => Promise<void>;
   readonly handleSaveSupplier: (data: { id?: string | undefined; name: string; contactName?: string | undefined; email?: string | undefined; phone?: string | undefined; notes?: string | undefined; active?: boolean | undefined; }) => Promise<void>;
+  readonly handlePickCanonical: CanonicalPickHandler;
   readonly handleTogglePick: (input: { projectId: string; material: "herrajes" | "tableros" | "cintillas"; status: PickingStatus; }) => void;
   readonly handleUpsertStockMin: (payload: { kind: "herrajes" | "tableros" | "cintillas"; materialId: string; minStock: number; }) => Promise<void>;
   readonly hardware: readonly Hardware[];
@@ -493,6 +495,7 @@ export interface ShellViewCtx {
   readonly ownerLabels: Record<string, string>;
   readonly pendingGuestImport: boolean;
   readonly pickingStates: ProjectPickingState[] | null;
+  readonly pickingUnavailable: boolean;
   readonly planActor: { userId: string; userName: string; } | undefined;
   readonly presentId: string | null;
   readonly projectActions: ProjectState;
@@ -777,6 +780,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     handleReleaseToDelivery,
     handleSavePurchaseOrder,
     handleSaveSupplier,
+    handlePickCanonical,
     handleTogglePick,
     handleUpsertStockMin,
     hardware,
@@ -823,6 +827,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     ownerLabels,
     pendingGuestImport,
     pickingStates,
+    pickingUnavailable,
     planActor,
     presentId,
     projectActions,
@@ -1511,6 +1516,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           assignedSectors={mySectors}
           initialPicking={pickingStates}
           onTogglePick={handleTogglePick}
+          onPickCanonical={handlePickCanonical}
+          pickingUnavailable={pickingUnavailable}
           onOpenDashboard={() => {
             const target = pathForNav('warehouseDashboard');
             if (location.pathname !== target) navigate(target);

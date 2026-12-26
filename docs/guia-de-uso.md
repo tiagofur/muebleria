@@ -1206,6 +1206,21 @@ actualiza.
 el tablero sigue en el almacén, reservado para esa obra, hasta que se despacha
 su lista. Mientras tanto ninguna otra obra puede reservarlo.
 
+Las obras con liberación de producción muestran en **Herrajes**, **Tableros** y
+**Cintillas** las cantidades exactas de esa liberación, aunque después cambie el
+catálogo o la cotización. Sólo aparecen las listas que la obra lleva:
+
+- **Liberada · falta despachar:** el material está autorizado y sigue en el
+  almacén. La obra no sale de la cola hasta despachar todas sus listas.
+- **Despacho completo:** sección plegada al final de cada pestaña con las obras
+  ya entregadas. Ahí podés **Desmarcar** si hubo un error.
+- **Liberada sin despacho registrado:** obra liberada antes de este cambio. Su
+  salida nunca se descontó y no se descuenta sola. Al marcarla despachada baja
+  el saldo; si ya lo habías corregido a mano, compensalo con un ajuste en
+  **Compras › Stock**.
+- **Esta lista salió con una planificación anterior:** desmarcala para devolver
+  el material antes de calcular el de la liberación actual.
+
 ### 9.1 Medir en obra los muros de SketchUp
 
 Cuando el diseño publicado trae muros dibujados en SketchUp, podés anotar

@@ -50,10 +50,14 @@ export type TogglePickInput = {
   readonly projectId: string;
   readonly material: PickingMaterial;
   readonly status: PickingStatus;
+  /** Canonical release being dispatched: its frozen quantities leave (#1895). */
+  readonly productionReleaseId?: string;
 };
 
 export interface PurchasingState {
   readonly pickingStates: ProjectPickingState[] | null;
+  /** The last read failed: which lists left is unknown. */
+  readonly pickingUnavailable: boolean;
   readonly stockRows: MaterialStock[] | null;
   readonly stockMovements: StockMovement[] | null;
   readonly suppliers: Supplier[] | null;
@@ -122,6 +126,8 @@ export interface PurchasingState {
         debited: readonly PickingLine[],
         result: PickingCommandResult,
       ) => void;
+      /** Shows the refusal itself, instead of the toast. */
+      onRefused?: (message: string) => void;
     },
   ) => Promise<void>;
 }
@@ -147,6 +153,7 @@ export function createPurchasingStore(options: InternalOptions) {
 
   return create<PurchasingState>()((set, get) => ({
     pickingStates: null,
+    pickingUnavailable: false,
     stockRows: null,
     stockMovements: null,
     suppliers: null,
@@ -178,6 +185,7 @@ export function createPurchasingStore(options: InternalOptions) {
         ]);
         set({
           pickingStates: [...states],
+          pickingUnavailable: false,
           stockRows: [...rows],
           stockMovements: [...moves],
           suppliers: [...sps],
@@ -190,7 +198,8 @@ export function createPurchasingStore(options: InternalOptions) {
         }
         // Read failure → resetear a [] para no arrastrar arrays de la sesión previa
         set({
-          pickingStates: [],
+          pickingStates: null,
+          pickingUnavailable: true,
           stockRows: [],
           stockMovements: [],
           suppliers: [],
@@ -202,6 +211,7 @@ export function createPurchasingStore(options: InternalOptions) {
     clear: () =>
       set({
         pickingStates: null,
+        pickingUnavailable: false,
         stockRows: null,
         stockMovements: null,
         suppliers: null,
@@ -212,7 +222,7 @@ export function createPurchasingStore(options: InternalOptions) {
       const repo = getRepository();
       if (!repo.listPickingStates) return;
       try {
-        set({ pickingStates: [...await repo.listPickingStates()] });
+        set({ pickingStates: [...await repo.listPickingStates()], pickingUnavailable: false });
       } catch {
         // keep previous state
       }
@@ -347,7 +357,7 @@ export function createPurchasingStore(options: InternalOptions) {
       }
     },
 
-    togglePick: async ({ projectId, material, status }, linesFor, hooks) => {
+    togglePick: async ({ projectId, material, status, productionReleaseId }, linesFor, hooks) => {
       const lockKey = pickingKey(projectId, material);
       if (inFlightPicks.has(lockKey)) return;
       inFlightPicks.add(lockKey);
@@ -355,8 +365,10 @@ export function createPurchasingStore(options: InternalOptions) {
       try {
         let result: PickingCommandResult | undefined;
         if (status === 'despachado') {
-          const lines = linesFor(projectId, material);
-          result = await repo.dispatchPicking?.({ projectId, material, lines });
+          const lines = productionReleaseId ? [] : linesFor(projectId, material);
+          result = await repo.dispatchPicking?.({
+            projectId, material, ...(productionReleaseId ? { productionReleaseId } : { lines }),
+          });
           if (getRepository() !== repo) return;
           if (result) {
             const untracked = new Set(result.untrackedMaterialIds);
@@ -382,10 +394,9 @@ export function createPurchasingStore(options: InternalOptions) {
         // The screen already shows the click: hand it the last known states
         // again so it re-hydrates even when the reload below also fails.
         set((prev) => ({ pickingStates: [...(prev.pickingStates ?? [])] }));
-        toast({
-          type: 'error',
-          message: err instanceof Error ? err.message : 'No se pudo completar el despacho',
-        });
+        const message = err instanceof Error ? err.message : 'No se pudo completar el despacho';
+        if (hooks?.onRefused) hooks.onRefused(message);
+        else toast({ type: 'error', message });
         await Promise.all([get().reloadPicking(), get().refreshStock()]);
       } finally {
         inFlightPicks.delete(lockKey);

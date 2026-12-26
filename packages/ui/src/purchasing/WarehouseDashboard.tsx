@@ -24,8 +24,10 @@ import {
   type MaterialStock,
   type PurchaseOrder,
   type ProjectPickingState,
+  type PickingMaterial,
   type PickingStatus,
   type WarehouseProjectInput,
+  type WarehouseProjectMetrics,
 } from '@granete/domain';
 import { EmptyState, PageHeader, PageToolbar, SearchInput, StatusChips } from '../common';
 import './purchasing.css';
@@ -54,6 +56,21 @@ const PICKING_FILTER_OPTIONS: readonly { readonly value: PickingFilterOption; re
   { value: 'pending', label: 'Pendientes de despacho' },
   { value: 'complete', label: 'Despacho completo' },
 ];
+
+function pickingBadge(project: WarehouseProjectMetrics, material: PickingMaterial, status: PickingStatus): ReactNode {
+  if (project.requiredPicking && !project.requiredPicking.includes(material)) {
+    return <span className="status-badge status-badge--neutral">No lleva</span>;
+  }
+  return status === 'despachado' ? (
+    <span className="status-badge status-badge--done">
+      <CheckCircle2 size={11} strokeWidth={1.5} aria-hidden /> Despachado
+    </span>
+  ) : (
+    <span className="status-badge status-badge--open">
+      <CircleDashed size={11} strokeWidth={1.5} aria-hidden /> Pendiente
+    </span>
+  );
+}
 
 export function WarehouseDashboard({
   projects,
@@ -351,51 +368,9 @@ export function WarehouseDashboard({
                         ) : null}
                       </div>
                     </td>
-                    <td>
-                      <span
-                        className={`status-badge status-badge--${p.hardwareStatus === 'despachado' ? 'done' : 'open'}`}
-                      >
-                        {p.hardwareStatus === 'despachado' ? (
-                          <>
-                            <CheckCircle2 size={11} strokeWidth={1.5} /> Despachado
-                          </>
-                        ) : (
-                          <>
-                            <CircleDashed size={11} strokeWidth={1.5} /> Pendiente
-                          </>
-                        )}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`status-badge status-badge--${p.tablerosStatus === 'despachado' ? 'done' : 'open'}`}
-                      >
-                        {p.tablerosStatus === 'despachado' ? (
-                          <>
-                            <CheckCircle2 size={11} strokeWidth={1.5} /> Despachado
-                          </>
-                        ) : (
-                          <>
-                            <CircleDashed size={11} strokeWidth={1.5} /> Pendiente
-                          </>
-                        )}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`status-badge status-badge--${p.cintillasStatus === 'despachado' ? 'done' : 'open'}`}
-                      >
-                        {p.cintillasStatus === 'despachado' ? (
-                          <>
-                            <CheckCircle2 size={11} strokeWidth={1.5} /> Despachado
-                          </>
-                        ) : (
-                          <>
-                            <CircleDashed size={11} strokeWidth={1.5} /> Pendiente
-                          </>
-                        )}
-                      </span>
-                    </td>
+                    <td>{pickingBadge(p, 'herrajes', p.hardwareStatus)}</td>
+                    <td>{pickingBadge(p, 'tableros', p.tablerosStatus)}</td>
+                    <td>{pickingBadge(p, 'cintillas', p.cintillasStatus)}</td>
                     <td>
                       {p.materialsRelease ? (
                         <span className="status-badge status-badge--done">

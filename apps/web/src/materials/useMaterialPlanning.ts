@@ -10,7 +10,8 @@
 
 import { useCallback, useMemo, useRef } from 'react';
 import {
-  filterProjectsByProcessStage,
+  canonicalDispatchOf,
+  projectProcessStage,
   materializeRequirements,
   releaseAuthorityOf,
   releaseProjectMaterials,
@@ -68,15 +69,17 @@ export function useMaterialPlanning({
     [projectActions.projects, pickingStates],
   );
 
-  /** Evidence view per almacén-stage project (coverage + release gates). */
+  /** Evidence per project in Almacén, released ones until their material left. */
   const planningByProject = useMemo<Readonly<Record<string, MaterialPlanningCardView>>>(() => {
-    const entries = filterProjectsByProcessStage(projectActions.projects, 'almacen')
+    const entries = projectActions.projects
+      .filter((project) => projectProcessStage(project) === 'almacen'
+        || canonicalDispatchOf(project, pickingStates ?? [])?.stage === 'pending')
       .map((project) => [
         project.id,
         materialPlanningCardView(project, plannings, stockRows ?? [], purchaseOrders ?? []),
       ] as const);
     return Object.fromEntries(entries);
-  }, [projectActions.projects, plannings, stockRows, purchaseOrders]);
+  }, [projectActions.projects, plannings, pickingStates, stockRows, purchaseOrders]);
 
   /**
    * #302 (OC-050..OC-054) — material planning actions. API mode calls the

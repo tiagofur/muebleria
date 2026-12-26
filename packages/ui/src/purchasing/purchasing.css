@@ -1042,3 +1042,19 @@
   flex-shrink: 0;
   color: var(--danger-600);
 }
+
+/* ── #1895 — obras con todo su material entregado ──────────────────────── */
+
+.purch-complete > summary {
+  cursor: pointer;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.purch-complete > summary:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 2px;
+}

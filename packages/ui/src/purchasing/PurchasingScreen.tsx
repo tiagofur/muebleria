@@ -33,6 +33,7 @@ import {
   hasSheetCount,
   missingSheetFormatMessage,
   type BoardSheetEstimate,
+  type CanonicalDispatch,
   type HardwarePurchaseRow,
   type MaterialStock,
   type PickingMaterial,
@@ -48,6 +49,7 @@ import {
   type Supplier,
 } from '@granete/domain';
 import { EmptyState, PageHeader, WorkspaceTabs } from '../common';
+import { CanonicalDispatchCard, type CanonicalPickHandler } from './CanonicalDispatchCard';
 import { StockPanel, type StockCatalogOption } from './StockPanel';
 import {
   MaterialPlanningPanel,
@@ -74,7 +76,11 @@ const HARDWARE_UNIT_LABELS: Readonly<Record<string, string>> = {
 export type ActiveProjectMaterial = {
   readonly projectId: string;
   readonly projectName: string;
-  readonly canonical?: boolean;
+  /**
+   * Canonical release (#1895): its lists carry frozen quantities, so
+   * `hardware`/`cutRows` stay empty and never reach the picking list.
+   */
+  readonly dispatch?: CanonicalDispatch;
   readonly hardware: readonly HardwarePurchaseRow[];
   readonly cutRows: readonly ProductionCutRow[];
   /**
@@ -112,6 +118,10 @@ export type PurchasingScreenProps = {
     material: PickingMaterial;
     status: PickingStatus;
   }) => void;
+  /** Dispatches or unmarks a list of an obra with a canonical release. */
+  readonly onPickCanonical?: CanonicalPickHandler;
+  /** The picking states could not be read: what left is unknown. */
+  readonly pickingUnavailable?: boolean;
   /** Open warehouse analytics dashboard. */
   readonly onOpenDashboard?: () => void;
   /**
@@ -290,6 +300,8 @@ export function PurchasingScreen({
   assignedSectors = null,
   initialPicking = null,
   onTogglePick,
+  onPickCanonical,
+  pickingUnavailable = false,
   onOpenDashboard,
   onReleaseMaterials,
   planningByProject,
@@ -332,6 +344,7 @@ export function PurchasingScreen({
   );
   const [focusedProjectId, setFocusedProjectId] = useState<string | null>(null);
   const [comprasTab, setComprasTab] = useState<'stock' | 'purchase'>('stock');
+  const [showComplete, setShowComplete] = useState(false);
   const [expandedPlanning, setExpandedPlanning] = useState<Record<string, boolean>>({});
   // #1165 P1: progreso de picking por línea — la unidad de trabajo pasa de
   // obra×material a línea individual. Estado local de sesión; «Material
@@ -383,7 +396,7 @@ export function PurchasingScreen({
   // llevan el id de catálogo resuelto (materialId/edgeId) para el stock.
   const projectViews = useMemo<ProjectView[]>(
     () =>
-      projects.filter((p) => !p.canonical).map((p) => {
+      projects.filter((p) => !p.dispatch).map((p) => {
         const totals = computeProductionTotals(p.cutRows);
         return {
           ...p,
@@ -401,6 +414,15 @@ export function PurchasingScreen({
       }),
     [projects, materialIdByCode, edgeIdByCode],
   );
+
+  /** Listas con cantidades congeladas de un material, por entregar o ya completas. */
+  const canonicalLists = (material: MaterialTab, complete: boolean) =>
+    projects.flatMap((project) => {
+      const list = project.dispatch?.lists.find((l) => l.material === material);
+      return project.dispatch && list && (project.dispatch.stage === 'complete') === complete
+        ? [{ project, dispatch: project.dispatch, list }]
+        : [];
+    });
 
   /** Stock row de un material, o undefined si no está trackeado. */
   const stockFor = (
@@ -505,17 +527,22 @@ export function PurchasingScreen({
         counts.cintillas += 1;
       }
     }
+    for (const p of projects) {
+      for (const list of p.dispatch?.lists ?? []) {
+        if (list.status !== 'despachado') counts[list.material] += 1;
+      }
+    }
     return counts;
-  }, [projectViews, picking]);
+  }, [projectViews, projects, picking]);
 
   const stats = useMemo(
     () => ({
-      projects: projects.length,
+      projects: projects.filter((p) => p.dispatch?.stage !== 'complete').length,
       hardwareLines: projectViews.reduce((s, p) => s + p.hardware.length, 0),
       areaM2: projectViews.reduce((s, p) => s + p.totalAreaM2, 0),
       edgeMl: projectViews.reduce((s, p) => s + p.totalEdgeMl, 0),
     }),
-    [projectViews, projects.length],
+    [projectViews, projects],
   );
 
   const projectsWithHardware = projectViews.filter((p) => p.hardware.length > 0);
@@ -532,11 +559,12 @@ export function PurchasingScreen({
     if (!pid) return;
     setPickingFocus(null);
     const inTab = (t: MaterialTab): boolean =>
-      t === 'herrajes'
+      projects.some((p) => p.projectId === pid && p.dispatch?.lists.some((l) => l.material === t))
+      || (t === 'herrajes'
         ? projectsWithHardware.some((p) => p.projectId === pid)
         : t === 'tableros'
           ? projectsWithMaterials.some((p) => p.projectId === pid)
-          : projectsWithEdges.some((p) => p.projectId === pid);
+          : projectsWithEdges.some((p) => p.projectId === pid));
     const presentTabs = visibleMaterialTabs.filter(inTab);
     if (presentTabs.length === 0) return;
     // La preferencia se lee del prop: al montar el estado `picking` todavía
@@ -701,9 +729,59 @@ export function PurchasingScreen({
     );
   };
 
+  const renderCanonicalCards = (material: MaterialTab, complete: boolean): ReactNode => (
+    <ul className="purch-project-list">
+      {canonicalLists(material, complete).map(({ project, dispatch, list }) => {
+        const { projectId } = project;
+        const view = planningByProject?.[projectId];
+        // Released before the rule: its reservations never held balance, so
+        // the coverage has nothing true to add to the card.
+        const planningUseful = dispatch.stage === 'preparing'
+          || (dispatch.stage === 'pending' && !dispatch.unrecorded && view?.coverage.some((line) => line.pendingReserve > 0));
+        return (
+          <CanonicalDispatchCard
+            key={projectId}
+            projectId={projectId}
+            projectName={project.projectName}
+            dispatch={dispatch}
+            list={list}
+            stock={stock}
+            labels={stockLabels}
+            units={planningUnits}
+            canMark={canMarkPicked}
+            focused={focusedProjectId === projectId}
+            onPick={onPickCanonical}
+            planning={canMarkPicked && view && planningUseful ? {
+              expanded: Boolean(expandedPlanning[projectId]),
+              onToggle: () => setExpandedPlanning((prev) => ({ ...prev, [projectId]: !prev[projectId] })),
+              panel: renderPlanningSection(projectId),
+            } : undefined}
+          />
+        );
+      })}
+    </ul>
+  );
+
+  /** Obras entregadas por completo: fuera de la cola, a mano para corregir. */
+  const renderCompleteSection = (material: MaterialTab): ReactNode => {
+    const count = canonicalLists(material, true).length;
+    if (count === 0) return null;
+    return (
+      <details
+        className="purch-complete"
+        open={showComplete}
+        onToggle={(event) => setShowComplete(event.currentTarget.open)}
+        data-testid={`purch-complete-${material}`}
+      >
+        <summary>Despacho completo ({count})</summary>
+        {renderCanonicalCards(material, true)}
+      </details>
+    );
+  };
+
   const renderHardwareTab = (): ReactNode => {
     if (projectsWithHardware.length === 0) {
-      if (projects.some((project) => project.canonical)) return null;
+      if (canonicalLists('herrajes', false).length > 0) return null;
       return (
         <EmptyState
           icon={Wrench}
@@ -789,7 +867,7 @@ export function PurchasingScreen({
 
   const renderTablerosTab = (): ReactNode => {
     if (projectsWithMaterials.length === 0) {
-      if (projects.some((project) => project.canonical)) return null;
+      if (canonicalLists('tableros', false).length > 0) return null;
       return (
         <EmptyState
           icon={Layers}
@@ -873,7 +951,7 @@ export function PurchasingScreen({
 
   const renderCintillasTab = (): ReactNode => {
     if (projectsWithEdges.length === 0) {
-      if (projects.some((project) => project.canonical)) return null;
+      if (canonicalLists('cintillas', false).length > 0) return null;
       return (
         <EmptyState
           icon={Ruler}
@@ -1065,19 +1143,22 @@ export function PurchasingScreen({
         aria-labelledby={`purch-tab-${effectiveTab}`}
         data-testid={`purch-panel-${effectiveTab}`}
       >
-        {effectiveTab !== 'compras' ? projects.filter((p) => p.canonical).map((p) => (
-          <div className="purch-card" key={p.projectId} data-testid={`purch-project-${p.projectId}`}>
-            <div className="purch-card__header">
-              <span className="purch-card__name">{p.projectName}</span>
-              {renderReleaseAction(p.projectId)}
-            </div>
-            <p className="purch-plan__hint">Demanda congelada de la liberación; consulte cantidades y reservas abajo.</p>
-            {renderPlanningSection(p.projectId)}
-          </div>
-        )) : null}
-        {effectiveTab === 'herrajes' ? renderHardwareTab() : null}
-        {effectiveTab === 'tableros' ? renderTablerosTab() : null}
-        {effectiveTab === 'cintillas' ? renderCintillasTab() : null}
+        {effectiveTab === 'compras' ? null : (
+          <>
+            {pickingUnavailable ? (
+              <div className="purch-card__blocker" role="alert" data-testid="purch-picking-unavailable">
+                <AlertTriangle size={14} strokeWidth={1.5} aria-hidden />
+                No se pudo leer qué listas ya salieron. Las obras con liberación de producción no se muestran hasta
+                recargar la pantalla.
+              </div>
+            ) : null}
+            {canonicalLists(effectiveTab, false).length > 0 ? renderCanonicalCards(effectiveTab, false) : null}
+            {effectiveTab === 'herrajes' ? renderHardwareTab() : null}
+            {effectiveTab === 'tableros' ? renderTablerosTab() : null}
+            {effectiveTab === 'cintillas' ? renderCintillasTab() : null}
+            {renderCompleteSection(effectiveTab)}
+          </>
+        )}
         {effectiveTab === 'compras' ? renderComprasTab() : null}
       </div>
     </section>

@@ -65,6 +65,7 @@ import type {
   InstallationCloseoutCheck,
   MaterialPlanningView,
   PickingCommandResult,
+  PickingDispatchCommand,
   QualityView,
   JobCostingView,
   SiteSurveyView,
@@ -75,7 +76,7 @@ import {
   ProjectInlineUpdateHttpError,
 } from './workspaceRepository';
 import { GraneteApiClient, newIdempotencyKey } from './apiClient';
-import type { ApiError, ProjectLifecycleEvent, RecordProjectDepositRequest } from './openapi/generated/types';
+import type { ApiError, PickingDispatchRequest, ProjectLifecycleEvent, RecordProjectDepositRequest } from './openapi/generated/types';
 import { parseGenerated } from './openapi/generated/types';
 import { CatalogEntityDeletedError, CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
 
@@ -3017,16 +3018,15 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       .filter((p): p is ProjectPickingState => Boolean(p.projectId));
   }
 
-  async dispatchPicking(command: {
-    projectId: string;
-    material: PickingMaterial;
-    lines: readonly { materialId: string; quantity: number }[];
-  }): Promise<PickingCommandResult> {
-    return this.pickingCommand('dispatch', {
+  async dispatchPicking(command: PickingDispatchCommand): Promise<PickingCommandResult> {
+    const body: PickingDispatchRequest = {
       project_id: command.projectId,
       material: command.material,
-      lines: command.lines.map((l) => ({ material_id: l.materialId, quantity: l.quantity })),
-    });
+      ...('productionReleaseId' in command
+        ? { production_release_id: command.productionReleaseId }
+        : { lines: command.lines.map((l) => ({ material_id: l.materialId, quantity: l.quantity })) }),
+    };
+    return this.pickingCommand('dispatch', body);
   }
 
   async revertPicking(command: {

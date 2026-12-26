@@ -1,0 +1,86 @@
+/**
+ * What the warehouse still owes an obra with a canonical ProductionRelease
+ * (#1895): its lists carry the quantities frozen by that exact release, and the
+ * obra stays in the warehouse until every one of them was handed over.
+ */
+
+import type { MaterialRequirementLine } from './materialPlanning';
+import { materialEvidenceCorrelatesWithRelease } from './processStage';
+import { PICKING_MATERIALS, type PickingMaterial, type PickingStatus, type ProjectPickingState } from './purchasing';
+import { releaseAuthorityOf } from './releaseAuthority';
+import type { Project } from './types';
+
+export type CanonicalDispatchStage =
+  /** Material not authorized yet; its lists can already leave. */
+  | 'preparing'
+  /** Authorized, with lists still in the warehouse. */
+  | 'pending'
+  /** Authorized and every list handed over. */
+  | 'complete'
+  /** Lists handed over for requirements that are not this release's. */
+  | 'superseded';
+
+export interface CanonicalDispatchList {
+  readonly material: PickingMaterial;
+  readonly status: PickingStatus;
+  /** Frozen quantities; empty when `superseded`. */
+  readonly lines: readonly MaterialRequirementLine[];
+}
+
+export interface CanonicalDispatch {
+  readonly stage: CanonicalDispatchStage;
+  /** Exact release a dispatch command must name. */
+  readonly releaseId: string;
+  readonly releaseNumber?: number;
+  readonly designRevisionNumber?: number;
+  /** Only the lists this obra needs. */
+  readonly lists: readonly CanonicalDispatchList[];
+  /**
+   * Released before the reservation lasted until dispatch: its material may
+   * have left without a record and the balance corrected by hand.
+   */
+  readonly unrecorded: boolean;
+}
+
+/** `undefined` = nothing for the warehouse to dispatch or to undo here. */
+export function canonicalDispatchOf(
+  project: Project,
+  pickingStates: readonly ProjectPickingState[],
+): CanonicalDispatch | undefined {
+  const authority = releaseAuthorityOf(project);
+  if (project.cancelledAt || authority?.source !== 'canonical') return undefined;
+  const dispatched = new Set(
+    pickingStates
+      .filter((pick) => pick.projectId === project.id && pick.status === 'despachado')
+      .map((pick) => pick.material),
+  );
+  const base = {
+    releaseId: authority.releaseId,
+    releaseNumber: authority.releaseNumber,
+    designRevisionNumber: authority.designRevisionNumber,
+  };
+  const planning = project.materialPlanning;
+  if (!materialEvidenceCorrelatesWithRelease(planning?.requirements, authority)) {
+    if (dispatched.size === 0) return undefined;
+    return {
+      ...base,
+      stage: 'superseded',
+      unrecorded: false,
+      lists: PICKING_MATERIALS.filter((m) => dispatched.has(m)).map((material) => ({ material, status: 'despachado', lines: [] })),
+    };
+  }
+  const lists = PICKING_MATERIALS.map((material): CanonicalDispatchList => ({
+    material,
+    status: dispatched.has(material) ? 'despachado' : 'pendiente',
+    lines: planning?.requirements?.lines.filter((line) => line.kind === material) ?? [],
+  })).filter((list) => list.lines.length > 0);
+  const stage = !project.materialsRelease
+    ? 'preparing'
+    : lists.some((list) => list.status !== 'despachado') ? 'pending' : 'complete';
+  return {
+    ...base,
+    stage,
+    lists,
+    unrecorded: stage === 'pending' && (planning?.reservations.some((r) => r.status === 'released') ?? false),
+  };
+}

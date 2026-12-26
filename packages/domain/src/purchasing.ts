@@ -74,6 +74,8 @@ export type WarehouseProjectMetrics = {
   readonly tablerosStatus: PickingStatus;
   readonly cintillasStatus: PickingStatus;
   readonly isFullyPicked: boolean;
+  /** Lists this obra needs; absent = the three of them. */
+  readonly requiredPicking?: readonly PickingMaterial[];
   readonly hardwareCount: number;
   readonly hardwareCountOrigin: DataTruthOrigin;
   readonly boardAreaM2: number;
@@ -131,6 +133,8 @@ export type WarehouseProjectInput = (Project | {
   readonly items?: readonly { readonly quantity?: number }[];
 }) & {
   readonly customerLabel?: string;
+  /** Lists this obra needs, when known (#1895); absent = the three of them. */
+  readonly requiredPicking?: readonly PickingMaterial[];
   readonly hardwareCount?: number;
   readonly frozenBoardSheets?: number;
   readonly boardAreaM2?: number;
@@ -181,7 +185,9 @@ export function computeWarehouseDashboardStats(
     const tbStatus = pickingMap[pickingKey(p.id, 'tableros')] ?? 'pendiente';
     const ctStatus = pickingMap[pickingKey(p.id, 'cintillas')] ?? 'pendiente';
 
-    const isFullyPicked = hwStatus === 'despachado' && tbStatus === 'despachado' && ctStatus === 'despachado';
+    const isFullyPicked = (p.requiredPicking ?? PICKING_MATERIALS).every(
+      (material) => pickingMap[pickingKey(p.id, material)] === 'despachado',
+    );
     if (isFullyPicked) {
       fullyPickedProjects++;
     }
@@ -222,6 +228,7 @@ export function computeWarehouseDashboardStats(
       tablerosStatus: tbStatus,
       cintillasStatus: ctStatus,
       isFullyPicked,
+      requiredPicking: p.requiredPicking,
       hardwareCount,
       hardwareCountOrigin: hasDirectHw ? 'actual' : 'proxy',
       boardAreaM2,

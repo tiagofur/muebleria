@@ -55,6 +55,85 @@ export function MaterialPlanningPanel({
   const hasPending = view.coverage.some((line) => line.pendingReserve > 0);
   const hasShortage = view.shortageLines.length > 0;
 
+  const coverageTable = (
+    <div className="purch-plan__scroll" role="region" aria-label="Cobertura de materiales: desplazamiento horizontal" tabIndex={0}>
+    <table className="purch-plan__table" aria-label="Cobertura de materiales por línea">
+      <thead>
+        <tr>
+          <th scope="col">Material</th>
+          <th scope="col">Requerido</th>
+          <th scope="col">Reservado</th>
+          <th scope="col">Disponible depósito</th>
+          <th scope="col">OC en camino</th>
+          <th scope="col">Falta comprar</th>
+        </tr>
+      </thead>
+      <tbody>
+        {view.coverage.map((line) => {
+          const unit = planUnitLabel(line.kind, unitByMaterial[`${line.kind}:${line.materialId}`]);
+          return (
+            <tr key={`${line.kind}:${line.materialId}`}>
+              <td>{labelFor(line.kind, line.materialId, labelsByMaterial)}</td>
+              <td
+                title={
+                  line.kind === 'tableros'
+                    ? 'Planchas estimadas del BOM liberado'
+                    : undefined
+                }
+              >
+                {line.kind === 'tableros' ? '≈ ' : ''}
+                {line.required} {unit}
+              </td>
+              <td>
+                {line.dispatched > 0 ? `Despachado ${line.dispatched}` : line.reserved} {unit}
+                {line.pendingReserve > 0 ? (
+                  <span className="purch-plan__pending"> · faltan {line.pendingReserve}</span>
+                ) : null}
+              </td>
+              <td>{line.available}</td>
+              <td>{line.incomingAllocated}</td>
+              <td>
+                {line.shortage > 0 ? (
+                  <span className="status-badge status-badge--open">
+                    <AlertTriangle size={12} strokeWidth={1.5} aria-hidden />
+                    {line.shortage} {unit}
+                  </span>
+                ) : (
+                  <span className="status-badge status-badge--done">Cubierto</span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+    </div>
+  );
+  const coverActions = (
+    <>
+      {hasPending && handlers.onReserve ? (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small"
+          onClick={() => handlers.onReserve?.(view.projectId)}
+          data-testid={`purch-plan-reserve-${view.projectId}`}
+        >
+          Reservar disponible
+        </button>
+      ) : null}
+      {hasShortage && handlers.onCreateShortagePO ? (
+        <button
+          type="button"
+          className="btn btn--secondary btn--small"
+          onClick={() => handlers.onCreateShortagePO?.(view.projectId)}
+          data-testid={`purch-plan-po-${view.projectId}`}
+        >
+          Crear OC del faltante ({view.shortageLines.length} líneas)
+        </button>
+      ) : null}
+    </>
+  );
+
   if (view.released) {
     return (
       <div className="purch-plan" data-testid={testId ?? `purch-plan-${view.projectId}`}>
@@ -62,6 +141,12 @@ export function MaterialPlanningPanel({
           <PackageCheck size={12} strokeWidth={1.5} aria-hidden />
           Material liberado a producción
         </span>
+        {hasPending ? (
+          <>
+            {coverageTable}
+            {canManage ? <div className="purch-plan__actions">{coverActions}</div> : null}
+          </>
+        ) : null}
       </div>
     );
   }
@@ -98,81 +183,11 @@ export function MaterialPlanningPanel({
               {view.provenance.label}
             </p>
           ) : null}
-          <div className="purch-plan__scroll" role="region" aria-label="Cobertura de materiales: desplazamiento horizontal" tabIndex={0}>
-          <table className="purch-plan__table" aria-label="Cobertura de materiales por línea">
-            <thead>
-              <tr>
-                <th scope="col">Material</th>
-                <th scope="col">Requerido</th>
-                <th scope="col">Reservado</th>
-                <th scope="col">Disponible depósito</th>
-                <th scope="col">OC en camino</th>
-                <th scope="col">Falta comprar</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.coverage.map((line) => {
-                const unit = line.kind === 'tableros' ? 'plancha' : line.kind === 'cintillas' ? 'ml' : (unitByMaterial[`${line.kind}:${line.materialId}`] ?? 'u');
-                return (
-                  <tr key={`${line.kind}:${line.materialId}`}>
-                    <td>{labelFor(line.kind, line.materialId, labelsByMaterial)}</td>
-                    <td
-                      title={
-                        line.kind === 'tableros'
-                          ? 'Planchas estimadas del BOM liberado'
-                          : undefined
-                      }
-                    >
-                      {line.kind === 'tableros' ? '≈ ' : ''}
-                      {line.required} {unit}
-                    </td>
-                    <td>
-                      {line.dispatched > 0 ? `Despachado ${line.dispatched}` : line.reserved} {unit}
-                      {line.pendingReserve > 0 ? (
-                        <span className="purch-plan__pending"> · faltan {line.pendingReserve}</span>
-                      ) : null}
-                    </td>
-                    <td>{line.available}</td>
-                    <td>{line.incomingAllocated}</td>
-                    <td>
-                      {line.shortage > 0 ? (
-                        <span className="status-badge status-badge--open">
-                          <AlertTriangle size={12} strokeWidth={1.5} aria-hidden />
-                          {line.shortage} {unit}
-                        </span>
-                      ) : (
-                        <span className="status-badge status-badge--done">Cubierto</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </div>
+          {coverageTable}
 
           {canManage ? (
             <div className="purch-plan__actions">
-              {hasPending && handlers.onReserve ? (
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--small"
-                  onClick={() => handlers.onReserve?.(view.projectId)}
-                  data-testid={`purch-plan-reserve-${view.projectId}`}
-                >
-                  Reservar disponible
-                </button>
-              ) : null}
-              {hasShortage && handlers.onCreateShortagePO ? (
-                <button
-                  type="button"
-                  className="btn btn--secondary btn--small"
-                  onClick={() => handlers.onCreateShortagePO?.(view.projectId)}
-                  data-testid={`purch-plan-po-${view.projectId}`}
-                >
-                  Crear OC del faltante ({view.shortageLines.length} líneas)
-                </button>
-              ) : null}
+              {coverActions}
               {handlers.onRelease ? (
                 <button
                   type="button"
