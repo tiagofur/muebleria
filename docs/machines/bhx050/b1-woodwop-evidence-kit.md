@@ -22,6 +22,10 @@ exporta hoy son, por definición, la gramática que la BHX 050 acepta. Con
 evidenciado; con cero muestras, B2 no arranca (`BHX01`: no límites ni
 formatos inventados).
 
+> **Para la visita**: imprimir [`hoja-visita-operador.pdf`](./hoja-visita-operador.pdf)
+> (una página; fuente en [`hoja-visita-operador.html`](./hoja-visita-operador.html)):
+> dibujos y medidas de las dos piezas, qué llevarse y preguntas al operador.
+
 ## Qué recolectar (en orden de valor)
 
 ### 1. Muestra A — panel con el patrón del fixture KDT (LA más valiosa)
@@ -31,12 +35,16 @@ Pedir al operador que cree/abra en su woodWOP un programa para **una pieza
 `fixture-kdt-field-001`, cuyos valores esperados ya están calculados y
 congelados en [`docs/machines/client-b/k4-field-validation/expected-values.md`](../client-b/k4-field-validation/expected-values.md)):
 
-- Cara A: 2 perforaciones verticales Ø5 prof.10 (50,100) y (350,100) — pines de entrepaño.
-- Cara B: 2 perforaciones verticales Ø8 prof.12 (50,500) y (350,500) — tarugos.
+- Cara A arriba: 2 perforaciones verticales Ø5 prof.10 en (100,350) y (100,50) — pines de entrepaño.
+- Cara B arriba: 2 perforaciones verticales Ø8 prof.12 en (500,50) y (500,350) — tarugos.
 - Canto X=600: 1 caja Ø15 prof.12 en Y=200, Z=9 (minifix).
 - Canto X=0: 1 perforación horizontal Ø8 prof.15 en Y=200, Z=9 (tarugo).
 - Canto Y=400: 1 perforación horizontal Ø5 prof.36 en X=300, Z=9 (excéntrica).
 - Canto Y=0: 1 perforación horizontal Ø4 prof.12 en X=200, Z=9 (bisagra).
+
+Coordenadas (X,Y) de máquina: origen en la esquina inferior izquierda de la
+cara que está arriba, X a lo largo de 600 e Y a lo largo de 400. Al voltear a
+la cara B, el canto X=0 queda en el mismo lugar.
 
 Exportar/guardar como **MPR** (el formato que su flujo manda a la máquina
 hoy — si su flujo usa MPRX/MPRXE, exportar AMBOS y anotar cuál consume la
@@ -47,7 +55,7 @@ unidades, origen, convención de caras, Z1, nombres de archivo y versión.
 ### 2. Muestra B — pieza sólo-cantos (4 horizontales, sin cara A/B)
 
 Segunda pieza 600×400×18 con 4 horizontales Ø5 prof.36 (2 por canto
-lateral, Y=150/Y=450, Z=9). Confirma cómo el formato representa una pieza
+largo —Y=0 e Y=400—, en X=150 y X=450, Z=9). Confirma cómo el formato representa una pieza
 sin mecanizado de cara y si la gramática cambia.
 
 ### 3. Muestra C (opcional, si el taller la tiene a mano)
