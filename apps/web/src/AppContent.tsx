@@ -25,8 +25,6 @@ import type {
   Structure,
   WorkshopSettings,
   Workspace,
-  PickingMaterial,
-  PickingStatus,
   StockMaterialKind,
   StockMovementType,
 } from '@granete/domain';
@@ -151,6 +149,7 @@ import {
   getPurchasingStoreState,
   resetPurchasingStore,
   type PurchasingState,
+  type TogglePickInput,
 } from './stores';
 import { SessionGate } from './SessionGate';
 import { ShellView } from './ShellView';
@@ -671,6 +670,7 @@ export function AppContent({
     session === 'guest' || anyRole(actorRoles, roleCanAccessPurchasingNav);
   ensurePurchasingStore({ deps: { getRepository } });
   const pickingStates = usePurchasingStore((s) => s.pickingStates);
+  const pickingUnavailable = usePurchasingStore((s) => s.pickingUnavailable);
   const stockRows = usePurchasingStore((s) => s.stockRows);
   const stockMovements = usePurchasingStore((s) => s.stockMovements);
   const suppliers = usePurchasingStore((s) => s.suppliers);
@@ -1105,6 +1105,7 @@ export function AppContent({
     modules,
     stockRows,
     stockCatalog,
+    pickingStates,
   });
 
   /**
@@ -1114,13 +1115,10 @@ export function AppContent({
    * planning; the local workspace keeps projects in the store, so it runs the
    * same pure action. A revert never revokes consumption (R2 F138).
    */
-  const handleTogglePick = useCallback(
-    (input: {
-      projectId: string;
-      material: PickingMaterial;
-      status: PickingStatus;
-    }) => {
-      void getPurchasingStoreState().togglePick(input, pickingLinesFor, {
+  const runTogglePick = useCallback(
+    (input: TogglePickInput, onRefused?: (message: string) => void) =>
+      getPurchasingStoreState().togglePick(input, pickingLinesFor, {
+        onRefused,
         onDespachado: (projectId, debited, result) => {
           const store = getProjectStoreState();
           const project = store.projects.find((p) => p.id === projectId);
@@ -1132,10 +1130,16 @@ export function AppContent({
             store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning });
           }
         },
-      });
-    },
+      }),
     [pickingLinesFor, session],
   );
+  const handleTogglePick = useCallback((input: TogglePickInput) => { void runTogglePick(input); }, [runTogglePick]);
+  /** #1895: the card shows the refusal itself, so it comes back as the result. */
+  const handlePickCanonical = useCallback(async (input: TogglePickInput) => {
+    let refusal: string | undefined;
+    await runTogglePick(input, (message) => { refusal = message; });
+    return refusal;
+  }, [runTogglePick]);
   // F120: quote/dashboard derivations live in useQuoteDerivations.
   // #989: governed demand + demand-priced card estimates, server-derived at
   // the shell boundary. The client owns no state — one per shell is safe.
@@ -2114,6 +2118,8 @@ export function AppContent({
     ownerLabels,
     pendingGuestImport,
     pickingStates,
+    pickingUnavailable,
+    handlePickCanonical,
     planActor,
     presentId,
     projectActions,

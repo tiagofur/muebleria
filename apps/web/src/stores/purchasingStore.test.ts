@@ -79,4 +79,24 @@ describe('purchasingStore.togglePick (#680)', () => {
     await first;
     expect(store.getState().pickingStates).toBeNull();
   });
+
+  it('a canonical obra sends its release, never lines, and hands the refusal back (#1895)', async () => {
+    const dispatchPicking = vi.fn(async () => { throw new Error('la planificación no corresponde'); });
+    const { store } = setup({ dispatchPicking });
+    const toast = vi.spyOn(getUiStoreState(), 'toast');
+    const linesFor = vi.fn(() => lines);
+    const onRefused = vi.fn();
+    await store.getState().togglePick({ ...list, status: 'despachado', productionReleaseId: 'P1' }, linesFor, { onRefused });
+    expect(dispatchPicking).toHaveBeenCalledExactlyOnceWith({ ...list, productionReleaseId: 'P1' });
+    expect(linesFor).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('la planificación no corresponde');
+    expect(toast).not.toHaveBeenCalled();
+    toast.mockRestore();
+  });
+
+  it('a failed read is unknown, not "nothing left"', async () => {
+    const { store } = setup({ listPickingStates: vi.fn(async () => { throw new Error('sin red'); }) });
+    await store.getState().loadAll();
+    expect(store.getState()).toMatchObject({ pickingStates: null, pickingUnavailable: true });
+  });
 });

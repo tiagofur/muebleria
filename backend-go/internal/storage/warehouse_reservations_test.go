@@ -12,6 +12,11 @@ import (
 
 func TestWarehouseReservationsConcurrentProjects(t *testing.T) {
 	fx := setupReleaseFixture(t)
+	// Both obras belong to the same warehouse: the API only lets the
+	// manufacturer plan material (#327), and only its obras hold stock (#1895).
+	multiOrgExec(t, fx.admin, `ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership;
+ UPDATE projects SET manufacturing_organization_id=organization_id WHERE id='`+fx.projectID+`';
+ ALTER TABLE projects ENABLE TRIGGER protect_project_organization_ownership;`)
 	const material = "concurrent-hardware"
 	multiOrgExec(t, fx.admin, fmt.Sprintf(`INSERT INTO material_stock(kind,material_id,quantity,min_stock,organization_id) VALUES ('herrajes','%s',1,0,'%s')`, material, rlsOrgA))
 	start := make(chan struct{})

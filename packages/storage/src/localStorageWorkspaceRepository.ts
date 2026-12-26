@@ -35,7 +35,7 @@ import {
   poCanReceive,
   stockMovementDelta,
 } from '@granete/domain';
-import type { PickingCommandResult, WorkspaceRepository } from './workspaceRepository';
+import type { PickingCommandResult, PickingDispatchCommand, WorkspaceRepository } from './workspaceRepository';
 import { createSeedWorkspace } from './seed';
 import { migrateWorkspace } from './migrateWorkspace';
 
@@ -373,12 +373,9 @@ export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
   }
 
   /** #680 local parity: everything is computed first, then written together. */
-  async dispatchPicking(command: {
-    projectId: string;
-    material: PickingMaterial;
-    lines: readonly { materialId: string; quantity: number }[];
-  }): Promise<PickingCommandResult> {
+  async dispatchPicking(command: PickingDispatchCommand): Promise<PickingCommandResult> {
     const { projectId, material } = command;
+    if (!('lines' in command)) throw new Error('El despacho de una liberación requiere conexión con el servidor');
     if (this.pickingStatus(projectId, material) === 'despachado') {
       throw new Error('esta lista ya está despachada');
     }

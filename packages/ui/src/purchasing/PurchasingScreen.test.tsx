@@ -4,10 +4,13 @@ import { render, screen, fireEvent, cleanup, within, act } from '@testing-librar
 import {
   PurchasingScreen,
   type ActiveProjectMaterial,
+  type PurchasingScreenProps,
 } from './PurchasingScreen';
 import type {
   BoardSheetEstimate,
+  CanonicalDispatch,
   HardwarePurchaseRow,
+  PickingMaterial,
   ProductionCutRow,
 } from '@granete/domain';
 
@@ -420,25 +423,106 @@ describe('PurchasingScreen (Fase 3)', () => {
   });
 });
 
-it('shows canonical planning without presenting mutable picking quantities', () => {
-  render(<PurchasingScreen role="admin" projects={[{
-    projectId: 'frozen', projectName: 'Frozen release', canonical: true,
+describe('obras con liberación canónica (#1895)', () => {
+  afterEach(cleanup);
+
+  const line = (kind: PickingMaterial, materialId: string, quantity: number) => ({ kind, materialId, quantity });
+  const obra = (over: Partial<CanonicalDispatch> = {}): ActiveProjectMaterial => ({
+    projectId: 'c1',
+    projectName: 'Cocina García',
+    // Never shown: the picking list of a canonical obra is the frozen one.
     hardware: [hardwareRow('mutable', 'MUTABLE', 'Mutable hardware', 999)],
-    cutRows: [cutRow('MUTABLE', 'Mutable board', 18, 999)],
-  }]} />);
-  expect(screen.getByTestId('purch-project-frozen')).toBeTruthy();
-  expect(screen.getByText('1 proyecto activo')).toBeTruthy();
-  expect(screen.queryByText('Mutable hardware')).toBeNull();
-  expect(screen.queryByText(/999/)).toBeNull();
-  for (const [tab, empty] of [
-    ['Herrajes', 'Sin herrajes por despachar'],
-    ['Tableros', 'Sin tableros por despachar'],
-    ['Cintillas', 'Sin cintillas por despachar'],
-  ] as const) {
-    fireEvent.click(screen.getByRole('tab', { name: tab }));
-    expect(screen.getByTestId('purch-project-frozen')).toBeTruthy();
-    expect(screen.queryByText(empty)).toBeNull();
-  }
+    cutRows: [],
+    dispatch: {
+      stage: 'pending', releaseId: 'P1', releaseNumber: 3, designRevisionNumber: 2, unrecorded: false,
+      lists: [
+        { material: 'herrajes', status: 'despachado', lines: [line('herrajes', 'h', 4)] },
+        { material: 'tableros', status: 'pendiente', lines: [line('tableros', 'mdf', 7), line('tableros', 'roble', 2)] },
+      ],
+      ...over,
+    },
+  });
+  const stock = [
+    { kind: 'tableros' as const, materialId: 'mdf', quantity: 12, minStock: 0 },
+    { kind: 'tableros' as const, materialId: 'roble', quantity: 1, minStock: 0 },
+  ];
+  const show = (project: ActiveProjectMaterial, props: Partial<PurchasingScreenProps> = {}) => render(
+    <PurchasingScreen role="almacen" projects={[project]} stock={stock} stockLabels={{ 'tableros:mdf': 'MDF blanco' }} {...props} />,
+  );
+  const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+
+  it('muestra lo congelado, el faltante y sólo las listas que lleva', () => {
+    show(obra());
+    expect(screen.queryByText('Mutable hardware')).toBeNull();
+    tab(/Tableros/);
+    const card = screen.getByTestId('purch-project-c1');
+    expect(card.textContent).toContain('Liberación #3 · Diseño R2');
+    expect(card.textContent).toContain('Liberada · falta despachar');
+    expect(card.textContent).toContain('MDF blanco');
+    expect(card.textContent).toContain('7 planchas');
+    expect(screen.getByTestId('purch-stock-chip-tableros-roble').textContent).toBe('stock 1 · falta 1');
+    expect(screen.queryByText('Sin tableros por despachar')).toBeNull();
+    tab(/Cintillas/);
+    expect(screen.queryByTestId('purch-project-c1')).toBeNull();
+    expect(screen.getByText('Sin cintillas por despachar')).toBeTruthy();
+  });
+
+  it('despacha la liberación exacta y sólo espera la confirmación', async () => {
+    let answer: (reason?: string) => void = () => {};
+    const onPickCanonical = vi.fn(() => new Promise<string | undefined>((resolve) => { answer = resolve; }));
+    show(obra(), { onPickCanonical });
+    tab(/Tableros/);
+    const button = screen.getByTestId('purch-mark-c1-tableros');
+    expect(button.className).toContain('btn--primary');
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(onPickCanonical).toHaveBeenCalledExactlyOnceWith({
+      projectId: 'c1', material: 'tableros', status: 'despachado', productionReleaseId: 'P1',
+    });
+    expect(button.textContent).toContain('Registrando…');
+    expect(screen.getByTestId('purch-status-c1-tableros').textContent).toContain('falta despachar');
+    await act(async () => answer('stock insuficiente: faltan 1'));
+    expect(screen.getByRole('alert').textContent).toContain('stock insuficiente: faltan 1');
+    expect(button).toHaveProperty('disabled', false);
+  });
+
+  it('desmarcar no nombra la liberación', async () => {
+    const onPickCanonical = vi.fn(async () => undefined);
+    show(obra(), { onPickCanonical, planningUnits: { 'herrajes:h': 'piece' } });
+    expect(screen.getByTestId('purch-project-c1').textContent).toContain('4 piezas');
+    await act(async () => { fireEvent.click(screen.getByTestId('purch-unmark-c1-herrajes')); });
+    expect(onPickCanonical).toHaveBeenCalledExactlyOnceWith({ projectId: 'c1', material: 'herrajes', status: 'pendiente' });
+  });
+
+  it('una obra completa sale de la cola y queda a mano para corregir', () => {
+    const done = [{ material: 'tableros' as const, status: 'despachado' as const, lines: [line('tableros', 'mdf', 7)] }];
+    show(obra({ stage: 'complete', lists: done }), { onPickCanonical: vi.fn() });
+    expect(screen.getByText('0 proyectos activos')).toBeTruthy();
+    tab(/Tableros/);
+    expect(screen.getByText('Sin tableros por despachar')).toBeTruthy();
+    const section = screen.getByTestId('purch-complete-tableros');
+    expect(section.textContent).toContain('Despacho completo (1)');
+    expect(section).toHaveProperty('open', false);
+    expect(within(section).getByTestId('purch-unmark-c1-tableros')).toBeTruthy();
+  });
+
+  it('explica las obras sin despacho registrado y las listas de otra planificación', () => {
+    show(obra({ unrecorded: true }));
+    tab(/Tableros/);
+    expect(screen.getByTestId('purch-status-c1-tableros').textContent).toContain('Liberada sin despacho registrado');
+    expect(screen.getByText(/compensalo con un ajuste/)).toBeTruthy();
+    cleanup();
+    show(obra({ stage: 'superseded', lists: [{ material: 'herrajes', status: 'despachado', lines: [] }] }), { onPickCanonical: vi.fn() });
+    expect(screen.getByText(/planificación anterior a la Liberación #3/)).toBeTruthy();
+    expect(screen.getByTestId('purch-unmark-c1-herrajes')).toBeTruthy();
+  });
+
+  it('gerencia de producción sólo consulta y una lectura fallida se dice', () => {
+    show(obra(), { role: 'gerente_produccion', onPickCanonical: vi.fn(), pickingUnavailable: true });
+    expect(screen.getByTestId('purch-status-c1-herrajes')).toBeTruthy();
+    expect(screen.queryByTestId('purch-unmark-c1-herrajes')).toBeNull();
+    expect(screen.getByTestId('purch-picking-unavailable')).toBeTruthy();
+  });
 });
 
 

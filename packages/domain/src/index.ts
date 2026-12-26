@@ -655,6 +655,12 @@ export {
   type WarehouseDashboardStats,
   type WarehouseProjectInput,
 } from './purchasing';
+export {
+  canonicalDispatchOf,
+  type CanonicalDispatch,
+  type CanonicalDispatchList,
+  type CanonicalDispatchStage,
+} from './canonicalDispatch';
 
 export {
   STOCK_KIND_LABELS_ES,

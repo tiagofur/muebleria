@@ -377,6 +377,8 @@ export {
   materialPlanningCardView,
   shortagePoLines,
   type ActiveProjectMaterial,
+  type CanonicalPickCommand,
+  type CanonicalPickHandler,
   type PurchasingScreenProps,
   type WarehouseDashboardProps,
   type PoLineInput,

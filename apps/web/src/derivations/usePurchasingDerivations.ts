@@ -18,11 +18,14 @@ import type {
   PickingMaterial,
   ProductionCutRow,
   Project,
+  ProjectPickingState,
   ReleaseRequirementLine,
   StockMaterialKind,
   WarehouseProjectInput,
 } from '@granete/domain';
 import {
+  canonicalDispatchOf,
+  isInstallationClosed,
   releaseAuthorityOf,
   computeProductionTotals,
   estimateBoardSheets,
@@ -53,10 +56,12 @@ export interface PurchasingDerivationsDeps {
   readonly modules: readonly Module[];
   readonly stockRows: MaterialStock[] | null;
   readonly stockCatalog: StockCatalogView;
+  /** `null` = not read (yet): which lists left is unknown. */
+  readonly pickingStates: readonly ProjectPickingState[] | null;
 }
 
 export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
-  const { catalog, projects, materials, customers, edges, modules, stockRows, stockCatalog } = deps;
+  const { catalog, projects, materials, customers, edges, modules, stockRows, stockCatalog, pickingStates } = deps;
 
   /**
    * Fase 3 — Compras/Almacén: picking lists per plant-active project.
@@ -64,17 +69,21 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
    * from the domain; unresolved projects contribute empty lists.
    */
   const purchasingProjects = useMemo((): ActiveProjectMaterial[] => {
+    // #1895: an obra with a canonical release stays until its material left,
+    // with the quantities frozen by the release.
+    const canonical = !pickingStates ? [] : projects.flatMap((project): ActiveProjectMaterial[] => {
+      const dispatch = canonicalDispatchOf(project, pickingStates);
+      if (!dispatch || (dispatch.stage === 'complete' && isInstallationClosed(project.installation))) return [];
+      return [{ projectId: project.id, projectName: project.name, dispatch, hardware: [], cutRows: [] }];
+    });
+    if (!catalog) return canonical;
 
     // Process stage gating — Almacén only sees works whose engineering was
     // sent but whose materials are not released yet (stage "almacen").
-    return filterProjectsByProcessStage(
+    return [...canonical, ...filterProjectsByProcessStage(
       filterProductionVisible(projects),
       'almacen',
-    ).filter((project) => catalog || releaseAuthorityOf(project)?.source === 'canonical').map((project) => {
-      if (releaseAuthorityOf(project)?.source === 'canonical') {
-        return { projectId: project.id, projectName: project.name, canonical: true, hardware: [], cutRows: [] };
-      }
-      if (!catalog) return { projectId: project.id, projectName: project.name, hardware: [], cutRows: [] };
+    ).filter((project) => releaseAuthorityOf(project)?.source !== 'canonical').map((project) => {
       let hardware: readonly HardwarePurchaseRow[] = [];
       let cutRows: readonly ProductionCutRow[] = [];
       let sheetEstimates: readonly BoardSheetEstimate[] = [];
@@ -102,18 +111,22 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
         cutRows,
         sheetEstimates,
       };
-    });
-  }, [catalog, projects, materials]);
+    })];
+  }, [catalog, projects, materials, pickingStates]);
 
   const warehouseProjects = useMemo((): readonly WarehouseProjectInput[] => {
-    return filterProjectsByProcessStage(
-      filterProductionVisible(projects),
-      'almacen',
-    ).map((project) => {
-      if (releaseAuthorityOf(project)?.source === 'canonical') {
-        const lines = project.materialPlanning?.requirements?.lines ?? [];
+    const dispatchOf = new Map(purchasingProjects.map((p) => [p.projectId, p.dispatch]));
+    const legacyQueue = new Set(filterProjectsByProcessStage(filterProductionVisible(projects), 'almacen')
+      .filter((p) => releaseAuthorityOf(p)?.source !== 'canonical'));
+    return projects.filter((project) => {
+      const stage = dispatchOf.get(project.id)?.stage;
+      return stage === 'preparing' || stage === 'pending' || legacyQueue.has(project);
+    }).map((project) => {
+      const dispatch = dispatchOf.get(project.id);
+      if (dispatch) {
+        const lines = dispatch.lists.flatMap((list) => list.lines);
         const quantity = (kind: StockMaterialKind): number => lines.filter((line) => line.kind === kind).reduce((sum, line) => sum + line.quantity, 0);
-        return { ...project, customerLabel: resolveCustomerName(project.customerId, customers),
+        return { ...project, requiredPicking: dispatch.lists.map((list) => list.material), customerLabel: resolveCustomerName(project.customerId, customers),
           boardAreaM2: 0, frozenBoardSheets: quantity('tableros'),
           edgeLengthMl: quantity('cintillas'), hardwareCount: quantity('herrajes') };
       }

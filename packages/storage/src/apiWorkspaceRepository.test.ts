@@ -950,6 +950,10 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
     ]);
     expect(calls[0]?.key).toBeTruthy();
     expect(calls[1]?.key).toBeTruthy();
+
+    // #1895: a canonical obra names its release and never sends quantities.
+    await repo.dispatchPicking({ projectId: 'p1', material: 'tableros', productionReleaseId: 'P1' });
+    expect(calls[2]?.body).toEqual({ project_id: 'p1', material: 'tableros', production_release_id: 'P1' });
     expect(calls[0]?.key).not.toBe(calls[1]?.key);
     expect(out.picking).toMatchObject({ status: 'despachado', markedBy: 'Ana' });
     expect(out.untrackedMaterialIds).toEqual(['e2']);

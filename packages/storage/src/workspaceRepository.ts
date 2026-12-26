@@ -98,6 +98,14 @@ export interface MaterialPlanningView {
 }
 
 /** Committed outcome of a picking dispatch or its reversal (#680). */
+export type PickingDispatchCommand = {
+  readonly projectId: string;
+  readonly material: PickingMaterial;
+} & (
+  | { readonly lines: readonly { materialId: string; quantity: number }[] }
+  | { readonly productionReleaseId: string }
+);
+
 export interface PickingCommandResult {
   readonly picking: ProjectPickingState;
   /** Lines without a stock row: dispatched, but there was no balance to debit. */
@@ -868,13 +876,11 @@ export interface WorkspaceRepository {
    * stock of every tracked line, consumes the project's reservations and marks
    * the list despachado — all of it or none. Send every line of the list; the
    * adapter decides which materials are tracked. Rejects when a balance would
-   * go negative or the list is already dispatched.
+   * go negative or the list is already dispatched. An obra with a canonical
+   * release names it instead of sending lines: its quantities are the frozen
+   * ones and only the server knows them (#1895).
    */
-  dispatchPicking?(command: {
-    projectId: string;
-    material: PickingMaterial;
-    lines: readonly { materialId: string; quantity: number }[];
-  }): Promise<PickingCommandResult>;
+  dispatchPicking?(command: PickingDispatchCommand): Promise<PickingCommandResult>;
   /**
    * Undo a dispatch as ONE operation (#680): credits back the exact movements
    * it recorded and returns the list to pendiente. Consumed reservations are

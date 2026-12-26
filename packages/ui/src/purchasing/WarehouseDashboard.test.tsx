@@ -153,6 +153,20 @@ describe('WarehouseDashboard', () => {
     fireEvent.click(openBtn);
     expect(onOpenProject).toHaveBeenCalledWith('p1');
   });
+
+  it('una lista que la obra no lleva no la deja pendiente (#1895)', () => {
+    render(
+      <WarehouseDashboard
+        projects={[{ ...mockProjects[0]!, requiredPicking: ['herrajes'] }]}
+        initialPicking={[{ projectId: 'p1', material: 'herrajes', status: 'despachado' }]}
+      />,
+    );
+    const row = screen.getByTestId('wh-project-row-p1');
+    expect(row.textContent).toContain('Despachado');
+    expect(row.textContent).not.toContain('Pendiente');
+    expect(screen.getAllByText('No lleva')).toHaveLength(2);
+    expect(screen.getByText('0 pendientes · 1 completos')).toBeTruthy();
+  });
 });
 
 it('keeps frozen sheets separate from area and mutable item counts', () => {
