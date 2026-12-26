@@ -3,6 +3,7 @@ import type { ProjectStatus } from '@granete/domain';
 import {
   aggregatePortfolioByOwner,
   countActiveMaterials,
+  countMonthlyUnpriced,
   countActiveProjects,
   countModules,
   formatDashboardMoney,
@@ -113,6 +114,8 @@ describe('dashboardHelpers (F023)', () => {
       q4: null as number | null,
     };
     expect(sumMonthlyQuotedTotal(projects, estimates, now)).toBe(350.5);
+    // #1884: q4 belongs to the month and has no price; the rest do or don't count.
+    expect(countMonthlyUnpriced(projects, estimates, now)).toBe(1);
   });
 
   it('formatDashboardMoney uses locale grouping, 2 decimals, and MXN', () => {

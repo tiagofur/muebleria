@@ -100,13 +100,7 @@ export function sumMonthlyQuotedTotal(
   if (!currentKey) return 0;
   let total = 0;
   for (const project of projects) {
-    if (
-      project.status !== 'quoted' &&
-      project.status !== 'accepted' &&
-      project.status !== 'produced'
-    ) {
-      continue;
-    }
+    if (!isMonthlyClosedStatus(project.status)) continue;
     if (yearMonthKey(project.updatedAt) !== currentKey) continue;
     const sale = estimates[project.id];
     if (typeof sale === 'number' && Number.isFinite(sale)) {
@@ -114,6 +108,25 @@ export function sumMonthlyQuotedTotal(
     }
   }
   return total;
+}
+
+/**
+ * Projects that belong in the month's total but have no price to add (#1884):
+ * the total must say it is incomplete instead of just being smaller.
+ */
+export function countMonthlyUnpriced(
+  projects: readonly ProjectLike[],
+  estimates: Readonly<Record<string, number | null | undefined>>,
+  now: Date = new Date(),
+): number {
+  const currentKey = yearMonthKey(now);
+  if (!currentKey) return 0;
+  return projects.filter(
+    (project) =>
+      isMonthlyClosedStatus(project.status) &&
+      yearMonthKey(project.updatedAt) === currentKey &&
+      !Number.isFinite(estimates[project.id] ?? NaN),
+  ).length;
 }
 
 /**

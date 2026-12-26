@@ -50,6 +50,10 @@ export type DashboardRecentProject = {
 export type DashboardStats = {
   readonly activeProjects: number;
   readonly monthlyQuotedTotal: number;
+  /** Projects of the month without a price: the total does not include them. */
+  readonly monthlyUnpriced?: number;
+  /** The server is still answering some prices. */
+  readonly pricesLoading?: boolean;
   readonly modulesCount: number;
   readonly activeMaterials: number;
 };
@@ -515,6 +519,15 @@ export function Dashboard({
                 <p className="stat-card__value">
                   {formatDashboardMoney(stats.monthlyQuotedTotal)}
                 </p>
+                {stats.monthlyUnpriced ? (
+                  <p className="stat-card__note" data-testid="stat-monthly-unpriced">
+                    {stats.pricesLoading
+                      ? 'Calculando precios…'
+                      : stats.monthlyUnpriced === 1
+                        ? 'Falta 1 obra sin precio disponible'
+                        : `Faltan ${stats.monthlyUnpriced} obras sin precio disponible`}
+                  </p>
+                ) : null}
               </button>
             </li>
             {!isSales ? (

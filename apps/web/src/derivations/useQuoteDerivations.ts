@@ -23,7 +23,11 @@ import {
   roleLabelEs,
   rolesCanViewCosts,
 } from '@granete/domain';
-import { computeModuleCostPreview, computeSelectedProjectBreakdown } from './breakdown';
+import {
+  computeModuleCostPreview,
+  computeProjectSalePrices,
+  computeSelectedProjectBreakdown,
+} from './breakdown';
 import type { ProjectProfileDemandState, ProjectProfileDemandStatus } from './useProjectProfileDemand';
 import type { ProjectsServerEstimates } from './useProjectsServerEstimates';
 import {
@@ -31,6 +35,7 @@ import {
   countActiveMaterials,
   countActiveProjects,
   countModules,
+  countMonthlyUnpriced,
   resolveCustomerName,
   selectRecentProjects,
   sumMonthlyQuotedTotal,
@@ -54,7 +59,7 @@ export interface QuoteDerivationsDeps {
    * by the authoring resolve at the shell boundary; absent = no demand path. */
   readonly profileDemand?: ProjectProfileDemandState;
   /** Served (demand-priced) breakdowns for quote-less projects (#989 slice 2):
-   * the card estimates prefer these over the local manual-lines-only mirror. */
+   * with a server these are the only live prices shown (#1884). */
   readonly serverEstimates?: ProjectsServerEstimates;
 }
 
@@ -148,28 +153,19 @@ export function useQuoteDerivations(deps: QuoteDerivationsDeps) {
     }
   }, [catalog, selectedProject, projectQuote.previewBlocked, projectQuote.breakdown]);
 
-  /** Sale-price estimates for project cards — domain only in the shell (F022). */
-  const projectEstimates = useMemo(() => {
-    const map: Record<string, number | null> = {};
-    if (!catalog) return map;
-    for (const project of projects) {
-      if (project.priceSnapshot) {
-        map[project.id] = project.priceSnapshot.breakdown.salePrice;
-        continue;
-      }
-      // #989 slice 2: the served calculation prices the governed joinery
-      // demand — when it arrived, it beats the local manual-lines-only mirror.
-      const served = serverEstimates?.estimates[project.id];
-      if (served) {
-        map[project.id] = served.salePrice;
-        continue;
-      }
-      const quote = computeSelectedProjectBreakdown(project, catalog);
-      map[project.id] = quote.breakdown?.salePrice ?? null;
-    }
-    return map;
-  }, [projects, catalog, serverEstimates]);
-
+  /** Sale price per project: Inicio, Producción, presentation and Proyectar. */
+  const projectEstimates = useMemo(
+    () =>
+      catalog
+        ? computeProjectSalePrices(
+            projects,
+            catalog,
+            serverEstimates?.estimates ?? {},
+            session === 'auth',
+          )
+        : {},
+    [projects, catalog, serverEstimates?.estimates, session],
+  );
 
   /**
    * Dashboard stats (F023). PENDING #642 surface: monthlyQuotedTotal still
@@ -182,10 +178,12 @@ export function useQuoteDerivations(deps: QuoteDerivationsDeps) {
     () => ({
       activeProjects: countActiveProjects(projects),
       monthlyQuotedTotal: sumMonthlyQuotedTotal(projects, projectEstimates),
+      monthlyUnpriced: countMonthlyUnpriced(projects, projectEstimates),
+      pricesLoading: serverEstimates?.status === 'loading',
       modulesCount: countModules(modules),
       activeMaterials: countActiveMaterials(materials),
     }),
-    [projects, projectEstimates, modules, materials],
+    [projects, projectEstimates, modules, materials, serverEstimates?.status],
   );
 
   /**

@@ -646,6 +646,39 @@ describe('ProjectSpatialStudio', () => {
     expect(frozen.textContent).toContain('Modo visor (autoría en SketchUp)');
   });
 
+  it('read-only: the line shows the quoted price or none, never a local estimate (#1884)', () => {
+    const placed: Project = {
+      ...project,
+      kitchenLayout: {
+        walls: [{ id: 'w1', lengthMm: 3000, angleDeg: 0 }],
+        placements: [
+          { itemId: 'it-a', instanceIndex: 0, wallId: 'w1', offsetMm: 0, elevation: 'floor' },
+        ],
+      },
+    };
+    const studio = (quotedLinePrices: Readonly<Record<string, number | null>>) => (
+      <ProjectSpatialStudio
+        open
+        project={placed}
+        modules={[modA]}
+        catalog={catalog}
+        canEdit={false}
+        quotedLinePrices={quotedLinePrices}
+        onClose={vi.fn()}
+        onChangeLayout={vi.fn()}
+      />
+    );
+    const { rerender } = render(studio({ 'it-a': 4321 }));
+    fireEvent.click(screen.getByTestId('spatial-studio-placed-it-a-0'));
+    const line = screen.getByTestId('spatial-studio-line-price').textContent;
+    expect(line).toContain('4,321.00');
+    expect(line).toContain('cotizado');
+
+    rerender(studio({}));
+    expect(screen.getByTestId('spatial-studio-dims')).toBeTruthy();
+    expect(screen.queryByTestId('spatial-studio-line-price')).toBeNull();
+  });
+
   it('soft-locks plan when another user holds the session', () => {
     const onAcquire = vi.fn(() => false);
     const onChangeLayout = vi.fn();

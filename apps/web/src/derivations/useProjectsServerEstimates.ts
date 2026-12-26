@@ -1,9 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
+
+import { useQueries } from '@tanstack/react-query';
 
 import { breakdownFromApi } from '@granete/storage';
 import type { Project, QuoteBreakdown } from '@granete/domain';
 
 import { calcProjectBreakdownWithProfileDemand } from '@granete/domain';
+import { PROJECT_SERVER_ESTIMATES_QUERY_KEY } from '@granete/ui';
 
 interface CatalogLike {
   readonly modules: readonly { readonly id: string }[];
@@ -48,6 +51,8 @@ export interface ProjectsServerEstimates {
   readonly estimates: Readonly<Record<string, QuoteBreakdown>>;
   readonly status: ProjectsServerEstimatesStatus;
 }
+
+const NO_ESTIMATES: Readonly<Record<string, QuoteBreakdown>> = {};
 
 interface ServerEstimatesDeps {
   readonly projects: readonly Project[];
@@ -99,42 +104,42 @@ export function useProjectsServerEstimates(deps: ServerEstimatesDeps): ProjectsS
   const { projects, catalog, enabled, token, baseUrl, fetchImpl = globalThis.fetch } = deps;
   const targets = quoteLessProjects(projects, catalog);
 
-  const query = useQuery({
-    // The fingerprint pins the served truth: any project edit (updatedAt) or
-    // membership change re-keys the query; stale responses die with their key.
-    queryKey: [
-      'projects-server-estimates',
-      token ? 'auth' : 'guest',
-      targets.map((project) => [project.id, project.updatedAt]),
-    ],
-    enabled: enabled && targets.length > 0,
-    staleTime: 60_000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      const settled = await Promise.allSettled(
-        targets.map((project) =>
-          fetchProjectBreakdown(baseUrl, token, project.id, fetchImpl, signal),
-        ),
-      );
-      const estimates: Record<string, QuoteBreakdown> = {};
-      let failures = 0;
-      settled.forEach((result, index) => {
-        if (result.status === 'fulfilled') {
-          estimates[targets[index]!.id] = result.value;
-        } else {
-          failures += 1;
-        }
-      });
-      return { estimates, failures, total: targets.length };
-    },
+  // One query per project: editing one obra re-prices that one, never blanks
+  // the others. `updatedAt` pins the served truth; a requote does not touch it
+  // and invalidates PROJECT_SERVER_ESTIMATES_QUERY_KEY instead (#1884).
+  const results = useQueries({
+    queries: targets.map((project) => ({
+      queryKey: [
+        ...PROJECT_SERVER_ESTIMATES_QUERY_KEY,
+        project.id,
+        token ? 'auth' : 'guest',
+        project.updatedAt,
+      ],
+      enabled,
+      staleTime: 60_000,
+      retry: false,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        fetchProjectBreakdown(baseUrl, token, project.id, fetchImpl, signal),
+    })),
+    combine: (queries) => ({
+      data: queries.map((query) => (query.isError ? undefined : query.data)),
+      pending: queries.some((query) => query.isPending),
+      failures: queries.filter((query) => query.isError).length,
+    }),
   });
 
-  if (!enabled || targets.length === 0) {
-    return { estimates: {}, status: 'idle' };
-  }
-  if (query.isPending) return { estimates: {}, status: 'loading' };
-  if (query.isError) return { estimates: {}, status: 'error' };
+  const { data, pending, failures } = results;
+  const targetIds = targets.map((project) => project.id).join('|');
+  const estimates = useMemo(() => {
+    const byProject: Record<string, QuoteBreakdown> = {};
+    targetIds.split('|').forEach((id, index) => {
+      const served = data[index];
+      if (served) byProject[id] = served;
+    });
+    return byProject;
+  }, [targetIds, data]);
 
-  const data = query.data ?? { estimates: {}, failures: 0, total: targets.length };
-  return { estimates: data.estimates, status: estimateStatus(data.failures, data.total) };
+  if (!enabled || targets.length === 0) return { estimates: NO_ESTIMATES, status: 'idle' };
+  if (pending) return { estimates, status: 'loading' };
+  return { estimates, status: estimateStatus(failures, targets.length) };
 }

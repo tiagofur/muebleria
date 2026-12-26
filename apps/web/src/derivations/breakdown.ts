@@ -142,25 +142,6 @@ export function computeModuleCostPreview(
 }
 
 /**
- * Unify list-card estimate vs detail totals (same project must show the same
- * sale price). List always uses local domain (`projectEstimates` / F022).
- *
- * - With costs visible (admin/guest): prefer local so detail matches the list
- *   and does not "jump" when the backend calculate response arrives.
- * - Cost-redacted roles (vendedor): catalog unit prices are zeroed client-side,
- *   so the server salePrice is authoritative when present.
- * - Fallbacks: local → remote → null.
- */
-export function resolveDisplayBreakdown(
-  local: QuoteBreakdown | null,
-  remote: QuoteBreakdown | null,
-  showCosts: boolean,
-): QuoteBreakdown | null {
-  if (!showCosts && remote) return remote;
-  return local ?? remote;
-}
-
-/**
  * PRJ-06 / UX-03: domain breakdown for the selected project when option gate
  * is open. Preserves the engine's error message so the user sees *why* the
  * quote is blocked (missing material, invalid dims, …).
@@ -224,4 +205,30 @@ export function computeSelectedProjectBreakdown(
       breakdownError: reason,
     };
   }
+}
+
+/**
+ * Sale price per project. A frozen snapshot wins; otherwise, with a server the
+ * price is the served one or none (#1884): the local mirror does not know the
+ * parameters and edits of a designed furniture, so it would show the price of
+ * its default composition. Without a server (guest) the local one is all there is.
+ */
+export function computeProjectSalePrices(
+  projects: readonly Project[],
+  catalog: Workspace['catalog'],
+  served: Readonly<Record<string, QuoteBreakdown>>,
+  hasServer: boolean,
+): Record<string, number | null> {
+  const prices: Record<string, number | null> = {};
+  for (const project of projects) {
+    if (project.priceSnapshot) {
+      prices[project.id] = project.priceSnapshot.breakdown.salePrice;
+    } else if (hasServer) {
+      prices[project.id] = served[project.id]?.salePrice ?? null;
+    } else {
+      prices[project.id] =
+        computeSelectedProjectBreakdown(project, catalog).breakdown?.salePrice ?? null;
+    }
+  }
+  return prices;
 }

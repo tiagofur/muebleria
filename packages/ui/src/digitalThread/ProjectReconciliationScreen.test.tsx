@@ -3,7 +3,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within, type RenderResult } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { GraneteApiError, type ApiError } from '@granete/storage';
 import type {
   Design,
@@ -14,6 +14,7 @@ import type {
   QuoteRevisionDetail,
 } from '@granete/storage';
 import {
+  PROJECT_SERVER_ESTIMATES_QUERY_KEY,
   ProjectReconciliationScreen,
   projectReconciliationQueryKeys,
   type ProjectReconciliationContextState,
@@ -1538,6 +1539,35 @@ describe('Quote revision lifecycle UI (#571 / WEB-DT-4)', () => {
       );
     });
     expect(queryClient.getQueryState(keys.quoteAuthority)?.isInvalidated).toBe(true);
+  });
+
+  it('publishing refreshes only this project price and does not wait for it (#1884)', async () => {
+    const draftQuote: QuoteRevisionDetail = {
+      ...mockQuoteRevisions[1]!,
+      revisionNumber: 2,
+      status: 'draft',
+    };
+    setupFetchMock({ quoteRevisions: [mockQuoteRevisions[0]!, draftQuote] });
+    const { queryClient } = renderScreen({
+      initialContext: { quoteRevisionId: draftQuote.id, designId: DESIGN_1_ID, designRevisionId: REV_1_ID },
+      canMutateQuote: true,
+    });
+    // Both prices are on screen elsewhere, and recalculating never finishes.
+    const recalculate = vi.fn((_id: string) => new Promise<number>(() => {}));
+    const stops = [PROJECT_ID, 'other-project'].map((id) =>
+      new QueryObserver(queryClient, {
+        queryKey: [...PROJECT_SERVER_ESTIMATES_QUERY_KEY, id, 'auth', 'v1'],
+        queryFn: () => recalculate(id),
+        initialData: 1,
+        staleTime: Infinity,
+      }).subscribe(() => {}),
+    );
+
+    await userEvent.click(await screen.findByTestId('publish-quote-btn'));
+
+    expect(await screen.findByTestId('quote-lifecycle-success')).toHaveTextContent('publicada');
+    expect(recalculate.mock.calls).toEqual([[PROJECT_ID]]);
+    stops.forEach((stop) => stop());
   });
 
   it('renders accept button for published revision, opens confirmation modal, and accepts', async () => {

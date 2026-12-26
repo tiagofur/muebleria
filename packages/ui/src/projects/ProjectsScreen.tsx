@@ -795,6 +795,11 @@ export function ProjectsScreen({
           breakdown={breakdown}
           materialSummary={materialSummary}
           breakdownLoading={breakdownLoading}
+          serverSalePrice={
+            quoteAuthority && !state.selectedProject.priceSnapshot
+              ? (projectEstimates?.[state.selectedProject.id] ?? null)
+              : undefined
+          }
           breakdownError={breakdownError}
           previewBlocked={previewBlocked}
           missingGroups={missingGroups}
@@ -1054,6 +1059,7 @@ export function ProjectsScreen({
         project3dCatalog={state.project3dCatalog}
         breakdown={breakdown}
         projectEstimates={projectEstimates}
+        quoteAuthority={quoteAuthority}
         spatialBootstrap={state.spatialBootstrap}
         planActor={planActor}
         resolveImageUrl={resolveImageUrl}

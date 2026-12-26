@@ -16,6 +16,7 @@ import type {
   QuoteCommercialSnapshot,
   QuoteRevisionItem,
 } from '@granete/storage';
+import type { ProjectDetailQuoteAuthority } from './components/projectDetailContext';
 import { filterProjectsByQuery } from './helpers/projectFilterHelpers';
 
 export interface ProjectRevisionUnitView {
@@ -517,4 +518,21 @@ export function sortProjectsForList(
       break;
   }
   return sorted;
+}
+
+/**
+ * Quoted sale price per quote line for the read-only Proyectar (#1884).
+ * `undefined` = no quote authority (guest). Any other state without visible
+ * amounts gives no prices, never a local estimate in their place.
+ */
+export function quotedLinePrices(
+  authority: ProjectDetailQuoteAuthority | undefined,
+  showCosts: boolean,
+): Readonly<Record<string, number | null>> | undefined {
+  if (!authority) return undefined;
+  if (authority.kind !== 'ready' || !authority.snapshot) return {};
+  const lines = buildRevisionLines(authority.snapshot, authority.items, {
+    amountsVisible: showCosts && authority.amountsWithheld !== true,
+  });
+  return Object.fromEntries(lines.map((line) => [line.quoteLineId, line.salePrice]));
 }

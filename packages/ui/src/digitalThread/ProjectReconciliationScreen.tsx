@@ -99,6 +99,12 @@ export interface ProjectReconciliationQueryKeys {
   readonly productionReleases: QueryKey;
 }
 
+/**
+ * Prefix of the live server prices (#1884); the project id follows it. Shared so
+ * a quote change can refresh a price whose project `updatedAt` it does not touch.
+ */
+export const PROJECT_SERVER_ESTIMATES_QUERY_KEY = ['project-server-estimates'] as const;
+
 export function projectReconciliationQueryKeys(
   scopeKey: readonly unknown[],
   projectId: string,
@@ -471,6 +477,11 @@ export function ProjectReconciliationScreen({
   // ---- Commands (no optimistic business success) ---------------------------------
 
   const invalidateQuoteRevisionReads = async () => {
+    // #1884: the live price sells what the latest revision quoted. Not awaited:
+    // no command result on this screen depends on that recalculation.
+    void queryClient.invalidateQueries({
+      queryKey: [...PROJECT_SERVER_ESTIMATES_QUERY_KEY, projectId],
+    });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.quoteRevisions }),
       queryClient.invalidateQueries({ queryKey: queryKeys.quoteAuthority }),

@@ -85,7 +85,7 @@ describe('fetchProjectBreakdown', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Bearer token-1');
   });
 
-  it('throws on non-ok responses (caller falls back to the local estimate)', async () => {
+  it('throws on non-ok responses (the project shows no price)', async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(new Response('boom', { status: 500 })));
     await expect(
       fetchProjectBreakdown(

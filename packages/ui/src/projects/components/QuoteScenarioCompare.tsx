@@ -26,10 +26,20 @@ export type QuoteScenarioCompareProps = {
   readonly canApply: boolean;
   readonly canDuplicate?: boolean;
   readonly currency: string;
+  /**
+   * Live price of this project from the server (#1884). The comparison is
+   * computed here, so it is only shown when its side A equals this price;
+   * `null` = the server gave none. Absent = nothing to check against (guest,
+   * or a project with frozen prices).
+   */
+  readonly serverSalePrice?: number | null;
   readonly onApplyB: (role: string, choiceId: string) => void;
   readonly onDuplicateWithB?: (role: string, choiceId: string) => void;
   readonly onExportScenarioPdf?: (role: string, choiceId: string) => void;
 };
+
+const NOT_COMPARABLE =
+  'No se puede comparar esta obra acá: el cálculo rápido no coincide con el precio de la cotización.';
 
 export function QuoteScenarioCompare({
   project,
@@ -38,6 +48,7 @@ export function QuoteScenarioCompare({
   canApply,
   canDuplicate = false,
   currency,
+  serverSalePrice,
   onApplyB,
   onDuplicateWithB,
   onExportScenarioPdf,
@@ -76,13 +87,21 @@ export function QuoteScenarioCompare({
     | { ok: false; message: string }
     | null => {
     if (!role || !choiceB) return null;
-    return compareRoleScenario(
+    const compared = compareRoleScenario(
       project,
       catalog as Catalog,
       role,
       choiceB,
     );
-  }, [project, catalog, role, choiceB]);
+    if (
+      compared.ok &&
+      serverSalePrice !== undefined &&
+      (serverSalePrice === null || Math.abs(compared.saleA - serverSalePrice) > 0.01)
+    ) {
+      return { ok: false, message: NOT_COMPARABLE };
+    }
+    return compared;
+  }, [project, catalog, role, choiceB, serverSalePrice]);
 
   if (allGroups.length === 0 || project.items.length === 0) {
     return null;

@@ -208,6 +208,8 @@ export interface ProjectDetailContextValue {
   readonly breakdown: QuoteBreakdown | null;
   readonly materialSummary: ProjectMaterialSummary | null;
   readonly breakdownLoading: boolean;
+  /** Live server price; see QuoteScenarioCompare `serverSalePrice` (#1884). */
+  readonly serverSalePrice?: number | null;
   readonly breakdownError: string | null;
   readonly previewBlocked: boolean;
   readonly missingGroups: readonly string[];
