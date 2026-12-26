@@ -67,12 +67,20 @@ func (s *stubStore) ListAllPicking(_ context.Context) ([]domain.ProjectPicking, 
 	return []domain.ProjectPicking{}, nil
 }
 
-func (s *stubStore) UpsertProjectPicking(_ context.Context, pick domain.ProjectPicking) error {
-	if s.pickingUpsertErr != nil {
-		return s.pickingUpsertErr
+func (s *stubStore) DispatchPicking(_ context.Context, cmd domain.PickingDispatchCommand) (*domain.PickingCommandResult, error) {
+	if s.pickingErr != nil {
+		return nil, s.pickingErr
 	}
-	s.pickingUpsertWrites = append(s.pickingUpsertWrites, pick)
-	return nil
+	s.pickingDispatches = append(s.pickingDispatches, cmd)
+	return &domain.PickingCommandResult{}, nil
+}
+
+func (s *stubStore) RevertPicking(_ context.Context, cmd domain.PickingRevertCommand) (*domain.PickingCommandResult, error) {
+	if s.pickingErr != nil {
+		return nil, s.pickingErr
+	}
+	s.pickingReverts = append(s.pickingReverts, cmd)
+	return &domain.PickingCommandResult{}, nil
 }
 
 // Compras/Almacén stock stubs (Fase 3b) — RecordStockMovement emulates the
@@ -98,26 +106,6 @@ func (s *stubStore) UpsertStockMin(_ context.Context, kind domain.StockMaterialK
 		Kind: kind, MaterialID: materialID, MinStock: minStock,
 	}
 	return s.stockUpsertMinReceived, nil
-}
-
-func (s *stubStore) GetStockMovementByID(_ context.Context, id string) (*domain.StockMovement, error) {
-	for i := range s.stockMovements {
-		if s.stockMovements[i].ID == id {
-			m := s.stockMovements[i]
-			return &m, nil
-		}
-	}
-	return nil, nil
-}
-
-func (s *stubStore) GetStockMovementByRevertsID(_ context.Context, revertsID string) (*domain.StockMovement, error) {
-	for i := range s.stockMovements {
-		if s.stockMovements[i].RevertsID != nil && *s.stockMovements[i].RevertsID == revertsID {
-			m := s.stockMovements[i]
-			return &m, nil
-		}
-	}
-	return nil, nil
 }
 
 func (s *stubStore) RecordStockMovement(_ context.Context, mov domain.StockMovement) (domain.StockMovement, error) {

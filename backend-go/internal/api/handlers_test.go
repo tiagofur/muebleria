@@ -474,10 +474,11 @@ type stubStore struct {
 	installationHasCompletedEvent bool
 	installationEvents            []domain.ProjectEvent
 	// Compras/Almacén picking (Fase 3)
-	pickingList         []domain.ProjectPicking
-	pickingUpsertWrites []domain.ProjectPicking
-	pickingListErr      error
-	pickingUpsertErr    error
+	pickingList       []domain.ProjectPicking
+	pickingDispatches []domain.PickingDispatchCommand
+	pickingReverts    []domain.PickingRevertCommand
+	pickingListErr    error
+	pickingErr        error
 	// Compras/Almacén stock (Fase 3b)
 	stockList              []domain.MaterialStock
 	stockListErr           error

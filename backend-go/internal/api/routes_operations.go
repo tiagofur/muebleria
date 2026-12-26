@@ -10,7 +10,9 @@ func registerOperationsRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 	// Compras/Almacén picking (Fase 3): project × material despacho state.
 	// Read: admin/gerente_produccion/almacen; write: admin/almacen.
 	mux.Handle("GET /api/picking", authMW(http.HandlerFunc(server.HandlePickingList)))
-	mux.Handle("PUT /api/picking", authMW(http.HandlerFunc(server.HandlePickingUpsert)))
+	// #680: the whole dispatch (or its reversal) is one idempotent command.
+	mux.Handle("POST /api/picking/dispatch", authMW(server.RequireIdempotency("picking.dispatch", http.HandlerFunc(server.HandlePickingDispatch))))
+	mux.Handle("POST /api/picking/revert", authMW(server.RequireIdempotency("picking.revert", http.HandlerFunc(server.HandlePickingRevert))))
 
 	// Compras/Almacén stock (Fase 3b): balances + mínimos + movement ledger.
 	// Read: admin/gerente_produccion/almacen; write (movements/mínimos): admin/almacen.

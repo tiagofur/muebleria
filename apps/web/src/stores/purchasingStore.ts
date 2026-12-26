@@ -5,14 +5,13 @@
  * F119: migrated verbatim from App.tsx (the ~450-line block that F057–F064
  * never moved). The store owns persistence via the per-session repository
  * from workspaceStore; RBAC gates stay at the call sites in the shell
- * (canManagePurchasing) and debit-line derivation (needs live projects +
+ * (canManagePurchasing) and picking-line derivation (needs live projects +
  * catalog) is passed into togglePick by the caller.
  */
 
 import { create } from 'zustand';
 
 import {
-  activeDespachosFor,
   pickingKey,
   type MaterialStock,
   type PickingMaterial,
@@ -24,7 +23,7 @@ import {
   type StockMovementType,
   type Supplier,
 } from '@granete/domain';
-import type { WorkspaceRepository } from '@granete/storage';
+import type { PickingCommandResult, WorkspaceRepository } from '@granete/storage';
 import type { PoLineInput } from '@granete/ui';
 
 import { getUiStoreState } from './uiStore';
@@ -41,8 +40,8 @@ export interface PurchasingStoreDeps {
   readonly newId?: (prefix: string) => string;
 }
 
-export interface StockDebitLine {
-  readonly kind: StockMaterialKind;
+/** One material the picking list hands over, tracked by the warehouse or not. */
+export interface PickingLine {
   readonly materialId: string;
   readonly quantity: number;
 }
@@ -109,20 +108,22 @@ export interface PurchasingState {
   ) => Promise<void>;
 
   /**
-   * Toggle de picking: persiste el estado y, cuando el material tiene stock,
-   * el despacho descuenta por línea y el desmarcado revierte (reverts_id).
-   * Si el stock no alcanza, el despacho se revierte y se muestra el faltante —
-   * el picking queda pendiente (server truth).
+   * Toggle de picking (#680): UNA operación del repositorio despacha la lista
+   * completa o la revierte — stock, estado y reservas juntos. Si se rechaza,
+   * nada cambió: la pantalla vuelve al estado real y se muestra el motivo.
    */
   readonly togglePick: (
     input: TogglePickInput,
-    debitLinesFor: (projectId: string, material: PickingMaterial) => readonly StockDebitLine[],
+    linesFor: (projectId: string, material: PickingMaterial) => readonly PickingLine[],
     hooks?: {
-      /** R2 F138: called after a despacho persists, with its debit lines —
-       * the caller consumes the project's material reservations. */
-      onDespachado?: (projectId: string, lines: readonly StockDebitLine[]) => void;
+      /** The committed dispatch, with the lines that had stock to debit. */
+      onDespachado?: (
+        projectId: string,
+        debited: readonly PickingLine[],
+        result: PickingCommandResult,
+      ) => void;
     },
-  ) => void;
+  ) => Promise<void>;
 }
 
 interface InternalOptions {
@@ -346,114 +347,49 @@ export function createPurchasingStore(options: InternalOptions) {
       }
     },
 
-    togglePick: (
-      { projectId, material, status },
-      debitLinesFor,
-      hooks,
-    ) => {
+    togglePick: async ({ projectId, material, status }, linesFor, hooks) => {
       const lockKey = pickingKey(projectId, material);
-      if (inFlightPicks.has(lockKey)) {
-        return;
-      }
+      if (inFlightPicks.has(lockKey)) return;
       inFlightPicks.add(lockKey);
-
       const repo = getRepository();
-
-      const persistPicking = async (nextStatus: PickingStatus): Promise<void> => {
-        if (repo.setProjectPickingState) {
-          await repo.setProjectPickingState({ projectId, material, status: nextStatus });
-        }
-        set((prev) => {
-          const next = (prev.pickingStates ?? []).filter(
-            (p) => !(p.projectId === projectId && p.material === material),
-          );
-          next.push({ projectId, material, status: nextStatus });
-          return { pickingStates: next };
-        });
-      };
-
-      const fail = (err: unknown): void => {
-        // Revierte el estado optimista y refresca stock: la pantalla re-hidrata
-        // desde pickingStates (pendiente) y los chips muestran el saldo real.
-        void get().reloadPicking();
-        void get().refreshStock();
-        const msg =
-          err instanceof Error ? err.message : 'No se pudo completar el despacho';
-        toast({ type: 'error', message: msg });
-      };
-
-      void (async () => {
-        try {
-          if (status === 'despachado') {
-            const lines = debitLinesFor(projectId, material);
-            if (lines.length > 0 && repo.recordStockMovement) {
-              // 1) Descuenta stock (todos los materiales con fila). Si uno
-              // falla, acredita los ya debitados y aborta antes de persistir.
-              const created: StockMovement[] = [];
-              try {
-                for (const line of lines) {
-                  created.push(
-                    await repo.recordStockMovement!({
-                      ...line,
-                      type: 'despacho',
-                      projectId,
-                    }),
-                  );
-                }
-              } catch (err) {
-                for (const c of created) {
-                  try {
-                    await repo.recordStockMovement!({
-                      kind: c.kind,
-                      materialId: c.materialId,
-                      type: 'despacho',
-                      quantity: Math.abs(c.delta),
-                      projectId,
-                      revertsId: c.id,
-                    });
-                  } catch {
-                    // best effort
-                  }
-                }
-                fail(err);
-                return;
-              }
-            }
-            // 2) Recién ahora persiste el picking despachado.
-            await persistPicking('despachado');
-            await get().refreshStock();
-            // 3) R2 F138: el despacho consume las reservas de la obra (el
-            // material salió del depósito hacia el proyecto).
-            hooks?.onDespachado?.(projectId, lines);
-          } else {
-            // Desmarcar: revierte los despachos activos de esta obra/tipo
-            // (ledger, sobrevive a recargas) y persiste pendiente.
-            if (repo.listStockMovements && repo.recordStockMovement) {
-              const moves = await repo.listStockMovements({ kind: material, projectId, limit: 200 });
-              const actives = activeDespachosFor(projectId, material, moves);
-              for (const m of actives) {
-                await repo.recordStockMovement({
-                  kind: m.kind,
-                  materialId: m.materialId,
-                  type: 'despacho',
-                  quantity: Math.abs(m.delta),
-                  projectId,
-                  revertsId: m.id,
-                  // #1834 M15: one key per reverted dispatch, so a retried
-                  // uncheck replays instead of crediting the stock twice.
-                  idempotencyKey: `stock-revert-${m.id}`,
-                });
-              }
-            }
-            await persistPicking('pendiente');
-            await get().refreshStock();
+      try {
+        let result: PickingCommandResult | undefined;
+        if (status === 'despachado') {
+          const lines = linesFor(projectId, material);
+          result = await repo.dispatchPicking?.({ projectId, material, lines });
+          if (getRepository() !== repo) return;
+          if (result) {
+            const untracked = new Set(result.untrackedMaterialIds);
+            hooks?.onDespachado?.(projectId, lines.filter((l) => !untracked.has(l.materialId)), result);
           }
-        } catch (err) {
-          fail(err);
-        } finally {
-          inFlightPicks.delete(lockKey);
+        } else {
+          result = await repo.revertPicking?.({ projectId, material });
+          if (getRepository() !== repo) return;
         }
-      })();
+        const committed = result?.picking ?? { projectId, material, status };
+        set((prev) => ({
+          pickingStates: [
+            ...(prev.pickingStates ?? []).filter(
+              (p) => !(p.projectId === projectId && p.material === material),
+            ),
+            committed,
+          ],
+        }));
+        await get().refreshStock();
+      } catch (err) {
+        // A late answer never crosses into another session's workspace.
+        if (getRepository() !== repo) return;
+        // The screen already shows the click: hand it the last known states
+        // again so it re-hydrates even when the reload below also fails.
+        set((prev) => ({ pickingStates: [...(prev.pickingStates ?? [])] }));
+        toast({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'No se pudo completar el despacho',
+        });
+        await Promise.all([get().reloadPicking(), get().refreshStock()]);
+      } finally {
+        inFlightPicks.delete(lockKey);
+      }
     },
   }));
 }

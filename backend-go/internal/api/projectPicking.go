@@ -3,23 +3,19 @@ package api
 /**
  * Compras/Almacén picking (Fase 3) — persistence for the warehouse picking
  * lists. One row per project × material (herrajes/tableros/cintillas) with a
- * pendiente/despachado status. The server stamps who/when on despacho from the
- * JWT actor (marked_at / marked_by), mirroring the floor-event audit pattern.
+ * pendiente/despachado status. A list changes state only through its dispatch
+ * and revert commands (#680), which move the stock in the same transaction; the
+ * server stamps who/when from the JWT actor (marked_at / marked_by).
  */
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
-
-var pickingMaterials = map[string]bool{
-	"herrajes":  true,
-	"tableros":  true,
-	"cintillas": true,
-}
 
 // HandlePickingList handles GET /api/picking — every project × material
 // picking state. Visible to admin / gerente_produccion / almacen (the same
@@ -41,66 +37,106 @@ func (s *Server) HandlePickingList(w http.ResponseWriter, r *http.Request) {
 	respondWithJSON(w, http.StatusOK, picks)
 }
 
-type pickingUpsertRequest struct {
+type pickingCommandRequest struct {
 	ProjectID string `json:"project_id"`
 	Material  string `json:"material"`
-	Status    string `json:"status"`
 }
 
-// HandlePickingUpsert handles PUT /api/picking — sets one project × material
-// picking state. Only admin / almacen mark (gerente_produccion is read-only
-// in the workspace — Fase 3 parity).
-func (s *Server) HandlePickingUpsert(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPut {
-		respondWithError(w, http.StatusMethodNotAllowed, "método no permitido")
-		return
+type pickingDispatchRequest struct {
+	pickingCommandRequest
+	Lines []struct {
+		MaterialID string  `json:"material_id"`
+		Quantity   float64 `json:"quantity"`
+	} `json:"lines"`
+}
+
+// target validates the project × material pair shared by both commands.
+func (body pickingCommandRequest) target(w http.ResponseWriter) (string, domain.StockMaterialKind, bool) {
+	projectID := strings.TrimSpace(body.ProjectID)
+	material := strings.TrimSpace(body.Material)
+	if projectID == "" {
+		respondWithError(w, http.StatusBadRequest, "falta project_id")
+		return "", "", false
 	}
+	if !domain.ValidStockMaterialKind(material) {
+		respondWithError(w, http.StatusBadRequest, "material inválido (herrajes | tableros | cintillas)")
+		return "", "", false
+	}
+	if !isValidUUID(projectID) {
+		respondWithError(w, http.StatusNotFound, "obra no encontrada")
+		return "", "", false
+	}
+	return projectID, domain.StockMaterialKind(material), true
+}
+
+// HandlePickingDispatch handles POST /api/picking/dispatch (#680) — debits the
+// stock of the whole list, consumes the project's reservations and marks it
+// despachado in one transaction. Only admin / almacen dispatch
+// (gerente_produccion is read-only in the workspace — Fase 3 parity).
+func (s *Server) HandlePickingDispatch(w http.ResponseWriter, r *http.Request) {
 	claims := claimsFromRequest(r)
 	if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMarkPicking),
 		"no tenés permiso para marcar despachos") {
 		return
 	}
-	var body pickingUpsertRequest
+	var body pickingDispatchRequest
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	projectID := strings.TrimSpace(body.ProjectID)
-	material := strings.TrimSpace(body.Material)
-	status := strings.TrimSpace(body.Status)
-	if projectID == "" {
-		respondWithError(w, http.StatusBadRequest, "falta project_id")
+	projectID, material, ok := body.target(w)
+	if !ok {
 		return
 	}
-	if !pickingMaterials[material] {
-		respondWithError(w, http.StatusBadRequest, "material inválido (herrajes | tableros | cintillas)")
-		return
+	lines := make([]domain.PickingDispatchLine, 0, len(body.Lines))
+	for _, line := range body.Lines {
+		materialID := strings.TrimSpace(line.MaterialID)
+		if materialID == "" || line.Quantity <= 0 {
+			respondWithError(w, http.StatusBadRequest, "cada línea necesita material_id y una cantidad mayor a cero")
+			return
+		}
+		lines = append(lines, domain.PickingDispatchLine{MaterialID: materialID, Quantity: line.Quantity})
 	}
-	if status != "pendiente" && status != "despachado" {
-		respondWithError(w, http.StatusBadRequest, "status inválido (pendiente | despachado)")
-		return
-	}
+	userID, name := s.stockActor(r.Context(), claims)
+	result, err := s.Store.DispatchPicking(r.Context(), domain.PickingDispatchCommand{
+		ProjectID: projectID, Material: material, Lines: lines,
+		ByUserID: userID, ByName: name, At: time.Now().UTC(),
+	})
+	respondWithPickingResult(w, result, err)
+}
 
-	project, err := s.Store.GetProjectByID(r.Context(), projectID)
-	if err != nil || project == nil {
-		respondWithError(w, http.StatusNotFound, "obra no encontrada")
+// HandlePickingRevert handles POST /api/picking/revert (#680) — credits back
+// the exact movements of a dispatched list and returns it to pendiente.
+func (s *Server) HandlePickingRevert(w http.ResponseWriter, r *http.Request) {
+	claims := claimsFromRequest(r)
+	if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMarkPicking),
+		"no tenés permiso para marcar despachos") {
 		return
 	}
-
-	pick := domain.ProjectPicking{
-		ProjectID: projectID,
-		Material:  material,
-		Status:    status,
-	}
-	if status == "despachado" {
-		now := time.Now().UTC()
-		userID := actorID(claims)
-		pick.MarkedAt = &now
-		pick.MarkedBy = &userID
-	}
-
-	if err := s.Store.UpsertProjectPicking(r.Context(), pick); err != nil {
-		respondWithError(w, http.StatusInternalServerError, "no se pudo guardar el estado de picking")
+	var body pickingCommandRequest
+	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	respondWithJSON(w, http.StatusOK, pick)
+	projectID, material, ok := body.target(w)
+	if !ok {
+		return
+	}
+	userID, name := s.stockActor(r.Context(), claims)
+	result, err := s.Store.RevertPicking(r.Context(), domain.PickingRevertCommand{
+		ProjectID: projectID, Material: material, ByUserID: userID, ByName: name,
+	})
+	respondWithPickingResult(w, result, err)
+}
+
+func respondWithPickingResult(w http.ResponseWriter, result *domain.PickingCommandResult, err error) {
+	switch {
+	case err == nil:
+		respondWithJSON(w, http.StatusOK, result)
+	case errors.Is(err, domain.ErrPickingProjectNotFound):
+		respondWithError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrPickingAlreadyDispatched), errors.Is(err, domain.ErrPickingNotDispatched),
+		errors.Is(err, domain.ErrStockInsufficient):
+		respondWithError(w, http.StatusConflict, err.Error())
+	default:
+		respondWithInternalError(w, err, "picking command")
+	}
 }

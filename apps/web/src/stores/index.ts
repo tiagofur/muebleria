@@ -69,6 +69,6 @@ export {
   resetPurchasingStore,
   type PurchasingState,
   type PurchasingStoreDeps,
-  type StockDebitLine,
+  type PickingLine,
   type TogglePickInput,
 } from './purchasingStore';

@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -48,149 +50,103 @@ func TestPicking_ListDeniedToOtherRoles(t *testing.T) {
 	}
 }
 
-func TestPicking_UpsertAdminStampsWhoWhen(t *testing.T) {
-	store := &stubStore{
-		projectReturnedByID: &domain.Project{
-			ID: "p1", Name: "Cocina López", CustomerID: "c1",
-			Currency: "MXN", MarginFactor: 1.35, Status: domain.StatusAccepted,
-		},
-	}
-	srv := &Server{Store: store}
-	body := strings.NewReader(`{"project_id":"p1","material":"herrajes","status":"despachado"}`)
-	req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", body), "a1", string(domain.RoleAdmin))
+const pickingTestProject = "c2000000-0000-0000-0000-0000000000aa"
+
+func doPicking(srv *Server, action, role, body string) *httptest.ResponseRecorder {
+	req := withClaims(httptest.NewRequest(http.MethodPost, "/api/picking/"+action, strings.NewReader(body)), "a1", role)
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
+	if action == "dispatch" {
+		srv.HandlePickingDispatch(rr, req)
+	} else {
+		srv.HandlePickingRevert(rr, req)
+	}
+	return rr
+}
 
-	srv.HandlePickingUpsert(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status %d want 200 (body=%s)", rr.Code, rr.Body.String())
-	}
-	if len(store.pickingUpsertWrites) != 1 {
-		t.Fatalf("expected one write, got %#v", store.pickingUpsertWrites)
-	}
-	got := store.pickingUpsertWrites[0]
-	if got.ProjectID != "p1" || got.Material != "herrajes" || got.Status != "despachado" {
-		t.Fatalf("write: %#v", got)
-	}
-	if got.MarkedAt == nil {
-		t.Fatal("despacho must stamp marked_at")
-	}
-	if got.MarkedBy == nil || *got.MarkedBy != "a1" {
-		t.Fatalf("despacho must stamp actor id, got %v", got.MarkedBy)
+func TestPicking_CommandsCarryTheListAndTheActor(t *testing.T) {
+	for _, role := range []domain.UserRole{domain.RoleAdmin, domain.RoleAlmacen} {
+		store := &stubStore{}
+		srv := &Server{Store: store}
+		if rr := doPicking(srv, "dispatch", string(role), `{"project_id":"`+pickingTestProject+`","material":"herrajes","lines":[{"material_id":" h1 ","quantity":2.5}]}`); rr.Code != http.StatusOK {
+			t.Fatalf("%s dispatch: %d %s", role, rr.Code, rr.Body.String())
+		}
+		cmd := store.pickingDispatches[0]
+		if cmd.ProjectID != pickingTestProject || cmd.Material != domain.StockKindHerrajes ||
+			len(cmd.Lines) != 1 || cmd.Lines[0] != (domain.PickingDispatchLine{MaterialID: "h1", Quantity: 2.5}) {
+			t.Fatalf("command: %+v", cmd)
+		}
+		if cmd.ByUserID == nil || *cmd.ByUserID != "a1" || cmd.At.IsZero() {
+			t.Fatalf("the server must stamp who and when: %+v", cmd)
+		}
+		if rr := doPicking(srv, "revert", string(role), `{"project_id":"`+pickingTestProject+`","material":"herrajes"}`); rr.Code != http.StatusOK {
+			t.Fatalf("%s revert: %d %s", role, rr.Code, rr.Body.String())
+		}
+		if len(store.pickingReverts) != 1 || store.pickingReverts[0].ByUserID == nil {
+			t.Fatalf("revert: %+v", store.pickingReverts)
+		}
 	}
 }
 
-func TestPicking_UpsertPendienteClearsStamp(t *testing.T) {
-	store := &stubStore{
-		projectReturnedByID: &domain.Project{
-			ID: "p1", Name: "P", CustomerID: "c1",
-			Currency: "MXN", MarginFactor: 1.35, Status: domain.StatusAccepted,
-		},
-	}
-	srv := &Server{Store: store}
-	body := strings.NewReader(`{"project_id":"p1","material":"tableros","status":"pendiente"}`)
-	req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", body), "a1", string(domain.RoleAdmin))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-
-	srv.HandlePickingUpsert(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status %d want 200 (body=%s)", rr.Code, rr.Body.String())
-	}
-	got := store.pickingUpsertWrites[0]
-	if got.Status != "pendiente" {
-		t.Fatalf("status %q want pendiente", got.Status)
-	}
-	if got.MarkedAt != nil || got.MarkedBy != nil {
-		t.Fatalf("pendiente must clear the stamp, got %#v", got)
-	}
-}
-
-func TestPicking_UpsertGerenteReadOnlyDenied(t *testing.T) {
+func TestPicking_CommandsDeniedToOtherRoles(t *testing.T) {
 	store := &stubStore{}
 	srv := &Server{Store: store}
-	body := strings.NewReader(`{"project_id":"p1","material":"cintillas","status":"despachado"}`)
-	req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", body), "g1", string(domain.RoleGerenteProduccion))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-
-	srv.HandlePickingUpsert(rr, req)
-
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("status %d want 403 (body=%s)", rr.Code, rr.Body.String())
+	for _, role := range []domain.UserRole{domain.RoleGerenteProduccion, domain.RoleVendedor, domain.RoleIngeniero, domain.RoleProduccion} {
+		for _, action := range []string{"dispatch", "revert"} {
+			if rr := doPicking(srv, action, string(role), `{"project_id":"`+pickingTestProject+`","material":"herrajes"}`); rr.Code != http.StatusForbidden {
+				t.Fatalf("%s %s: status %d want 403", role, action, rr.Code)
+			}
+		}
 	}
-	if len(store.pickingUpsertWrites) != 0 {
-		t.Fatal("gerente_produccion must not write picking")
+	if len(store.pickingDispatches)+len(store.pickingReverts) != 0 {
+		t.Fatal("a denied role must not reach the store")
 	}
 }
 
-func TestPicking_UpsertAlmacenAllowed(t *testing.T) {
-	store := &stubStore{
-		projectReturnedByID: &domain.Project{
-			ID: "p1", Name: "P", CustomerID: "c1",
-			Currency: "MXN", MarginFactor: 1.35, Status: domain.StatusAccepted,
-		},
-	}
-	srv := &Server{Store: store}
-	body := strings.NewReader(`{"project_id":"p1","material":"herrajes","status":"despachado"}`)
-	req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", body), "w1", string(domain.RoleAlmacen))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-
-	srv.HandlePickingUpsert(rr, req)
-
-	if rr.Code != http.StatusOK {
-		t.Fatalf("status %d want 200 (body=%s)", rr.Code, rr.Body.String())
-	}
-	if len(store.pickingUpsertWrites) != 1 {
-		t.Fatal("almacen must be able to mark despachado")
-	}
-}
-
-func TestPicking_UpsertRejectsInvalidInput(t *testing.T) {
+func TestPicking_CommandsRejectInvalidInput(t *testing.T) {
 	store := &stubStore{}
 	srv := &Server{Store: store}
-	cases := []struct {
-		name string
+	for name, tc := range map[string]struct {
 		body string
+		want int
 	}{
-		{"bad material", `{"project_id":"p1","material":"tornillos","status":"despachado"}`},
-		{"bad status", `{"project_id":"p1","material":"herrajes","status":"entregado"}`},
-		{"missing project", `{"project_id":"","material":"herrajes","status":"despachado"}`},
+		"bad material":    {`{"project_id":"` + pickingTestProject + `","material":"tornillos"}`, http.StatusBadRequest},
+		"missing project": {`{"project_id":"","material":"herrajes"}`, http.StatusBadRequest},
+		"not a project":   {`{"project_id":"p-nope","material":"herrajes"}`, http.StatusNotFound},
+		"zero quantity":   {`{"project_id":"` + pickingTestProject + `","material":"herrajes","lines":[{"material_id":"h1","quantity":0}]}`, http.StatusBadRequest},
+		"negative":        {`{"project_id":"` + pickingTestProject + `","material":"herrajes","lines":[{"material_id":"h1","quantity":-1}]}`, http.StatusBadRequest},
+		"no material id":  {`{"project_id":"` + pickingTestProject + `","material":"herrajes","lines":[{"material_id":" ","quantity":1}]}`, http.StatusBadRequest},
+	} {
+		if rr := doPicking(srv, "dispatch", string(domain.RoleAdmin), tc.body); rr.Code != tc.want {
+			t.Fatalf("%s: status %d want %d (%s)", name, rr.Code, tc.want, rr.Body.String())
+		}
 	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", strings.NewReader(tc.body)), "a1", string(domain.RoleAdmin))
-			req.Header.Set("Content-Type", "application/json")
-			rr := httptest.NewRecorder()
-			srv.HandlePickingUpsert(rr, req)
-			if rr.Code != http.StatusBadRequest {
-				t.Fatalf("status %d want 400 (body=%s)", rr.Code, rr.Body.String())
-			}
-			if len(store.pickingUpsertWrites) != 0 {
-				t.Fatal("invalid input must not reach the store")
-			}
-		})
+	if len(store.pickingDispatches) != 0 {
+		t.Fatal("invalid input must not reach the store")
 	}
 }
 
-func TestPicking_UpsertUnknownProject404(t *testing.T) {
-	store := &stubStore{}
-	srv := &Server{Store: store}
-	body := strings.NewReader(`{"project_id":"p-nope","material":"herrajes","status":"despachado"}`)
-	req := withClaims(httptest.NewRequest(http.MethodPut, "/api/picking", body), "a1", string(domain.RoleAdmin))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-
-	srv.HandlePickingUpsert(rr, req)
-
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status %d want 404 (body=%s)", rr.Code, rr.Body.String())
-	}
-	if len(store.pickingUpsertWrites) != 0 {
-		t.Fatal("unknown project must not write")
+func TestPicking_CommandErrorsMapToStatus(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{domain.ErrPickingProjectNotFound, http.StatusNotFound},
+		{domain.ErrPickingAlreadyDispatched, http.StatusConflict},
+		{domain.ErrPickingNotDispatched, http.StatusConflict},
+		{fmt.Errorf("%w: faltan 2", domain.ErrStockInsufficient), http.StatusConflict},
+		{errors.New("boom"), http.StatusInternalServerError},
+	} {
+		srv := &Server{Store: &stubStore{pickingErr: tc.err}}
+		for _, action := range []string{"dispatch", "revert"} {
+			rr := doPicking(srv, action, string(domain.RoleAdmin), `{"project_id":"`+pickingTestProject+`","material":"herrajes"}`)
+			if rr.Code != tc.want {
+				t.Fatalf("%v: status %d want %d", tc.err, rr.Code, tc.want)
+			}
+			if strings.Contains(rr.Body.String(), "boom") {
+				t.Fatal("internal detail leaked")
+			}
+		}
 	}
 }
 

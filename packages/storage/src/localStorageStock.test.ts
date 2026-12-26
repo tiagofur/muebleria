@@ -72,20 +72,13 @@ describe('LocalStorageWorkspaceRepository — stock (Fase 3b)', () => {
     ).rejects.toThrow(/sin stock cargado/);
   });
 
-  it('despacho debits and a reversión credits back (revertsId)', async () => {
+  it('a loose despacho is refused: only dispatchPicking moves it (#680)', async () => {
     const repo = new LocalStorageWorkspaceRepository();
     await repo.recordStockMovement({ kind: 'tableros', materialId: 'm1', type: 'entrada', quantity: 14 });
-    const despacho = await repo.recordStockMovement({
-      kind: 'tableros', materialId: 'm1', type: 'despacho', quantity: 4, projectId: 'p1',
-    });
-    expect(despacho.balanceAfter).toBe(10);
-
-    const reversion = await repo.recordStockMovement({
-      kind: 'tableros', materialId: 'm1', type: 'despacho', quantity: 4, revertsId: despacho.id,
-    });
-    expect(reversion.delta).toBe(4);
-    expect(reversion.balanceAfter).toBe(14);
-    expect(reversion.revertsId).toBe(despacho.id);
+    await expect(
+      repo.recordStockMovement({ kind: 'tableros', materialId: 'm1', type: 'despacho', quantity: 4, projectId: 'p1' }),
+    ).rejects.toThrow(/lista de la obra/);
+    expect((await repo.getStock())[0]?.quantity).toBe(14);
   });
 
   it('upsertStockMin sets the threshold and keeps the balance', async () => {
@@ -110,54 +103,5 @@ describe('LocalStorageWorkspaceRepository — stock (Fase 3b)', () => {
     expect(herrajes).toHaveLength(2);
     const limited = await repo.listStockMovements({ limit: 2 });
     expect(limited).toHaveLength(2);
-  });
-
-  it('rejects duplicate or invalid reverts of despachos', async () => {
-    const repo = new LocalStorageWorkspaceRepository();
-    await repo.recordStockMovement({ kind: 'herrajes', materialId: 'h1', type: 'entrada', quantity: 20 });
-    const d = await repo.recordStockMovement({
-      kind: 'herrajes',
-      materialId: 'h1',
-      type: 'despacho',
-      quantity: 5,
-      projectId: 'proj-1',
-    });
-
-    const rev = await repo.recordStockMovement({
-      kind: 'herrajes',
-      materialId: 'h1',
-      type: 'despacho',
-      quantity: 5,
-      revertsId: d.id,
-    });
-    expect(rev.delta).toBe(5);
-    expect(rev.balanceAfter).toBe(20);
-
-    // Double revert rejected
-    await expect(
-      repo.recordStockMovement({
-        kind: 'herrajes',
-        materialId: 'h1',
-        type: 'despacho',
-        quantity: 5,
-        revertsId: d.id,
-      }),
-    ).rejects.toThrow('este despacho ya fue revertido');
-
-    // Amount mismatch rejected
-    await expect(
-      repo.recordStockMovement({
-        kind: 'herrajes',
-        materialId: 'h1',
-        type: 'despacho',
-        quantity: 10,
-        revertsId: d.id,
-      }),
-    ).rejects.toThrow();
-
-    // Filter by projectId
-    const projMoves = await repo.listStockMovements({ projectId: 'proj-1' });
-    expect(projMoves).toHaveLength(1);
-    expect(projMoves[0]?.id).toBe(d.id);
   });
 });
