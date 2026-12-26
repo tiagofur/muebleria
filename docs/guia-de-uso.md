@@ -552,6 +552,19 @@ sistema dibuja cada lado con su pieza.
 5. **Copiar al otro lado** copia los offsets del lado lleno al vacío —
    sólo al pulsarlo; nunca hay espejo automático.
 
+**Si la parte va montada en una puerta** (por ejemplo, la base o el brazo de
+una bisagra en juego):
+
+- Cada puerta usa **sólo el lado de su bisagra**: la puerta derecha toma el
+  modelo y los offsets del lado derecho; la izquierda, los del izquierdo.
+- **Parte fija al mueble:** el Offset X se mide desde la cara interior de ese
+  costado, hacia adentro. 0 = al ras.
+- **Parte que se mueve con la puerta:** los tres offsets se miden desde su
+  punto de montaje en la puerta. 0 / 0 / 0 = no se corre.
+- Offset Y negativo = hacia el fondo del mueble.
+- Si cargaste offsets por lado **y también** «Apertura y posición de esta
+  parte», mandan los offsets por lado.
+
 **Cómo saber que quedó bien:** la fila muestra la marca «N piezas D/I/C» y,
 al insertar el mueble, cada lado dibuja su pieza en su lado.
 

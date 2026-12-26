@@ -69,6 +69,23 @@ function offsetForXRef(nextRef: KitPartXRef, currentOffsetMm: number): number {
 const KIT_PART_HINGE_HINT =
   'Sigue la mano de la puerta: costado derecho en puerta derecha, izquierdo en puerta izquierda. Sólo aplica a piezas montadas en puerta; en ensambles (cajones) se ignora.';
 
+/**
+ * #1702: de dónde sale la posición de una parte de kit montada en puerta,
+ * cuando no es el Lado/Offset que se ve acá. null = manda lo que se ve.
+ */
+function kitPartDoorPositionHint(
+  part: Pick<HardwareDraft, 'pieces'>,
+  actorMembership: string,
+): string | null {
+  if (part.pieces?.some((piece) => piece.offsetMm)) {
+    return 'Esta parte tiene desfases por lado en su ficha, sección «Diseño — un SKP por lado». Esos mandan sobre el Lado y los offsets de acá; en puerta se usa el lado de la bisagra.';
+  }
+  if (actorMembership === 'actor:door') {
+    return 'Se mueve con la puerta: los offsets se miden desde su punto de montaje en la puerta (0 = no se corre). El Lado sólo define hacia dónde suma el Offset X.';
+  }
+  return null;
+}
+
 export interface HardwareFormModalProps {
   /** K4 #1032: saved identity of the edited item, shown in the title. */
   readonly identity?: { readonly code: string; readonly name: string };
@@ -178,6 +195,10 @@ export function HardwareFormModal({
         },
         kitRecipe,
       )
+    : null;
+
+  const childPositionHint = childPartConfig
+    ? kitPartDoorPositionHint(draft, childPartConfig.actorMembership)
     : null;
 
   const updateChildPartConfig = (patch: Partial<KitPartPlacementConfig>) => {
@@ -506,6 +527,7 @@ export function HardwareFormModal({
                 },
                 kitRecipe,
               );
+              const positionHint = kitPartDoorPositionHint(part, partConfig.actorMembership);
               return (
                 <div
                   key={part.id}
@@ -639,6 +661,11 @@ export function HardwareFormModal({
                         />
                       </label>
                     </div>
+                  ) : null}
+                  {onUpdateKitPartConfig && positionHint ? (
+                    <p className="catalog-form__hint" data-testid={`hardware-form-kit-part-position-hint-${part.code}`}>
+                      {positionHint}
+                    </p>
                   ) : null}
                 </div>
               );
@@ -781,6 +808,11 @@ export function HardwareFormModal({
                 />
               </label>
             </div>
+            {childPositionHint ? (
+              <p className="catalog-form__hint" data-testid="hardware-part-kinematics-position-hint">
+                {childPositionHint}
+              </p>
+            ) : null}
           </fieldset>
         ) : null}
 

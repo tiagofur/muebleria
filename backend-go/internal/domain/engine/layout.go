@@ -2519,22 +2519,112 @@ func resolveKitPartActorMembership(child domain.Hardware, kitHw domain.Hardware,
 	return ""
 }
 
-// applyKitPieceDepthHeightDeltas (#1702) shifts a FIXED kit child by the
-// web-declared depth (y) and height (z) deltas, in furniture frame, after
-// the resolve. Fixed pieces don't swing, so the world frame is stable;
-// actor children swing with the door and are placed in board-local frame
-// before the resolve (their deltas don't ride this helper).
-func applyKitPieceDepthHeightDeltas(resolved *LayoutHardware, declared bool, yOff, zOff float64, actor string) {
-	if !declared || actor != "body" {
+// kitChildPlacement is the position the workshop DECLARED for one kit child
+// (#1702). X offsets are positive INTO the cabinet; y/z are depth/height
+// deltas in the furniture frame. No hidden defaults: 0 = no displacement.
+type kitChildPlacement struct {
+	ref     domain.AssemblyAxisRef
+	x, y, z float64
+	asset   *domain.HardwareVisualAssetBinding
+	ok      bool
+}
+
+// kitChildDeclaration reads the declaration of a kit child. On a door the
+// per-side piece (Hardware.Pieces) of the HINGE side rules — same authority
+// order as assembly members, where the piece wins over the `pos:` label. A
+// side without offsetMm declares no position, so the label still applies.
+func kitChildDeclaration(hw domain.Hardware, hinged bool, hingeAtMax bool) kitChildPlacement {
+	var decl kitChildPlacement
+	decl.ref, decl.x, decl.y, decl.z, decl.ok = parseKitPartPlacementLabelGo(kitPartPlacementLabel(hw))
+	if !hinged {
+		return decl
+	}
+	anchor, ref := domain.MemberHandLeft, domain.AxisRefMin
+	if hingeAtMax {
+		anchor, ref = domain.MemberHandRight, domain.AxisRefMax
+	}
+	piece, found := domain.HardwarePieceByAnchor(hw.Pieces, anchor)
+	if !found {
+		if piece, found = domain.HardwarePieceByAnchor(hw.Pieces, domain.MemberHandCenter); !found {
+			return decl
+		}
+		ref = domain.AxisRefCenter
+	}
+	if piece.OffsetMm != nil {
+		decl = kitChildPlacement{ref: ref, x: piece.OffsetMm.X, y: piece.OffsetMm.Y, z: piece.OffsetMm.Z, ok: true}
+	}
+	decl.asset = piece.Asset
+	return decl
+}
+
+// boundHardware returns the row with the model of the declared side, falling
+// back to the global visualAsset (AttachHardwareAssetsToMembers parity).
+func (d kitChildPlacement) boundHardware(hw domain.Hardware) domain.Hardware {
+	if d.asset != nil {
+		hw.VisualAsset = d.asset
+	}
+	return hw
+}
+
+// furnitureDeltaX is the declared X offset in the furniture frame: positive
+// moves away from the reference panel, into the cabinet.
+func (d kitChildPlacement) furnitureDeltaX(hingeAtMax bool) float64 {
+	if !d.ok {
+		return 0
+	}
+	if d.ref == domain.AxisRefMax || (d.ref == domain.AxisRefHinge && hingeAtMax) {
+		return -d.x
+	}
+	return d.x
+}
+
+// kitChildMountXMm is the board-local X of the placement's mount point.
+func kitChildMountXMm(board *layoutBoard, hp domain.HardwarePlacement, hw domain.Hardware) float64 {
+	if hp.RelativePosition.XFormula == "" {
+		return hp.RelativePosition.XMm
+	}
+	w := math.Max(board.widthMm, 0)
+	t := math.Max(board.thicknessMm, 0)
+	l := math.Max(board.lengthMm, 0)
+	hwW, hwH, hwD := HardwareFormulaDims(&hw)
+	v, err := evaluatePartFormula(hp.RelativePosition.XFormula, formulaDims{
+		W: int(math.Round(w)), H: int(math.Round(l)), D: int(math.Round(l)),
+		PW: int(math.Round(w)), PH: int(math.Round(l)), PD: int(math.Round(l)),
+		T:  int(math.Round(t)),
+		HW: int(math.Round(hwW)), HH: int(math.Round(hwH)), HD: int(math.Round(hwD)),
+	})
+	if err != nil {
+		return hp.RelativePosition.XMm
+	}
+	return float64(v)
+}
+
+// kitChildHingeAtMax tells whether the door hinges on the furniture-max
+// (right) side: the door frame is flipped, so a mount on the board-local min
+// half sits there (#1592).
+func kitChildHingeAtMax(board *layoutBoard, hp domain.HardwarePlacement, hw domain.Hardware) bool {
+	return kitChildMountXMm(board, hp, hw) <= math.Max(board.widthMm, 0)/2
+}
+
+// applyKitPieceDeltas (#1702) shifts a kit child by its declared offsets, in
+// furniture frame, after the resolve. A FIXED child already took its X from
+// the declared panel, so only depth/height ride here. A child that moves with
+// the door has no panel to sit on: its mount point on the door is the
+// reference, and x/y/z shift the closed pose from there (0/0/0 — what the
+// editor seeds — keeps it in place). OffsetMm keeps the authored placement.
+func applyKitPieceDeltas(resolved *LayoutHardware, decl kitChildPlacement, actor string, hinged bool, hingeAtMax bool) {
+	if !decl.ok || (actor != "body" && !hinged) {
 		return
 	}
-	if yOff != 0 {
-		resolved.Transform.TranslationMm[1] += yOff
-		resolved.LocalTransform.TranslationMm[1] += yOff
+	delta := [3]float64{0, decl.y, decl.z}
+	if actor != "body" {
+		delta[0] = decl.furnitureDeltaX(hingeAtMax)
 	}
-	if zOff != 0 {
-		resolved.Transform.TranslationMm[2] += zOff
-		resolved.LocalTransform.TranslationMm[2] += zOff
+	for axis, d := range delta {
+		if d != 0 {
+			resolved.Transform.TranslationMm[axis] += d
+			resolved.LocalTransform.TranslationMm[axis] += d
+		}
 	}
 }
 
@@ -2590,28 +2680,19 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 		for _, item := range items {
 			childHp := hp
 			childHp.HardwareID = item.hw.ID
-			declaredRef, declaredX, declaredY, declaredZ, declared := parseKitPartPlacementLabelGo(kitPartPlacementLabel(item.hw))
-			if item.actor == "body" && board != nil && (board.placement == string(domain.PlacementPuerta) || isDoorBoard(board)) {
+			onDoor := board != nil && (board.placement == string(domain.PlacementPuerta) || isDoorBoard(board))
+			hingeAtMax := onDoor && kitChildHingeAtMax(board, childHp, item.hw)
+			// A drawer front shares the FRENTE role but has no hinge side: only
+			// the label applies there, as before.
+			hinged := onDoor && board.placement != string(domain.PlacementFrenteCajon)
+			decl := kitChildDeclaration(item.hw, hinged, hingeAtMax)
+			if item.actor == "body" && onDoor {
 				tSide := sideThicknessMm
 				if tSide <= 0 {
 					tSide = math.Max(board.thicknessMm, 0)
 				}
 				w := math.Max(board.widthMm, 0)
-				t := math.Max(board.thicknessMm, 0)
-				l := math.Max(board.lengthMm, 0)
-				hwW, hwH, hwD := HardwareFormulaDims(&item.hw)
-				boardEnv := formulaDims{
-					W: int(math.Round(w)), H: int(math.Round(l)), D: int(math.Round(l)),
-					PW: int(math.Round(w)), PH: int(math.Round(l)), PD: int(math.Round(l)),
-					T:  int(math.Round(t)),
-					HW: int(math.Round(hwW)), HH: int(math.Round(hwH)), HD: int(math.Round(hwD)),
-				}
-				xMm := childHp.RelativePosition.XMm
-				if childHp.RelativePosition.XFormula != "" {
-					if v, err := evaluatePartFormula(childHp.RelativePosition.XFormula, boardEnv); err == nil {
-						xMm = float64(v)
-					}
-				}
+				xMm := kitChildMountXMm(board, childHp, item.hw)
 				// #1592: the fixed plate mounts ON the hinge-side panel's
 				// inner face — furniture x = W − tSide when the placement
 				// sits on the door's furniture-max half, tSide on the min
@@ -2624,45 +2705,30 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 				// side rules the reference and the offset rides from it —
 				// the formula-half heuristic only applies to pieces without
 				// a declaration.
-				var targetFurnitureX float64
-				switch {
-				case declared && declaredRef == domain.AxisRefHinge:
-					// #1715: the anchor panel is the door's HINGE side,
-					// derived from the placement itself exactly like the
-					// #1592 heuristic below (a kit serves both hands; the
-					// authored min pins one hand and inverts on the other).
-					// The declared X rides from that panel; Y/Z ride as
-					// deltas (applyKitPieceDepthHeightDeltas).
-					if xMm <= w/2 {
-						targetFurnitureX = furnitureWidthMm - tSide
-					} else {
-						targetFurnitureX = tSide
-					}
-				case declared && declaredRef == domain.AxisRefMin:
-					targetFurnitureX = tSide
-					declaredX = -declaredX
-				case declared && declaredRef == domain.AxisRefMax:
-					targetFurnitureX = furnitureWidthMm - tSide
-				case declared && declaredRef == domain.AxisRefCenter:
-					targetFurnitureX = board.x + w - xMm
-					declaredX = -declaredX
-				default:
-					if xMm <= w/2 {
-						targetFurnitureX = furnitureWidthMm - tSide
-					} else {
-						targetFurnitureX = tSide
-					}
+				hingePanelX := tSide
+				if hingeAtMax {
+					hingePanelX = furnitureWidthMm - tSide
 				}
-				// #1702 (review r1): the board-local X runs OPPOSITE the
-				// furniture X on this door frame — a positive web offset
-				// means INTO the cabinet interior (the #1613 convention),
-				// so min/center negate it in board-local and max keeps it.
-				xMm = board.x + w - targetFurnitureX + declaredX
+				targetFurnitureX := hingePanelX
+				switch {
+				case !decl.ok || decl.ref == domain.AxisRefHinge:
+					// #1715: `hinge` derives the panel from the placement itself,
+					// like a piece without declaration (a kit serves both hands).
+				case decl.ref == domain.AxisRefMin:
+					targetFurnitureX = tSide
+				case decl.ref == domain.AxisRefMax:
+					targetFurnitureX = furnitureWidthMm - tSide
+				case decl.ref == domain.AxisRefCenter:
+					targetFurnitureX = board.x + w - xMm
+				}
+				// The board-local X runs OPPOSITE the furniture X on this door
+				// frame.
+				xMm = board.x + w - (targetFurnitureX + decl.furnitureDeltaX(hingeAtMax))
 				childHp.RelativePosition.XMm = xMm
 				childHp.RelativePosition.XFormula = ""
 			}
 			if len(out) == 0 {
-				resolved, ok := resolveHardwareToWorld(board, childHp, catalog, placementID, placementKind...)
+				resolved, ok := resolveHardwareRowToWorld(board, childHp, decl.boundHardware(item.hw), placementID, placementKind...)
 				if !ok {
 					continue
 				}
@@ -2671,16 +2737,16 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 				// the normalized snapshot's catalogHardwareId.
 				resolved.HardwareID = hw.ID
 				resolved.ActorMembership = item.actor
-				applyKitPieceDepthHeightDeltas(&resolved, declared, declaredY, declaredZ, item.actor)
+				applyKitPieceDeltas(&resolved, decl, item.actor, hinged, hingeAtMax)
 				out = append(out, resolved)
 			} else {
 				partPlacementID := fmt.Sprintf("%s-part-%d", placementID, len(out))
-				resolved, ok := resolveHardwareToWorld(board, childHp, catalog, partPlacementID, HardwarePlacementKindDerived)
+				resolved, ok := resolveHardwareRowToWorld(board, childHp, decl.boundHardware(item.hw), partPlacementID, HardwarePlacementKindDerived)
 				if !ok {
 					continue
 				}
 				resolved.ActorMembership = item.actor
-				applyKitPieceDepthHeightDeltas(&resolved, declared, declaredY, declaredZ, item.actor)
+				applyKitPieceDeltas(&resolved, decl, item.actor, hinged, hingeAtMax)
 				out = append(out, resolved)
 			}
 		}
@@ -2706,6 +2772,14 @@ func resolveHardwareToWorld(board *layoutBoard, hp domain.HardwarePlacement, cat
 	if !ok || !hw.Active {
 		return LayoutHardware{}, false
 	}
+	return resolveHardwareRowToWorld(board, hp, hw, placementID, placementKind...)
+}
+
+// resolveHardwareRowToWorld is resolveHardwareToWorld for an already resolved
+// catalog row (a kit child may carry its hinge-side model, #1702).
+func resolveHardwareRowToWorld(board *layoutBoard, hp domain.HardwarePlacement, hw domain.Hardware, placementID string,
+	placementKind ...string,
+) (LayoutHardware, bool) {
 	shape := ""
 	if hw.PreviewShape != nil && validHardwarePreviewShapes[*hw.PreviewShape] {
 		shape = *hw.PreviewShape

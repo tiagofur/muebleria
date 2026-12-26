@@ -18,7 +18,7 @@ import type {
   Structure,
   VisualAssetLookup,
 } from '@granete/domain';
-import { doorHingeAvoidClearanceMm, eulerXyzMatrix, hasHingeCountRuleDoor, hingeAvoidObstaclesForDoor, hingeNoticeMessage, hingeYFromDoorBottom, parseKitPartDoorPlacementLabel } from '@granete/domain';
+import { doorHingeAvoidClearanceMm, eulerXyzMatrix, hasHingeCountRuleDoor, hingeAvoidObstaclesForDoor, hingeNoticeMessage, hingeYFromDoorBottom, kitPartDoorPlacement } from '@granete/domain';
 import {
   defaultMeasurePresetId,
   evaluatePartFormula,
@@ -539,9 +539,8 @@ export function kitPlatePanelLocalX(
  * anchor (`pos:` label, #1702/#1715). Mirror of the declared branches of
  * resolveHardwareOrKitToWorld (layout.go): min/max pin the inner face of that
  * side, center keeps the mount point, hinge derives the hinge-side panel from
- * the placement half (the #1592 threshold). The board-local X runs OPPOSITE
- * the furniture X on the flipped door frame, so min/center negate the web
- * offset (positive = into the cabinet) and max/hinge keep it — verbatim Go.
+ * the placement half (the #1592 threshold). A positive offset always moves
+ * INTO the cabinet, away from the reference panel — verbatim Go.
  */
 export function kitPlateDeclaredPanelLocalX(
   declared: { readonly xRef: 'min' | 'max' | 'center' | 'hinge'; readonly xOffsetMm: number },
@@ -552,40 +551,54 @@ export function kitPlateDeclaredPanelLocalX(
   sideThicknessMm: number,
 ): number {
   let target: number;
-  let offset = declared.xOffsetMm;
   switch (declared.xRef) {
     case 'hinge':
       target = kitPlateWorldTargetX(xMm, boardWidthMm, furnitureWidthMm, sideThicknessMm);
       break;
     case 'min':
       target = sideThicknessMm;
-      offset = -offset;
       break;
     case 'max':
       target = furnitureWidthMm - sideThicknessMm;
       break;
     case 'center':
       target = boardXMm + boardWidthMm - xMm;
-      offset = -offset;
       break;
   }
-  return kitPlatePanelLocalX(boardXMm, boardWidthMm, target) + offset;
+  return kitPlatePanelLocalX(
+    boardXMm,
+    boardWidthMm,
+    target + kitPieceFurnitureDeltaX(declared, xMm <= boardWidthMm / 2),
+  );
 }
 
 /**
- * #1719: the declared depth (y) / height (z) deltas of a fixed door-kit piece
- * ride in the WORKSHOP frame (Go applyKitPieceDepthHeightDeltas adds them to
- * the resolved world translation). The preview mounts hardware in the board
- * group's local frame, so the delta goes workshop → render (swap Y/Z) →
+ * #1702: the declared X offset in the furniture frame (Go furnitureDeltaX):
+ * positive moves away from the reference panel, into the cabinet.
+ */
+export function kitPieceFurnitureDeltaX(
+  declared: { readonly xRef: 'min' | 'max' | 'center' | 'hinge'; readonly xOffsetMm: number },
+  hingeAtMax: boolean,
+): number {
+  const fromMax = declared.xRef === 'max' || (declared.xRef === 'hinge' && hingeAtMax);
+  return fromMax ? -declared.xOffsetMm : declared.xOffsetMm;
+}
+
+/**
+ * #1719: the declared depth (y) / height (z) deltas of a door-kit piece — and
+ * the X one of a piece that moves with the door (#1702) — ride in the WORKSHOP
+ * frame (Go applyKitPieceDeltas adds them to the resolved world translation).
+ * The preview mounts hardware in the board group's local frame, so the delta goes workshop → render (swap Y/Z) →
  * board-local through the inverse (transpose) of the board's Euler XYZ.
  */
 export function kitPieceWorkshopDeltaToBoardLocal(
   depthDeltaMm: number,
   heightDeltaMm: number,
   rotation: { readonly rotateX?: number; readonly rotateY?: number; readonly rotateZ?: number },
+  widthDeltaMm = 0,
 ): readonly [number, number, number] {
   const m = eulerXyzMatrix(rotation.rotateX ?? 0, rotation.rotateY ?? 0, rotation.rotateZ ?? 0);
-  const r = [0, heightDeltaMm, depthDeltaMm];
+  const r = [widthDeltaMm, heightDeltaMm, depthDeltaMm];
   const clean = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
   return [
     clean(m[0]! * r[0]! + m[3]! * r[1]! + m[6]! * r[2]!),
@@ -789,9 +802,9 @@ export function resolveModuleHardwarePlacements(
             part.optionRole?.toUpperCase() === 'FRENTES';
           for (const targetHw of targetsToResolve) {
             let effectivePlacement = placement;
-            // #1719: workshop-frame depth/height deltas of a declared fixed
-            // kit piece (Go applyKitPieceDepthHeightDeltas), applied after
-            // the resolve in board-local frame.
+            // #1719/#1702: workshop-frame deltas of a declared kit piece (Go
+            // applyKitPieceDeltas), applied after the resolve in board-local
+            // frame.
             let declaredLocalDelta: readonly [number, number, number] | null = null;
             if (kitChildren.length > 0 && isDoorPart) {
               const explicitActor = targetHw.designParts?.[0]?.actorMembership?.trim();
@@ -804,37 +817,55 @@ export function resolveModuleHardwarePlacements(
                     lowerText.includes('copa') ||
                     lowerText.includes('placa') ||
                     lowerText.includes('base')));
-              if (isBodyActor) {
-                const w = Math.max(part.widthMm, 0);
-                const l = Math.max(part.lengthMm, 0);
-                const t = Math.max(part.thicknessMm, 0);
-                const hwSize = targetHw.previewSizeMm ?? 96;
-                const boardEnv = {
-                  W: Math.round(w),
-                  H: Math.round(l),
-                  D: Math.round(l),
-                  PW: Math.round(w),
-                  PH: Math.round(l),
-                  PD: Math.round(l),
-                  T: Math.round(t),
-                  HW: Math.round(hwSize),
-                };
-                let xMm = placement.relativePosition.xMm;
-                if (placement.relativePosition.xFormula) {
-                  try {
-                    xMm = evaluatePartFormula(
-                      placement.relativePosition.xFormula,
-                      boardEnv,
-                      {
-                        structureCode: targetHw.code,
-                        partDescription: targetHw.name,
-                        field: 'x',
-                      },
-                    );
-                  } catch {
-                    // keep fallback xMm
-                  }
+              const w = Math.max(part.widthMm, 0);
+              const l = Math.max(part.lengthMm, 0);
+              const t = Math.max(part.thicknessMm, 0);
+              const hwSize = targetHw.previewSizeMm ?? 96;
+              const boardEnv = {
+                W: Math.round(w),
+                H: Math.round(l),
+                D: Math.round(l),
+                PW: Math.round(w),
+                PH: Math.round(l),
+                PD: Math.round(l),
+                T: Math.round(t),
+                HW: Math.round(hwSize),
+              };
+              let xMm = placement.relativePosition.xMm;
+              if (placement.relativePosition.xFormula) {
+                try {
+                  xMm = evaluatePartFormula(
+                    placement.relativePosition.xFormula,
+                    boardEnv,
+                    {
+                      structureCode: targetHw.code,
+                      partDescription: targetHw.name,
+                      field: 'x',
+                    },
+                  );
+                } catch {
+                  // keep fallback xMm
                 }
+              }
+              // A drawer front shares the FRENTE role but has no hinge side:
+              // only the label applies there (Go parity).
+              const hinged = effectiveBoardPlacement !== 'frente_cajon';
+              const declaredPosition = kitPartDoorPlacement(
+                hinged ? targetHw : { designParts: targetHw.designParts },
+                xMm <= w / 2,
+              );
+              if (!isBodyActor && hinged && declaredPosition) {
+                // #1702: a piece that moves with the door has no panel to sit
+                // on — its mount point is the reference and 0/0/0 (what the
+                // editor seeds) keeps it in place.
+                declaredLocalDelta = kitPieceWorkshopDeltaToBoardLocal(
+                  declaredPosition.yOffsetMm,
+                  declaredPosition.zOffsetMm,
+                  part,
+                  kitPieceFurnitureDeltaX(declaredPosition, xMm <= w / 2),
+                );
+              }
+              if (isBodyActor) {
                 // #1592: with the cabinet width known, the plate lands on
                 // the hinge-side panel's inner face (world target converted
                 // to panel-local through the rotateY-180 flip). Isolated
@@ -843,12 +874,10 @@ export function resolveModuleHardwarePlacements(
                 const hasFurnitureWidth =
                   typeof module.widthMm === 'number' && module.widthMm > 0;
                 // #1719 (Go parity #1702/#1715): a piece that DECLARES its
-                // anchor (web pieces editor `pos:` label) rules the X
+                // position (piece of the hinge side or `pos:` label) rules the X
                 // reference; the #1592 half heuristic stays for pieces
                 // without a declaration. 0/0/0 = no shift (no defaults).
-                const declared = hasFurnitureWidth
-                  ? parseKitPartDoorPlacementLabel(targetHw.designParts?.[0]?.label)
-                  : null;
+                const declared = hasFurnitureWidth ? declaredPosition : null;
                 const shiftedX = declared
                   ? kitPlateDeclaredPanelLocalX(
                       declared,

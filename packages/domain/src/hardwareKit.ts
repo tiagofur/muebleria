@@ -798,6 +798,38 @@ export function parseKitPartDoorPlacementLabel(label: string | undefined): {
   return parseKitPartPlacementLabel(label);
 }
 
+/**
+ * #1702: la posición declarada por el taller para una parte de kit montada en
+ * PUERTA — espejo de kitChildDeclaration (layout.go). Manda la pieza por lado
+ * del costado de la BISAGRA (izquierda → min, derecha → max; si ese lado no
+ * existe, la de centro), igual que en los ensambles; sin offsetMm en esa pieza
+ * sigue valiendo la etiqueta `pos:`. null = sin declaración.
+ */
+export function kitPartDoorPlacement(
+  hw: {
+    readonly pieces?: readonly {
+      readonly anchor: 'left' | 'right' | 'center';
+      readonly offsetMm?: { readonly x: number; readonly y: number; readonly z: number };
+    }[];
+    readonly designParts?: readonly { readonly label?: string }[];
+  },
+  hingeAtMax: boolean,
+): ReturnType<typeof parseKitPartDoorPlacementLabel> {
+  const side = hingeAtMax ? 'right' : 'left';
+  const piece =
+    hw.pieces?.find((pc) => pc.anchor === side) ??
+    hw.pieces?.find((pc) => pc.anchor === 'center');
+  if (piece?.offsetMm) {
+    return {
+      xRef: piece.anchor === 'center' ? 'center' : hingeAtMax ? 'max' : 'min',
+      xOffsetMm: piece.offsetMm.x,
+      yOffsetMm: piece.offsetMm.y,
+      zOffsetMm: piece.offsetMm.z,
+    };
+  }
+  return parseKitPartDoorPlacementLabel(hw.designParts?.[0]?.label);
+}
+
 export function inferDefaultKitPartConfig(
   part: { readonly code: string; readonly name: string; readonly previewShape?: string },
   agregadoCode = '',

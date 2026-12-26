@@ -691,6 +691,12 @@ describe('HardwareCatalog — Lado de la bisagra pos:hinge (#1734)', () => {
     expect(screen.getByTestId('hardware-form-kit-part-xref-hint-HER-BIS-QA-COPA').textContent).toMatch(/mano de la puerta/);
   });
 
+  it('la parte móvil explica que sus offsets salen del punto de montaje (#1702)', async () => {
+    await openKit();
+    expect(screen.getByTestId('hardware-form-kit-part-position-hint-HER-BIS-QA-BRAZO').textContent).toMatch(/punto de montaje/);
+    expect(screen.queryByTestId('hardware-form-kit-part-position-hint-HER-BIS-QA-COPA')).toBeNull();
+  });
+
   it('editar otro campo conserva pos:hinge y la receta nunca recibe el ref hinge', async () => {
     const { user, onUpdate, onUpdateAgregado } = await openKit();
     await user.selectOptions(screen.getByTestId('hardware-form-kit-part-actor-HER-BIS-QA-COPA'), 'actor:door');
