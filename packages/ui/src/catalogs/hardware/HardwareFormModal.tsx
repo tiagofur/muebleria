@@ -22,6 +22,7 @@ import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
 import {
   childrenOf,
   formatKitPartPlacementLabel,
+  isDoorKitPart,
   isHardwareKitPart,
   resolveKitPartConfig,
   type Agregado,
@@ -58,13 +59,21 @@ const KIT_PART_XREF_OPTIONS = [
 
 type KitPartXRef = (typeof KIT_PART_XREF_OPTIONS)[number]['value'];
 
-/** #1734: Offset X al cambiar de Lado — derecha niega, centro vuelve a 0. */
-function offsetForXRef(nextRef: KitPartXRef, currentOffsetMm: number): number {
+/**
+ * #1734: Offset X al cambiar de Lado — centro vuelve a 0 y, en ensambles,
+ * derecha niega. #1702: en puerta positivo es hacia adentro en los dos
+ * costados, así que el valor se conserva.
+ */
+function offsetForXRef(nextRef: KitPartXRef, currentOffsetMm: number, onDoor: boolean): number {
+  if (onDoor && nextRef !== 'center') return currentOffsetMm;
   const absOff = Math.abs(currentOffsetMm);
   if (nextRef === 'max') return -absOff;
   if (nextRef === 'center') return 0;
   return absOff;
 }
+
+const KIT_PART_RIGHT_HINT =
+  'Offset X hacia adentro del mueble: positivo si la pieza va en una puerta, negativo si va en un cajón.';
 
 const KIT_PART_HINGE_HINT =
   'Sigue la mano de la puerta: costado derecho en puerta derecha, izquierdo en puerta izquierda. Sólo aplica a piezas montadas en puerta; en ensambles (cajones) se ignora.';
@@ -595,7 +604,7 @@ export function HardwareFormModal({
                             onUpdateKitPartConfig(part, {
                               ...partConfig,
                               xRef: nextRef,
-                              xOffsetMm: offsetForXRef(nextRef, partConfig.xOffsetMm),
+                              xOffsetMm: offsetForXRef(nextRef, partConfig.xOffsetMm, isDoorKitPart(part, partConfig, kitRecipe?.code)),
                             });
                           }}
                           data-testid={`hardware-form-kit-part-xref-${part.code}`}
@@ -609,6 +618,10 @@ export function HardwareFormModal({
                         {partConfig.xRef === 'hinge' ? (
                           <span className="catalog-form__hint" data-testid={`hardware-form-kit-part-xref-hint-${part.code}`}>
                             {KIT_PART_HINGE_HINT}
+                          </span>
+                        ) : partConfig.xRef === 'max' ? (
+                          <span className="catalog-form__hint" data-testid={`hardware-form-kit-part-xref-hint-${part.code}`}>
+                            {KIT_PART_RIGHT_HINT}
                           </span>
                         ) : null}
                       </label>
@@ -752,7 +765,15 @@ export function HardwareFormModal({
                     const nextRef = e.target.value as KitPartXRef;
                     updateChildPartConfig({
                       xRef: nextRef,
-                      xOffsetMm: offsetForXRef(nextRef, childPartConfig.xOffsetMm),
+                      xOffsetMm: offsetForXRef(
+                        nextRef,
+                        childPartConfig.xOffsetMm,
+                        isDoorKitPart(
+                          { code: draft.code, name: draft.name, previewShape: draft.previewShape || undefined },
+                          childPartConfig,
+                          kitRecipe?.code,
+                        ),
+                      ),
                     });
                   }}
                   data-testid="hardware-part-kinematics-xref"
@@ -766,6 +787,10 @@ export function HardwareFormModal({
                 {childPartConfig.xRef === 'hinge' ? (
                   <span className="catalog-form__hint" data-testid="hardware-part-kinematics-xref-hint">
                     {KIT_PART_HINGE_HINT}
+                  </span>
+                ) : childPartConfig.xRef === 'max' ? (
+                  <span className="catalog-form__hint" data-testid="hardware-part-kinematics-xref-hint">
+                    {KIT_PART_RIGHT_HINT}
                   </span>
                 ) : null}
               </label>

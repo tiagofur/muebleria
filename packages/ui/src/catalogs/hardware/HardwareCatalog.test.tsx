@@ -664,13 +664,13 @@ describe('HardwareCatalog — Lado de la bisagra pos:hinge (#1734)', () => {
     ],
   } as never;
 
-  async function openKit() {
+  async function openKit(copaPatch: Partial<Hardware> = {}) {
     const user = userEvent.setup();
     const onUpdate = vi.fn();
     const onUpdateAgregado = vi.fn();
     render(
       <HardwareCatalog
-        hardware={[kit, copa, brazo]}
+        hardware={[kit, { ...copa, ...copaPatch }, brazo]}
         onCreate={vi.fn()}
         onUpdate={onUpdate}
         onDeactivate={vi.fn()}
@@ -711,6 +711,22 @@ describe('HardwareCatalog — Lado de la bisagra pos:hinge (#1734)', () => {
     for (const [synced] of onUpdateAgregado.mock.calls as [{ rigidMembers: { placement?: { x?: { ref?: string } } }[] }][]) {
       for (const m of synced.rigidMembers) expect(m.placement?.x?.ref).not.toBe('hinge');
     }
+  });
+
+  it.each([
+    ['puerta: conserva el Offset X (positivo = hacia adentro)', 'body', 'pos:max:5:-37:0'],
+    ['cajón: lo niega (el ensamble mide sobre el eje)', 'actor:drawer', 'pos:max:-5:-37:0'],
+  ])('al elegir Derecha en %s (#1702)', async (_name, actorMembership, label) => {
+    const { user, onUpdate } = await openKit({
+      designParts: [{ componentName: 'HER-BIS-QA-COPA', actorMembership, label: 'pos:min:5:-37:0' }],
+    } as Partial<Hardware>);
+    await user.selectOptions(screen.getByTestId('hardware-form-kit-part-xref-HER-BIS-QA-COPA'), 'max');
+    await vi.waitFor(() => {
+      expect(onUpdate).toHaveBeenCalledWith(
+        'copa-1',
+        expect.objectContaining({ designParts: [expect.objectContaining({ label })] }),
+      );
+    });
   });
 
   it('el taller puede elegir «Lado de la bisagra» y se persiste pos:hinge', async () => {

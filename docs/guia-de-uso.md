@@ -558,7 +558,8 @@ una bisagra en juego):
 - Cada puerta usa **sólo el lado de su bisagra**: la puerta derecha toma el
   modelo y los offsets del lado derecho; la izquierda, los del izquierdo.
 - **Parte fija al mueble:** el Offset X se mide desde la cara interior de ese
-  costado, hacia adentro. 0 = al ras.
+  costado, hacia adentro. 0 = al ras. Positivo es hacia adentro también al
+  elegir el Lado «Derecha» (en un cajón, «Derecha» lleva el offset negativo).
 - **Parte que se mueve con la puerta:** los tres offsets se miden desde su
   punto de montaje en la puerta. 0 / 0 / 0 = no se corre.
 - Offset Y negativo = hacia el fondo del mueble.

@@ -830,6 +830,36 @@ export function kitPartDoorPlacement(
   return parseKitPartDoorPlacementLabel(hw.designParts?.[0]?.label);
 }
 
+/** Parte de un juego de puerta, por forma o por convención de código/nombre. */
+function looksLikeDoorKitPart(
+  part: { readonly code: string; readonly name: string; readonly previewShape?: string },
+  agregadoCode: string,
+): boolean {
+  return (
+    agregadoCode.toUpperCase().includes('PUERTA') ||
+    agregadoCode.toUpperCase().includes('PUE') ||
+    /puerta|bisagra|-copa|-brazo/i.test(`${part.code} ${part.name}`) ||
+    part.previewShape === 'hinge'
+  );
+}
+
+/**
+ * #1702: ¿la parte va montada en puerta? Manda lo declarado (se mueve con la
+ * puerta o con el cajón, Lado de la bisagra); sin eso, la convención. Sólo
+ * decide cómo el editor propone el signo del Offset X: en puerta positivo es
+ * hacia adentro en los dos costados; en un ensamble, «Derecha» lo lleva
+ * negativo.
+ */
+export function isDoorKitPart(
+  part: { readonly code: string; readonly name: string; readonly previewShape?: string },
+  config: Pick<KitPartPlacementConfig, 'actorMembership' | 'xRef'>,
+  agregadoCode = '',
+): boolean {
+  if (config.actorMembership === 'actor:drawer') return false;
+  if (config.actorMembership === 'actor:door' || config.xRef === 'hinge') return true;
+  return looksLikeDoorKitPart(part, agregadoCode);
+}
+
 export function inferDefaultKitPartConfig(
   part: { readonly code: string; readonly name: string; readonly previewShape?: string },
   agregadoCode = '',
@@ -837,11 +867,7 @@ export function inferDefaultKitPartConfig(
   const isRight = /-D\b|der|derech/i.test(part.code) || /derech/i.test(part.name);
   const isMoving = /-MOV\b|mov|móvil|movil|brazo/i.test(part.code) || /móvil|movil|brazo/i.test(part.name);
   const isCenter = /centr/i.test(part.code) || /centr/i.test(part.name) || /jaladera|tirador/i.test(part.name);
-  const isDoor =
-    agregadoCode.toUpperCase().includes('PUERTA') ||
-    agregadoCode.toUpperCase().includes('PUE') ||
-    /puerta|bisagra|-copa|-brazo/i.test(`${part.code} ${part.name}`) ||
-    part.previewShape === 'hinge';
+  const isDoor = looksLikeDoorKitPart(part, agregadoCode);
 
   const xRef: 'min' | 'max' | 'center' = isCenter ? 'center' : isRight ? 'max' : 'min';
   const offsetSign = isRight ? -1 : 1;
