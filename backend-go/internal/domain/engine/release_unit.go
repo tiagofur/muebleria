@@ -148,9 +148,7 @@ func resolveReleaseUnitOpt(item domain.DesignRevisionItem, catalog domain.Catalo
 			}
 		}
 	}
-	definitions := append([]domain.FurnitureParameterDefinition(nil), module.ParameterDefinitions...)
-	definitions = append(definitions, domain.ProjectFurnitureDimensionParameters()...)
-	values, issues, err := domain.EvaluateFurnitureParameters(definitions, item.Parameters)
+	values, issues, err := evaluateUnitParameters(module, item.Parameters)
 	if err != nil {
 		return nil, err
 	}
@@ -179,16 +177,10 @@ func resolveReleaseUnitOpt(item domain.DesignRevisionItem, catalog domain.Catalo
 			return nil, fmt.Errorf("fixed release unit requires fixed board parts without composition or base synthesis")
 		}
 	}
-	for _, definition := range module.ParameterDefinitions {
-		if definition.Binding != nil && (definition.Binding.Kind == domain.FurnitureParameterBindingComponentQuantity || definition.Binding.Kind == domain.FurnitureParameterBindingAgregadoQuantity) {
-			value, ok := values[definition.Name].(float64)
-			if !ok || !releaseUnitSafeInteger(value) || value < 0 {
-				return nil, fmt.Errorf("release unit requires a safe component quantity for %s", definition.Name)
-			}
-		}
+	prepared, unsafe := composeUnitModule(module, values)
+	if unsafe != "" {
+		return nil, fmt.Errorf("release unit requires a safe component quantity for %s", unsafe)
 	}
-	prepared := ApplyEvaluatedComponentBindings(module, values)
-	prepared = ApplyEvaluatedAgregadoBindings(prepared, values)
 	if err := validateReleaseUnitExpansion(prepared, catalog, collection, item.MaterialChoices); err != nil {
 		return nil, fmt.Errorf("release unit expansion: %w", err)
 	}

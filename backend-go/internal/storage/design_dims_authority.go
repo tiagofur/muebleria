@@ -13,10 +13,14 @@ import (
 // placed dimensions are the pricing truth it froze (#974/#1311), so the live
 // estimate must price them the same way instead of demanding a preset the
 // line never had. Lines created or edited in the web (origin quote, or with a
-// preset) keep the preset gate. Tenant-scoped through the RLS transaction.
+// preset) keep the preset gate. Every line also receives the typed parameters
+// (#1884) and inner edits (#1863) it was quoted with. Tenant-scoped through the RLS transaction.
 func (s *PostgresStore) MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error {
 	if project == nil || len(project.Items) == 0 {
 		return nil
+	}
+	if err := s.attachQuotedParameters(ctx, project); err != nil {
+		return err
 	}
 	rows, err := s.db(ctx).Query(ctx, `
 		SELECT pi.id::text

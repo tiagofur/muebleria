@@ -266,24 +266,25 @@ func TestInnerEdits_ImpossibleEditsAreRefusedByName(t *testing.T) {
 
 func TestInnerEdits_PriceFollowsPartsAndHardwareNotPosition(t *testing.T) {
 	item, catalog := editedCabinet(t)
-	price := func(edits *domain.DesignInnerEdits) float64 {
+	price := func(shelves float64, edits *domain.DesignInnerEdits) float64 {
 		t.Helper()
 		total, err := CalcProjectBreakdown(domain.Project{MarginFactor: 1, Items: []domain.ProjectItem{{
 			ID: "line", ModuleID: item.FurnitureDefinitionID, Quantity: 1, OptionChoices: item.MaterialChoices,
 			CustomDims: &domain.ItemCustomDims{WidthMm: 600, HeightMm: 720, DepthMm: 560}, DimsAuthoritative: true, InnerEdits: edits,
+			Parameters: map[string]any{"shelfCount": shelves},
 		}}}, catalog)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return total.SalePrice
 	}
-	plain := price(nil)
-	moved := price(shelfEdits(domain.DesignInnerOccurrence{ComponentInstanceID: defaultShelf, PositionMm: at(nil, nil, mm(520))}))
+	plain := price(1, nil)
+	moved := price(1, shelfEdits(domain.DesignInnerOccurrence{ComponentInstanceID: defaultShelf, PositionMm: at(nil, nil, mm(520))}))
 	if moved != plain {
 		t.Fatalf("moving is free: plain=%v moved=%v", plain, moved)
 	}
-	// The quantity parameter does not hide the added shelf from the price.
-	added := price(shelfEdits(domain.DesignInnerOccurrence{ComponentInstanceID: defaultShelf},
+	// The added shelf comes with its quantity and is charged once (#1884).
+	added := price(2, shelfEdits(domain.DesignInnerOccurrence{ComponentInstanceID: defaultShelf},
 		domain.DesignInnerOccurrence{ComponentInstanceID: "ci-1", PositionMm: at(nil, nil, mm(400))}))
 	// One 564 × 542 shelf, four pins and one handle at 10 each.
 	if want := plain + 0.564*0.542*100 + 50; math.Abs(added-want) > 0.02 {

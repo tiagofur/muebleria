@@ -231,6 +231,9 @@ func TestQuoteCommercialSnapshotCarriesProfileDemand(t *testing.T) {
 					CustomDims: &domain.ItemCustomDims{WidthMm: 650, HeightMm: 720, DepthMm: 560}},
 				{ID: fx.fiB, ModuleID: fiModuleA, Quantity: 1, OptionChoices: map[string]string{"BODY": releaseMaterial},
 					CustomDims: &domain.ItemCustomDims{WidthMm: 600, HeightMm: 720, DepthMm: 560}},
+				// #1884: two stations per contact instead of the default three.
+				{ID: fx.fiB, ModuleID: fiModuleA, Quantity: 1, OptionChoices: map[string]string{"BODY": releaseMaterial},
+					CustomDims: &domain.ItemCustomDims{WidthMm: 600, HeightMm: 720, DepthMm: 560}, Parameters: map[string]any{"shelfJoints": 2.0}},
 			},
 		}, catalog)
 		return err
@@ -238,7 +241,10 @@ func TestQuoteCommercialSnapshotCarriesProfileDemand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("live demand: %v", err)
 	}
-	if len(live) != 2 || len(live[0]) != 1 || live[0][0].HardwareID != hwA || math.Abs(live[0][0].Quantity-6) > 1e-9 ||
+	if len(live) != 3 || len(live[2]) != 1 || math.Abs(live[2][0].Quantity-4) > 1e-9 {
+		t.Fatalf("the demand must follow the unit's parameter: %+v want 4", live)
+	}
+	if len(live[0]) != 1 || live[0][0].HardwareID != hwA || math.Abs(live[0][0].Quantity-6) > 1e-9 ||
 		len(live[1]) != 1 || live[1][0].HardwareID != hwA || math.Abs(live[1][0].Quantity-6) > 1e-9 {
 		t.Fatalf("live demand matrix = %+v want one minifix line of 6 per unit (2 contacts x 3 stations)", live)
 	}

@@ -144,14 +144,20 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		return nil, err
 	}
 	// #1863: the line pays for what was added inside its unit.
+	// #1884: and for the pieces its parameters add or remove.
 	editsByLine := make(map[string]*domain.DesignInnerEdits, len(items))
+	parametersByLine := make(map[string]map[string]any, len(items))
 	for _, item := range items {
+		if typed := domain.TypedFurnitureParameters(item.Parameters); typed != nil {
+			parametersByLine[item.QuoteLineID] = typed
+		}
 		if !item.InnerEdits.IsEmpty() {
 			editsByLine[item.QuoteLineID] = item.InnerEdits
 		}
 	}
 	for i := range projectItems {
 		projectItems[i].InnerEdits = editsByLine[projectItems[i].ID]
+		projectItems[i].Parameters = parametersByLine[projectItems[i].ID]
 	}
 	projectItemByID := make(map[string]domain.ProjectItem, len(projectItems))
 	for _, projectItem := range projectItems {
@@ -191,6 +197,9 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		module, moduleOK := moduleByID[items[i].FurnitureDefinitionID]
 		if !ok || !moduleOK {
 			return nil, fmt.Errorf("%w: no se pudo congelar el contexto comercial de la unidad %s", domain.ErrQuoteUnitUnfreezable, items[i].FurnitureInstanceID)
+		}
+		if err := quoteUnitParametersError(items[i], module, catalog); err != nil {
+			return nil, err
 		}
 		authoredChoices := items[i].MaterialChoices
 		items[i].MaterialChoices = engine.EffectiveOptionChoices(items[i].MaterialChoices, levelChoices)
@@ -402,6 +411,9 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		// #1627: a requote is a new commercial truth — re-freeze the inserts
 		// from the current choices and catalog (never the source's map).
 		if module, ok := moduleByID[item.FurnitureDefinitionID]; ok {
+			if err := quoteUnitParametersError(*item, module, catalog); err != nil {
+				return nil, err
+			}
 			item.PricingContext.AccessoryChoices = engine.FrozenAccessoryChoices(module, catalog, item.MaterialChoices)
 		}
 		// #1863: the edits this revision sells, never those of its source.
@@ -423,6 +435,7 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 			FrozenPricingContext: pricingContext,
 			DimsAuthoritative:    pricingContext.DimsAuthoritative,
 			InnerEdits:           pricingContext.InnerEdits,
+			Parameters:           domain.TypedFurnitureParameters(item.Parameters),
 		})
 	}
 	if len(pricingItems) == 0 {

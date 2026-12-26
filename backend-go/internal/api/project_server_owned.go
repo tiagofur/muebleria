@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -141,6 +142,11 @@ func (s *Server) serverOwnedSnapshotForCostBlindActor(w http.ResponseWriter, r *
 // governed profile hardware demand (#1852). Returns false after answering.
 func (s *Server) freezeProjectPrice(w http.ResponseWriter, r *http.Request, p *domain.Project, catalog domain.Catalog) bool {
 	if err := s.Store.MarkDesignDimsAuthoritative(r.Context(), p); err != nil {
+		var unpriceable *engine.UnitParametersError
+		if errors.As(err, &unpriceable) {
+			respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+unpriceable.Error())
+			return false
+		}
 		respondWithInternalError(w, err, "handler: design dims authority for price snapshot")
 		return false
 	}

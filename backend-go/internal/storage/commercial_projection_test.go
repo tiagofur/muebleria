@@ -1,6 +1,7 @@
 package storage
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -74,59 +75,40 @@ func TestMapDesignPricingPlacements_DropsUnitsAbsentFromWorkingCopy(t *testing.T
 	}
 }
 
-func TestCommercialProjectionParametersPriceable_FailsClosedOutsideCompleteDimensions(t *testing.T) {
-	if !commercialProjectionParametersPriceable(map[string]any{}, nil, nil) {
-		t.Fatal("empty parameters should use the catalog definition")
-	}
-	if !commercialProjectionParametersPriceable(map[string]any{
-		"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560),
-	}, nil, nil) {
-		t.Fatal("complete dimensions should be priceable")
-	}
-	for _, parameters := range []map[string]any{
-		{"widthMm": float64(600)},
-		{"shelfCount": float64(3)},
-		{"widthMm": float64(600), "heightMm": float64(720), "depthMm": float64(560), "hasBack": false},
-	} {
-		if commercialProjectionParametersPriceable(parameters, nil, nil) {
-			t.Fatalf("parameters %#v must fail closed", parameters)
-		}
-	}
-}
-
-// #1809: the plugin writes every typed default into the working item. A
-// value equal to the module's declared default IS the catalog composition the
-// engine prices; any other value or an undeclared key still fails closed.
-func TestCommercialProjectionParametersPriceable_TypedDefaults_1809(t *testing.T) {
-	definitions := []domain.FurnitureParameterDefinition{
-		{Name: "tornillosPiso", Type: "number", DefaultValue: float64(4)},
-		{Name: "tornillosRespaldo", Type: "number", DefaultValue: 2},
-		{Name: "hasBack", Type: "boolean", DefaultValue: true},
-		{Name: "sinDefault", Type: "number"},
-	}
+// A designed unit has a price when its dimensions are complete and its typed
+// parameters satisfy the definition — default or not (#1809, #1884).
+func TestDesignUnitParametersPriceable(t *testing.T) {
+	low, high := 0.0, 5.0
+	module := domain.Module{ID: "m", Code: "MOD-1", Name: "Alacena", ParameterDefinitions: []domain.FurnitureParameterDefinition{
+		{Name: "shelfCount", Label: "Entrepaños", Type: domain.FurnitureParameterTypeNumber, Unit: domain.FurnitureParameterUnitCount,
+			Category: domain.FurnitureParameterCategoryConfiguration, DefaultValue: 1.0, Integer: true, Min: &low, Max: &high},
+		{Name: "hasBack", Label: "Fondo", Type: domain.FurnitureParameterTypeBoolean, Category: domain.FurnitureParameterCategoryConfiguration, DefaultValue: true},
+	}}
 	dims := func(extra map[string]any) map[string]any {
-		out := map[string]any{"widthMm": float64(400), "heightMm": float64(720), "depthMm": float64(590)}
+		out := map[string]any{"widthMm": 400.0, "heightMm": 720.0, "depthMm": 590.0}
 		for k, v := range extra {
 			out[k] = v
 		}
 		return out
 	}
-	if !commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4), "tornillosRespaldo": float64(2), "hasBack": true}), definitions, nil) {
-		t.Fatal("typed values equal to their defaults must be priceable (the owner's MOD-BAJ-1P-IZQ)")
-	}
-	for name, parameters := range map[string]map[string]any{
-		"value differs from default": dims(map[string]any{"tornillosPiso": float64(6)}),
-		"boolean differs":            dims(map[string]any{"hasBack": false}),
-		"undeclared key":             dims(map[string]any{"shelfCount": float64(3)}),
-		"declared without default":   dims(map[string]any{"sinDefault": float64(1)}),
-		"incomplete dimensions":      {"widthMm": float64(400), "tornillosPiso": float64(4)},
+	for name, tc := range map[string]struct {
+		parameters map[string]any
+		module     domain.Module
+		refusal    string
+	}{
+		"nothing given":         {map[string]any{}, module, ""},
+		"dimensions only":       {dims(nil), domain.Module{ID: "plain"}, ""},
+		"typed defaults":        {dims(map[string]any{"shelfCount": 1.0, "hasBack": true}), module, ""},
+		"other values":          {dims(map[string]any{"shelfCount": 3.0, "hasBack": false}), module, ""},
+		"incomplete dimensions": {map[string]any{"widthMm": 600.0}, module, "le faltan medidas"},
+		"undeclared":            {dims(map[string]any{"cajones": 3.0}), module, "«cajones» no existe"},
+		"out of range":          {dims(map[string]any{"shelfCount": 9.0}), module, "«Entrepaños»"},
+		"missing definition":    {dims(map[string]any{"shelfCount": 1.0}), domain.Module{ID: "gone"}, "«shelfCount» no existe"},
 	} {
-		if commercialProjectionParametersPriceable(parameters, definitions, nil) {
-			t.Fatalf("%s: %#v must fail closed", name, parameters)
+		err := designUnitParametersPriceable(tc.parameters, tc.module)
+		if (err == nil) != (tc.refusal == "") || (err != nil && !strings.Contains(err.Error(), tc.refusal)) {
+			t.Errorf("%s: want %q, got %v", name, tc.refusal, err)
 		}
-	}
-	if commercialProjectionParametersPriceable(dims(map[string]any{"tornillosPiso": float64(4)}), nil, nil) {
-		t.Fatal("a module without definitions cannot vouch for a typed value")
 	}
 }
 
@@ -151,21 +133,4 @@ func TestCommercialProjectionCostsVisibleToOrganization_OwningAuthorityOnly(t *t
 
 func projectionSnapshot(total float64) *domain.QuoteCommercialSnapshot {
 	return &domain.QuoteCommercialSnapshot{Currency: "MXN", Breakdown: domain.QuoteBreakdown{SalePrice: total}}
-}
-
-// #1863: a shelf count above its default is priceable only when the edits
-// carry exactly those shelves — pieces are charged, a bare number is not.
-func TestCommercialProjectionParametersPriceable_InnerEditsCarryTheCount(t *testing.T) {
-	definitions := []domain.FurnitureParameterDefinition{{Name: "shelfCount", DefaultValue: 1.0,
-		Binding: &domain.FurnitureParameterBinding{Kind: domain.FurnitureParameterBindingComponentQuantity, ComponentID: "shelf"}}}
-	edits := &domain.DesignInnerEdits{Components: map[string][]domain.DesignInnerOccurrence{"mod-shelf": {{ComponentInstanceID: "a"}, {ComponentInstanceID: "b"}}}}
-	for _, tc := range []struct {
-		count float64
-		edits *domain.DesignInnerEdits
-		want  bool
-	}{{1, nil, true}, {2, nil, false}, {2, edits, true}, {3, edits, false}} {
-		if got := commercialProjectionParametersPriceable(map[string]any{"shelfCount": tc.count}, definitions, tc.edits); got != tc.want {
-			t.Errorf("count=%v edits=%v: priceable=%v", tc.count, tc.edits != nil, got)
-		}
-	}
 }

@@ -96,6 +96,9 @@ func ProjectItemAsDemandUnit(item domain.ProjectItem) domain.DesignRevisionItem 
 		MaterialChoices:       item.OptionChoices,
 		InnerEdits:            item.InnerEdits,
 	}
+	for name, value := range item.Parameters {
+		converted.Parameters[name] = value
+	}
 	if item.CustomDims != nil {
 		converted.Parameters["widthMm"] = float64(item.CustomDims.WidthMm)
 		converted.Parameters["heightMm"] = float64(item.CustomDims.HeightMm)

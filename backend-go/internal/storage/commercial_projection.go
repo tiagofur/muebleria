@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
 	"sort"
 	"time"
 
@@ -96,18 +95,18 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 	}
 
 	pricingItems := make([]domain.ProjectItem, 0, len(wc.Items))
-	definitionsOf := s.moduleParameterDefinitionsLookup()
+	moduleOf := s.designModuleLookup()
 	for _, item := range wc.Items {
 		if item.FurnitureDefinitionID == "" {
 			result.Issues = append(result.Issues, "working_item_missing_furniture_definition")
 			continue
 		}
-		definitions, defErr := definitionsOf(ctx, item.FurnitureDefinitionID)
-		if defErr != nil {
-			return nil, defErr
+		module, moduleErr := moduleOf(ctx, item.FurnitureDefinitionID)
+		if moduleErr != nil {
+			return nil, moduleErr
 		}
-		if !commercialProjectionParametersPriceable(item.Parameters, definitions, item.InnerEdits) {
-			result.Issues = append(result.Issues, "working_item_parameters_not_priceable")
+		if paramErr := designUnitParametersPriceable(item.Parameters, module); paramErr != nil {
+			result.Issues = append(result.Issues, "working_item_parameters_not_priceable:"+paramErr.Error())
 			continue
 		}
 		baseMode := ""
@@ -129,7 +128,7 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		pricingItems = append(pricingItems, domain.ProjectItem{
 			ID: item.FurnitureInstanceID, ModuleID: item.FurnitureDefinitionID, Quantity: 1,
 			OptionChoices: choices, CustomDims: domain.CommercialDimsFromParameters(item.Parameters), BaseMode: baseMode,
-			DimsAuthoritative: true, InnerEdits: item.InnerEdits,
+			DimsAuthoritative: true, InnerEdits: item.InnerEdits, Parameters: domain.TypedFurnitureParameters(item.Parameters),
 		})
 	}
 	if len(wc.Items) == 0 {
@@ -255,96 +254,6 @@ func (s *PostgresStore) commercialProjectionPricingContexts(ctx context.Context,
 		contexts[instanceID] = context
 	}
 	return contexts, rows.Err()
-}
-
-func commercialProjectionParametersPriceable(parameters map[string]any, definitions []domain.FurnitureParameterDefinition, edits *domain.DesignInnerEdits) bool {
-	dimensionKeys := map[string]struct{}{"widthMm": {}, "heightMm": {}, "depthMm": {}}
-	defaults := make(map[string]any, len(definitions))
-	byName := make(map[string]domain.FurnitureParameterDefinition, len(definitions))
-	for _, definition := range definitions {
-		byName[definition.Name] = definition
-		if definition.DefaultValue != nil {
-			defaults[definition.Name] = definition.DefaultValue
-		}
-	}
-	hasDimension := false
-	for key, value := range parameters {
-		if _, ok := dimensionKeys[key]; ok {
-			hasDimension = true
-			continue
-		}
-		// CalcProjectBreakdown has no per-unit typed-parameter input: it
-		// prices the catalog-default composition. A typed value EQUAL to the
-		// module's declared default IS that composition (#1809 — the plugin
-		// writes every typed default into the working item); any other value,
-		// or a key the module does not declare, still fails closed instead of
-		// silently pricing a composition the unit does not have.
-		// #1863: a quantity the furniture's inner edits carry piece by piece is
-		// priced through them.
-		if definition, known := byName[key]; known && engine.InnerEditsPriceParameter(definition, value, edits) {
-			continue
-		}
-		declared, ok := defaults[key]
-		if !ok || !furnitureParameterValueEqual(value, declared) {
-			return false
-		}
-	}
-	return !hasDimension || domain.CommercialDimsFromParameters(parameters) != nil
-}
-
-// furnitureParameterValueEqual compares a working-item value with a declared
-// default: numbers by value (JSON numbers decode as float64, defaults may be
-// ints), everything else exactly.
-func furnitureParameterValueEqual(value, declared any) bool {
-	if a, ok := parameterNumber(value); ok {
-		b, ok := parameterNumber(declared)
-		return ok && a == b
-	}
-	return reflect.DeepEqual(value, declared)
-}
-
-func parameterNumber(value any) (float64, bool) {
-	switch v := value.(type) {
-	case float64:
-		return v, true
-	case float32:
-		return float64(v), true
-	case int:
-		return float64(v), true
-	case int64:
-		return float64(v), true
-	case json.Number:
-		f, err := v.Float64()
-		return f, err == nil
-	}
-	return 0, false
-}
-
-// moduleParameterDefinitionsLookup memoizes the typed-parameter definitions
-// of each module for one projection/Q1 build (tenant-scoped read). A module
-// that does not exist in this organization has no definitions, so any typed
-// parameter on it fails closed.
-func (s *PostgresStore) moduleParameterDefinitionsLookup() func(ctx context.Context, moduleID string) ([]domain.FurnitureParameterDefinition, error) {
-	cache := map[string][]domain.FurnitureParameterDefinition{}
-	return func(ctx context.Context, moduleID string) ([]domain.FurnitureParameterDefinition, error) {
-		if definitions, ok := cache[moduleID]; ok {
-			return definitions, nil
-		}
-		module, err := s.GetModuleByID(ctx, moduleID)
-		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				cache[moduleID] = nil
-				return nil, nil
-			}
-			return nil, err
-		}
-		var definitions []domain.FurnitureParameterDefinition
-		if module != nil {
-			definitions = module.ParameterDefinitions
-		}
-		cache[moduleID] = definitions
-		return definitions, nil
-	}
 }
 
 // designPricingKitchenLayout translates the editable quote-line placement
