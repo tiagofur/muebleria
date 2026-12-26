@@ -345,6 +345,11 @@ func assertWarehouseFrozenHTTP(t *testing.T, fx *releaseFixture, handler http.Ha
 	multiOrgExec(t, fx.admin, `UPDATE projects SET production_release='{"id":"legacy-only","bomFingerprint":"legacy-fp"}' WHERE id='`+fiProjectAOnly+`'`)
 	legacyPath := "/api/projects/" + fiProjectAOnly + "/materials/"
 	expect(legacyPath+"derive", fmt.Sprintf(`{"lines":[{"kind":"tableros","material_id":%q,"quantity":1}]}`, releaseMaterial), 200)
+	// The released obra still holds the only board until it is dispatched (#1895).
+	if rr := expect(legacyPath+"reserve", `{}`, 200); !strings.Contains(rr.Body.String(), `"reserved_lines":[]`) {
+		t.Fatalf("authorized material promised twice: %s", rr.Body.String())
+	}
+	multiOrgExec(t, fx.admin, fmt.Sprintf(`UPDATE material_stock SET quantity = quantity + 1 WHERE material_id='%s' AND organization_id='%s'`, releaseMaterial, rlsOrgA))
 	expect(legacyPath+"reserve", `{}`, 200)
 	var legacyRaw []byte
 	if err := fx.admin.QueryRow(context.Background(), `SELECT material_planning FROM projects WHERE id=$1`, fiProjectAOnly).Scan(&legacyRaw); err != nil {

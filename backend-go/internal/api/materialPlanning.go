@@ -204,6 +204,9 @@ func (s *Server) HandleMaterialsDerive(w http.ResponseWriter, r *http.Request) {
 			return nil, fmt.Errorf("CONFLICT:el material de esta obra ya fue liberado")
 		}
 
+		if err := domain.ValidateRequirementsRebind(snap, release.ReleaseID, lines); err != nil {
+			return nil, err
+		}
 		if snap.Planning != nil && len(snap.Planning.Reservations) > 0 && (snap.Planning.Requirements == nil || snap.Planning.Requirements.ReleaseID != release.ReleaseID || !reflect.DeepEqual(snap.Planning.Requirements.Lines, lines)) {
 			return nil, fmt.Errorf("CONFLICT:las reservas existentes pertenecen a otro requerimiento; no se pueden transferir")
 		}
@@ -236,6 +239,8 @@ func (s *Server) HandleMaterialsDerive(w http.ResponseWriter, r *http.Request) {
 			Reservations: planning.Reservations,
 			Release:      planning.Release,
 			CreatedAt:    planning.CreatedAt,
+
+			DispatchedKinds: snap.DispatchedKinds,
 		}
 		if err := domain.ValidateMaterialPlanningShape(planning); err != nil {
 			return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
@@ -317,15 +322,14 @@ func (s *Server) HandleMaterialsReserve(w http.ResponseWriter, r *http.Request) 
 	var view materialsViewResponse
 	var reservedLines, shortLines []domain.ReserveLine
 	mutation, err := s.Store.MutateProjectMaterialPlanningForRelease(r.Context(), projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID)), func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error) {
-		if err := validateCanonicalMaterialCommand(snap, projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID))); err != nil {
+		if err := domain.ValidateCanonicalMaterialCommand(snap, projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID))); err != nil {
 			return nil, err
 		}
 		if snap.Planning == nil || snap.Planning.Requirements == nil {
 			return nil, fmt.Errorf("CONFLICT:derivar los requerimientos del BOM liberado antes de reservar material")
 		}
-		if snap.Planning.Release != nil {
-			return nil, fmt.Errorf("CONFLICT:el material de esta obra ya fue liberado")
-		}
+		// A released obra may still reserve (#1895): material short at the
+		// release, or back in the warehouse after unmarking its list.
 
 		now := time.Now().UTC()
 		next, reserved, short := domain.PlanReservations(snap.Planning, snap.Stock, snap.AllPlannings, wanted, actorID(claims), now)
@@ -397,7 +401,7 @@ func (s *Server) HandleMaterialsRelease(w http.ResponseWriter, r *http.Request) 
 	gateBlocked := false
 	var view materialsViewResponse
 	mutation, err := s.Store.MutateProjectMaterialPlanningForRelease(r.Context(), projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID)), func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error) {
-		if err := validateCanonicalMaterialCommand(snap, projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID))); err != nil {
+		if err := domain.ValidateCanonicalMaterialCommand(snap, projectID, strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID))); err != nil {
 			return nil, err
 		}
 		if snap.MaterialsReleased || (snap.Planning != nil && snap.Planning.Release != nil) {
@@ -432,8 +436,9 @@ func (s *Server) HandleMaterialsRelease(w http.ResponseWriter, r *http.Request) 
 		}
 		reservations := make([]domain.MaterialReservation, 0, len(planning.Reservations))
 		for _, res := range planning.Reservations {
+			// The release authorizes the use; the material leaves with its
+			// picking list, so the reservation stays active until then (#1895).
 			if res.Status == domain.MaterialReservationActive {
-				res.Status = domain.MaterialReservationReleased
 				res.ReleasedAt = &now
 			}
 			reservations = append(reservations, res)
@@ -460,6 +465,8 @@ func (s *Server) HandleMaterialsRelease(w http.ResponseWriter, r *http.Request) 
 			Reservations: reservations,
 			Release:      release,
 			CreatedAt:    planning.CreatedAt,
+
+			DispatchedKinds: snap.DispatchedKinds,
 		}
 		if err := domain.ValidateMaterialPlanningTransition(snap.Planning, next); err != nil {
 			return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
@@ -518,21 +525,6 @@ func byUserIDFromClaims(claims *auth.Claims) *string {
 		return nil
 	}
 	return &claims.UserID
-}
-
-// Existing requirements own provenance; commands never infer a replacement release.
-func validateCanonicalMaterialCommand(snap *domain.MaterialPlanningSnapshot, projectID, releaseID string) error {
-	if !snap.CanonicalReleaseExists {
-		return nil
-	}
-	if releaseID == "" || snap.Planning == nil || snap.Planning.ProjectID != projectID || snap.Planning.Requirements == nil {
-		return fmt.Errorf("CONFLICT:la planificación canónica requiere su production_release_id exacto")
-	}
-	req, release := snap.Planning.Requirements, snap.ProductionRelease
-	if release == nil || req.ReleaseID != releaseID || req.SourceProductionReleaseID != releaseID || req.SourceProductionReleaseNumber != release.ReleaseNumber || req.SourceDesignRevisionNumber != release.DesignRevisionNumber || req.SourceDesignRevisionID != release.DesignRevisionID || req.SourceQuoteRevisionID != release.QuoteRevisionID || req.BomFingerprint != release.ManufacturingFingerprint || !reflect.DeepEqual(req.Lines, snap.CanonicalRequirements) {
-		return fmt.Errorf("CONFLICT:la planificación no corresponde al requerimiento canónico congelado")
-	}
-	return nil
 }
 
 func materialCommandPayload(snap *domain.MaterialPlanningSnapshot, lines []domain.ReserveLine) map[string]interface{} {

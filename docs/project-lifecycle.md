@@ -478,7 +478,9 @@ Una nueva R no modifica P1. Un cambio de fabricación requiere revisar su autori
 
 ### Implementado
 
-Material planning deriva requerimientos exactos y evalúa reservas/stock con liberación y excepción auditada. Existe además materialsRelease en Project y picking por proyecto/categoría. La secuencia multi-request de despacho sigue bajo #680.
+Material planning deriva requerimientos exactos y evalúa reservas/stock con liberación y excepción auditada. Existe además materialsRelease en Project y picking por proyecto/categoría. El despacho de cada lista es un solo comando transaccional (#680).
+
+Liberar autoriza; despachar registra que el material salió (#1895). La reserva sigue `active` después de liberar y sólo el despacho de su lista la consume: hasta entonces ninguna otra obra puede reservar ese saldo. En una obra con ProductionRelease canónica, el despacho lleva su `production_release_id` exacto y las cantidades salen de los requerimientos congelados, nunca del cliente. Una lista despachada cuenta como entregada en reservas, faltantes y compuertas; desmarcarla la vuelve pendiente y permite reservar otra vez, también tras liberar. Con listas despachadas no se derivan requerimientos de otra liberación. Las obras liberadas antes de esta regla conservan sus reservas `released`, que no ocupan saldo. Pendiente en #1895: la pantalla de despacho para obras canónicas.
 
 ### Corrección OBJETIVO
 

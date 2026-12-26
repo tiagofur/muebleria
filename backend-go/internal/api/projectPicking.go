@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
@@ -42,13 +43,9 @@ type pickingCommandRequest struct {
 	Material  string `json:"material"`
 }
 
-type pickingDispatchRequest struct {
-	pickingCommandRequest
-	Lines []struct {
-		MaterialID string  `json:"material_id"`
-		Quantity   float64 `json:"quantity"`
-	} `json:"lines"`
-}
+// Lines belong to an obra without canonical release; with one, the exact
+// ProductionReleaseID replaces them and the quantities are the frozen ones.
+type pickingDispatchRequest = openapi.PickingDispatchRequest
 
 // target validates the project × material pair shared by both commands.
 func (body pickingCommandRequest) target(w http.ResponseWriter) (string, domain.StockMaterialKind, bool) {
@@ -83,7 +80,7 @@ func (s *Server) HandlePickingDispatch(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	projectID, material, ok := body.target(w)
+	projectID, material, ok := pickingCommandRequest{ProjectID: body.ProjectID, Material: body.Material}.target(w)
 	if !ok {
 		return
 	}
@@ -99,7 +96,8 @@ func (s *Server) HandlePickingDispatch(w http.ResponseWriter, r *http.Request) {
 	userID, name := s.stockActor(r.Context(), claims)
 	result, err := s.Store.DispatchPicking(r.Context(), domain.PickingDispatchCommand{
 		ProjectID: projectID, Material: material, Lines: lines,
-		ByUserID: userID, ByName: name, At: time.Now().UTC(),
+		ProductionReleaseID: strings.TrimSpace(valueOrEmpty(body.ProductionReleaseID)),
+		ByUserID:            userID, ByName: name, At: time.Now().UTC(),
 	})
 	respondWithPickingResult(w, result, err)
 }
@@ -133,7 +131,12 @@ func respondWithPickingResult(w http.ResponseWriter, result *domain.PickingComma
 		respondWithJSON(w, http.StatusOK, result)
 	case errors.Is(err, domain.ErrPickingProjectNotFound):
 		respondWithError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrPickingLinesNotAccepted):
+		respondWithError(w, http.StatusBadRequest, err.Error())
+	case strings.HasPrefix(err.Error(), "CONFLICT:"):
+		respondWithMutationError(w, err)
 	case errors.Is(err, domain.ErrPickingAlreadyDispatched), errors.Is(err, domain.ErrPickingNotDispatched),
+		errors.Is(err, domain.ErrPickingNothingRequired),
 		errors.Is(err, domain.ErrStockInsufficient):
 		respondWithError(w, http.StatusConflict, err.Error())
 	default:

@@ -297,10 +297,10 @@ func TestMaterials_ReleaseWithFullEvidence(t *testing.T) {
 	if store.materialPlanning.Release != nil && store.materialPlanning.Release.Override != nil {
 		t.Fatal("full evidence must not record an override")
 	}
-	// Reservations moved to released.
+	// The release authorizes; the material stays reserved until dispatched (#1895).
 	for _, r := range store.materialPlanning.Reservations {
-		if r.Status != domain.MaterialReservationReleased {
-			t.Fatalf("reservations must be released: %+v", r)
+		if r.Status != domain.MaterialReservationActive || r.ReleasedAt == nil {
+			t.Fatalf("reservations must stay active and stamped: %+v", r)
 		}
 	}
 }

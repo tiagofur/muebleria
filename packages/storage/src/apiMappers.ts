@@ -3330,6 +3330,7 @@ export function materialCoverageFromApi(raw: unknown): readonly ProjectMaterialL
       materialId: str(l.material_id ?? l.materialId),
       required: num(l.required),
       reserved: num(l.reserved),
+      dispatched: num(l.dispatched),
       pendingReserve: num(l.pending_reserve ?? l.pendingReserve),
       available: num(l.available),
       incomingAllocated: num(l.incoming_allocated ?? l.incomingAllocated),
