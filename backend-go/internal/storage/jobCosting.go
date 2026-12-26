@@ -177,17 +177,24 @@ func loadQuoteSnapshotTx(ctx context.Context, tx querier, projectID string) (*do
 }
 
 // loadJobConsumptionTx aggregates the material consumption assigned to the
-// obra (OC-082): salida/despacho stock movements carrying the project id,
-// valued with the latest received-PO unit cost per material (real price paid)
-// and the catalog unit cost as proxy fallback. Units are the material's stock
+// obra (OC-082): every stock movement that took material out for the project
+// (despacho, salida or negative ajuste) and was not reverted (#1897), valued
+// with the latest received-PO unit cost per material (real price paid) and
+// the catalog unit cost as proxy fallback. Units are the material's stock
 // unit on all three sources.
+//
+// A reversal credits the exact amount of the movement it links through
+// reverts_id, at most once. The reverted movement is left out instead of
+// netting signs: an entrada carrying the project id is not a return, and
+// reversals recorded before #680 may not carry the project id.
 func loadJobConsumptionTx(ctx context.Context, tx querier, projectID string) ([]domain.MaterialConsumptionInput, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT kind, material_id, SUM(-delta) AS consumed
-		FROM stock_movements
-		WHERE project_id = $1 AND delta < 0 AND organization_id = $2
-		GROUP BY kind, material_id
-		ORDER BY kind, material_id;
+		SELECT m.kind, m.material_id, SUM(-m.delta) AS consumed
+		FROM stock_movements m
+		WHERE m.project_id = $1 AND m.delta < 0 AND m.organization_id = $2
+		  AND NOT EXISTS (SELECT 1 FROM stock_movements r WHERE r.reverts_id = m.id)
+		GROUP BY m.kind, m.material_id
+		ORDER BY m.kind, m.material_id;
 	`, projectID, OrgFromCtx(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("error loading job consumption: %w", err)
