@@ -109,6 +109,47 @@ export interface MaterialPlanning {
   readonly reservations: readonly MaterialReservation[];
   readonly release?: MaterialsReleaseEvidence;
   readonly createdAt: string;
+  /**
+   * Picking lists already despachadas (#1895): a list is handed over whole, so
+   * every requirement line of these kinds was delivered. Projection of the
+   * picking states, never stored with the planning.
+   */
+  readonly dispatchedKinds?: readonly StockMaterialKind[];
+}
+
+/** Plannings carrying the current state of their picking lists (#1895). */
+export function withDispatchedKinds(
+  plannings: readonly MaterialPlanning[],
+  picks: readonly {
+    readonly projectId: string;
+    readonly material: StockMaterialKind;
+    readonly status: string;
+  }[],
+): readonly MaterialPlanning[] {
+  return plannings.map((planning) => ({
+    ...planning,
+    dispatchedKinds: picks
+      .filter((pick) => pick.projectId === planning.projectId && pick.status === 'despachado')
+      .map((pick) => pick.material),
+  }));
+}
+
+function isDispatched(planning: MaterialPlanning, kind: StockMaterialKind): boolean {
+  return planning.dispatchedKinds?.includes(kind) ?? false;
+}
+
+/**
+ * A reservation occupies warehouse balance until its list is dispatched,
+ * before and after the release. `released` only exists in plannings released
+ * before #1895, whose material was never tracked past the release.
+ */
+function holdsStock(planning: MaterialPlanning, r: MaterialReservation): boolean {
+  return r.status === 'active' && !isDispatched(planning, r.kind);
+}
+
+/** What a requirement line still needs from the warehouse. */
+function pendingQuantity(planning: MaterialPlanning, line: MaterialRequirementLine): number {
+  return isDispatched(planning, line.kind) ? 0 : line.quantity;
 }
 
 /* ── Requirements derivation (OC-050) ─────────────────────────────────────── */
@@ -292,11 +333,15 @@ export function computeWarehouseAvailability(
   }
   for (const plan of input.plannings) {
     for (const r of plan.reservations) {
-      if (r.status === 'active') touch(r.kind, r.materialId).reserved += r.quantity;
+      if (!holdsStock(plan, r)) continue;
+      const row = touch(r.kind, r.materialId);
+      row.reserved += r.quantity;
+      // Authorized but still in the warehouse: it is needed.
+      if (plan.release?.releasedAt) row.required += r.quantity;
     }
     if (!plan.release?.releasedAt) {
       for (const line of plan.requirements?.lines ?? []) {
-        touch(line.kind, line.materialId).required += line.quantity;
+        touch(line.kind, line.materialId).required += pendingQuantity(plan, line);
       }
     }
   }
@@ -325,8 +370,10 @@ export interface ProjectMaterialLineCoverage {
   readonly kind: StockMaterialKind;
   readonly materialId: string;
   readonly required: number;
-  /** This project's active reservations for the line. */
+  /** This project's reservations covering the line. */
   readonly reserved: number;
+  /** What already left the warehouse with its picking list (#1895). */
+  readonly dispatched: number;
   /** What is still missing to reserve. */
   readonly pendingReserve: number;
   /** Warehouse availability for the material (after every project's reservations). */
@@ -357,12 +404,13 @@ export function computeProjectMaterialCoverage(
   );
   const planning = input.plannings.find((p) => p.projectId === projectId);
   const lines = planning?.requirements?.lines ?? [];
-  if (lines.length === 0) return [];
+  if (!planning || lines.length === 0) return [];
 
-  // Coverage counts every reservation status: active (earmarked) and
-  // released/consumed (already handed to the project) all satisfy the line.
+  // A consumed reservation covers nothing by itself: either its list is
+  // dispatched, or it was unmarked and the material is back (#1895).
   const coveredQty = new Map<string, number>();
-  for (const r of planning?.reservations ?? []) {
+  for (const r of planning.reservations) {
+    if (r.status === 'consumed' || isDispatched(planning, r.kind)) continue;
     const key = keyOf(r.kind, r.materialId);
     coveredQty.set(key, (coveredQty.get(key) ?? 0) + r.quantity);
   }
@@ -381,17 +429,19 @@ export function computeProjectMaterialCoverage(
     const reserved = roundQty(coveredQty.get(key) ?? 0);
     const available = availability.get(key)?.available ?? 0;
     const allocated = roundQty(incomingAllocated.get(key) ?? 0);
-    const pendingReserve = roundQty(Math.max(0, line.quantity - reserved));
+    const needed = pendingQuantity(planning, line);
+    const pendingReserve = roundQty(Math.max(0, needed - reserved));
     return {
       kind: line.kind,
       materialId: line.materialId,
       required: line.quantity,
       reserved,
+      dispatched: roundQty(line.quantity - needed),
       pendingReserve,
       available,
       incomingAllocated: allocated,
       shortage: roundQty(Math.max(0, pendingReserve - available - allocated)),
-      covered: reserved >= line.quantity,
+      covered: reserved >= needed,
     };
   });
 }
@@ -456,9 +506,6 @@ export function reserveProjectMaterials(
   const planning = project.materialPlanning;
   if (!planning?.requirements) {
     throw new ValidationError('Derivar los requerimientos del BOM liberado antes de reservar material');
-  }
-  if (planning.release) {
-    throw new ValidationError('El material de esta obra ya fue liberado');
   }
 
   const coverage = computeProjectMaterialCoverage(project.id, {
@@ -558,7 +605,7 @@ export function consumePlannedMaterials(
   const reservations = planning.reservations.map((r) => {
     const key = keyOf(r.kind, r.materialId);
     const pending = remaining.get(key);
-    if (r.status !== 'active' || !pending || pending <= 0) return r;
+    if (r.status === 'consumed' || !pending || pending <= 0) return r;
     const consume = Math.min(r.quantity, pending);
     remaining.set(key, roundQty(pending - consume));
     return consume >= r.quantity
@@ -615,7 +662,7 @@ export function evaluateMaterialsReleaseReadiness(input: {
   const reservedBy = new Map<string, { kind: StockMaterialKind; materialId: string; total: number }>();
   for (const plan of input.plannings) {
     for (const r of plan.reservations) {
-      if (r.status !== 'active') continue;
+      if (!holdsStock(plan, r)) continue;
       const key = keyOf(r.kind, r.materialId);
       const row = reservedBy.get(key) ?? { kind: r.kind, materialId: r.materialId, total: 0 };
       row.total += r.quantity;
@@ -669,8 +716,8 @@ export function evaluateMaterialsReleaseReadiness(input: {
  * Release the project's materials to the production floor with evidence
  * (OC-054). When gates fail, an explicit override reason is required and both
  * materials_release_overridden and materials_ready are audited. The release
- * also stamps project.materialsRelease (the processStage gate) and moves this
- * project's active reservations to `released`.
+ * also stamps project.materialsRelease (the processStage gate). It authorizes
+ * the use: reservations stay active until their list is dispatched (#1895).
  */
 export function releaseProjectMaterials(
   project: Project,
@@ -709,7 +756,7 @@ export function releaseProjectMaterials(
   const next: MaterialPlanning = {
     ...planning,
     reservations: planning.reservations.map((r) =>
-      r.status === 'active' ? { ...r, status: 'released', releasedAt: at } : r,
+      r.status === 'active' ? { ...r, releasedAt: at } : r,
     ),
     release: {
       releasedAt: at,

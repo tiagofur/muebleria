@@ -1199,8 +1199,12 @@ stock, consume lo reservado para esa obra y marca la lista, todo junto. Si falta
 stock de un solo material no sale nada: la lista sigue **Pendiente** y se muestra
 cuánto falta. Los materiales «sin registro» se entregan sin descontar saldo.
 **Desmarcar** devuelve al stock exactamente lo que salió; lo reservado queda
-como consumido. Si otra persona ya despachó la lista, la pantalla te avisa y se
+como consumido, y la lista se puede volver a reservar. Si otra persona ya despachó la lista, la pantalla te avisa y se
 actualiza.
+
+**Liberar no es despachar.** Al liberar el material de una obra autorizas su uso;
+el tablero sigue en el almacén, reservado para esa obra, hasta que se despacha
+su lista. Mientras tanto ninguna otra obra puede reservarlo.
 
 ### 9.1 Medir en obra los muros de SketchUp
 

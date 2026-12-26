@@ -28,10 +28,13 @@ type PickingDispatchLine struct {
 type PickingDispatchCommand struct {
 	ProjectID string
 	Material  StockMaterialKind
-	Lines     []PickingDispatchLine
-	ByUserID  *string
-	ByName    *string
-	At        time.Time
+	// ProductionReleaseID is the exact canonical release being dispatched
+	// (#1895). Required, without Lines, when the project has one.
+	ProductionReleaseID string
+	Lines               []PickingDispatchLine
+	ByUserID            *string
+	ByName              *string
+	At                  time.Time
 }
 
 // PickingRevertCommand returns one dispatched list to pendiente (#680).

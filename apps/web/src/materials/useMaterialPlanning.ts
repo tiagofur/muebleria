@@ -15,6 +15,7 @@ import {
   releaseAuthorityOf,
   releaseProjectMaterials,
   reserveProjectMaterials,
+  withDispatchedKinds,
   type MaterialRequirementLine,
   type Project,
   type StockMaterialKind,
@@ -52,21 +53,30 @@ export function useMaterialPlanning({
   const getRepository = useWorkspaceStore((s) => s.getRepository);
   const stockRows = usePurchasingStore((s) => s.stockRows);
   const purchaseOrders = usePurchasingStore((s) => s.purchaseOrders);
+  const pickingStates = usePurchasingStore((s) => s.pickingStates);
   const materials = catalog?.materials ?? [];
   const stockCatalog = useMemo(() => buildStockCatalog(catalog), [catalog]);
 
+  /** Every planning with its dispatched lists: delivered is not pending (#1895). */
+  const plannings = useMemo(
+    () => withDispatchedKinds(
+      projectActions.projects
+        .map((p) => p.materialPlanning)
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+      pickingStates ?? [],
+    ),
+    [projectActions.projects, pickingStates],
+  );
+
   /** Evidence view per almacén-stage project (coverage + release gates). */
   const planningByProject = useMemo<Readonly<Record<string, MaterialPlanningCardView>>>(() => {
-    const plannings = projectActions.projects
-      .map((p) => p.materialPlanning)
-      .filter((x): x is NonNullable<typeof x> => Boolean(x));
     const entries = filterProjectsByProcessStage(projectActions.projects, 'almacen')
       .map((project) => [
         project.id,
         materialPlanningCardView(project, plannings, stockRows ?? [], purchaseOrders ?? []),
       ] as const);
     return Object.fromEntries(entries);
-  }, [projectActions.projects, stockRows, purchaseOrders]);
+  }, [projectActions.projects, plannings, stockRows, purchaseOrders]);
 
   /**
    * #302 (OC-050..OC-054) — material planning actions. API mode calls the
@@ -223,9 +233,6 @@ export function useMaterialPlanning({
         );
       },
       onReserve: (projectId) => {
-        const plannings = projectActions.projects
-          .map((p) => p.materialPlanning)
-          .filter((x): x is NonNullable<typeof x> => Boolean(x));
         runMaterialPlanningAction(
           projectId,
           'reserve',
@@ -235,9 +242,6 @@ export function useMaterialPlanning({
         );
       },
       onRelease: (projectId, overrideReason) => {
-        const plannings = projectActions.projects
-          .map((p) => p.materialPlanning)
-          .filter((x): x is NonNullable<typeof x> => Boolean(x));
         runMaterialPlanningAction(
           projectId,
           'release',
@@ -282,6 +286,7 @@ export function useMaterialPlanning({
       runMaterialPlanningAction,
       requirementLinesFor,
       stockRows,
+      plannings,
       projectActions.projects,
       authUser?.id,
       planningByProject,

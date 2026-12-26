@@ -1457,6 +1457,7 @@ export {
   computeWarehouseAvailability,
   computeProjectMaterialCoverage,
   planShortagePurchaseLines,
+  withDispatchedKinds,
   reserveProjectMaterials,
   consumePlannedMaterials,
   evaluateMaterialsReleaseReadiness,

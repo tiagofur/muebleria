@@ -79,5 +79,17 @@
       "reserved": 0,
       "short": 0
     }
+  ],
+  "deliveryStock": 10,
+  "deliveryCases": [
+    {"name": "reserved holds the balance", "required": 10, "own": 10, "ownStatus": "active", "released": false, "dispatched": false, "available": 0, "reserved": 10, "dispatchedQuantity": 0, "pending": 0, "covered": true, "reserveNow": 0},
+    {"name": "released but not dispatched still holds", "required": 10, "own": 10, "ownStatus": "active", "released": true, "dispatched": false, "available": 0, "reserved": 10, "dispatchedQuantity": 0, "pending": 0, "covered": true, "reserveNow": 0},
+    {"name": "dispatched is delivered", "required": 10, "own": 10, "ownStatus": "consumed", "released": false, "dispatched": true, "available": 10, "reserved": 0, "dispatchedQuantity": 10, "pending": 0, "covered": true, "reserveNow": 0},
+    {"name": "dispatched without reserving is delivered", "required": 10, "own": 0, "ownStatus": "", "released": false, "dispatched": true, "available": 10, "reserved": 0, "dispatchedQuantity": 10, "pending": 0, "covered": true, "reserveNow": 0},
+    {"name": "leftover reservation of a dispatched list frees the balance", "required": 10, "own": 4, "ownStatus": "active", "released": false, "dispatched": true, "available": 10, "reserved": 0, "dispatchedQuantity": 10, "pending": 0, "covered": true, "reserveNow": 0},
+    {"name": "unmarked list is pending again", "required": 10, "own": 10, "ownStatus": "consumed", "released": false, "dispatched": false, "available": 10, "reserved": 0, "dispatchedQuantity": 0, "pending": 10, "covered": false, "reserveNow": 10},
+    {"name": "unmarked after the release can reserve again", "required": 10, "own": 10, "ownStatus": "consumed", "released": true, "dispatched": false, "available": 10, "reserved": 0, "dispatchedQuantity": 0, "pending": 10, "covered": false, "reserveNow": 10},
+    {"name": "released with a shortage reserves the rest", "required": 10, "own": 6, "ownStatus": "active", "released": true, "dispatched": false, "available": 4, "reserved": 6, "dispatchedQuantity": 0, "pending": 4, "covered": false, "reserveNow": 4},
+    {"name": "released before the dispatch rule keeps not holding", "required": 10, "own": 10, "ownStatus": "released", "released": true, "dispatched": false, "available": 10, "reserved": 10, "dispatchedQuantity": 0, "pending": 0, "covered": true, "reserveNow": 0}
   ]
 }

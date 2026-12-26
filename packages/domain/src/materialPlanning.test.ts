@@ -14,6 +14,7 @@ import {
   activeReservations,
   type MaterialPlanning,
   type ProjectCoverageInput,
+  withDispatchedKinds,
 } from './materialPlanning';
 import { deriveProjectStage } from './projectLifecycle';
 import type { Project } from './types';
@@ -303,7 +304,7 @@ describe('consumePlannedMaterials', () => {
 });
 
 describe('consumePlannedMaterials + cobertura (R2 F138)', () => {
-  it('las reservas consumidas por el picking siguen cubriendo la línea', () => {
+  it('una lista despachada cubre la línea', () => {
     const planning = makePlanning({
       requirements: {
         releaseId: 'rel-1',
@@ -314,9 +315,10 @@ describe('consumePlannedMaterials + cobertura (R2 F138)', () => {
       reservations: [
         { id: 'r-1', kind: 'herrajes', materialId: 'hw-1', quantity: 10, status: 'consumed', reservedBy: 'alm-1', reservedAt: '2026-08-21T10:00:00Z', consumedAt: '2026-08-21T15:00:00Z' },
       ],
+      dispatchedKinds: ['herrajes'],
     });
     const coverage = computeProjectMaterialCoverage('proj-1', coverageInput([planning]));
-    expect(coverage[0]).toMatchObject({ required: 10, reserved: 10, pendingReserve: 0, covered: true });
+    expect(coverage[0]).toMatchObject({ required: 10, reserved: 0, dispatched: 10, pendingReserve: 0, covered: true });
 
     // El gate de liberación pasa: consumido = material entregado a la obra.
     const { ready, failing } = evaluateMaterialsReleaseReadiness({
@@ -461,7 +463,8 @@ describe('releaseProjectMaterials (OC-054)', () => {
     );
     expect(events.map((e) => e.type)).toEqual(['materials_ready']);
     expect(project.materialsRelease).toEqual({ releasedBy: 'alm-1', releasedAt: '2026-08-21T12:00:00Z' });
-    expect(planning.reservations[0]?.status).toBe('released');
+    // La liberación autoriza; el material sigue reservado hasta despacharse (#1895).
+    expect(planning.reservations[0]).toMatchObject({ status: 'active', releasedAt: '2026-08-21T12:00:00Z' });
     expect(planning.release?.releasedAt).toBe('2026-08-21T12:00:00Z');
     expect(planning.release?.override).toBeUndefined();
     expect(deriveProjectStage(project)).toBe('production');
@@ -493,6 +496,33 @@ describe('releaseProjectMaterials (OC-054)', () => {
       releaseProjectMaterials(first.project, { stock, plannings: [fullyReserved()] }),
     ).toThrow(ValidationError);
   });
+});
+
+describe('shared delivery rules (#1895)', () => {
+  for (const tc of materialPlanningContract.deliveryCases) {
+    it(tc.name, () => {
+      const at = '2026-12-25T00:00:00Z';
+      const planning = makePlanning({
+        requirements: { ...makePlanning().requirements!, lines: [{ kind: 'herrajes', materialId: 'hw-1', quantity: tc.required }] },
+        reservations: tc.own
+          ? [{ id: 'own', kind: 'herrajes', materialId: 'hw-1', quantity: tc.own, status: tc.ownStatus as 'active', reservedAt: at }]
+          : [],
+        release: tc.released ? { releasedAt: at } : undefined,
+      });
+      const plannings = withDispatchedKinds([planning], [
+        { projectId: planning.projectId, material: 'herrajes', status: tc.dispatched ? 'despachado' : 'pendiente' },
+        { projectId: 'otra-obra', material: 'herrajes', status: 'despachado' },
+      ]);
+      const stock = [{ kind: 'herrajes' as const, materialId: 'hw-1', quantity: materialPlanningContract.deliveryStock, minStock: 0 }];
+      const [line] = computeProjectMaterialCoverage(planning.projectId, { stock, plannings, purchaseOrders: [] });
+      expect(line).toMatchObject({
+        available: tc.available, reserved: tc.reserved, dispatched: tc.dispatchedQuantity,
+        pendingReserve: tc.pending, covered: tc.covered,
+      });
+      const result = reserveProjectMaterials(makeProject({ materialPlanning: plannings[0] }), { plannings, stock });
+      expect(result.reservedLines.reduce((sum, l) => sum + l.quantity, 0)).toBe(tc.reserveNow);
+    });
+  }
 });
 
 describe('shared reservation demand/stock caps', () => {

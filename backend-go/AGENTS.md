@@ -180,6 +180,11 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
   servidor decide qué material tiene saldo; lo que un despacho interrumpido ya
   descontó no se descuenta otra vez. Desmarcar no revive reservas consumidas, y
   despachar no respeta reservas de otras obras: no hay comando para soltarlas.
+- Material entregado (#1895): `project_picking` es la única autoridad; se proyecta
+  en `MaterialPlanning.DispatchedKinds` al leer y nunca se persiste ahí. Con
+  liberación canónica el despacho exige `production_release_id` y rechaza líneas
+  del cliente. Liberar no toca el estado de la reserva: sigue `active` hasta el
+  despacho (`domain/material_delivery.go`, casos en `contracts/materialPlanning.json`).
 - Estado comercial (#1834): sólo cambia por el grafo de
   `domain.CanTransitionCommercialStatus` (fixture
   `contracts/commercialStatusTransitions.contract.json`); `won` exige una

@@ -127,7 +127,7 @@ export function MaterialPlanningPanel({
                       {line.required} {unit}
                     </td>
                     <td>
-                      {line.reserved} {unit}
+                      {line.dispatched > 0 ? `Despachado ${line.dispatched}` : line.reserved} {unit}
                       {line.pendingReserve > 0 ? (
                         <span className="purch-plan__pending"> · faltan {line.pendingReserve}</span>
                       ) : null}

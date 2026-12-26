@@ -2780,6 +2780,18 @@ type MaterialReservationLine struct {
 	Quantity   float64 `json:"quantity"`
 }
 
+type PickingDispatchLine struct {
+	MaterialID string  `json:"material_id"`
+	Quantity   float64 `json:"quantity"`
+}
+
+type PickingDispatchRequest struct {
+	ProjectID           string                `json:"project_id"`
+	Material            string                `json:"material"`
+	ProductionReleaseID *string               `json:"production_release_id,omitempty"`
+	Lines               []PickingDispatchLine `json:"lines,omitempty"`
+}
+
 type ReserveMaterialsRequest struct {
 	ProductionReleaseID *string                   `json:"production_release_id,omitempty"`
 	Lines               []MaterialReservationLine `json:"lines,omitempty"`

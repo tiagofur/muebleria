@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
@@ -61,8 +63,28 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 	}
 	defer tx.Rollback(ctx)
 
+	snap, err := s.loadMaterialPlanningSnapshotTx(ctx, tx, projectID, exactReleaseID)
+	if err != nil {
+		return nil, err
+	}
+	mutation, err := mutate(snap)
+	if err != nil {
+		return nil, err
+	}
+	if err := persistMaterialPlanningTx(ctx, tx, projectID, mutation); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("error committing material planning tx: %w", err)
+	}
+	return mutation, nil
+}
+
+// loadMaterialPlanningSnapshotTx locks the project row, then every warehouse
+// balance, and reads the state any materials or picking command decides on.
+func (s *PostgresStore) loadMaterialPlanningSnapshotTx(ctx context.Context, tx pgx.Tx, projectID, exactReleaseID string) (*domain.MaterialPlanningSnapshot, error) {
 	var planningRaw, productionReleaseRaw, materialsReleaseRaw []byte
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		SELECT material_planning, production_release, materials_release
 		FROM projects WHERE id = $1 AND (organization_id = $2 OR sales_organization_id = $2 OR manufacturing_organization_id = $2) FOR UPDATE;
 	`, projectID, OrgFromCtx(ctx)).Scan(&planningRaw, &productionReleaseRaw, &materialsReleaseRaw)
@@ -139,10 +161,18 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 		return nil, lockErr
 	}
 
+	dispatched, err := dispatchedKindsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	snap.DispatchedKinds = dispatched[projectID]
+	snap.Planning = snap.Planning.WithDispatchedKinds(snap.DispatchedKinds)
+
 	// Every project's planning — availability/reservations are warehouse-wide.
+	// The warehouse is the manufacturer's, the only one that dispatches (#1895).
 	planningRows, err := tx.Query(ctx, `
 		SELECT material_planning FROM projects
-		WHERE material_planning IS NOT NULL AND material_planning::text <> 'null' AND organization_id = $1;
+		WHERE material_planning IS NOT NULL AND material_planning::text <> 'null' AND COALESCE(manufacturing_organization_id, organization_id) = $1;
 	`, OrgFromCtx(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("error loading plannings: %w", err)
@@ -157,7 +187,7 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 		if err := json.Unmarshal(raw, &planning); err != nil {
 			continue
 		}
-		snap.AllPlannings = append(snap.AllPlannings, &planning)
+		snap.AllPlannings = append(snap.AllPlannings, planning.WithDispatchedKinds(dispatched[planning.ProjectID]))
 	}
 	if err := planningRows.Err(); err != nil {
 		return nil, fmt.Errorf("error iterating plannings: %w", err)
@@ -216,27 +246,43 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 		return nil, fmt.Errorf("error loading materials event flags: %w", err)
 	}
 
-	mutation, err := mutate(snap)
-	if err != nil {
-		return nil, err
-	}
+	return snap, nil
+}
 
+func persistMaterialPlanningTx(ctx context.Context, tx pgx.Tx, projectID string, mutation *domain.MaterialPlanningMutation) error {
+	// The list states live in project_picking only: never store a copy.
+	stored := mutation.Planning.WithDispatchedKinds(nil)
 	if _, err := tx.Exec(ctx, `
 		UPDATE projects
 		SET material_planning = $2,
 		    materials_release = COALESCE($3, materials_release),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $1 AND (organization_id = $4 OR sales_organization_id = $4 OR manufacturing_organization_id = $4);
-	`, projectID, jsonbStructArg(mutation.Planning), jsonbStructArg(mutation.MaterialsRelease), OrgFromCtx(ctx)); err != nil {
-		return nil, fmt.Errorf("error persisting material planning: %w", err)
+	`, projectID, jsonbStructArg(stored), jsonbStructArg(mutation.MaterialsRelease), OrgFromCtx(ctx)); err != nil {
+		return fmt.Errorf("error persisting material planning: %w", err)
 	}
+	return upsertProjectEventsTx(ctx, tx, projectID, mutation.Events)
+}
 
-	if err := upsertProjectEventsTx(ctx, tx, projectID, mutation.Events); err != nil {
-		return nil, err
+// dispatchedKindsTx reads which picking lists already left this warehouse,
+// by project.
+func dispatchedKindsTx(ctx context.Context, tx pgx.Tx) (map[string][]string, error) {
+	rows, err := tx.Query(ctx, `
+		SELECT project_id::text, material FROM project_picking
+		WHERE organization_id = $1 AND status = $2
+		ORDER BY project_id, material
+	`, OrgFromCtx(ctx), domain.PickingStatusDespachado)
+	if err != nil {
+		return nil, fmt.Errorf("load dispatched lists: %w", err)
 	}
-
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("error committing material planning tx: %w", err)
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var projectID, kind string
+		if err := rows.Scan(&projectID, &kind); err != nil {
+			return nil, fmt.Errorf("read dispatched lists: %w", err)
+		}
+		out[projectID] = append(out[projectID], kind)
 	}
-	return mutation, nil
+	return out, rows.Err()
 }
