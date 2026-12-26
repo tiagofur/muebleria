@@ -111,8 +111,8 @@ export function useProjectsServerEstimates(deps: ServerEstimatesDeps): ProjectsS
     queries: targets.map((project) => ({
       queryKey: [
         ...PROJECT_SERVER_ESTIMATES_QUERY_KEY,
-        token ? 'auth' : 'guest',
         project.id,
+        token ? 'auth' : 'guest',
         project.updatedAt,
       ],
       enabled,

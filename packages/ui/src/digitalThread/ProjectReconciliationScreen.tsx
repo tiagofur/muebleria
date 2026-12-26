@@ -100,8 +100,8 @@ export interface ProjectReconciliationQueryKeys {
 }
 
 /**
- * Prefix of the live server price of every project (#1884). Shared so a quote
- * change can refresh prices whose project `updatedAt` it does not touch.
+ * Prefix of the live server prices (#1884); the project id follows it. Shared so
+ * a quote change can refresh a price whose project `updatedAt` it does not touch.
  */
 export const PROJECT_SERVER_ESTIMATES_QUERY_KEY = ['project-server-estimates'] as const;
 
@@ -477,14 +477,17 @@ export function ProjectReconciliationScreen({
   // ---- Commands (no optimistic business success) ---------------------------------
 
   const invalidateQuoteRevisionReads = async () => {
+    // #1884: the live price sells what the latest revision quoted. Not awaited:
+    // no command result on this screen depends on that recalculation.
+    void queryClient.invalidateQueries({
+      queryKey: [...PROJECT_SERVER_ESTIMATES_QUERY_KEY, projectId],
+    });
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: queryKeys.quoteRevisions }),
       queryClient.invalidateQueries({ queryKey: queryKeys.quoteAuthority }),
       // #642 / 2A: every commercial revision transition refreshes the
       // Cotizaciones list summaries in the same invalidation pass.
       queryClient.invalidateQueries({ queryKey: queryKeys.commercialSummaries }),
-      // #1884: the live price sells what the latest revision quoted.
-      queryClient.invalidateQueries({ queryKey: PROJECT_SERVER_ESTIMATES_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: [...queryKeys.root, 'reconciliation'] }),
     ]);
   };
