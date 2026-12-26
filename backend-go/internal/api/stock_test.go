@@ -282,7 +282,7 @@ func TestStock_MovementInvalidInput(t *testing.T) {
 func TestStock_MovementUnknownProject404(t *testing.T) {
 	srv := &Server{Store: &stubStore{}}
 	req := withClaims(httptest.NewRequest(http.MethodPost, "/api/stock/movements",
-		strings.NewReader(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":5,"project_id":"p-nope"}`)), "a1", string(domain.RoleAdmin))
+		strings.NewReader(`{"kind":"herrajes","material_id":"h1","type":"salida","quantity":5,"project_id":"p-nope"}`)), "a1", string(domain.RoleAdmin))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	srv.HandleStockMovementCreate(rr, req)
@@ -292,95 +292,18 @@ func TestStock_MovementUnknownProject404(t *testing.T) {
 	}
 }
 
-func TestStock_MovementUnknownReversion404(t *testing.T) {
-	srv := &Server{Store: &stubStore{}}
+// #680: the generic movement route can neither debit nor credit a project's
+// dispatch; only the atomic picking commands do.
+func TestStock_MovementRejectsDespacho(t *testing.T) {
+	store := &stubStore{stockBalances: map[string]float64{"herrajes:h1": 10}}
+	srv := &Server{Store: store}
 	req := withClaims(httptest.NewRequest(http.MethodPost, "/api/stock/movements",
-		strings.NewReader(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":5,"reverts_id":"sm-nope"}`)), "a1", string(domain.RoleAdmin))
+		strings.NewReader(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":5}`)), "a1", string(domain.RoleAdmin))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
 	srv.HandleStockMovementCreate(rr, req)
-
-	if rr.Code != http.StatusNotFound {
-		t.Fatalf("status %d want 404 (body=%s)", rr.Code, rr.Body.String())
-	}
-}
-
-func TestStock_MovementDespachoReversalCreditsBack(t *testing.T) {
-	store := &stubStore{
-		projectReturnedByID: &domain.Project{
-			ID: "p1", Name: "Cocina López", CustomerID: "c1",
-			Currency: "MXN", MarginFactor: 1.35, Status: domain.StatusAccepted,
-		},
-	}
-	srv := &Server{Store: store}
-	post := func(body string) int {
-		req := withClaims(httptest.NewRequest(http.MethodPost, "/api/stock/movements", strings.NewReader(body)), "a1", string(domain.RoleAdmin))
-		req.Header.Set("Content-Type", "application/json")
-		rr := httptest.NewRecorder()
-		srv.HandleStockMovementCreate(rr, req)
-		return rr.Code
-	}
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"entrada","quantity":10}`); code != http.StatusCreated {
-		t.Fatalf("entrada %d", code)
-	}
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":4,"project_id":"p1"}`); code != http.StatusCreated {
-		t.Fatalf("despacho %d", code)
-	}
-	if len(store.stockMovements) != 2 {
-		t.Fatalf("movements: %#v", store.stockMovements)
-	}
-	despacho := store.stockMovements[1]
-	if despacho.BalanceAfter != 6 || despacho.Delta != -4 {
-		t.Fatalf("despacho should leave balance 6, got %#v", despacho)
-	}
-	// Reversión: type despacho + reverts_id → credits back to 10.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":4,"reverts_id":"` + despacho.ID + `"}`); code != http.StatusCreated {
-		t.Fatalf("reversión %d", code)
-	}
-	reversion := store.stockMovements[2]
-	if reversion.Delta != 4 || reversion.BalanceAfter != 10 {
-		t.Fatalf("reversión should credit back to 10, got %#v", reversion)
-	}
-	if reversion.RevertsID == nil || *reversion.RevertsID != despacho.ID {
-		t.Fatalf("reversión must link the original: %#v", reversion)
-	}
-	// Reverting twice → 409 Conflict.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":4,"reverts_id":"` + despacho.ID + `"}`); code != http.StatusConflict {
-		t.Fatalf("revert twice: status %d want 409", code)
-	}
-	// Reverting with non-matching quantity → 400.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":100,"reverts_id":"sm-999"}`); code != http.StatusNotFound {
-		t.Fatalf("revert unknown: %d", code)
-	}
-}
-
-func TestStock_MovementReversalRejectsNonDespachoOrMismatch(t *testing.T) {
-	store := &stubStore{}
-	srv := &Server{Store: store}
-	post := func(body string) int {
-		req := withClaims(httptest.NewRequest(http.MethodPost, "/api/stock/movements", strings.NewReader(body)), "a1", string(domain.RoleAdmin))
-		req.Header.Set("Content-Type", "application/json")
-		rr := httptest.NewRecorder()
-		srv.HandleStockMovementCreate(rr, req)
-		return rr.Code
-	}
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"entrada","quantity":5}`); code != http.StatusCreated {
-		t.Fatalf("entrada h1 %d", code)
-	}
-	if code := post(`{"kind":"herrajes","material_id":"h2","type":"entrada","quantity":5}`); code != http.StatusCreated {
-		t.Fatalf("entrada h2 %d", code)
-	}
-	// Reverting an entrada (not a despacho) → 400.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":5,"reverts_id":"sm-1"}`); code != http.StatusBadRequest {
-		t.Fatalf("revert non-despacho: %d", code)
-	}
-	// Reverting with type entrada when reverts_id is set → 400.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"entrada","quantity":5,"reverts_id":"sm-1"}`); code != http.StatusBadRequest {
-		t.Fatalf("revert with type entrada: %d", code)
-	}
-	// Reverting a despacho of a different material → 400.
-	if code := post(`{"kind":"herrajes","material_id":"h1","type":"despacho","quantity":2,"reverts_id":"sm-2"}`); code != http.StatusBadRequest {
-		t.Fatalf("revert mismatched material: %d", code)
+	if rr.Code != http.StatusBadRequest || len(store.stockMovements) != 0 {
+		t.Fatalf("status %d, movements %+v", rr.Code, store.stockMovements)
 	}
 }
 

@@ -24,6 +24,7 @@ import type {
   ModuleUnitStatus,
   InstallationJob,
   ClientCloseout,
+  PickingMaterial,
   ProjectPickingState,
   MaterialStock,
   StockMaterialKind,
@@ -63,6 +64,7 @@ import type {
   InstallationView,
   InstallationCloseoutCheck,
   MaterialPlanningView,
+  PickingCommandResult,
   QualityView,
   JobCostingView,
   SiteSurveyView,
@@ -3015,20 +3017,41 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       .filter((p): p is ProjectPickingState => Boolean(p.projectId));
   }
 
-  async setProjectPickingState(state: ProjectPickingState): Promise<void> {
-    const res = await this.fetch(`${this.baseUrl}/picking`, {
-      method: 'PUT',
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        project_id: state.projectId,
-        material: state.material,
-        status: state.status,
-      }),
+  async dispatchPicking(command: {
+    projectId: string;
+    material: PickingMaterial;
+    lines: readonly { materialId: string; quantity: number }[];
+  }): Promise<PickingCommandResult> {
+    return this.pickingCommand('dispatch', {
+      project_id: command.projectId,
+      material: command.material,
+      lines: command.lines.map((l) => ({ material_id: l.materialId, quantity: l.quantity })),
     });
+  }
+
+  async revertPicking(command: {
+    projectId: string;
+    material: PickingMaterial;
+  }): Promise<PickingCommandResult> {
+    return this.pickingCommand('revert', { project_id: command.projectId, material: command.material });
+  }
+
+  private async pickingCommand(action: 'dispatch' | 'revert', body: unknown): Promise<PickingCommandResult> {
+    const res = await this.fetch(`${this.baseUrl}/picking/${action}`, {
+      method: 'POST',
+      headers: { ...this.getHeaders(), 'Idempotency-Key': newIdempotencyKey() },
+      body: JSON.stringify(body),
+    });
+    const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Failed to set picking state: ${res.status} ${text}`);
+      // The operator reads this one: show the server's reason, not the JSON.
+      throw new Error(typeof raw.message === 'string' && raw.message ? raw.message : 'No se pudo completar el despacho');
     }
+    return {
+      picking: pickingStateFromApi((raw.picking ?? {}) as Record<string, unknown>),
+      untrackedMaterialIds: Array.isArray(raw.untracked_material_ids) ? raw.untracked_material_ids.map(String) : [],
+      planning: materialPlanningFromApi(raw.planning),
+    };
   }
 
   // --- Compras / Almacén stock (Fase 3b) ---
@@ -3079,7 +3102,6 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     quantity: number;
     projectId?: string;
     note?: string;
-    revertsId?: string;
     idempotencyKey?: string;
   }): Promise<StockMovement> {
     const res = await this.fetch(`${this.baseUrl}/stock/movements`, {
@@ -3092,7 +3114,6 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
         quantity: payload.quantity,
         project_id: payload.projectId ?? '',
         note: payload.note ?? '',
-        reverts_id: payload.revertsId ?? '',
       }),
     });
     if (!res.ok) {
@@ -3440,24 +3461,6 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     if (!res.ok) {
       const text = await res.text().catch(() => '');
       throw new Error(`Failed to reserve materials: ${res.status} ${text}`);
-    }
-    return this.parseMaterialPlanningView((await res.json()) as Record<string, unknown>);
-  }
-
-  async consumeMaterials(
-    projectId: string,
-    lines: readonly { kind: StockMaterialKind; materialId: string; quantity: number }[],
-  ): Promise<MaterialPlanningView> {
-    const res = await this.fetch(`${this.baseUrl}/projects/${projectId}/materials/consume`, {
-      method: 'POST',
-      headers: this.getHeaders(),
-      body: JSON.stringify({
-        lines: lines.map((l) => ({ kind: l.kind, material_id: l.materialId, quantity: l.quantity })),
-      }),
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Failed to consume materials: ${res.status} ${text}`);
     }
     return this.parseMaterialPlanningView((await res.json()) as Record<string, unknown>);
   }

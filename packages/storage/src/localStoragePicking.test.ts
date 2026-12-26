@@ -30,65 +30,57 @@ describe('LocalStorageWorkspaceRepository — picking (Fase 3)', () => {
     expect(await repo.listPickingStates()).toEqual([]);
   });
 
-  it('persists despachado and stamps markedAt in guest mode', async () => {
+  const seeded = async (stock: Record<string, number>): Promise<LocalStorageWorkspaceRepository> => {
     const repo = new LocalStorageWorkspaceRepository();
-    await repo.setProjectPickingState({
-      projectId: 'p1',
-      material: 'herrajes',
-      status: 'despachado',
-    });
+    for (const [materialId, quantity] of Object.entries(stock)) {
+      await repo.recordStockMovement({ kind: 'herrajes', materialId, type: 'entrada', quantity });
+    }
+    return repo;
+  };
+  const balances = async (repo: LocalStorageWorkspaceRepository): Promise<Record<string, number>> =>
+    Object.fromEntries((await repo.getStock()).map((r) => [r.materialId, r.quantity]));
+  const list = { projectId: 'p1', material: 'herrajes' } as const;
 
-    const states = await repo.listPickingStates();
-    expect(states).toHaveLength(1);
-    expect(states[0]?.projectId).toBe('p1');
-    expect(states[0]?.material).toBe('herrajes');
-    expect(states[0]?.status).toBe('despachado');
-    expect(states[0]?.markedAt).toBeTruthy();
+  it('a dispatch debits the list, reports untracked lines and survives a reload', async () => {
+    const repo = await seeded({ a: 10, b: 0.3 });
+    const out = await repo.dispatchPicking({
+      ...list,
+      lines: [
+        { materialId: 'a', quantity: 4 },
+        { materialId: 'b', quantity: 0.1 },
+        { materialId: 'b', quantity: 0.2 },
+        { materialId: 'x', quantity: 1 },
+      ],
+    });
+    expect(out.untrackedMaterialIds).toEqual(['x']);
+    const reloaded = new LocalStorageWorkspaceRepository();
+    expect(await balances(reloaded)).toEqual({ a: 6, b: 0 });
+    expect(await reloaded.listPickingStates()).toEqual([
+      { ...list, status: 'despachado', markedAt: expect.any(String) },
+    ]);
+    await expect(reloaded.dispatchPicking({ ...list, lines: [] })).rejects.toThrow(/ya está despachada/);
   });
 
-  it('survives across repository instances (same localStorage)', async () => {
-    const first = new LocalStorageWorkspaceRepository();
-    await first.setProjectPickingState({
-      projectId: 'p1',
-      material: 'tableros',
-      status: 'despachado',
-    });
-
-    const second = new LocalStorageWorkspaceRepository();
-    const states = await second.listPickingStates();
-    expect(states).toHaveLength(1);
-    expect(states[0]?.projectId).toBe('p1');
-    expect(states[0]?.material).toBe('tableros');
-    expect(states[0]?.status).toBe('despachado');
+  it('one short line leaves stock, ledger and list untouched', async () => {
+    const repo = await seeded({ a: 10, b: 1 });
+    const ledger = await repo.listStockMovements();
+    await expect(
+      repo.dispatchPicking({ ...list, lines: [{ materialId: 'a', quantity: 4 }, { materialId: 'b', quantity: 2 }] }),
+    ).rejects.toThrow(/stock insuficiente/);
+    expect(await balances(repo)).toEqual({ a: 10, b: 1 });
+    expect(await repo.listStockMovements()).toEqual(ledger);
+    expect(await repo.listPickingStates()).toEqual([]);
   });
 
-  it('upserts by project × material key (no duplicates)', async () => {
-    const repo = new LocalStorageWorkspaceRepository();
-    await repo.setProjectPickingState({
-      projectId: 'p1',
-      material: 'herrajes',
-      status: 'despachado',
-    });
-    await repo.setProjectPickingState({
-      projectId: 'p1',
-      material: 'herrajes',
-      status: 'pendiente',
-    });
-    await repo.setProjectPickingState({
-      projectId: 'p1',
-      material: 'cintillas',
-      status: 'despachado',
-    });
-
-    const states = await repo.listPickingStates();
-    expect(states).toHaveLength(2);
-    const herrajes = states.find((s) => s.material === 'herrajes');
-    expect(herrajes?.status).toBe('pendiente');
-    // pendiente clears the despacho stamp (server parity)
-    expect(herrajes?.markedAt).toBeUndefined();
-    expect(herrajes?.markedBy).toBeUndefined();
-    const cintillas = states.find((s) => s.material === 'cintillas');
-    expect(cintillas?.status).toBe('despachado');
-    expect(cintillas?.markedAt).toBeTruthy();
+  it('a revert credits each movement once and clears the stamp', async () => {
+    const repo = await seeded({ a: 10 });
+    await expect(repo.revertPicking(list)).rejects.toThrow(/no está despachada/);
+    await repo.dispatchPicking({ ...list, lines: [{ materialId: 'a', quantity: 4 }] });
+    const [dispatched] = await repo.listStockMovements({ projectId: 'p1' });
+    await repo.revertPicking(list);
+    expect((await repo.listStockMovements({ projectId: 'p1' }))[0]).toMatchObject({ delta: 4, revertsId: dispatched?.id });
+    expect(await balances(repo)).toEqual({ a: 10 });
+    expect(await repo.listPickingStates()).toEqual([{ ...list, status: 'pendiente' }]);
+    await expect(repo.revertPicking(list)).rejects.toThrow(/no está despachada/);
   });
 });

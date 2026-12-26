@@ -9,12 +9,13 @@ package api
  */
 
 import (
+	"context"
 	"errors"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
@@ -104,7 +105,6 @@ type stockMovementRequest struct {
 	Quantity   float64 `json:"quantity"`
 	ProjectID  string  `json:"project_id"`
 	Note       string  `json:"note"`
-	RevertsID  string  `json:"reverts_id"`
 }
 
 // HandleStockMovementCreate handles POST /api/stock/movements — appends a
@@ -133,8 +133,10 @@ func (s *Server) HandleStockMovementCreate(w http.ResponseWriter, r *http.Reques
 		respondWithError(w, http.StatusBadRequest, "falta material_id")
 		return
 	}
-	if !domain.ValidStockMovementType(body.Type) {
-		respondWithError(w, http.StatusBadRequest, "tipo inválido (entrada | salida | ajuste | despacho)")
+	// #680: a despacho only leaves through POST /api/picking/dispatch, which
+	// moves the stock, the list and the reservations together.
+	if !domain.ValidStockMovementType(body.Type) || body.Type == string(domain.StockMovementDespacho) {
+		respondWithError(w, http.StatusBadRequest, "tipo inválido (entrada | salida | ajuste); el despacho se registra desde la lista de la obra")
 		return
 	}
 	delta, err := domain.StockDeltaForType(domain.StockMovementType(body.Type), body.Quantity)
@@ -151,45 +153,6 @@ func (s *Server) HandleStockMovementCreate(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	// Reversión (desmarcar un despacho): un movimiento `despacho` con
-	// reverts_id ACREDITA de vuelta el saldo (delta positivo), enlazado al
-	// movimiento original para auditoría. Solo se revierten despachos del
-	// mismo material y con el monto exacto del original.
-	reverting := false
-	revertsID := strings.TrimSpace(body.RevertsID)
-	if revertsID != "" {
-		if body.Type != string(domain.StockMovementDespacho) {
-			respondWithError(w, http.StatusBadRequest, "solo un movimiento de tipo despacho puede tener reverts_id")
-			return
-		}
-		original, mErr := s.Store.GetStockMovementByID(r.Context(), revertsID)
-		if mErr != nil || original == nil {
-			respondWithError(w, http.StatusNotFound, "movimiento a revertir no encontrado")
-			return
-		}
-		if original.Type != domain.StockMovementDespacho {
-			respondWithError(w, http.StatusBadRequest, "solo se puede revertir un despacho")
-			return
-		}
-		if original.Kind != domain.StockMaterialKind(kind) || original.MaterialID != materialID {
-			respondWithError(w, http.StatusBadRequest, "el movimiento a revertir no corresponde a este material")
-			return
-		}
-		if math.Abs(body.Quantity)-math.Abs(original.Delta) > 1e-6 || math.Abs(original.Delta)-math.Abs(body.Quantity) > 1e-6 {
-			respondWithError(w, http.StatusBadRequest, "el monto de la reversión debe ser exactamente igual al despacho original")
-			return
-		}
-		alreadyReverted, rErr := s.Store.GetStockMovementByRevertsID(r.Context(), revertsID)
-		if rErr == nil && alreadyReverted != nil {
-			respondWithError(w, http.StatusConflict, "este despacho ya fue revertido")
-			return
-		}
-		reverting = true
-	}
-	if reverting {
-		delta = -delta // despacho debitó (−qty) → reversión acredita (+qty)
-	}
-
 	mov := domain.StockMovement{
 		Kind:       domain.StockMaterialKind(kind),
 		MaterialID: materialID,
@@ -203,20 +166,8 @@ func (s *Server) HandleStockMovementCreate(w http.ResponseWriter, r *http.Reques
 	if note != "" {
 		mov.Note = &note
 	}
-	if revertsID != "" {
-		mov.RevertsID = &revertsID
-	}
 	// Who/when stamped by the server (floor-event audit parity).
-	if uid := actorID(claims); uid != "" {
-		mov.ByUserID = &uid
-	}
-	name := claims.Email
-	if user, uErr := s.Store.GetUserByID(r.Context(), actorID(claims)); uErr == nil && user != nil && user.Name != "" {
-		name = user.Name
-	}
-	if name != "" {
-		mov.ByName = &name
-	}
+	mov.ByUserID, mov.ByName = s.stockActor(r.Context(), claims)
 
 	saved, err := s.Store.RecordStockMovement(r.Context(), mov)
 	if err != nil {
@@ -228,14 +179,26 @@ func (s *Server) HandleStockMovementCreate(w http.ResponseWriter, r *http.Reques
 			respondWithError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		if isDuplicateKey(err) {
-			respondWithError(w, http.StatusConflict, "este despacho ya fue revertido")
-			return
-		}
 		respondWithError(w, http.StatusInternalServerError, "no se pudo registrar el movimiento")
 		return
 	}
 	respondWithJSON(w, http.StatusCreated, saved)
+}
+
+// stockActor resolves who signs a warehouse command: the JWT user and their
+// display name (the email when the profile has none).
+func (s *Server) stockActor(ctx context.Context, claims *auth.Claims) (userID, name *string) {
+	if uid := actorID(claims); uid != "" {
+		userID = &uid
+	}
+	display := claims.Email
+	if user, err := s.Store.GetUserByID(ctx, actorID(claims)); err == nil && user != nil && user.Name != "" {
+		display = user.Name
+	}
+	if display != "" {
+		name = &display
+	}
+	return userID, name
 }
 
 // HandleStockMovementsList handles GET /api/stock/movements — the ledger,

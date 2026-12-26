@@ -11,6 +11,8 @@ import type {
   ItemFloorStatus,
   FloorStatusEvent,
   LoadingProgress,
+  PickingMaterial,
+  PickingStatus,
   ProjectPickingState,
   MaterialStock,
   StockMaterialKind,
@@ -28,11 +30,12 @@ import {
   calculateLoadingProgress,
   nextItemFloorStatus,
   normalizeItemFloorStatus,
+  activeDespachosFor,
   pickingKey,
   poCanReceive,
   stockMovementDelta,
 } from '@granete/domain';
-import type { WorkspaceRepository } from './workspaceRepository';
+import type { PickingCommandResult, WorkspaceRepository } from './workspaceRepository';
 import { createSeedWorkspace } from './seed';
 import { migrateWorkspace } from './migrateWorkspace';
 
@@ -45,6 +48,17 @@ const STOCK_MOVEMENTS_LOCAL_STORAGE_KEY = 'granete_guest_stock_movements';
 const SUPPLIERS_LOCAL_STORAGE_KEY = 'granete_guest_suppliers';
 const PURCHASE_ORDERS_LOCAL_STORAGE_KEY = 'granete_guest_purchase_orders';
 const PO_COUNTER_LOCAL_STORAGE_KEY = 'granete_guest_po_counter';
+
+function newMovementId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `sm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Keeps float residue (0.3 − 0.1 − 0.2) out of the local balances. */
+function roundStock(quantity: number): number {
+  return Math.round(quantity * 1e6) / 1e6;
+}
 
 export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
   private getWorkspace(): Workspace {
@@ -358,22 +372,94 @@ export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
     return this.getPicking();
   }
 
-  async setProjectPickingState(state: ProjectPickingState): Promise<void> {
-    // Guest mode has no authenticated actor; stamp the client time on
-    // despacho, clear the stamp when back to pendiente (server parity).
-    const stamped: ProjectPickingState =
-      state.status === 'despachado'
-        ? {
-            ...state,
-            markedAt: state.markedAt ?? new Date().toISOString(),
-          }
-        : { ...state, markedAt: undefined, markedBy: undefined };
-    const key = pickingKey(state.projectId, state.material);
-    const next = this.getPicking().filter(
-      (p) => pickingKey(p.projectId, p.material) !== key,
-    );
-    next.push(stamped);
-    this.savePicking(next);
+  /** #680 local parity: everything is computed first, then written together. */
+  async dispatchPicking(command: {
+    projectId: string;
+    material: PickingMaterial;
+    lines: readonly { materialId: string; quantity: number }[];
+  }): Promise<PickingCommandResult> {
+    const { projectId, material } = command;
+    if (this.pickingStatus(projectId, material) === 'despachado') {
+      throw new Error('esta lista ya está despachada');
+    }
+    const required = new Map<string, number>();
+    for (const line of command.lines) {
+      if (!(line.quantity > 0)) throw new Error('la cantidad debe ser mayor a cero');
+      required.set(line.materialId, (required.get(line.materialId) ?? 0) + line.quantity);
+    }
+    const already = new Map<string, number>();
+    for (const m of activeDespachosFor(projectId, material, this.getStockMovements())) {
+      already.set(m.materialId, (already.get(m.materialId) ?? 0) - m.delta);
+    }
+    const tracked = new Set(this.getStockRows().filter((r) => r.kind === material).map((r) => r.materialId));
+    const untrackedMaterialIds: string[] = [];
+    const deltas: { materialId: string; delta: number }[] = [];
+    for (const [materialId, quantity] of required) {
+      if (!tracked.has(materialId)) {
+        untrackedMaterialIds.push(materialId);
+        continue;
+      }
+      // What an interrupted dispatch already debited does not leave twice.
+      const debit = roundStock(quantity - (already.get(materialId) ?? 0));
+      if (debit > 0) deltas.push({ materialId, delta: -debit });
+    }
+    return {
+      picking: this.commitPicking(projectId, material, 'despachado', deltas),
+      untrackedMaterialIds,
+    };
+  }
+
+  async revertPicking(command: {
+    projectId: string;
+    material: PickingMaterial;
+  }): Promise<PickingCommandResult> {
+    const { projectId, material } = command;
+    if (this.pickingStatus(projectId, material) !== 'despachado') {
+      throw new Error('esta lista no está despachada');
+    }
+    const credits = activeDespachosFor(projectId, material, this.getStockMovements()).map((m) => ({
+      materialId: m.materialId,
+      delta: -m.delta,
+      revertsId: m.id,
+    }));
+    return {
+      picking: this.commitPicking(projectId, material, 'pendiente', credits),
+      untrackedMaterialIds: [],
+    };
+  }
+
+  private pickingStatus(projectId: string, material: PickingMaterial): PickingStatus {
+    const key = pickingKey(projectId, material);
+    return this.getPicking().find((p) => pickingKey(p.projectId, p.material) === key)?.status ?? 'pendiente';
+  }
+
+  private commitPicking(
+    projectId: string,
+    material: PickingMaterial,
+    status: PickingStatus,
+    deltas: readonly { materialId: string; delta: number; revertsId?: string }[],
+  ): ProjectPickingState {
+    const now = new Date().toISOString();
+    let rows = this.getStockRows();
+    const movements: StockMovement[] = [];
+    for (const { materialId, delta, revertsId } of deltas) {
+      const current = rows.find((r) => r.kind === material && r.materialId === materialId);
+      if (!current) throw new Error('material sin stock cargado — recibí una entrada primero');
+      const balance = roundStock(current.quantity + delta);
+      if (balance < 0) throw new Error(`stock insuficiente: faltan ${Math.abs(balance).toFixed(2)}`);
+      rows = rows.map((r) => (r === current ? { ...r, quantity: balance, updatedAt: now } : r));
+      movements.unshift({
+        id: newMovementId(), kind: material, materialId, type: 'despacho', delta, balanceAfter: balance,
+        projectId, revertsId, byUserId: 'guest', at: now,
+      });
+    }
+    // Guest mode has no authenticated actor; only the time is stamped.
+    const picking: ProjectPickingState = { projectId, material, status, ...(status === 'despachado' ? { markedAt: now } : {}) };
+    const key = pickingKey(projectId, material);
+    this.saveStockRows(rows);
+    this.saveStockMovements([...movements, ...this.getStockMovements()]);
+    this.savePicking([...this.getPicking().filter((p) => pickingKey(p.projectId, p.material) !== key), picking]);
+    return picking;
   }
 
   // --- Compras / Almacén stock (Fase 3b) ---
@@ -471,42 +557,15 @@ export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
     quantity: number;
     projectId?: string;
     note?: string;
-    revertsId?: string;
   }): Promise<StockMovement> {
     const rows = this.getStockRows();
     const current = rows.find(
       (r) => r.kind === payload.kind && r.materialId === payload.materialId,
     );
-    const moves = this.getStockMovements();
-
-    // Despacho con reverts_id → reversión: acredita (paridad con el server).
-    let reverting = false;
-    if (payload.revertsId) {
-      if (payload.type !== 'despacho') {
-        throw new Error('solo un movimiento de tipo despacho puede tener reverts_id');
-      }
-      const original = moves.find((m) => m.id === payload.revertsId);
-      if (!original) {
-        throw new Error('movimiento a revertir no encontrado');
-      }
-      if (original.type !== 'despacho') {
-        throw new Error('solo se puede revertir un despacho');
-      }
-      if (original.kind !== payload.kind || original.materialId !== payload.materialId) {
-        throw new Error('el movimiento a revertir no corresponde a este material');
-      }
-      if (Math.abs(payload.quantity) - Math.abs(original.delta) > 1e-6 || Math.abs(original.delta) - Math.abs(payload.quantity) > 1e-6) {
-        throw new Error('el monto de la reversión debe ser exactamente igual al despacho original');
-      }
-      const alreadyReverted = moves.some((m) => m.revertsId === payload.revertsId);
-      if (alreadyReverted) {
-        throw new Error('este despacho ya fue revertido');
-      }
-      reverting = true;
+    if (payload.type === 'despacho') {
+      throw new Error('el despacho se registra desde la lista de la obra');
     }
-
-    let delta = stockMovementDelta(payload.type, payload.quantity);
-    if (reverting) delta = -delta;
+    const delta = stockMovementDelta(payload.type, payload.quantity);
 
     const balance =
       (current?.quantity ?? 0) + delta;
@@ -519,10 +578,7 @@ export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
 
     const now = new Date().toISOString();
     const movement: StockMovement = {
-      id:
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : `sm-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      id: newMovementId(),
       kind: payload.kind,
       materialId: payload.materialId,
       type: payload.type,
@@ -530,7 +586,6 @@ export class LocalStorageWorkspaceRepository implements WorkspaceRepository {
       balanceAfter: balance,
       projectId: payload.projectId,
       note: payload.note,
-      revertsId: payload.revertsId,
       byUserId: 'guest',
       at: now,
     };

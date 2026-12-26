@@ -19,14 +19,13 @@ type OperationsStore interface {
 
 	// Compras/Almacén picking (Fase 3): project × material despacho state.
 	ListAllPicking(ctx context.Context) ([]domain.ProjectPicking, error)
-	UpsertProjectPicking(ctx context.Context, pick domain.ProjectPicking) error
+	DispatchPicking(ctx context.Context, cmd domain.PickingDispatchCommand) (*domain.PickingCommandResult, error)
+	RevertPicking(ctx context.Context, cmd domain.PickingRevertCommand) (*domain.PickingCommandResult, error)
 
 	// Compras/Almacén stock (Fase 3b): live balances + immutable movement ledger.
 	ListStock(ctx context.Context) ([]domain.MaterialStock, error)
 	UpsertStockMin(ctx context.Context, kind domain.StockMaterialKind, materialID string, minStock float64) (domain.MaterialStock, error)
 	RecordStockMovement(ctx context.Context, mov domain.StockMovement) (domain.StockMovement, error)
-	GetStockMovementByID(ctx context.Context, id string) (*domain.StockMovement, error)
-	GetStockMovementByRevertsID(ctx context.Context, revertsID string) (*domain.StockMovement, error)
 	ListStockMovements(ctx context.Context, kind domain.StockMaterialKind, materialID string, projectID string, limit int) ([]domain.StockMovement, error)
 
 	// Compras/Almacén suppliers + purchase orders (Fase 3c).

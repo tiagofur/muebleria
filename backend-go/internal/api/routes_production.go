@@ -75,7 +75,6 @@ func registerManufacturingRoutes(server *Server, mux *http.ServeMux, authMW func
 	mux.Handle("GET /api/projects/{id}/materials", authMW(mfgOnly(http.HandlerFunc(server.HandleProjectMaterials))))
 	mux.Handle("POST /api/projects/{id}/materials/derive", authMW(mfgOnly(http.HandlerFunc(server.HandleMaterialsDerive))))
 	mux.Handle("POST /api/projects/{id}/materials/reserve", authMW(mfgOnly(http.HandlerFunc(server.HandleMaterialsReserve))))
-	mux.Handle("POST /api/projects/{id}/materials/consume", authMW(mfgOnly(http.HandlerFunc(server.HandleMaterialsConsume))))
 	mux.Handle("POST /api/projects/{id}/materials/release", authMW(mfgOnly(http.HandlerFunc(server.HandleMaterialsRelease))))
 
 	// Quality & rework (OC-060..OC-062, #302): issues, rework actions with

@@ -92,7 +92,7 @@ definiciones/reglas versionadas + intención + materiales + unidad física
 | Escena | Completar proyección existente con pertenencias/diagnósticos. Separar oculto por usuario, suprimido por regla, asset ausente y no participante industrial. |
 | Presentación | Pose abierta es transitoria; no cambia fingerprint/BOM/revisión. Actores fijos y móviles distintos (#529). No certifica recorrido mecánico. |
 | Exportación | Rotación/espejo/caras conservan operaciones; si no, bloquear o declarar salida incompleta. Un archivo válido sintácticamente no demuestra cobertura. |
-| Stock | Picking y movimiento requieren comando backend transaccional/idempotente; compensación local no cubre un commit posterior fallido. |
+| Stock | El despacho de una lista de picking y su reversión son un comando backend transaccional/idempotente (`POST /api/picking/dispatch` y `/revert`, #680): saldo, estado de la lista y reservas de la obra se confirman juntos. La ruta genérica de movimientos no acepta despachos; ningún cliente compensa a mano. |
 | Evidencia | Fingerprint identifica bytes/contexto, no valida físicamente una receta. Máquina/controlador/software/herramientas/perfil/adaptador exactos + readback/operador. |
 
 La coexistencia TS/Go exige inventario de consumidores y fixtures de paridad; no crear

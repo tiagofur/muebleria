@@ -1193,6 +1193,15 @@ Con la cotización **aceptada**:
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
 
+**Despachar material desde Almacén.** En Almacén, **Marcar despachado** entrega
+la lista completa de la obra (herrajes, tableros o cintillas): descuenta el
+stock, consume lo reservado para esa obra y marca la lista, todo junto. Si falta
+stock de un solo material no sale nada: la lista sigue **Pendiente** y se muestra
+cuánto falta. Los materiales «sin registro» se entregan sin descontar saldo.
+**Desmarcar** devuelve al stock exactamente lo que salió; lo reservado queda
+como consumido. Si otra persona ya despachó la lista, la pantalla te avisa y se
+actualiza.
+
 ### 9.1 Medir en obra los muros de SketchUp
 
 Cuando el diseño publicado trae muros dibujados en SketchUp, podés anotar

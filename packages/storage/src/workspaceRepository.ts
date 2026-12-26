@@ -17,6 +17,7 @@ import type {
   ItemFloorStatus,
   FloorStatusEvent,
   LoadingProgress,
+  PickingMaterial,
   ProjectPickingState,
   MaterialStock,
   StockMaterialKind,
@@ -94,6 +95,15 @@ export interface MaterialPlanningView {
   readonly releaseReady: boolean;
   readonly released: boolean;
   readonly eventsAppended?: number;
+}
+
+/** Committed outcome of a picking dispatch or its reversal (#680). */
+export interface PickingCommandResult {
+  readonly picking: ProjectPickingState;
+  /** Lines without a stock row: dispatched, but there was no balance to debit. */
+  readonly untrackedMaterialIds: readonly string[];
+  /** Present when the dispatch consumed reservations on the server. */
+  readonly planning?: MaterialPlanning;
 }
 
 /** Error thrown when the OC-054 release gates block the materials release. */
@@ -585,16 +595,6 @@ export interface WorkspaceRepository {
   ): Promise<MaterialPlanningView>;
 
   /**
-   * A picking despacho consumes the project's active reservations (oldest
-   * first, partial splits). Reservation records are history: an unmark
-   * reverts stock but never revokes consumption (R2 F138).
-   */
-  consumeMaterials?(
-    projectId: string,
-    lines: readonly { kind: StockMaterialKind; materialId: string; quantity: number }[],
-  ): Promise<MaterialPlanningView>;
-
-  /**
    * Evidence-backed materials release (OC-054). Failing gates require an
    * override reason; throws MaterialsReleaseGateError (with the checks) on 409.
    */
@@ -864,10 +864,26 @@ export interface WorkspaceRepository {
    */
   listPickingStates?(): Promise<readonly ProjectPickingState[]>;
   /**
-   * Upsert one project × material picking state. Server/local adapter stamp
-   * markedAt/markedBy (who/when) on despacho; status pendiente clears them.
+   * Dispatch one project × material list as ONE operation (#680): debits the
+   * stock of every tracked line, consumes the project's reservations and marks
+   * the list despachado — all of it or none. Send every line of the list; the
+   * adapter decides which materials are tracked. Rejects when a balance would
+   * go negative or the list is already dispatched.
    */
-  setProjectPickingState?(state: ProjectPickingState): Promise<void>;
+  dispatchPicking?(command: {
+    projectId: string;
+    material: PickingMaterial;
+    lines: readonly { materialId: string; quantity: number }[];
+  }): Promise<PickingCommandResult>;
+  /**
+   * Undo a dispatch as ONE operation (#680): credits back the exact movements
+   * it recorded and returns the list to pendiente. Consumed reservations are
+   * history and stay consumed.
+   */
+  revertPicking?(command: {
+    projectId: string;
+    material: PickingMaterial;
+  }): Promise<PickingCommandResult>;
 
   // --- Compras / Almacén stock (Fase 3b) ---
 
@@ -884,8 +900,8 @@ export interface WorkspaceRepository {
   }): Promise<MaterialStock>;
   /**
    * Append a ledger movement and update the balance atomically. `quantity` is
-   * positive for entrada/salida/despacho (sign decided by type); `ajuste` is
-   * signed by the caller. A despacho with `revertsId` credits back (reversión).
+   * positive for entrada/salida (sign decided by type); `ajuste` is signed by
+   * the caller. A despacho is refused: it only leaves through dispatchPicking.
    * Rejects when the balance would go negative or the material is untracked.
    */
   recordStockMovement?(payload: {
@@ -895,7 +911,6 @@ export interface WorkspaceRepository {
     quantity: number;
     projectId?: string;
     note?: string;
-    revertsId?: string;
     /** #1834 M15: the same key replays the movement instead of doubling it. */
     idempotencyKey?: string;
   }): Promise<StockMovement>;

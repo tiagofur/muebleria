@@ -1094,7 +1094,7 @@ export function AppContent({
     warehouseProjects,
     fabricMetricsByProject,
     moduleLabelForFabric,
-    stockDebitLinesFor,
+    pickingLinesFor,
     requirementLinesFor,
   } = usePurchasingDerivations({
     catalog,
@@ -1108,55 +1108,33 @@ export function AppContent({
   });
 
   /**
-   * R2 (F138): a picking despacho hands material to the project — its active
-   * reservations are consumed (oldest first). API mode hits the dedicated
-   * endpoint and applies the server planning; the local workspace runs the
-   * pure action. An unmark reverts stock but never revokes consumption (the
-   * reservation record is history).
+   * F119/#680: the store runs the dispatch as one operation; the lines derive
+   * from live projects/catalog so they're computed here. The server already
+   * consumed the project's reservations in that transaction and returns the
+   * planning; the local workspace keeps projects in the store, so it runs the
+   * same pure action. A revert never revokes consumption (R2 F138).
    */
-  const consumeOnDespachado = useCallback(
-    (projectId: string, lines: readonly { kind: string; materialId: string; quantity: number }[]) => {
-      if (lines.length === 0) return;
-      const project = projectActions.projects.find((p) => p.id === projectId);
-      if (!project?.materialPlanning) return;
-      const typedLines = lines as Array<{ kind: 'herrajes' | 'tableros' | 'cintillas'; materialId: string; quantity: number }>;
-      const repo = getRepository();
-      if (repo.consumeMaterials) {
-        void repo
-          .consumeMaterials(projectId, typedLines)
-          .then((view) => {
-            projectActions.applyMaterialPlanningProject(projectId, {
-              ...project,
-              materialPlanning: view.planning ?? project.materialPlanning,
-            });
-          })
-          .catch(() => {
-            // El despacho de stock ya quedó; el consumo se reintenta en el
-            // próximo despacho (oldest-first) — no bloquea al operador.
-          });
-        return;
-      }
-      const next = consumePlannedMaterials(project.materialPlanning, typedLines);
-      if (next && next !== project.materialPlanning) {
-        projectActions.applyMaterialPlanningProject(projectId, { ...project, materialPlanning: next });
-      }
-    },
-    [getRepository, projectActions],
-  );
-
   const handleTogglePick = useCallback(
     (input: {
       projectId: string;
       material: PickingMaterial;
       status: PickingStatus;
     }) => {
-      // F119: persistence + ledger revert live in purchasingStore; the debit
-      // lines derive from live projects/catalog so they're computed here.
-      getPurchasingStoreState().togglePick(input, stockDebitLinesFor, {
-        onDespachado: consumeOnDespachado,
+      void getPurchasingStoreState().togglePick(input, pickingLinesFor, {
+        onDespachado: (projectId, debited, result) => {
+          const store = getProjectStoreState();
+          const project = store.projects.find((p) => p.id === projectId);
+          if (!project?.materialPlanning) return;
+          const materialPlanning = session === 'auth'
+            ? result.planning
+            : consumePlannedMaterials(project.materialPlanning, debited.map((line) => ({ kind: input.material, ...line })));
+          if (materialPlanning && materialPlanning !== project.materialPlanning) {
+            store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning });
+          }
+        },
       });
     },
-    [stockDebitLinesFor, consumeOnDespachado],
+    [pickingLinesFor, session],
   );
   // F120: quote/dashboard derivations live in useQuoteDerivations.
   // #989: governed demand + demand-priced card estimates, server-derived at

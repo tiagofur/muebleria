@@ -55,42 +55,6 @@ func (s *PostgresStore) UpsertStockMin(ctx context.Context, kind domain.StockMat
 	return st, err
 }
 
-// GetStockMovementByID loads one ledger row (used to validate reversions).
-func (s *PostgresStore) GetStockMovementByID(ctx context.Context, id string) (*domain.StockMovement, error) {
-	row := s.db(ctx).QueryRow(ctx, `
-		SELECT id, kind, material_id, type, delta, balance_after,
-		       project_id, note, reverts_id, by_user_id, by_name, at
-		FROM stock_movements WHERE id = $1 AND organization_id = $2
-	`, id, OrgFromCtx(ctx))
-	var m domain.StockMovement
-	if err := row.Scan(&m.ID, &m.Kind, &m.MaterialID, &m.Type, &m.Delta, &m.BalanceAfter,
-		&m.ProjectID, &m.Note, &m.RevertsID, &m.ByUserID, &m.ByName, &m.At); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &m, nil
-}
-
-// GetStockMovementByRevertsID loads a ledger row that reverts the given movement id.
-func (s *PostgresStore) GetStockMovementByRevertsID(ctx context.Context, revertsID string) (*domain.StockMovement, error) {
-	row := s.db(ctx).QueryRow(ctx, `
-		SELECT id, kind, material_id, type, delta, balance_after,
-		       project_id, note, reverts_id, by_user_id, by_name, at
-		FROM stock_movements WHERE reverts_id = $1 AND organization_id = $2
-	`, revertsID, OrgFromCtx(ctx))
-	var m domain.StockMovement
-	if err := row.Scan(&m.ID, &m.Kind, &m.MaterialID, &m.Type, &m.Delta, &m.BalanceAfter,
-		&m.ProjectID, &m.Note, &m.RevertsID, &m.ByUserID, &m.ByName, &m.At); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	return &m, nil
-}
-
 // RecordStockMovement appends a ledger row and updates the live balance in one
 // transaction. Invariants (06-stock-almacen.md §2.1):
 //   - balance_after = previous balance + delta (never trusted from cache)

@@ -95,11 +95,12 @@ func TestIsolation_Stock(t *testing.T) {
 	movA := isolationFamilyValue(t, fixture, orgA, func(txCtx context.Context) (domain.StockMovement, error) {
 		return store.RecordStockMovement(txCtx, domain.StockMovement{Kind: domain.StockKindTableros, MaterialID: isoBoardA, Type: domain.StockMovementEntrada, Delta: 2})
 	})
-	foreignMovement := isolationFamilyValue(t, fixture, orgB, func(txCtx context.Context) (*domain.StockMovement, error) {
-		return store.GetStockMovementByID(txCtx, movA.ID)
-	})
-	if foreignMovement != nil {
-		t.Fatalf("org B reading org A's movement must return nil,nil — got %+v", foreignMovement)
+	for _, m := range isolationFamilyValue(t, fixture, orgB, func(txCtx context.Context) ([]domain.StockMovement, error) {
+		return store.ListStockMovements(txCtx, domain.StockKindTableros, "", "", 100)
+	}) {
+		if m.ID == movA.ID {
+			t.Fatalf("org A's movement leaked into org B's ledger: %+v", m)
+		}
 	}
 	if err := isolationFamilyError(t, fixture, orgB, func(txCtx context.Context) error {
 		_, err := store.RecordStockMovement(txCtx, domain.StockMovement{Kind: domain.StockKindTableros, MaterialID: isoBoardA, Type: domain.StockMovementSalida, Delta: -1})

@@ -914,33 +914,57 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
     expect(states[1]?.markedAt).toBeUndefined();
   });
 
-  it('setProjectPickingState PUTs snake_case body to /api/picking', async () => {
-    const putRequests: { url: string; body: Record<string, unknown> }[] = [];
+  it('dispatchPicking and revertPicking are one keyed POST each (#680)', async () => {
+    const calls: { url: string; key: string; body: unknown }[] = [];
     vi.mocked(fetch).mockImplementation(async (input, init) => {
-      if (init?.method === 'PUT' && String(input).includes('/picking')) {
-        putRequests.push({
-          url: String(input),
-          body: JSON.parse(String(init.body)) as Record<string, unknown>,
-        });
-        return { ok: true, json: async () => ({}) } as Response;
-      }
-      return { ok: true, json: async () => [] } as Response;
+      calls.push({
+        url: String(input),
+        key: new Headers(init?.headers).get('Idempotency-Key') ?? '',
+        body: JSON.parse(String(init?.body)),
+      });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          picking: { project_id: 'p1', material: 'cintillas', status: 'despachado', marked_at: '2026-12-25T10:00:00Z', marked_by_name: 'Ana' },
+          movements: [],
+          untracked_material_ids: ['e2'],
+        }),
+      } as Response;
     });
-
     const repo = new APIWorkspaceRepository('http://localhost:8080/api');
-    await repo.setProjectPickingState({
+    const out = await repo.dispatchPicking({
       projectId: 'p1',
       material: 'cintillas',
-      status: 'despachado',
+      lines: [{ materialId: 'e1', quantity: 2.5 }, { materialId: 'e2', quantity: 1 }],
     });
+    await repo.revertPicking({ projectId: 'p1', material: 'cintillas' });
 
-    expect(putRequests).toHaveLength(1);
-    expect(putRequests[0]?.url).toBe('http://localhost:8080/api/picking');
-    expect(putRequests[0]?.body).toEqual({
-      project_id: 'p1',
-      material: 'cintillas',
-      status: 'despachado',
-    });
+    expect(calls.map((c) => [c.url, c.body])).toEqual([
+      ['http://localhost:8080/api/picking/dispatch', {
+        project_id: 'p1',
+        material: 'cintillas',
+        lines: [{ material_id: 'e1', quantity: 2.5 }, { material_id: 'e2', quantity: 1 }],
+      }],
+      ['http://localhost:8080/api/picking/revert', { project_id: 'p1', material: 'cintillas' }],
+    ]);
+    expect(calls[0]?.key).toBeTruthy();
+    expect(calls[1]?.key).toBeTruthy();
+    expect(calls[0]?.key).not.toBe(calls[1]?.key);
+    expect(out.picking).toMatchObject({ status: 'despachado', markedBy: 'Ana' });
+    expect(out.untrackedMaterialIds).toEqual(['e2']);
+    expect(out.planning).toBeUndefined();
+  });
+
+  it('a refused dispatch surfaces the server reason (#680)', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ code: 'CONFLICT', message: 'stock insuficiente: faltan 2' }),
+    } as Response);
+    const repo = new APIWorkspaceRepository('http://localhost:8080/api');
+    await expect(repo.dispatchPicking({ projectId: 'p1', material: 'herrajes', lines: [] }))
+      .rejects.toThrow(/^stock insuficiente: faltan 2$/);
   });
 
   it('getStock maps snake_case rows with derived shape', async () => {
@@ -1015,7 +1039,7 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
     expect(result.quantity).toBe(14);
   });
 
-  it('recordStockMovement POSTs despacho and maps balance_after', async () => {
+  it('recordStockMovement POSTs a salida and maps balance_after', async () => {
     const postRequests: { url: string; body: Record<string, unknown> }[] = [];
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       if (init?.method === 'POST' && String(input).includes('/stock/movements')) {
@@ -1030,7 +1054,7 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
             id: 'sm-1',
             kind: 'herrajes',
             material_id: 'h1',
-            type: 'despacho',
+            type: 'salida',
             delta: -12,
             balance_after: 26,
             project_id: 'p1',
@@ -1047,7 +1071,7 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
     const mov = await repo.recordStockMovement({
       kind: 'herrajes',
       materialId: 'h1',
-      type: 'despacho',
+      type: 'salida',
       quantity: 12,
       projectId: 'p1',
     });
@@ -1057,11 +1081,10 @@ it('saveCatalog creates a locally-new material category via POST fallback (#1149
     expect(postRequests[0]?.body).toEqual({
       kind: 'herrajes',
       material_id: 'h1',
-      type: 'despacho',
+      type: 'salida',
       quantity: 12,
       project_id: 'p1',
       note: '',
-      reverts_id: '',
     });
     expect(mov.balanceAfter).toBe(26);
     expect(mov.byName).toBe('Admin');

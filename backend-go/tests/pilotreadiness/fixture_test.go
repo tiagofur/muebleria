@@ -161,7 +161,9 @@ func (f *fixture) doWithHeaders(t *testing.T, method, path, token string, body a
 	for key, value := range extraHeaders {
 		req.Header.Set(key, value)
 	}
-	if method == http.MethodPost || (method == http.MethodPut && strings.HasPrefix(path, "/api/org/memberships/")) {
+	// Only a default: a test that names its key is testing that key.
+	if req.Header.Get("Idempotency-Key") == "" &&
+		(method == http.MethodPost || (method == http.MethodPut && strings.HasPrefix(path, "/api/org/memberships/"))) {
 		req.Header.Set("Idempotency-Key", pilotIdempotencyKey(path, token, rawBody))
 	}
 	if method == http.MethodPut && strings.HasPrefix(path, "/api/org/memberships/") {

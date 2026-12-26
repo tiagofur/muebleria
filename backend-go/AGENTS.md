@@ -37,7 +37,7 @@ catálogo duplicado a mano. Los DTOs del contrato vivo están generados en
 | Comercial (quotes) | `routes_commercial.go` | `quote*.go` (api) | `QuoteReleaseStore` | `quote*.go`, `reconciliation` | `quote_lifecycle_test.go`, `quote_requote_test.go` |
 | Releases/ingeniería | `routes_production.go` | `production_release*.go` (api) | `QuoteReleaseStore` | `production_release*.go` | `production_release_test.go`, `production_release_authority_test.go` |
 | Planta (piso/ejecución/MP/calidad/instalación/costing/survey) | `routes_production.go` (`registerManufacturingRoutes`) | `partExecutions.go`, `materialPlanning*`, `jobCosting.go`, etc. | `ProductionActivityStore`, `OperationsStore` | `part_executions*`, `material_planning*`, … | `partExecutions_test.go`, `materialPlanningQuality_test.go`, `jobCosting_test.go` |
-| Compras/almacén/CRM | `routes_operations.go` | `photos.go`, `photo_upload.go`, `internal_messages*`, `warranties*`, `purchaseOrders*`, `stock*`; puerta rol + obra + cartera en `project_access.go` (#1831) | `OperationsStore`, `ProjectWorkflowStore` | archivos homónimos; migración 000204 (`media_file`) | `purchaseOrders_test.go`, `stock_test.go`, `warranties_test.go`, `after_sales_access_test.go`, `storage/photo_media_ownership_test.go`, `pilotreadiness/photo_media_ownership_http_test.go` |
+| Compras/almacén/CRM | `routes_operations.go` | `photos.go`, `photo_upload.go`, `internal_messages*`, `warranties*`, `purchaseOrders*`, `stock*`, `projectPicking*` + `storage/picking_dispatch.go`; puerta rol + obra + cartera en `project_access.go` (#1831) | `OperationsStore`, `ProjectWorkflowStore` | archivos homónimos; migración 000204 (`media_file`) | `purchaseOrders_test.go`, `stock_test.go`, `projectPicking_test.go`, `storage/picking_dispatch_680_test.go`, `pilotreadiness/picking_dispatch_http_test.go`, `warranties_test.go`, `after_sales_access_test.go`, `storage/photo_media_ownership_test.go`, `pilotreadiness/photo_media_ownership_http_test.go` |
 | Utilidades (plantillas/settings/seed/media) | `routes_workspace.go`, `routes_media.go` | `workspace_handlers.go`, `media*.go` | `SeedSettingsStore` | `workshop_settings*`, `media*`, `seed.go` | `workspace_handlers_test.go`, `media_test.go`, `seed_production_1833_test.go`, `storage/clean_demo_test.go` |
 
 PTX/máquinas (receiver adapters) y export de packs viven fuera de este mapa
@@ -173,6 +173,13 @@ lista es tu responsabilidad, y con `gofmt -l` limpia sólo los archivos que toca
   la obra: dos decimales, moneda de la obra, obra no perdida/vencida/cancelada,
   cotización aceptada para un pago, y nunca por encima del saldo. Movimientos
   de stock y recepción de OC exigen `Idempotency-Key`.
+- Despacho de almacén (#680): `DispatchPicking`/`RevertPicking` son la única vía
+  que escribe un movimiento `despacho` o el estado de una lista. Orden de locks,
+  igual que en planificación: obra → todos los saldos por `(kind, material_id)`.
+  Sólo despacha el taller que fabrica. El cliente manda la lista completa y el
+  servidor decide qué material tiene saldo; lo que un despacho interrumpido ya
+  descontó no se descuenta otra vez. Desmarcar no revive reservas consumidas, y
+  despachar no respeta reservas de otras obras: no hay comando para soltarlas.
 - Estado comercial (#1834): sólo cambia por el grafo de
   `domain.CanTransitionCommercialStatus` (fixture
   `contracts/commercialStatusTransitions.contract.json`); `won` exige una

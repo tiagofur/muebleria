@@ -1,7 +1,7 @@
 /**
  * usePurchasingDerivations — production/purchasing derivations for the shell
  * (F120 extract from App.tsx): picking lists per plant-active project,
- * warehouse aggregates, FabricScreen metrics, stock debit lines.
+ * warehouse aggregates, FabricScreen metrics, picking lines.
  */
 
 import { useCallback, useMemo } from 'react';
@@ -42,7 +42,7 @@ import {
 } from '@granete/ui';
 import type { StockCatalogView } from './stockCatalog';
 
-import type { StockDebitLine } from '../stores/purchasingStore';
+import type { PickingLine } from '../stores/purchasingStore';
 
 export interface PurchasingDerivationsDeps {
   readonly catalog: Catalog | null;
@@ -156,66 +156,51 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
   }, [modules]);
 
   /**
-   * Líneas de stock que un despacho de picking descuenta (06 §3): solo
-   * materiales con fila de stock (backward compatible). Herrajes por
-   * hardwareId; tableros por materialId de la estimación de planchas;
-   * cintillas resolviendo el código de canto → id de catálogo.
+   * Lo que una lista de picking entrega (06 §3), completo: el servidor decide
+   * qué materiales tienen saldo y descuenta sólo esos (#680). Herrajes por
+   * hardwareId; tableros por la estimación de planchas; cintillas resolviendo
+   * el código de canto → id de catálogo.
    */
-  const stockDebitLinesFor = useCallback(
-    (
-      projectId: string,
-      material: PickingMaterial,
-    ): Array<{ kind: StockMaterialKind; materialId: string; quantity: number }> => {
-      if (!stockRows) return [];
+  const pickingLinesFor = useCallback(
+    (projectId: string, material: PickingMaterial): PickingLine[] => {
       const project = purchasingProjects.find((p) => p.projectId === projectId);
-      if (!project) return [];
-      const tracked = (kind: StockMaterialKind, id: string | undefined): id is string =>
-        Boolean(id) && stockRows.some((r) => r.kind === kind && r.materialId === id);
-
+      if (!project) throw new Error('La obra ya no está en almacén; recargá la pantalla.');
+      const lines: PickingLine[] = [];
       if (material === 'herrajes') {
-        return project.hardware
-          .filter((h) => tracked('herrajes', h.hardwareId))
-          .map((h) => ({
-            kind: 'herrajes' as const,
-            materialId: h.hardwareId!,
-            quantity: h.purchaseQuantity,
-          }));
-      }
-      if (material === 'tableros') {
-        const sheets = (project.sheetEstimates ?? []).filter((s) => tracked('tableros', s.materialId));
+        for (const h of project.hardware) {
+          if (h.hardwareId) lines.push({ materialId: h.hardwareId, quantity: h.purchaseQuantity });
+        }
+      } else if (material === 'tableros') {
+        const sheets = project.sheetEstimates ?? [];
         // #1852: dispatching without knowing how many boards leave would keep
         // the stock untouched in silence. The picking store shows this reason.
-        const unknown = sheets.filter((s) => !hasSheetCount(s));
+        // A board the warehouse does not track has no balance to protect.
+        const unknown = sheets.filter(
+          (s) =>
+            !hasSheetCount(s) &&
+            (!stockRows || stockRows.some((r) => r.kind === 'tableros' && r.materialId === s.materialId)),
+        );
         if (unknown.length > 0) throw new Error(missingSheetFormatMessage(unknown));
-        return sheets
-          .filter(hasSheetCount)
-          .map((s) => ({
-            kind: 'tableros' as const,
-            materialId: s.materialId,
-            quantity: s.estimatedSheets,
-          }));
-      }
-      const totals = computeProductionTotals(project.cutRows);
-      const lines: Array<{ kind: StockMaterialKind; materialId: string; quantity: number }> =
-        [];
-      for (const e of totals.edges) {
-        const id = stockCatalog.edgeIdByCode[e.edgeBandCode ?? e.key];
-        if (tracked('cintillas', id)) {
-          lines.push({ kind: 'cintillas', materialId: id, quantity: e.ml });
+        for (const s of sheets) {
+          if (hasSheetCount(s)) lines.push({ materialId: s.materialId, quantity: s.estimatedSheets });
+        }
+      } else {
+        for (const e of computeProductionTotals(project.cutRows).edges) {
+          const materialId = stockCatalog.edgeIdByCode[e.edgeBandCode ?? e.key];
+          if (materialId) lines.push({ materialId, quantity: e.ml });
         }
       }
-      return lines;
+      return lines.filter((line) => line.quantity > 0);
     },
     [purchasingProjects, stockRows, stockCatalog],
   );
-
 
   /**
    * OC-050: requirement lines of a project's released BOM (herrajes por
    * hardwareId con compra por paquete, tableros por planchas estimadas,
    * cintillas por ml de canto) — the input for materializing the planning
-   * snapshot. Unlike stockDebitLinesFor, untracked materials are included:
-   * a requirement exists whether or not the warehouse tracks the material.
+   * snapshot. A requirement exists whether or not the warehouse tracks the
+   * material.
    */
   const requirementLinesFor = useCallback(
     (
@@ -237,7 +222,7 @@ export function usePurchasingDerivations(deps: PurchasingDerivationsDeps) {
     warehouseProjects,
     fabricMetricsByProject,
     moduleLabelForFabric,
-    stockDebitLinesFor,
+    pickingLinesFor,
     requirementLinesFor,
   };
 }
