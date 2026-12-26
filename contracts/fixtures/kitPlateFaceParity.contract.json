@@ -103,6 +103,281 @@
       "expectedWorldX": 782.5,
       "expectedDepthDeltaMm": 0,
       "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "hinge-offset-hacia-adentro-derecha",
+      "label": "pos:hinge:5:0:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 780,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "hinge-offset-hacia-adentro-izquierda",
+      "label": "pos:hinge:5:0:0",
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedWorldX": 20,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    }
+  ],
+  "piecesComment": "#1702 — la pieza por lado (Hardware.pieces, editor «Diseño — un SKP por lado») en puerta: manda la del costado de la BISAGRA (si no existe, la de centro) y gana a la etiqueta pos:, igual que en los ensambles. X positivo = hacia adentro desde ese costado; una pieza sin offsetMm no declara posición y sigue valiendo la etiqueta. actor body = pieza fija.",
+  "piecesCases": [
+    {
+      "id": "pieza-derecha-en-puerta-derecha",
+      "label": "pos:min:0:0:0",
+      "pieces": [
+        {
+          "anchor": "left",
+          "offsetMm": {
+            "x": 5,
+            "y": -37,
+            "z": 2
+          }
+        },
+        {
+          "anchor": "right",
+          "offsetMm": {
+            "x": 8,
+            "y": -30,
+            "z": 4
+          }
+        }
+      ],
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 777,
+      "expectedDepthDeltaMm": -30,
+      "expectedHeightDeltaMm": 4
+    },
+    {
+      "id": "pieza-izquierda-en-puerta-izquierda",
+      "label": "pos:min:0:0:0",
+      "pieces": [
+        {
+          "anchor": "left",
+          "offsetMm": {
+            "x": 5,
+            "y": -37,
+            "z": 2
+          }
+        },
+        {
+          "anchor": "right",
+          "offsetMm": {
+            "x": 8,
+            "y": -30,
+            "z": 4
+          }
+        }
+      ],
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedWorldX": 20,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 2
+    },
+    {
+      "id": "solo-centro-punto-de-montaje",
+      "label": "pos:min:0:0:0",
+      "pieces": [
+        {
+          "anchor": "center",
+          "offsetMm": {
+            "x": 4,
+            "y": -10,
+            "z": 0
+          }
+        }
+      ],
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 782.5,
+      "expectedDepthDeltaMm": -10,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "lado-ausente-manda-la-etiqueta",
+      "label": "pos:hinge:0:-37:0",
+      "pieces": [
+        {
+          "anchor": "left",
+          "offsetMm": {
+            "x": 5,
+            "y": -9,
+            "z": 0
+          }
+        }
+      ],
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 785,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "pieza-sin-offset-manda-la-etiqueta",
+      "label": "pos:hinge:0:-37:0",
+      "pieces": [
+        {
+          "anchor": "right"
+        }
+      ],
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedWorldX": 785,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 0
+    },
+    {
+      "id": "pieza-en-ceros-al-ras-del-costado",
+      "pieces": [
+        {
+          "anchor": "left",
+          "offsetMm": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        },
+        {
+          "anchor": "right",
+          "offsetMm": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          }
+        }
+      ],
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedWorldX": 15,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0
+    }
+  ],
+  "movingComment": "#1702 — la parte que se MUEVE con la puerta (brazo, actor:door): su referencia es el punto de montaje en la puerta, no el costado. Los tres desfases corren la pose cerrada en el marco del mueble (X positivo = hacia adentro desde el lado declarado). 0/0/0 — lo que siembra el editor — no la mueve, sea cual sea el Lado.",
+  "movingCases": [
+    {
+      "id": "ceros-sembrados-no-mueven",
+      "label": "pos:min:0:0:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0,
+      "expectedWidthDeltaMm": 0
+    },
+    {
+      "id": "ceros-lado-derecho-no-mueven",
+      "label": "pos:max:0:0:0",
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedDepthDeltaMm": 0,
+      "expectedHeightDeltaMm": 0,
+      "expectedWidthDeltaMm": 0
+    },
+    {
+      "id": "etiqueta-min",
+      "label": "pos:min:6:-37:5",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedDepthDeltaMm": -37,
+      "expectedHeightDeltaMm": 5,
+      "expectedWidthDeltaMm": 6
+    },
+    {
+      "id": "etiqueta-hinge-puerta-derecha",
+      "label": "pos:hinge:6:-3:0",
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedDepthDeltaMm": -3,
+      "expectedHeightDeltaMm": 0,
+      "expectedWidthDeltaMm": -6
+    },
+    {
+      "id": "etiqueta-hinge-puerta-izquierda",
+      "label": "pos:hinge:6:-3:0",
+      "board": {
+        "x": 2,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 377,
+      "xFormula": "PW-20.5",
+      "expectedDepthDeltaMm": -3,
+      "expectedHeightDeltaMm": 0,
+      "expectedWidthDeltaMm": 6
+    },
+    {
+      "id": "pieza-del-lado-de-bisagra",
+      "label": "pos:min:0:0:0",
+      "pieces": [
+        {
+          "anchor": "left",
+          "offsetMm": {
+            "x": 5,
+            "y": -37,
+            "z": 2
+          }
+        },
+        {
+          "anchor": "right",
+          "offsetMm": {
+            "x": 8,
+            "y": -30,
+            "z": 4
+          }
+        }
+      ],
+      "board": {
+        "x": 402,
+        "widthMm": 397
+      },
+      "placementLocalXMm": 20.5,
+      "expectedDepthDeltaMm": -30,
+      "expectedHeightDeltaMm": 4,
+      "expectedWidthDeltaMm": -8
     }
   ],
   "declaredGeometry": {

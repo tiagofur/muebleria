@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { eulerXyzMatrix, parseKitPartDoorPlacementLabel, type Hardware } from '@granete/domain';
+import { eulerXyzMatrix, kitPartDoorPlacement, type Hardware } from '@granete/domain';
 import {
+  kitPieceFurnitureDeltaX,
   kitPieceWorkshopDeltaToBoardLocal,
   kitPlateDeclaredPanelLocalX,
   kitPlatePanelLocalX,
@@ -58,13 +59,31 @@ describe('kitPlateFaceParity declarada (#1719)', () => {
       m[3]! * d[0] + m[4]! * d[1] + m[5]! * d[2],
       m[6]! * d[0] + m[7]! * d[1] + m[8]! * d[2],
     ];
-    return { depth: r[2]!, height: r[1]! };
+    return { width: r[0]!, depth: r[2]!, height: r[1]! };
   };
 
-  it.each(parityFixture.declaredCases.map((c) => [c.id, c] as const))(
+  type DoorCase = {
+    readonly id: string;
+    readonly label?: string;
+    readonly pieces?: Hardware['pieces'];
+    readonly board: { readonly x: number; readonly widthMm: number };
+    readonly placementLocalXMm: number;
+    readonly xFormula?: string;
+  };
+  type FixedCase = DoorCase & { readonly expectedWorldX: number; readonly expectedDepthDeltaMm: number; readonly expectedHeightDeltaMm: number };
+  type MovingCase = DoorCase & { readonly expectedWidthDeltaMm: number; readonly expectedDepthDeltaMm: number; readonly expectedHeightDeltaMm: number };
+  const fixedCases = [...parityFixture.declaredCases, ...parityFixture.piecesCases] as unknown as readonly FixedCase[];
+  const movingCases = parityFixture.movingCases as unknown as readonly MovingCase[];
+  const declarationOf = (c: DoorCase) =>
+    kitPartDoorPlacement(
+      { pieces: c.pieces, designParts: [{ label: c.label }] },
+      c.placementLocalXMm <= c.board.widthMm / 2,
+    );
+
+  it.each(fixedCases.map((c) => [c.id, c] as const))(
     '%s: X del lado declarado y deltas Y/Z verbatim',
     (_id, c) => {
-      const declared = parseKitPartDoorPlacementLabel(c.label);
+      const declared = declarationOf(c);
       expect(declared).not.toBeNull();
       const panelLocal = kitPlateDeclaredPanelLocalX(
         declared!,
@@ -82,6 +101,24 @@ describe('kitPlateFaceParity declarada (#1719)', () => {
         g.boardRotation,
       );
       const back = localDeltaToWorkshop(local);
+      expect(back.depth).toBeCloseTo(c.expectedDepthDeltaMm, 6);
+      expect(back.height).toBeCloseTo(c.expectedHeightDeltaMm, 6);
+    },
+  );
+
+  it.each(movingCases.map((c) => [c.id, c] as const))(
+    'móvil %s: corre desde su punto de montaje',
+    (_id, c) => {
+      const declared = declarationOf(c)!;
+      const back = localDeltaToWorkshop(
+        kitPieceWorkshopDeltaToBoardLocal(
+          declared.yOffsetMm,
+          declared.zOffsetMm,
+          g.boardRotation,
+          kitPieceFurnitureDeltaX(declared, c.placementLocalXMm <= c.board.widthMm / 2),
+        ),
+      );
+      expect(back.width).toBeCloseTo(c.expectedWidthDeltaMm, 6);
       expect(back.depth).toBeCloseTo(c.expectedDepthDeltaMm, 6);
       expect(back.height).toBeCloseTo(c.expectedHeightDeltaMm, 6);
     },
@@ -112,10 +149,17 @@ describe('kitPlateFaceParity declarada (#1719)', () => {
       },
     ].map((h) => ({ ...h, unit: 'piece', costPerUnit: 0, active: true, previewShape: 'hinge', previewSizeMm: 35 })) as unknown as Hardware[];
 
-  const copaFor = (doorX: number, xFormula: string | undefined, copaLabel?: string) => {
+  const copaFor = (
+    doorX: number,
+    xFormula: string | undefined,
+    copaLabel?: string,
+    patch: Readonly<Record<string, Partial<Hardware>>> = {},
+    placement = 'puerta',
+  ) => {
     const door = {
       id: 'mod-comp-door-copy-0',
-      componentPlacement: 'puerta',
+      componentPlacement: placement,
+      optionRole: 'FRENTE',
       widthMm: 397,
       thicknessMm: 18,
       lengthMm: 716,
@@ -150,11 +194,11 @@ describe('kitPlateFaceParity declarada (#1719)', () => {
     const rows = resolveModuleHardwarePlacements(
       module,
       [door, side] as unknown as Parameters<typeof resolveModuleHardwarePlacements>[1],
-      catalog(copaLabel),
+      catalog(copaLabel).map((h) => ({ ...h, ...patch[h.id] })),
     );
     const copa = rows.find((r) => r.hardwareId === 'hw-copa');
     expect(copa).toBeDefined();
-    return { copa: copa!, door };
+    return { copa: copa!, brazo: rows.find((r) => r.hardwareId === 'hw-brazo')!, door };
   };
 
   it.each([
@@ -174,5 +218,33 @@ describe('kitPlateFaceParity declarada (#1719)', () => {
     const { copa } = copaFor(402, undefined, 'pos:hinge:0:0:0');
     const { copa: base } = copaFor(402, undefined);
     expect(copa.localPosition).toEqual(base.localPosition);
+  });
+
+  const offset = (anchor: 'left' | 'right', x: number, y: number, z: number) => ({ anchor, offsetMm: { x, y, z } });
+  const deltaOf = (a: { localPosition: readonly number[] }, b: { localPosition: readonly number[] }) =>
+    localDeltaToWorkshop([0, 1, 2].map((i) => a.localPosition[i]! - b.localPosition[i]!) as [number, number, number]);
+
+  it.each([
+    ['derecha', 402, undefined, 777, -30],
+    ['izquierda', 2, 'PW-20.5', 20, -37],
+  ] as const)('puerta %s: manda la pieza del lado de la bisagra (#1702)', (_hand, doorX, xFormula, worldX, depth) => {
+    const pieces = [offset('left', 5, -37, 0), offset('right', 8, -30, 0)];
+    const { copa, door } = copaFor(doorX, xFormula, 'pos:min:0:0:0', { 'hw-copa': { pieces } });
+    const { copa: base } = copaFor(doorX, xFormula);
+    expect(door.x + door.widthMm - copa.localPosition[0]).toBeCloseTo(worldX, 6);
+    expect(deltaOf(copa, base).depth).toBeCloseTo(depth, 6);
+  });
+
+  it('el brazo móvil corre desde su montaje en la puerta, y no en un frente de cajón (#1702)', () => {
+    const patch = {
+      'hw-brazo': { designParts: [{ componentName: 'BRAZO', actorMembership: 'actor:door', label: 'pos:min:6:-37:5' }] },
+    } as unknown as Readonly<Record<string, Partial<Hardware>>>;
+    const moved = deltaOf(copaFor(402, undefined, undefined, patch).brazo, copaFor(402, undefined).brazo);
+    expect(moved.width).toBeCloseTo(6, 6);
+    expect(moved.depth).toBeCloseTo(-37, 6);
+    expect(moved.height).toBeCloseTo(5, 6);
+    expect(copaFor(402, undefined, undefined, patch, 'frente_cajon').brazo.localPosition).toEqual(
+      copaFor(402, undefined, undefined, {}, 'frente_cajon').brazo.localPosition,
+    );
   });
 });
