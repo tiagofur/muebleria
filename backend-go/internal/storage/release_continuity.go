@@ -132,9 +132,9 @@ func (s *PostgresStore) guardItemFloorContinuity(parts []domain.PartInstance, un
 }
 
 // materialCommitmentFor reports whether the project's material planning
-// carries an operational commitment (authorized release evidence or
-// reservations) pinning the given release.
-func materialCommitmentFor(planningRaw []byte, releaseID string) bool {
+// carries an operational commitment (authorized release evidence,
+// reservations or a dispatched list) pinning the given release.
+func materialCommitmentFor(planningRaw []byte, releaseID string, dispatched bool) bool {
 	if len(planningRaw) == 0 || string(planningRaw) == "null" || releaseID == "" {
 		return false
 	}
@@ -145,7 +145,7 @@ func materialCommitmentFor(planningRaw []byte, releaseID string) bool {
 	if planning.Requirements == nil || planning.Requirements.ReleaseID != releaseID {
 		return false
 	}
-	return planning.Release != nil || len(planning.Reservations) > 0
+	return dispatched || planning.Release != nil || len(planning.Reservations) > 0
 }
 
 // guardRegenerationContinuity applies the #741 regeneration policy inside
@@ -179,7 +179,13 @@ func (s *PostgresStore) guardRegenerationContinuity(ctx context.Context, q dbtx,
 	`, projectID).Scan(&planningRaw); err != nil {
 		return err
 	}
-	if materialCommitmentFor(planningRaw, ownership.Release) {
+	var dispatched bool
+	if err := q.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM project_picking WHERE project_id = $1 AND status = $2)
+	`, projectID, domain.PickingStatusDespachado).Scan(&dispatched); err != nil {
+		return err
+	}
+	if materialCommitmentFor(planningRaw, ownership.Release, dispatched) {
 		// The older release's materials are committed; moving the work to
 		// the new release would orphan that commitment. #680 owns the
 		// compensations — this PR only refuses to orphan them.

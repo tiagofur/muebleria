@@ -101,6 +101,9 @@ type MaterialPlanning struct {
 	Reservations []MaterialReservation         `json:"reservations"`
 	Release      *MaterialsReleaseEvidence     `json:"release,omitempty"`
 	CreatedAt    time.Time                     `json:"createdAt"`
+	// DispatchedKinds projects the picking lists already despachadas (#1895).
+	// Read from project_picking on every load, never persisted here.
+	DispatchedKinds []string `json:"dispatched_kinds,omitempty"`
 }
 
 /* ── Shape + transition validation ────────────────────────────────────────── */
@@ -190,8 +193,10 @@ func ValidateMaterialPlanningTransition(prev, next *MaterialPlanning) error {
 			return fmt.Errorf("reserva %s no puede crecer (%v → %v)", r.ID, before.Quantity, r.Quantity)
 		}
 		if before.Status != r.Status {
-			legal := before.Status == MaterialReservationActive &&
-				(r.Status == MaterialReservationReleased || r.Status == MaterialReservationConsumed)
+			// released → consumed: material released before #1895 that is
+			// only now dispatched.
+			legal := (before.Status == MaterialReservationActive && r.Status == MaterialReservationReleased) ||
+				(before.Status != MaterialReservationConsumed && r.Status == MaterialReservationConsumed)
 			if !legal {
 				return fmt.Errorf("transición de reserva inválida %s: %s → %s", r.ID, before.Status, r.Status)
 			}
@@ -265,13 +270,18 @@ func ComputeWarehouseAvailability(stock []MaterialStock, plannings []*MaterialPl
 			continue
 		}
 		for _, r := range plan.Reservations {
-			if r.Status == MaterialReservationActive {
-				touch(r.Kind, r.MaterialID).row.Reserved += r.Quantity
+			if plan.holdsStock(r) {
+				row := touch(r.Kind, r.MaterialID)
+				row.row.Reserved += r.Quantity
+				if plan.Release != nil {
+					// Authorized but still in the warehouse: it is needed.
+					row.row.Required += r.Quantity
+				}
 			}
 		}
 		if plan.Release == nil && plan.Requirements != nil {
 			for _, line := range plan.Requirements.Lines {
-				touch(line.Kind, line.MaterialID).row.Required += line.Quantity
+				touch(line.Kind, line.MaterialID).row.Required += plan.pendingQuantity(line)
 			}
 		}
 	}
@@ -337,18 +347,11 @@ func EvaluateMaterialsReleaseReadiness(planning *MaterialPlanning, stock []Mater
 	requirementsPassed := len(lines) > 0
 
 	// lines_reserved: every requirement line covered by this project's
-	// active/released reservations.
-	// Coverage counts every reservation status: active (earmarked) and
-	// released/consumed (already handed to the project) all satisfy the line.
-	reservedByLine := map[string]float64{}
-	if planning != nil {
-		for _, r := range planning.Reservations {
-			reservedByLine[r.Kind+":"+r.MaterialID] += r.Quantity
-		}
-	}
+	// reservations or already dispatched to it (#1895).
+	reservedByLine := planning.reservedQuantities()
 	uncovered := 0
 	for _, line := range lines {
-		if reservedByLine[line.Kind+":"+line.MaterialID]+1e-6 < line.Quantity {
+		if reservedByLine[line.Kind+":"+line.MaterialID]+1e-6 < planning.pendingQuantity(line) {
 			uncovered++
 		}
 	}
@@ -368,7 +371,7 @@ func EvaluateMaterialsReleaseReadiness(planning *MaterialPlanning, stock []Mater
 			continue
 		}
 		for _, r := range plan.Reservations {
-			if r.Status != MaterialReservationActive {
+			if !plan.holdsStock(r) {
 				continue
 			}
 			key := r.Kind + ":" + r.MaterialID
@@ -420,10 +423,12 @@ func EvaluateMaterialsReleaseReadiness(planning *MaterialPlanning, stock []Mater
 type MaterialPlanningSnapshot struct {
 	// CanonicalRequirements comes only from the owner-private exact release snapshot.
 	CanonicalRequirements []MaterialRequirementLine
-	Planning              *MaterialPlanning
-	AllPlannings          []*MaterialPlanning
-	Stock                 []MaterialStock
-	PurchaseOrders        []PurchaseOrder
+	// DispatchedKinds are this project's lists already despachadas (#1895).
+	DispatchedKinds []string
+	Planning        *MaterialPlanning
+	AllPlannings    []*MaterialPlanning
+	Stock           []MaterialStock
+	PurchaseOrders  []PurchaseOrder
 	// ProductionRelease is the resolved release authority (#395): canonical
 	// when one exists, legacy-adapted otherwise. Never the raw blob. With an
 	// exact release id (#577 / OPS-DT-1) it is THAT canonical row.
@@ -462,6 +467,7 @@ type ProjectLineCoverage struct {
 	MaterialID        string  `json:"material_id"`
 	Required          float64 `json:"required"`
 	Reserved          float64 `json:"reserved"`
+	Dispatched        float64 `json:"dispatched"`
 	PendingReserve    float64 `json:"pending_reserve"`
 	Available         float64 `json:"available"`
 	IncomingAllocated float64 `json:"incoming_allocated"`
@@ -489,10 +495,7 @@ func ComputeProjectCoverage(projectID string, stock []MaterialStock, plannings [
 		availability[row.Kind+":"+row.MaterialID] = row
 	}
 
-	coveredQty := map[string]float64{}
-	for _, r := range planning.Reservations {
-		coveredQty[r.Kind+":"+r.MaterialID] += r.Quantity
-	}
+	coveredQty := planning.reservedQuantities()
 	incomingAllocated := map[string]float64{}
 	for _, po := range pos {
 		if po.Status != POEmitida {
@@ -513,17 +516,19 @@ func ComputeProjectCoverage(projectID string, stock []MaterialStock, plannings [
 		reserved := roundQty(coveredQty[key])
 		available := availability[key].Available
 		allocated := roundQty(incomingAllocated[key])
-		pending := roundQty(math.Max(0, line.Quantity-reserved))
+		needed := planning.pendingQuantity(line)
+		pending := roundQty(math.Max(0, needed-reserved))
 		out = append(out, ProjectLineCoverage{
 			Kind:              line.Kind,
 			MaterialID:        line.MaterialID,
 			Required:          line.Quantity,
 			Reserved:          reserved,
+			Dispatched:        roundQty(line.Quantity - needed),
 			PendingReserve:    pending,
 			Available:         available,
 			IncomingAllocated: allocated,
 			Shortage:          roundQty(math.Max(0, pending-available-allocated)),
-			Covered:           reserved+1e-6 >= line.Quantity,
+			Covered:           reserved+1e-6 >= needed,
 		})
 	}
 	return out
@@ -552,11 +557,11 @@ func PlanReservations(
 	byUserID string,
 	at time.Time,
 ) (next *MaterialPlanning, reserved, short []ReserveLine) {
-	if planning == nil || planning.Release != nil {
+	if planning == nil {
 		return planning, nil, nil
 	}
 
-	// Availability for this project's caps: onHand − every project's active
+	// Availability for this project's caps: onHand − every project's holding
 	// reservations.
 	onHand := map[string]float64{}
 	for _, s := range stock {
@@ -568,7 +573,7 @@ func PlanReservations(
 			continue
 		}
 		for _, r := range p.Reservations {
-			if r.Status == MaterialReservationActive {
+			if p.holdsStock(r) {
 				reservedAll[r.Kind+":"+r.MaterialID] += r.Quantity
 			}
 		}
@@ -579,17 +584,12 @@ func PlanReservations(
 	}
 
 	// Coverage of this project's own reservations (pending per line).
-	ownReserved := map[string]float64{}
-	for _, r := range planning.Reservations {
-		if r.Status == MaterialReservationActive {
-			ownReserved[r.Kind+":"+r.MaterialID] += r.Quantity
-		}
-	}
+	ownReserved := planning.reservedQuantities()
 
 	pendingBy := map[string]float64{}
 	if planning.Requirements != nil {
 		for _, line := range planning.Requirements.Lines {
-			pendingBy[line.Kind+":"+line.MaterialID] += line.Quantity
+			pendingBy[line.Kind+":"+line.MaterialID] += planning.pendingQuantity(line)
 		}
 	}
 	for key, quantity := range ownReserved {
@@ -601,7 +601,7 @@ func PlanReservations(
 			return planning, nil, nil
 		}
 		for _, line := range planning.Requirements.Lines {
-			pending := math.Max(0, line.Quantity-ownReserved[line.Kind+":"+line.MaterialID])
+			pending := math.Max(0, planning.pendingQuantity(line)-ownReserved[line.Kind+":"+line.MaterialID])
 			if pending > 1e-6 {
 				wanted = append(wanted, ReserveLine{Kind: line.Kind, MaterialID: line.MaterialID, Quantity: roundQty(pending)})
 			}
@@ -638,15 +638,9 @@ func PlanReservations(
 		}
 	}
 
-	next = &MaterialPlanning{
-		ID:           planning.ID,
-		ProjectID:    planning.ProjectID,
-		Requirements: planning.Requirements,
-		Reservations: reservations,
-		Release:      planning.Release,
-		CreatedAt:    planning.CreatedAt,
-	}
-	return next, reserved, short
+	updated := *planning
+	updated.Reservations = reservations
+	return &updated, reserved, short
 }
 
 // NewMaterialPlanningID generates an entity id (mirror of the TS
@@ -668,7 +662,7 @@ func randomSuffix() string {
 }
 
 // ConsumePlannedMaterials mirrors consumePlannedMaterials: a picking despacho
-// consumes the project's active reservations oldest-first, splitting partial
+// consumes the project's reservations oldest-first, splitting partial
 // consumption. Reservation records are history — consumption is not reverted
 // by an unmark (the stock revert restores availability, not the record).
 func ConsumePlannedMaterials(planning *MaterialPlanning, lines []ReserveLine, at time.Time) *MaterialPlanning {
@@ -691,7 +685,7 @@ func ConsumePlannedMaterials(planning *MaterialPlanning, lines []ReserveLine, at
 		r := &next.Reservations[i]
 		key := r.Kind + ":" + r.MaterialID
 		pending, ok := remaining[key]
-		if !ok || r.Status != MaterialReservationActive {
+		if !ok || r.Status == MaterialReservationConsumed {
 			continue
 		}
 		consume := math.Min(r.Quantity, pending)

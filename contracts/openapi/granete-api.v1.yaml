@@ -19459,6 +19459,51 @@
           }
         }
       },
+      "PickingDispatchLine": {
+        "type": "object",
+        "required": [
+          "material_id",
+          "quantity"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "material_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "PickingDispatchRequest": {
+        "type": "object",
+        "required": [
+          "project_id",
+          "material"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "project_id": {
+            "type": "string"
+          },
+          "material": {
+            "type": "string",
+            "description": "herrajes | tableros | cintillas"
+          },
+          "production_release_id": {
+            "type": "string",
+            "description": "Exact canonical release being dispatched; required, without lines, when the project has one."
+          },
+          "lines": {
+            "type": "array",
+            "description": "Whole list of a project without canonical release; refused otherwise.",
+            "items": {
+              "$ref": "#/components/schemas/PickingDispatchLine"
+            }
+          }
+        }
+      },
       "ReserveMaterialsRequest": {
         "type": "object",
         "additionalProperties": false,

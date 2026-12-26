@@ -65,6 +65,14 @@ describe('materialPlanningCardView (OC-054 evidence)', () => {
     expect(view.shortageLines).toHaveLength(1);
   });
 
+  it('una lista despachada se muestra entregada, sin faltante (#1895)', () => {
+    const delivered = planningWith({ dispatchedKinds: ['herrajes'] });
+    const view = materialPlanningCardView(makeProject({ materialPlanning: delivered }), [delivered], [], []);
+    expect(view.coverage[0]).toMatchObject({ reserved: 0, dispatched: 10, pendingReserve: 0, covered: true });
+    expect(view.releaseReady).toBe(true);
+    expect(view.shortageLines).toHaveLength(0);
+  });
+
   it('marks a released project as released regardless of gates', () => {
     const project = makeProject({
       materialsRelease: { releasedBy: 'alm-1', releasedAt: '2026-08-21T12:00:00Z' },

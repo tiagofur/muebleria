@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
@@ -21,7 +22,8 @@ import (
 // serialize dispatches and reservations of different projects.
 
 // DispatchPicking debits the stock of every tracked line, consumes the
-// project's reservations and marks the list as despachado.
+// project's reservations and marks the list as despachado. With a canonical
+// release the lines are its frozen requirements, never the caller's (#1895).
 //
 // Material that already left the warehouse for this project and list (an
 // active despacho the old client-side sequence recorded before failing to
@@ -34,8 +36,7 @@ func (s *PostgresStore) DispatchPicking(ctx context.Context, cmd domain.PickingD
 	defer tx.Rollback(ctx)
 	txCtx := context.WithValue(ctx, transactionContextKey{}, tx)
 
-	hasPlanning, err := lockPickingProjectTx(ctx, tx, cmd.ProjectID)
-	if err != nil {
+	if err := lockPickingProjectTx(ctx, tx, cmd.ProjectID); err != nil {
 		return nil, err
 	}
 	status, err := pickingStatusTx(ctx, tx, cmd.ProjectID, cmd.Material)
@@ -45,7 +46,12 @@ func (s *PostgresStore) DispatchPicking(ctx context.Context, cmd domain.PickingD
 	if status == domain.PickingStatusDespachado {
 		return nil, domain.ErrPickingAlreadyDispatched
 	}
-	if err := lockWarehouseBalancesTx(ctx, tx); err != nil {
+	// Locks the balances and resolves the release the quantities come from.
+	snap, err := s.loadMaterialPlanningSnapshotTx(ctx, tx, cmd.ProjectID, cmd.ProductionReleaseID)
+	if err != nil {
+		return nil, err
+	}
+	if cmd.Lines, err = domain.ResolvePickingLines(snap, cmd); err != nil {
 		return nil, err
 	}
 
@@ -77,18 +83,15 @@ func (s *PostgresStore) DispatchPicking(ctx context.Context, cmd domain.PickingD
 		result.Movements = append(result.Movements, saved)
 	}
 
-	if hasPlanning && len(handedOver) > 0 {
-		mutation, err := s.MutateProjectMaterialPlanning(txCtx, cmd.ProjectID, func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error) {
-			next := domain.ConsumePlannedMaterials(snap.Planning, handedOver, cmd.At)
-			if err := domain.ValidateMaterialPlanningTransition(snap.Planning, next); err != nil {
-				return nil, err
-			}
-			return &domain.MaterialPlanningMutation{Planning: next}, nil
-		})
-		if err != nil {
+	if snap.Planning != nil && len(handedOver) > 0 {
+		next := domain.ConsumePlannedMaterials(snap.Planning, handedOver, cmd.At)
+		if err := domain.ValidateMaterialPlanningTransition(snap.Planning, next); err != nil {
 			return nil, fmt.Errorf("consume reservations: %w", err)
 		}
-		result.Planning = mutation.Planning
+		if err := persistMaterialPlanningTx(ctx, tx, cmd.ProjectID, &domain.MaterialPlanningMutation{Planning: next}); err != nil {
+			return nil, fmt.Errorf("consume reservations: %w", err)
+		}
+		result.Planning = next.WithDispatchedKinds(append(slices.Clone(snap.DispatchedKinds), string(cmd.Material)))
 	}
 
 	result.Picking = domain.ProjectPicking{
@@ -115,7 +118,7 @@ func (s *PostgresStore) RevertPicking(ctx context.Context, cmd domain.PickingRev
 	defer tx.Rollback(ctx)
 	txCtx := context.WithValue(ctx, transactionContextKey{}, tx)
 
-	if _, err := lockPickingProjectTx(ctx, tx, cmd.ProjectID); err != nil {
+	if err := lockPickingProjectTx(ctx, tx, cmd.ProjectID); err != nil {
 		return nil, err
 	}
 	status, err := pickingStatusTx(ctx, tx, cmd.ProjectID, cmd.Material)
@@ -180,20 +183,20 @@ const activeDespachoPredicate = `m.type = 'despacho' AND m.reverts_id IS NULL
 // lockPickingProjectTx takes the project row. Only the organization that
 // manufactures it dispatches its material (#327): for any other the project
 // does not exist.
-func lockPickingProjectTx(ctx context.Context, tx pgx.Tx, projectID string) (hasPlanning bool, err error) {
-	err = tx.QueryRow(ctx, `
-		SELECT material_planning IS NOT NULL AND jsonb_typeof(material_planning) = 'object'
-		FROM projects
+func lockPickingProjectTx(ctx context.Context, tx pgx.Tx, projectID string) error {
+	var one int
+	err := tx.QueryRow(ctx, `
+		SELECT 1 FROM projects
 		WHERE id = $1 AND COALESCE(manufacturing_organization_id, organization_id) = $2
 		FOR UPDATE
-	`, projectID, OrgFromCtx(ctx)).Scan(&hasPlanning)
+	`, projectID, OrgFromCtx(ctx)).Scan(&one)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, domain.ErrPickingProjectNotFound
+		return domain.ErrPickingProjectNotFound
 	}
 	if err != nil {
-		return false, fmt.Errorf("lock picking project: %w", err)
+		return fmt.Errorf("lock picking project: %w", err)
 	}
-	return hasPlanning, nil
+	return nil
 }
 
 func pickingStatusTx(ctx context.Context, tx pgx.Tx, projectID string, material domain.StockMaterialKind) (string, error) {

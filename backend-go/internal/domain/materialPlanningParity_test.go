@@ -272,10 +272,10 @@ func TestValidateMaterialPlanningTransition(t *testing.T) {
 	}
 }
 
-// TestConsumedReservationsCoverTheLine mirrors the TS R2 test: a picking
-// despacho that consumed reservations still satisfies the release gates, and
+// TestDispatchedListCoversTheLine mirrors the TS R2 test: a dispatched
+// picking list still satisfies the release gates, and
 // warehouse availability does not count consumed as reserved.
-func TestConsumedReservationsCoverTheLine(t *testing.T) {
+func TestDispatchedListCoversTheLine(t *testing.T) {
 	consumedAt := time.Date(2026, 8, 21, 15, 0, 0, 0, time.UTC)
 	planning := &MaterialPlanning{
 		ID:        "mplan-1",
@@ -287,12 +287,13 @@ func TestConsumedReservationsCoverTheLine(t *testing.T) {
 			ID: "r-1", Kind: "herrajes", MaterialID: "hw-1", Quantity: 10,
 			Status: MaterialReservationConsumed, ReservedAt: consumedAt, ConsumedAt: &consumedAt,
 		}},
-		CreatedAt: consumedAt,
+		CreatedAt:       consumedAt,
+		DispatchedKinds: []string{"herrajes"},
 	}
 
 	coverage := ComputeProjectCoverage("proj-1", nil, []*MaterialPlanning{planning}, nil)
-	if len(coverage) != 1 || !coverage[0].Covered || coverage[0].Reserved != 10 {
-		t.Fatalf("consumed reservations must cover the line: %+v", coverage[0])
+	if len(coverage) != 1 || !coverage[0].Covered || coverage[0].Dispatched != 10 {
+		t.Fatalf("a dispatched list must cover the line: %+v", coverage[0])
 	}
 
 	checks, ready := EvaluateMaterialsReleaseReadiness(planning, nil, []*MaterialPlanning{planning})
@@ -365,6 +366,57 @@ func TestReservationCapsParity(t *testing.T) {
 			}
 			if gotReserved != tc.Reserved || gotShort != tc.Short {
 				t.Fatalf("reserved=%v short=%v want=%v/%v", gotReserved, gotShort, tc.Reserved, tc.Short)
+			}
+		})
+	}
+}
+
+// TestDeliveryRulesParity runs the shared #1895 cases: what holds the balance,
+// what counts as delivered and what can still be reserved.
+func TestDeliveryRulesParity(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "contracts", "materialPlanning.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fixture struct {
+		DeliveryStock float64
+		DeliveryCases []struct {
+			Name, OwnStatus                                                             string
+			Required, Own, Available, Reserved, DispatchedQuantity, Pending, ReserveNow float64
+			Released, Dispatched, Covered                                               bool
+		}
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		t.Fatal(err)
+	}
+	if len(fixture.DeliveryCases) == 0 {
+		t.Fatal("deliveryCases missing")
+	}
+	for _, tc := range fixture.DeliveryCases {
+		t.Run(tc.Name, func(t *testing.T) {
+			planning := &MaterialPlanning{ProjectID: "p", Requirements: &MaterialRequirementsSnapshot{Lines: []MaterialRequirementLine{{Kind: "herrajes", MaterialID: "h", Quantity: tc.Required}}}}
+			if tc.Own > 0 {
+				planning.Reservations = []MaterialReservation{{ID: "own", Kind: "herrajes", MaterialID: "h", Quantity: tc.Own, Status: MaterialReservationStatus(tc.OwnStatus)}}
+			}
+			if tc.Released {
+				planning.Release = &MaterialsReleaseEvidence{ReleasedAt: time.Now()}
+			}
+			if tc.Dispatched {
+				planning.DispatchedKinds = []string{"herrajes"}
+			}
+			stock := []MaterialStock{{Kind: "herrajes", MaterialID: "h", Quantity: fixture.DeliveryStock}}
+			all := []*MaterialPlanning{planning}
+			line := ComputeProjectCoverage("p", stock, all, nil)[0]
+			if line.Available != tc.Available || line.Reserved != tc.Reserved || line.Dispatched != tc.DispatchedQuantity || line.PendingReserve != tc.Pending || line.Covered != tc.Covered {
+				t.Fatalf("coverage=%+v want=%+v", line, tc)
+			}
+			_, reserved, _ := PlanReservations(planning, stock, all, nil, "u", time.Now())
+			var got float64
+			for _, l := range reserved {
+				got += l.Quantity
+			}
+			if got != tc.ReserveNow {
+				t.Fatalf("reserveNow=%v want=%v", got, tc.ReserveNow)
 			}
 		})
 	}
