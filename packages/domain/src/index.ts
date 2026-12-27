@@ -733,6 +733,17 @@ export {
 } from './dataTruth';
 
 export {
+  labelLineage,
+  labelNameWithCode,
+  labelSetOrigin,
+  releaseModuleLabels,
+  releasePieceLabels,
+  type ReleaseLabelPieceView,
+  type ReleaseLabelsContentView,
+  type ReleaseLabelUnitView,
+} from './releaseLabels';
+
+export {
   releaseCutRowsFromDemand,
   releaseBaseFromDemand,
   planMatchesReleaseBase,
@@ -860,6 +871,8 @@ export {
   parsePieceLabelScan,
   pieceLabelQrPayload,
   pieceLabelQrPayloadUrl,
+  pieceLabelQrFields,
+  moduleLabelQrFields,
   moduleLabelQrPayload,
   moduleLabelQrPayloadUrl,
   unwrapPieceLabelQrUrl,
@@ -1072,12 +1085,12 @@ export {
 } from './projectVersioning';
 
 // --- ZPL Thermal Labels (F071) ---
+export { pieceLabelEdgeSides } from './pieceLabelEdges';
 export {
   pieceToZpl,
   pieceBatchToZpl,
   moduleToZpl,
   moduleBatchToZpl,
-  pieceLabelEdgeSides,
   sanitizeZplText,
   dotsPerMm,
   ZPL_SIZE_PRESETS,

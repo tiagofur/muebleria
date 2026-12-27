@@ -590,7 +590,7 @@ export function formatEdgeBandingInstruction(
   edge?: Readonly<{
     code: string;
     name: string;
-    thicknessMm: number;
+    thicknessMm?: number;
   }> | null,
 ): string {
   const enabled = EDGE_SIDE_ORDER.filter((s) => sides[s]);
@@ -608,7 +608,9 @@ export function formatEdgeBandingInstruction(
   }
 
   if (edge) {
-    return `Encintar ${sidesText} con ${edge.name} ${edge.thicknessMm} mm (${edge.code})`;
+    const thickness = edge.thicknessMm === undefined ? '' : ` ${edge.thicknessMm} mm`;
+    const code = edge.code === edge.name ? '' : ` (${edge.code})`;
+    return `Encintar ${sidesText} con ${edge.name}${thickness}${code}`;
   }
   return `Encintar ${sidesText} (definir canto)`;
 }

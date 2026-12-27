@@ -6,6 +6,10 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFIm
 import QRCode from 'qrcode';
 import type { PieceLabel } from '@granete/domain';
 import {
+  labelLineage,
+  labelNameWithCode,
+  labelSetOrigin,
+  pieceLabelQrFields,
   pieceLabelQrPayload,
   pieceLabelQrPayloadUrl,
   ValidationError,
@@ -77,11 +81,11 @@ function truncateToWidth(
   return `${t}…`;
 }
 
-async function qrPngBytes(payload: string): Promise<Uint8Array> {
+async function qrPngBytes(payload: string, width: number): Promise<Uint8Array> {
   const dataUrl = await QRCode.toDataURL(payload, {
     errorCorrectionLevel: 'M',
     margin: 1,
-    width: 128,
+    width,
     color: { dark: '#111111', light: '#ffffff' },
   });
   const base64 = dataUrl.split(',')[1] ?? '';
@@ -157,7 +161,8 @@ function drawLabelCard(
     });
   }
 
-  const qrSize = qrImage ? Math.min(52, height - pad * 2) : 0;
+  // #682 — the identity of an exact release makes the QR denser: print it larger.
+  const qrSize = qrImage ? Math.min(label.release ? 84 : 52, height - pad * 2) : 0;
   let cursorY = yTop - pad - 11;
   const maxW = width - pad * 2 - (qrSize > 0 ? qrSize + 8 : 0);
   const title = [label.workshopId, label.partCode, label.description].filter(Boolean).join(' · ');
@@ -182,7 +187,7 @@ function drawLabelCard(
   );
   cursorY -= drawText(
     page,
-    `Material: ${label.materialName} (${label.materialCode})`,
+    `Material: ${labelNameWithCode(label.materialName, label.materialCode)}`,
     x + pad,
     cursorY,
     font,
@@ -198,6 +203,10 @@ function drawLabelCard(
     9,
     maxW,
   );
+  const lineage = labelLineage(label);
+  if (lineage) {
+    cursorY -= drawText(page, lineage, x + pad, cursorY, font, 8, maxW);
+  }
   if (qrImage) {
     page.drawImage(qrImage, {
       x: x + width - pad - qrSize,
@@ -249,9 +258,7 @@ export async function pieceLabelsPdfExport(
   for (const chunk of chunks) {
     const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     let headerY = PAGE_HEIGHT - MARGIN + 4;
-    const headerTitle = input.revision
-      ? `Etiquetas — ${input.projectName} · OP rev. ${input.revision}`
-      : `Etiquetas — ${input.projectName}`;
+    const headerTitle = `Etiquetas — ${input.projectName}${labelSetOrigin(input.labels, input.revision)}`;
     page.drawText(headerTitle, {
       x: MARGIN,
       y: headerY,
@@ -272,26 +279,8 @@ export async function pieceLabelsPdfExport(
     let top = PAGE_HEIGHT - MARGIN - 8;
     for (const label of chunk) {
       const pdfQrFields = {
-        projectId: input.projectId,
-        moduleCode: label.moduleCode,
-        partCode: label.partCode,
-        workshopId: label.workshopId,
+        ...pieceLabelQrFields(label, input.projectId, input.revision),
         unitIndex: label.copyIndex,
-        description: label.description,
-        materialCode: label.materialCode,
-        lengthMm: label.lengthMm,
-        widthMm: label.widthMm,
-        quantity: label.quantity,
-        edgeSides: [
-          label.L1 ? 'L1' : null,
-          label.L2 ? 'L2' : null,
-          label.W1 ? 'W1' : null,
-          label.W2 ? 'W2' : null,
-        ]
-          .filter(Boolean)
-          .join('+'),
-        edgeCode: label.edgeBandCode,
-        revision: input.revision,
       };
       const payload =
         input.qrFormat === 'url'
@@ -299,7 +288,7 @@ export async function pieceLabelsPdfExport(
           : pieceLabelQrPayload(pdfQrFields);
       let qrImage: PDFImage | null = null;
       try {
-        const png = await qrPngBytes(payload);
+        const png = await qrPngBytes(payload, label.release ? 320 : 128);
         qrImage = await doc.embedPng(png);
       } catch {
         qrImage = null;

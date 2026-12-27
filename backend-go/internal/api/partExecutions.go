@@ -341,7 +341,7 @@ func (s *Server) HandleAdvancePartOperation(w http.ResponseWriter, r *http.Reque
 		}, nil
 	})
 	if err != nil {
-		respondWithMutationError(w, err)
+		s.respondWithScannedLabelError(w, r, projectID, partID, body.Source == "scan", err)
 		return
 	}
 	_ = mutation
@@ -500,7 +500,7 @@ func (s *Server) HandleAdvanceModuleUnit(w http.ResponseWriter, r *http.Request)
 			})
 			return
 		}
-		respondWithMutationError(w, err)
+		s.respondWithScannedLabelError(w, r, projectID, unitID, body.Source == "scan", err)
 		return
 	}
 	_ = mutation
