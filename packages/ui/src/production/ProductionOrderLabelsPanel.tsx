@@ -49,6 +49,12 @@ export type ProductionOrderLabelsPanelProps = {
   readonly exportBusy?: boolean;
   /** Test seam — defaults to a browser blob download. */
   readonly onDownloadZpl?: (content: string, filename: string) => void;
+  /** #682 — receipt taken before thermal labels leave the system. */
+  readonly beforePrint?: (
+    kind: 'pieces' | 'modules',
+    format: 'zpl' | 'thermal',
+    labels: readonly PieceLabel[] | readonly ModuleLabel[],
+  ) => Promise<void>;
 };
 
 export function ProductionOrderLabelsPanel({
@@ -61,6 +67,7 @@ export function ProductionOrderLabelsPanel({
   onExportModulePdf,
   exportBusy = false,
   onDownloadZpl,
+  beforePrint,
 }: ProductionOrderLabelsPanelProps): ReactNode {
   const [labelMode, setLabelMode] = useState<'pieces' | 'modules'>('pieces');
   const [printer, setPrinter] = useState(() => readLabelPrinterSettings());
@@ -135,6 +142,11 @@ export function ProductionOrderLabelsPanel({
             exportBusy={exportBusy}
             onExportPdf={onExportPdf}
             onDownloadZpl={onDownloadZpl}
+            beforePrint={
+              beforePrint
+                ? (format, printed) => beforePrint('pieces', format, printed)
+                : undefined
+            }
           />
         ) : (
           <ModuleLabelsTabContent
@@ -146,6 +158,11 @@ export function ProductionOrderLabelsPanel({
             exportBusy={exportBusy}
             onExportModulePdf={onExportModulePdf}
             onDownloadZpl={onDownloadZpl}
+            beforePrint={
+              beforePrint
+                ? (format, printed) => beforePrint('modules', format, printed)
+                : undefined
+            }
           />
         )}
       </div>

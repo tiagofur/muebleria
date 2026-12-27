@@ -363,6 +363,12 @@ export {
   type ReleaseWorkCommitmentKind,
   type ReleaseWorkCommitmentView,
   type ReleaseWorkControls,
+  ReleaseLabelsPanel,
+  WorkshopLabelsTab,
+  printedLabelIds,
+  type ReleaseLabelsData,
+  type ReleaseLabelsFile,
+  type ReleaseLabelsSource,
   type ReleaseWorkDecisionInput,
   type ReleaseWorkDetailView,
 } from './production';

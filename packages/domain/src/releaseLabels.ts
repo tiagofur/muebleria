@@ -16,6 +16,8 @@ import {
   type ReleaseCuttingDemandView,
 } from './engineeringCuttingDemand';
 import { ResolutionError } from './errors';
+import type { ParsedPieceLabelScan } from './pieceLabelQr';
+import { releaseAuthorityOf, type ReleaseAuthorityInput } from './releaseAuthority';
 import type { LabelReleaseRef, ModuleLabel, PieceLabel } from './types';
 
 /** Structural view of the generated ReleaseLabels contract. */
@@ -83,14 +85,28 @@ function unitsByInstance(
   };
 }
 
+/** Narrows a printed set to some quote lines; codes and numbering never move. */
+export interface ReleaseLabelsScope {
+  readonly itemIds?: ReadonlySet<string> | null;
+}
+
+function inScope(unit: ReleaseLabelUnitView, scope: ReleaseLabelsScope): boolean {
+  return !scope.itemIds || scope.itemIds.has(unit.project_item_id ?? '');
+}
+
 /** One label per physical piece, each with its own identity. */
-export function releasePieceLabels(content: ReleaseLabelsContentView): PieceLabel[] {
+export function releasePieceLabels(
+  content: ReleaseLabelsContentView,
+  scope: ReleaseLabelsScope = {},
+): PieceLabel[] {
   const release = releaseRef(content.demand);
   const unitOf = unitsByInstance(content);
   const labels: PieceLabel[] = [];
   for (const entry of iterateReleaseDemandPieces(namedDemand(content.demand), NO_CATALOG)) {
     const { piece } = entry;
-    const frozen = unitOf(entry.unit.furnitureInstanceId).pieces.find(
+    const unit = unitOf(entry.unit.furnitureInstanceId);
+    if (!inScope(unit, scope)) continue;
+    const frozen = unit.pieces.find(
       (candidate) => candidate.part_id === piece.partId,
     );
     if (!frozen || frozen.part_instance_ids.length !== piece.quantity) {
@@ -158,6 +174,7 @@ export function releasePieceLabels(content: ReleaseLabelsContentView): PieceLabe
 export function releaseModuleLabels(
   content: ReleaseLabelsContentView,
   projectId: string,
+  scope: ReleaseLabelsScope = {},
 ): ModuleLabel[] {
   const release = releaseRef(content.demand);
   const unitOf = unitsByInstance(content);
@@ -168,12 +185,15 @@ export function releaseModuleLabels(
   }
   const seenPerItem = new Map<string, number>();
   const labels: ModuleLabel[] = [];
+  let packageIndex = 0;
   for (const entry of iterateReleaseDemandUnits(namedDemand(content.demand), NO_CATALOG)) {
     const { unit, moduleCode, lineSuffix } = entry;
     const frozen = unitOf(unit.furnitureInstanceId);
     const itemId = frozen.project_item_id ?? '';
     const unitIndex = (seenPerItem.get(itemId) ?? 0) + 1;
     seenPerItem.set(itemId, unitIndex);
+    packageIndex += 1;
+    if (!inScope(frozen, scope)) continue;
     const width = unit.frozenModuleWidthMm ?? null;
     const height = unit.frozenModuleHeightMm ?? null;
     const depth = unit.frozenModuleDepthMm ?? null;
@@ -186,7 +206,7 @@ export function releaseModuleLabels(
       projectId,
       projectName: content.project_name?.trim() || 'Obra sin nombre en la liberación',
       customerName: content.customer_name?.trim() || undefined,
-      packageIndex: labels.length + 1,
+      packageIndex,
       totalPackages: content.units.length,
       unitIndex: itemId ? unitIndex : 1,
       unitQuantity: itemId ? (perItem.get(itemId) ?? 1) : 1,
@@ -235,4 +255,27 @@ export function labelSetOrigin(
 /** Name and code, once when they are the same (older releases froze only the code). */
 export function labelNameWithCode(name: string, code: string): string {
   return name === code ? code : `${name} (${code})`;
+}
+
+/**
+ * Why a scanned release label must not move work of this obra; null when it
+ * may, or when the label predates the releases. A quick notice for the screen:
+ * the server keeps deciding every command.
+ */
+export function releaseLabelRefusal(
+  parsed: ParsedPieceLabelScan | null,
+  project: ReleaseAuthorityInput & { readonly id: string },
+): string | null {
+  if (!parsed || parsed.kind === 'plainCode' || parsed.version !== 3) return null;
+  const { projectId, releaseNumber } = parsed.fields;
+  if (projectId !== project.id) return 'Esta etiqueta es de otra obra.';
+  const identity =
+    parsed.kind === 'payload' ? parsed.fields.partInstanceId : parsed.fields.moduleUnitId;
+  const authority = releaseAuthorityOf(project);
+  if (!identity || !authority || identity.split(':')[0] !== authority.releaseId) {
+    const current =
+      authority?.releaseNumber !== undefined ? ` por la liberación #${authority.releaseNumber}` : '';
+    return `Etiqueta de la liberación #${releaseNumber ?? '?'}, reemplazada${current}. No avances con ella: buscá la etiqueta vigente o consultá a producción.`;
+  }
+  return null;
 }

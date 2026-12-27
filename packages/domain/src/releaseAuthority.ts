@@ -126,6 +126,23 @@ export function projectAllowsProductionAccess(
 }
 
 /**
+ * #682 — where the workshop labels of a project come from:
+ * - `release`: the exact canonical release; its frozen content is the only source.
+ * - `blocked`: a modern obra without a release has nothing to identify yet.
+ * - `live`: pre-Digital-Thread obras, whose labels never had an exact release.
+ */
+export type LabelAuthority =
+  | { readonly kind: 'release'; readonly releaseId: string }
+  | { readonly kind: 'blocked' }
+  | { readonly kind: 'live' };
+
+export function labelAuthorityOf(project: ProductionAccessInput): LabelAuthority {
+  const authority = releaseAuthorityOf(project);
+  if (authority?.source === 'canonical') return { kind: 'release', releaseId: authority.releaseId };
+  return project.hasDigitalThreadContext === true ? { kind: 'blocked' } : { kind: 'live' };
+}
+
+/**
  * #741 PR 1 — work-release continuity signal.
  *
  * The latest release authority answers which release governs the project

@@ -1694,6 +1694,29 @@ allowed to consider preparation
   commitments are acknowledged, compensating none of them (#680)
   except active reservations, a hold that it releases without moving stock. Rules and
   roles: `docs/project-lifecycle.md` §2.4.
+- Labels and QR (#682) are an artifact of ONE exact release:
+  - *Manifest and pin.* `GET …/production-releases/{releaseId}/labels` projects
+    the private snapshot only: DesignRevision, FurnitureInstance, part, material,
+    edge and machining facts, plus the label schema version. Names are frozen at
+    release in the optional snapshot section `labels`; older releases fall back to
+    the names of their pinned quote and, failing that, print the frozen code.
+    Current Project/catalog never take part. A release without frozen routing
+    answers 409.
+  - *Identity.* One label per physical piece or unit; its id is the execution id
+    derived from the release (`release:instance:part:pN`, `release:instance:u1`).
+    A reprint creates no identity.
+  - *QR v3* carries that id and the release number. v1/v2 labels parse forever.
+    A QR identifies; it never authorizes production.
+  - *Receipt.* `POST …/labels/prints` appends to
+    `production_release_label_prints` (migration 000210): who, when, format,
+    label ids, content hash, how many were reprints and whether the release was
+    already superseded. Clients deliver bytes only after the receipt.
+  - *Supersession.* A superseded release stays printable as history, with a
+    warning. Scanning it is refused by the writers and named by the read-only
+    `GET …/label-scan/{labelId}`; its standing is resolved at scan time, never
+    printed.
+  - A modern obra without a release prints nothing. Only obras from before the
+    digital thread keep labels of live data, named as such.
 
 ---
 

@@ -21,6 +21,7 @@ import {
   fabricationFlowOf,
   PRODUCTION_SCOPE_ALL,
   releaseAuthorityOf,
+  labelAuthorityOf,
   stoppedReleaseWorkOf,
   type FabricationEngineeringEvidence,
 } from '@granete/domain';
@@ -43,7 +44,7 @@ import {
 import { ProductionOrderHardwarePanel } from './ProductionOrderHardwarePanel';
 import { ProductionOrderDocumentsPanel } from './ProductionOrderDocumentsPanel';
 import { ProductionOrderPaperlessPanel } from './ProductionOrderPaperlessPanel';
-import { ProductionOrderLabelsPanel } from './ProductionOrderLabelsPanel';
+import { WorkshopLabelsTab, type ReleaseLabelsSource } from './ReleaseLabelsPanel';
 import { CsvExportConfigModal } from './CsvExportConfigModal';
 import { ProductionHubResumenTab } from './hub/ProductionHubResumenTab';
 import { useProductionOrderDocuments } from './hub/useProductionOrderDocuments';
@@ -82,6 +83,10 @@ export type ProductionOrderHubProps = {
   readonly pieceLabelsError?: string | null;
   readonly moduleLabels?: readonly ModuleLabel[] | null;
   readonly moduleLabelsError?: string | null;
+  /** #682 — frozen labels of the obra's releases. */
+  readonly releaseLabels?: ReleaseLabelsSource;
+  /** Quote lines of the active plant scope; null = the whole obra. */
+  readonly labelItemIds?: ReadonlySet<string> | null;
   readonly onExportPieceLabels?: (
     labels: readonly PieceLabel[],
     options?: { readonly perUnit?: boolean },
@@ -191,6 +196,8 @@ export function ProductionOrderHub({
   pieceLabelsError = null,
   moduleLabels = null,
   moduleLabelsError = null,
+  releaseLabels,
+  labelItemIds = null,
   onExportModuleLabels,
   hardwareRows = null,
   hardwareError = null,
@@ -258,6 +265,7 @@ export function ProductionOrderHub({
     readiness,
     cutRows,
     pieceLabels,
+    labelsInTab: labelAuthorityOf(project).kind === 'release' && Boolean(releaseLabels),
     elevationsAvailable,
     onExportProductionPack,
     onExportOptimizer,
@@ -490,8 +498,10 @@ export function ProductionOrderHub({
         )}
 
         {activeTab === 'etiquetas' && (
-          <ProductionOrderLabelsPanel
+          <WorkshopLabelsTab
             project={project}
+            releaseLabels={releaseLabels}
+            itemIds={labelItemIds}
             labels={pieceLabels}
             labelsError={pieceLabelsError}
             moduleLabels={moduleLabels}

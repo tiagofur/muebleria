@@ -14,7 +14,7 @@ import { Modal } from '../components/common/Modal';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
 import { colors, spacing, radius, typography } from '../theme';
-import { useFloorScannerStore } from '../stores/floorScannerStore';
+import { labelAllowsManualStatus, useFloorScannerStore } from '../stores/floorScannerStore';
 import { ITEM_FLOOR_STATUS_LABELS_ES } from '@granete/domain';
 
 export interface ScannerScreenProps {
@@ -134,6 +134,7 @@ export function ScannerScreen({ onBack }: ScannerScreenProps) {
           ) : null}
           <PieceScanCard
             parsedScan={activeScan.parsed}
+            canUpdateStatus={labelAllowsManualStatus(activeScan)}
             onDismiss={() => setActiveScan(null)}
           />
         </View>
@@ -184,7 +185,7 @@ export function ScannerScreen({ onBack }: ScannerScreenProps) {
               const parsed = rec.parsed;
               const code =
                 parsed.kind === 'payload'
-                  ? `${parsed.fields.moduleCode} - ${parsed.fields.partCode || 'Base'}`
+                  ? `${parsed.fields.moduleCode} - ${parsed.fields.partCode || parsed.fields.workshopId || 'Base'}`
                   : parsed.kind === 'modulePayload'
                     ? `${parsed.fields.factoryCode} (Bulto ${parsed.fields.packageIndex ?? 1})`
                     : parsed.code;
@@ -210,6 +211,7 @@ export function ScannerScreen({ onBack }: ScannerScreenProps) {
                         {parsed.fields.moduleName}
                       </Text>
                     ) : null}
+                    {rec.error ? <Text style={styles.historyError}>{rec.error}</Text> : null}
                   </View>
                   <Badge
                     label={ITEM_FLOOR_STATUS_LABELS_ES[rec.currentStatus]}
@@ -336,6 +338,10 @@ const styles = StyleSheet.create({
   historyCode: {
     ...typography.bodyBold,
     color: colors.textPrimary,
+  },
+  historyError: {
+    ...typography.caption,
+    color: colors.danger,
   },
   historyDesc: {
     ...typography.caption,

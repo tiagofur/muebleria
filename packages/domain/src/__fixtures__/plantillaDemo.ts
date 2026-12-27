@@ -1530,3 +1530,5 @@ export const GAB_ONLY_GOLDEN = {
     laborFixed: 'Resumen y Cotización!B17',
   },
 } as const;
+
+export * from './releaseLabels';

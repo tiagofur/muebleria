@@ -14,8 +14,14 @@ import type {
   ProjectTechnicalStatus,
   WorkshopSettings,
 } from '@granete/domain';
-import { canExportProductionForProject, canExportProductionForProjectRecord } from '@granete/domain';
-import { resolveCustomerName } from '@granete/ui';
+import {
+  canExportProductionForProject,
+  canExportProductionForProjectRecord,
+  labelAuthorityOf,
+  releasePieceLabels,
+} from '@granete/domain';
+import { printedLabelIds, resolveCustomerName, type ReleaseLabelsSource } from '@granete/ui';
+import { loadPackLabels, recordPackLabels } from '../releaseLabels';
 
 import type { SessionMode } from '../session';
 import type { ToastFn } from '../stores/catalogStore';
@@ -83,6 +89,8 @@ export interface ExportHandlersDeps {
    * canonical release.
    */
   readonly releasedPlanFetcher?: ReleasedPlanFetcher;
+  /** #682: frozen labels of an obra's releases; absent when this session has none. */
+  readonly releaseLabelsFor?: (projectId: string) => ReleaseLabelsSource | undefined;
   readonly selectedProject: Project | null | undefined;
   readonly catalog: Catalog | null;
   readonly customers: readonly Customer[];
@@ -123,6 +131,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
     catalog,
     frozenDrillingFetcher,
     releasedPlanFetcher,
+    releaseLabelsFor,
     customers,
     session,
     actorRole,
@@ -230,6 +239,50 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
         return;
       }
       const stampId = projectId ?? project.id;
+      // #682: an obra with a release prints its frozen labels and nothing else.
+      const authority = labelAuthorityOf(project);
+      if (authority.kind !== 'live') {
+        const source = releaseLabelsFor?.(project.id);
+        if (authority.kind === 'blocked' || !source) {
+          toast({
+            type: 'error',
+            message:
+              authority.kind === 'blocked'
+                ? 'Todavía no hay etiquetas: liberá la obra a fabricación para imprimirlas'
+                : 'Las etiquetas de esta liberación las imprime la organización que liberó la obra',
+          });
+          return;
+        }
+        await runExport({
+          build: async () => {
+            try {
+              const content = await source.load(authority.releaseId);
+              const labels = releasePieceLabels(content);
+              const file = await source.buildPiecesPdf(content, labels);
+              await source.recordPrint(authority.releaseId, {
+                kind: 'pieces',
+                format: 'pdf',
+                label_ids: printedLabelIds(labels),
+              });
+              return { ok: true as const, ...file };
+            } catch (err) {
+              return {
+                ok: false as const,
+                issues: [
+                  {
+                    message: err instanceof Error ? err.message : 'No se pudieron generar las etiquetas',
+                    field: 'labels',
+                  },
+                ],
+              };
+            }
+          },
+          onIssues: (issues) =>
+            toast({ type: 'error', message: issues[0]?.message ?? 'No se pudo exportar etiquetas' }),
+          stamp: () => stampEngineeringGeneration(stampId),
+        });
+        return;
+      }
       await runExport({
         build: () =>
           buildPieceLabelsExport(project, catalog, customers, labelOptions ?? {}),
@@ -244,7 +297,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
         stamp: () => stampEngineeringGeneration(stampId),
       });
     },
-    [selectedProject, projects, catalog, customers, toast, session, actorRole],
+    [selectedProject, projects, catalog, customers, toast, session, actorRole, releaseLabelsFor],
   );
 
   const handleExportModuleLabels = useCallback(
@@ -265,6 +318,13 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           type: 'error',
           message:
             'Export de producción solo para Aceptado/En producción y roles de planta/ingeniería',
+        });
+        return;
+      }
+      if (labelAuthorityOf(project).kind !== 'live') {
+        toast({
+          type: 'error',
+          message: 'Las etiquetas de esta obra se imprimen desde la pestaña Etiquetas de su liberación',
         });
         return;
       }
@@ -807,7 +867,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           // annex composes from the FROZEN routing program. A fetch failure
           // degrades to the legacy annex and is surfaced in the omissions
           // note — never a silent downgrade.
-          let frozen;
+          let frozen: import('../exportProductionPack').FrozenDrillingSource | null | undefined;
           if (frozenDrillingFetcher) {
             try {
               frozen = await frozenDrillingFetcher(project.id);
@@ -830,14 +890,31 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             plan = { omission: 'plano y elevaciones (no se pudo leer el plano de la liberación)' };
             if (session === 'auth') console.warn('[export] released plan fetch failed', error);
           }
-          const result = await buildProductionPackExport(
-            project,
-            catalog,
-            resolveCustomerName(project.customerId, customers),
-            { cuttingOutputState: cuttingOutputSelectionState },
-            frozen ?? undefined,
-            plan,
-          );
+          // #682: the pack carries the frozen labels of the release with
+          // their receipt; without a receipt it goes without them.
+          const labelSource = releaseLabelsFor?.(project.id);
+          const labels = await loadPackLabels(project, labelSource);
+          const buildPack = (packLabels: typeof labels) =>
+            buildProductionPackExport(
+              project,
+              catalog,
+              resolveCustomerName(project.customerId, customers),
+              { cuttingOutputState: cuttingOutputSelectionState },
+              frozen ?? undefined,
+              plan,
+              packLabels,
+            );
+          let result = await buildPack(labels);
+          if (result.ok && labels?.kind === 'release' && labelSource) {
+            try {
+              await recordPackLabels(labelSource, labels);
+            } catch {
+              result = await buildPack({
+                kind: 'omitted',
+                reason: 'etiquetas (no se pudo registrar su impresión)',
+              });
+            }
+          }
           if (result.ok && result.omissions.length > 0) {
             omissionNote = ` (sin: ${result.omissions.join(', ')})`;
           }
@@ -877,6 +954,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       recordProductionExport,
       cuttingOutputSelectionState,
       releasedPlanFetcher,
+      releaseLabelsFor,
     ],
   );
 

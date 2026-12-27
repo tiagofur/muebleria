@@ -1246,6 +1246,28 @@ administración, gerencia de producción e ingeniería; cancelar, sólo
 administración y gerencia de producción. El motivo, la persona y la fecha quedan
 a la vista en la orden.
 
+**Etiquetas de la liberación.** La pestaña **Etiquetas** de la orden (y la de
+Ingeniería) imprime una etiqueta por cada pieza y por cada mueble físico de una
+liberación exacta. Dicen lo que se congeló al liberar, con la línea
+«Lib. #1 · Diseño R3»: si después cambia la obra o el catálogo, reimprimirlas
+da lo mismo.
+
+- **Liberación:** el selector abre la vigente. Podés elegir una reemplazada
+  para volver a identificar piezas ya cortadas; Granete avisa que no está
+  vigente.
+- **Historial de impresiones:** cada PDF, archivo .zpl, impresión térmica o
+  pack queda registrado con fecha, persona y cuántas etiquetas eran
+  reimpresas. Si no se puede registrar, no se imprime nada: revisá la conexión
+  y volvé a intentar.
+- **Al escanear:** el QR dice qué pieza es y de qué liberación, pero no
+  autoriza a producir. Si la etiqueta es de una liberación reemplazada, de otra
+  obra o de un trabajo suspendido o cancelado, la pantalla lo explica y no
+  avanza nada. En la app del celular pasa igual con los escaneos guardados sin
+  conexión: al volver la red, los que ya no valen aparecen con su aviso.
+- **Sin liberación:** una obra que todavía no se liberó no tiene etiquetas.
+  Las obras anteriores a las liberaciones conservan las suyas, con un aviso de
+  que salen de los datos actuales. Las etiquetas viejas se siguen leyendo.
+
 ### 9.1 Medir en obra los muros de SketchUp
 
 Cuando el diseño publicado trae muros dibujados en SketchUp, podés anotar

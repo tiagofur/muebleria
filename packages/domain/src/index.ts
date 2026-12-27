@@ -736,10 +736,12 @@ export {
   labelLineage,
   labelNameWithCode,
   labelSetOrigin,
+  releaseLabelRefusal,
   releaseModuleLabels,
   releasePieceLabels,
   type ReleaseLabelPieceView,
   type ReleaseLabelsContentView,
+  type ReleaseLabelsScope,
   type ReleaseLabelUnitView,
 } from './releaseLabels';
 
@@ -789,6 +791,8 @@ export {
   projectAllowsProductionAccess,
   releaseAuthorityLabel,
   releaseWorkContinuityOf,
+  labelAuthorityOf,
+  type LabelAuthority,
   type ProductionReleaseAuthority,
   type ProductionReleaseAuthoritySource,
   type ReleaseWorkContinuity,

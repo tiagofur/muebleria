@@ -10,6 +10,7 @@
  */
 
 import type { ReleasedPlanFetcher } from './exportPlanSheet';
+import { createReleaseLabelsSource } from './releaseLabels';
 import {
   useCallback,
   useEffect,
@@ -38,6 +39,7 @@ import {
   rolesOfUser,
   roleCanDeleteProject,
   roleCanExportProduction,
+  roleCanReleaseProduction,
   roleCanMarkProduced,
   roleCanMutateCatalog,
   roleCanMutateCustomers,
@@ -1700,6 +1702,21 @@ export function AppContent({
     [session, authToken, projects, shellApiClient],
   );
 
+  const canPrintReleaseLabels =
+    anyRole(actorRoles, roleCanExportProduction) || anyRole(actorRoles, roleCanReleaseProduction);
+  // #682: the frozen labels of an obra's releases. Only the organization that
+  // released the obra owns them; any other one gets none to print.
+  const releaseLabelsFor = useCallback(
+    (projectId: string) => {
+      const project = projects.find((p) => p.id === projectId);
+      return session === 'auth' && authToken && project && canPrintReleaseLabels &&
+        project.organizationId === activeOrg?.id
+        ? createReleaseLabelsSource({ client: shellApiClient, token: authToken, project })
+        : undefined;
+    },
+    [session, authToken, projects, shellApiClient, activeOrg?.id, canPrintReleaseLabels],
+  );
+
   // F120: the 14 export/workflow handlers live in useExportHandlers.
   const {
     handleExportOptimizer,
@@ -1726,6 +1743,7 @@ export function AppContent({
     catalog,
     frozenDrillingFetcher,
     releasedPlanFetcher,
+    releaseLabelsFor,
     customers,
     session,
     actorRole,
@@ -2037,6 +2055,7 @@ export function AppContent({
     handleExportModuleLabels,
     handleExportOptimizer,
     handleExportPieceLabels,
+    releaseLabelsFor,
     handleExportProductionPack,
     handleFabricBatchAdvance,
     handleFabricClaim,

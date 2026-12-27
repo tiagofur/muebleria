@@ -59,7 +59,7 @@ import type {
 } from '../production/ProductionOrderOptimizationPanel';
 import type { ReleaseCutPlanSaveResult } from '@granete/storage';
 import { ProductionOrderDocumentsPanel } from '../production/ProductionOrderDocumentsPanel';
-import { ProductionOrderLabelsPanel } from '../production/ProductionOrderLabelsPanel';
+import { WorkshopLabelsTab, type ReleaseLabelsSource } from '../production/ReleaseLabelsPanel';
 import { ProductionOrderHardwarePanel } from '../production/ProductionOrderHardwarePanel';
 import { EngineeringResumenTab } from './components/EngineeringResumenTab';
 import { useEngineeringDocuments } from './components/useEngineeringDocuments';
@@ -166,7 +166,6 @@ const LIVE_TAB_NOUN_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
   resumen: 'el resumen',
   modulos: 'los módulos',
   despiece: 'el despiece',
-  etiquetas: 'las etiquetas',
   herrajes: 'los herrajes',
   vistas: 'las vistas',
   optimizacion: 'la optimización',
@@ -177,7 +176,6 @@ const LIVE_TAB_NOUN_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
 const LIVE_TAB_CAVEAT_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
   despiece: 'El despiece exacto de esta liberación no está disponible aún.',
   optimizacion: 'La optimización exacta de esta liberación no está disponible aún.',
-  etiquetas: 'Las etiquetas de la liberación se generan desde sus documentos.',
   herrajes: 'El listado de herrajes de esta liberación vive en sus documentos.',
   vistas: 'Las vistas congeladas de la liberación no están disponibles aún.',
 };
@@ -196,6 +194,8 @@ export function EngineeringWorkspace({
   labelsError,
   moduleLabels,
   moduleLabelsError,
+  pinnedReleaseId,
+  releaseLabels,
   hardwareRows,
   hardwareError,
   customerLabel,
@@ -266,6 +266,9 @@ export function EngineeringWorkspace({
   readonly labelsError?: string | null;
   readonly moduleLabels?: readonly ModuleLabel[] | null;
   readonly moduleLabelsError?: string | null;
+  /** #682 — exact release of this screen and its frozen labels. */
+  readonly pinnedReleaseId?: string | null;
+  readonly releaseLabels?: ReleaseLabelsSource;
   readonly hardwareRows: readonly HardwarePurchaseRow[] | null;
   readonly hardwareError?: string | null;
   readonly customerLabel?: string;
@@ -685,7 +688,7 @@ export function EngineeringWorkspace({
       {/* #738 — canonical obra: the data tabs that still read the live
           editable project/catalog stay explicitly separated from the frozen
           release content (never labeled as liberation documents). */}
-      {hasReleaseContext && !tabUsesFrozenContent && activeTab !== 'documentos' && activeTab !== 'plano' ? (
+      {hasReleaseContext && !tabUsesFrozenContent && !['documentos', 'plano', 'etiquetas'].includes(activeTab) ? (
         <p className="eng-workspace__live-notice eng-workspace__live-notice--compact" data-testid="eng-live-view-notice">
           <span className="eng-workspace__live-notice-icon" aria-hidden>ⓘ</span>
           Vista provisional: {LIVE_TAB_NOUN_ES[activeTab] ?? 'estos datos'} calculados desde el proyecto/catálogo actuales. {LIVE_TAB_CAVEAT_ES[activeTab] ?? 'El contenido congelado de la liberación vive en sus documentos.'}
@@ -759,8 +762,10 @@ export function EngineeringWorkspace({
           </div>
         )}
         {activeTab === 'etiquetas' && (
-          <ProductionOrderLabelsPanel
+          <WorkshopLabelsTab
             project={project}
+            releaseId={pinnedReleaseId}
+            releaseLabels={releaseLabels}
             labels={labels}
             labelsError={labelsError}
             moduleLabels={moduleLabels}

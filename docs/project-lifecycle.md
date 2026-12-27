@@ -162,7 +162,7 @@ nunca hereda timestamps, actor ni completion de P1. El `engineeringLog`
 legacy queda intacto como compatibilidad pre-DT (sin migrar; un log sin
 procedencia release-scoped sigue `unverified` en la proyección de #738).
 
-El cableado de Ingeniería en `apps/web/src/ShellView.tsx` todavía calcula despiece, etiquetas y herrajes desde Project/catalog actuales. #739 adapta el input congelado para despiece/optimización/candidatos; #682 conserva la propiedad de reimpresiones/QR históricos.
+El cableado de Ingeniería en `apps/web/src/ShellView.tsx` todavía calcula herrajes desde Project/catalog actuales. #739 adapta el input congelado para despiece/optimización/candidatos; las etiquetas salen de la liberación exacta (#682, contrato en `docs/architecture/project-design-digital-thread.md` §25).
 
 ### 2.4 Materiales y ejecución actuales
 
@@ -367,7 +367,8 @@ Estos hechos no deben volver a aparecer como trabajo pendiente por leer checklis
 | #642 | Continuación de consumidores comerciales, Q/R sencilla, export comercial y retiro de autoridad comercial legacy. |
 | #679 | Refresco entre clientes y escritura de WorkingCopy con detección de cambios concurrentes. |
 | #680 | Despacho/reversión atómicos e idempotentes. |
-| #682 / #683 | Etiquetas históricas y posventa/refabricación exactas, respectivamente. |
+| #682 | ENTREGADO: etiquetas y QR de la liberación exacta, con registro de cada impresión. |
+| #683 | Posventa/refabricación exacta. |
 | #644 | Verificación incremental del recorrido integrado, sin implementar producto. |
 
 #736/PR #737 corrige colisiones de piezas/routing durante la liberación; al preparar esta revisión su PR estaba abierto, no integrado en la base. No duplicar esa causa en #738/#739. Verificar su estado al ejecutar.

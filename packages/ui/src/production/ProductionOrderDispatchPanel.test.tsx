@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Module, ModuleLabel, Project } from '@granete/domain';
-import { moduleLabelQrPayload } from '@granete/domain';
+import { moduleLabelQrFields, moduleLabelQrPayload, releaseModuleLabels } from '@granete/domain';
+import { releaseLabelsFixture } from '@granete/domain/fixtures';
 import { ProductionOrderDispatchPanel } from './ProductionOrderDispatchPanel';
 
 function projectFixture(): Project {
@@ -205,5 +206,25 @@ describe('ProductionOrderDispatchPanel', () => {
     expect(onSetFloorStatus).toHaveBeenCalledWith('item-1', 'loaded');
     expect(screen.getByTestId('prod-dispatch-scan-feedback').textContent).toContain('GAB-01');
     expect(screen.getByTestId('prod-dispatch-scan-feedback').textContent).toContain('CARGADO');
+  });
+
+  it('#682: la etiqueta de un mueble de otra obra no se carga', async () => {
+    const user = userEvent.setup();
+    const onSetFloorStatus = vi.fn();
+    render(
+      <ProductionOrderDispatchPanel
+        project={projectFixture()}
+        modules={MODULES}
+        moduleLabels={MODULE_LABELS}
+        onSetFloorStatus={onSetFloorStatus}
+      />,
+    );
+    const [label] = releaseModuleLabels(releaseLabelsFixture(), 'otra-obra');
+    fireEvent.change(screen.getByTestId('prod-dispatch-scan-input'), {
+      target: { value: moduleLabelQrPayload(moduleLabelQrFields(label!)) },
+    });
+    await user.click(screen.getByTestId('prod-dispatch-scan-submit'));
+    expect(screen.getByTestId('prod-dispatch-scan-refused').textContent).toContain('otra obra');
+    expect(onSetFloorStatus).not.toHaveBeenCalled();
   });
 });

@@ -1083,6 +1083,29 @@
   gap: var(--space-4);
 }
 
+.prod-labels__release {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.prod-labels__release-detail {
+  margin: 0;
+  flex: 1 1 16rem;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.prod-labels__history > summary {
+  cursor: pointer;
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
 .prod-labels__filter {
   display: inline-flex;
   align-items: center;

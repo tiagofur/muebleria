@@ -111,6 +111,16 @@ export {
 } from './ProductionOrderDespiecePanel';
 
 export {
+  ReleaseLabelsPanel,
+  WorkshopLabelsTab,
+  printedLabelIds,
+  type ReleaseLabelsData,
+  type ReleaseLabelsFile,
+  type ReleaseLabelsPanelProps,
+  type ReleaseLabelsSource,
+  type WorkshopLabelsTabProps,
+} from './ReleaseLabelsPanel';
+export {
   ProductionOrderLabelsPanel,
   type ProductionOrderLabelsPanelProps,
 } from './ProductionOrderLabelsPanel';

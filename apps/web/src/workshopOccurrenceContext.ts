@@ -236,7 +236,8 @@ export function deriveEngineeringBomItems(
  *   derived — bomProject/cutRows/labels are all null and `occurrencesLoading`
  *   is true, so the screen waits instead of flashing live content.
  * - `error`: nothing derived; the message surfaces as the cut error.
- * - `ready`: frozen BOM context, cut rows and labels derived from it.
+ * - `ready`: frozen BOM context and cut rows derived from it; its labels are
+ *   the frozen ones of the release (#682), never derived here.
  */
 export interface EngineeringWorkshopOccurrenceView {
   readonly occurrencesLoading: boolean;
@@ -295,25 +296,20 @@ export function deriveEngineeringWorkshopOccurrenceView(args: {
   }
   let labels: ReturnType<typeof generatePieceLabels> | null = null;
   let labelsError: string | null = null;
-  if (args.catalog && bomProject) {
+  // #682 — a release prints its own frozen labels: these come from live data
+  // and exist only for the obra without one.
+  const withoutRelease = args.occurrenceContext.kind === 'idle';
+  if (args.catalog && bomProject && withoutRelease) {
     try {
       labels = generatePieceLabels(bomProject, args.catalog);
     } catch (err) {
       labelsError = err instanceof Error ? err.message : 'Error al resolver etiquetas';
     }
   }
-  // #781 micro-task #3B/#3C — module labels also derive from the live
-  // project, so they get the SAME authority gate (never live labels while
-  // any release authority loads, never on error either). Explicit whitelist
-  // (idle | ready): a future state must opt in, never leak through a
-  // negative check. Ready/pre-release behavior is unchanged: they keep
-  // deriving from the live project, exactly as before.
-  const canDeriveModuleLabels =
-    args.occurrenceContext.kind === 'idle' ||
-    args.occurrenceContext.kind === 'ready';
+  // #781 micro-task #3B/#3C — module labels get the SAME gate.
   let moduleLabels: ModuleLabel[] | null = null;
   let moduleLabelsError: string | null = null;
-  if (args.catalog && canDeriveModuleLabels) {
+  if (args.catalog && withoutRelease) {
     try {
       moduleLabels = generateModuleLabels(args.project, args.catalog, {
         customerName: args.moduleLabelsMeta.customerName,

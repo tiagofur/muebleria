@@ -7,8 +7,11 @@ import QRCode from 'qrcode';
 import { FileDown, Printer, Search, Tags } from 'lucide-react';
 import type { PieceLabel, Project } from '@granete/domain';
 import {
+  labelLineage,
+  labelNameWithCode,
   pieceBatchToZpl,
   pieceLabelEdgeSides,
+  pieceLabelQrFields,
   pieceLabelQrPayload,
   pieceLabelQrPayloadUrl,
   ZPL_SIZE_PRESETS,
@@ -35,6 +38,11 @@ export interface PieceLabelsTabContentProps {
     perUnit: boolean,
   ) => void | Promise<void>;
   readonly onDownloadZpl?: (content: string, filename: string) => void;
+  /** #682 — receipt taken before the labels leave; a rejection stops the print. */
+  readonly beforePrint?: (
+    format: 'zpl' | 'thermal',
+    labels: readonly PieceLabel[],
+  ) => Promise<void>;
 }
 
 function slugify(name: string): string {
@@ -63,6 +71,7 @@ export function PieceLabelsTabContent({
   exportBusy,
   onExportPdf,
   onDownloadZpl,
+  beforePrint,
 }: PieceLabelsTabContentProps): ReactNode {
   const [query, setQuery] = useState('');
   const [moduleFilter, setModuleFilter] = useState<string>('all');
@@ -94,7 +103,7 @@ export function PieceLabelsTabContent({
         return false;
       }
       if (!q) return true;
-      return [l.partCode, l.description, l.moduleCode, l.materialCode]
+      return [l.workshopId, l.partCode, l.description, l.moduleCode, l.materialCode]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -122,19 +131,7 @@ export function PieceLabelsTabContent({
     const payload = (
       printer.qrFormat === 'url' ? pieceLabelQrPayloadUrl : pieceLabelQrPayload
     )(
-      {
-        projectId: project.id,
-        moduleCode: active.moduleCode,
-        partCode: active.partCode,
-        description: active.description,
-        materialCode: active.materialCode,
-        lengthMm: active.lengthMm,
-        widthMm: active.widthMm,
-        quantity: active.quantity,
-        edgeSides: pieceLabelEdgeSides(active),
-        edgeCode: active.edgeBandCode,
-        revision,
-      },
+      pieceLabelQrFields(active, project.id, revision),
       printer.qrFormat === 'url'
         ? { host: printer.qrHost || undefined }
         : undefined,
@@ -151,8 +148,12 @@ export function PieceLabelsTabContent({
     };
   }, [active, project.id, revision, printer.qrFormat, printer.qrHost]);
 
-  const handleDownloadZpl = () => {
+  // Release labels are already one per physical piece (#682).
+  const perPhysicalPiece = labels[0]?.release !== undefined;
+
+  const handleDownloadZpl = async () => {
     if (printLabels.length === 0) return;
+    setPrintFeedback(null);
     const content = pieceBatchToZpl(printLabels, printer.preset, {
       dpi: printer.dpi,
       includeBorder: printer.includeBorder,
@@ -164,6 +165,15 @@ export function PieceLabelsTabContent({
     const filename = `etiquetas_${slugify(project.name)}_${printer.preset}${
       perUnit ? '_por_unidad' : ''
     }.zpl`;
+    try {
+      await beforePrint?.('zpl', printLabels);
+    } catch (err) {
+      setPrintFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'No se pudo registrar la impresión.',
+      });
+      return;
+    }
     if (onDownloadZpl) {
       onDownloadZpl(content, filename);
       return;
@@ -204,6 +214,7 @@ export function PieceLabelsTabContent({
         qrFormat: printer.qrFormat,
         qrHost: printer.qrHost,
       });
+      await beforePrint?.('thermal', printLabels);
       const res = await printRaw(targetName, zpl);
       if (res.ok) {
         setPrintFeedback({
@@ -284,6 +295,7 @@ export function PieceLabelsTabContent({
             ))}
           </select>
         </label>
+        {perPhysicalPiece ? null : (
         <div
           className="prod-despiece__group"
           role="group"
@@ -312,6 +324,7 @@ export function PieceLabelsTabContent({
             1 por unidad (× cant)
           </button>
         </div>
+        )}
         <p className="prod-modulos__count" data-testid="prod-labels-count">
           {filtered.length} etiqueta{filtered.length === 1 ? '' : 's'}
           {perUnit ? ` · ${printLabels.length} impresiones` : ''}
@@ -341,15 +354,24 @@ export function PieceLabelsTabContent({
                   <p className="prod-labels__card-dims">
                     {active.lengthMm} × {active.widthMm} mm
                     {active.thicknessMm ? ` × ${active.thicknessMm} mm` : ''}
-                    {perUnit ? '' : ` · ×${active.quantity}`}
+                    {perUnit || perPhysicalPiece ? '' : ` · ×${active.quantity}`}
                   </p>
                   <p className="prod-labels__card-line">
                     {active.moduleCode} — {active.moduleName}
                   </p>
                   <p className="prod-labels__card-line">
-                    <strong>Tablero:</strong> {active.materialName} (
-                    {active.materialCode})
+                    <strong>Tablero:</strong>{' '}
+                    {labelNameWithCode(active.materialName, active.materialCode)}
                   </p>
+                  {labelLineage(active) ? (
+                    <p
+                      className="prod-labels__card-line"
+                      data-testid="prod-labels-lineage"
+                    >
+                      {active.workshopId ? `${active.workshopId} · ` : ''}
+                      {labelLineage(active)}
+                    </p>
+                  ) : null}
                   {active.edgeBandName || active.edgeBandCode ? (
                     <p className="prod-labels__card-line">
                       <strong>Canto:</strong>{' '}
@@ -455,7 +477,9 @@ export function PieceLabelsTabContent({
               type="button"
               className="btn btn--primary"
               disabled={exportBusy || printLabels.length === 0}
-              onClick={handleDownloadZpl}
+              onClick={() => {
+                void handleDownloadZpl();
+              }}
               data-testid="prod-labels-download-zpl"
             >
               <Tags size={16} strokeWidth={1.5} aria-hidden />
@@ -511,7 +535,7 @@ export function PieceLabelsTabContent({
                     >
                       <td>
                         <code className="prod-modulos__code">
-                          {l.partCode || '—'}
+                          {(l.release && l.workshopId) || l.partCode || '—'}
                         </code>
                       </td>
                       <td>{l.description}</td>
@@ -529,7 +553,12 @@ export function PieceLabelsTabContent({
           )}
           <p className="prod-modulos__footnote">
             Elegí una fila para ver su preview. El QR es el mismo en PDF y ZPL
-            {revision ? ` · OP rev. ${revision}` : ''}.
+            {perPhysicalPiece
+              ? ' y lleva la pieza exacta de esta liberación'
+              : revision
+                ? ` · OP rev. ${revision}`
+                : ''}
+            .
           </p>
         </section>
       </div>

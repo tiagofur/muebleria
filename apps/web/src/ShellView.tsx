@@ -404,6 +404,7 @@ export interface ShellViewCtx {
   readonly handleExportHardwareList: (projectId?: string | undefined) => Promise<void>;
   readonly handleExportModuleLabels: (projectId?: string | undefined, labelOptions?: ModuleLabelsExportOptions | undefined) => Promise<void>;
   readonly handleExportOptimizer: (projectId?: string | undefined) => Promise<void>;
+  readonly releaseLabelsFor: (projectId: string) => import('@granete/ui').ReleaseLabelsSource | undefined;
   readonly handleExportPieceLabels: (projectId?: string | undefined, labelOptions?: PieceLabelsExportOptions | undefined) => Promise<void>;
   readonly handleExportProductionPack: (projectId?: string | undefined) => Promise<void>;
   readonly handleFabricBatchAdvance: (projectId: string, itemIds: readonly string[], target: ItemFloorStatus) => void;
@@ -746,6 +747,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     handleExportModuleLabels,
     handleExportOptimizer,
     handleExportPieceLabels,
+    releaseLabelsFor,
     handleExportProductionPack,
     handleFabricBatchAdvance,
     handleFabricClaim,
@@ -1652,6 +1654,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 })
               : undefined
           }
+          releaseLabelsFor={releaseLabelsFor}
           onOpenEngineering={(projectId, releaseId) => {
             const target = engineeringProjectPath(projectId, { releaseId });
             if (location.pathname + location.search !== target) navigate(target);
