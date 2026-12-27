@@ -173,15 +173,16 @@ export function activeOtherCosts(costing: JobCosting | undefined): readonly Othe
 
 /**
  * One material consumption assigned to the job. Quantity and unit cost must
- * be expressed in the same unit (sheets, m2, ml or pieces) — the caller
- * (server / planning view) is responsible for aligning units.
+ * be expressed in the unit the warehouse dispatches (sheets for boards, ml for
+ * edge bands, the catalog unit for hardware) — the caller (server / planning
+ * view) is responsible for aligning units.
  */
 export interface MaterialConsumptionInput {
   readonly materialId: string;
   readonly quantity: number;
   /** Latest received-PO unit cost for the material, when it exists. */
   readonly poUnitCost?: number;
-  /** Current catalog unit cost fallback (costPerM2/costPerMl/costPerUnit). */
+  /** Current catalog unit cost fallback (boardPrice/costPerMl/costPerUnit). */
   readonly catalogUnitCost?: number;
   readonly at?: string;
 }
