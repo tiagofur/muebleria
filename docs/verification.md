@@ -372,8 +372,9 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 
 - `backend-go/internal/storage/release_work_test.go` (PostgreSQL + HTTP
   reales): matriz de todos los writers detenidos con cero mutaciones;
-  reanudar revalida condiciones; cancelar exige reconocer compromisos y no
-  compensa ninguno; el `PUT` de la obra no borra la decisión; roles, RLS e
+  reanudar revalida condiciones; cancelar exige reconocer compromisos,
+  deja libres las reservas activas y no compensa stock ni compras; una
+  liberación anterior al hilo digital no cuenta como trabajo detenido; el `PUT` de la obra no borra la decisión; roles, RLS e
   inmutabilidad de la tabla; decisiones concurrentes, avance que espera el
   lock y fallo inyectado entre la decisión y su auditoría.
 - Dominio/UI/web TS: `releaseWork.test.ts`, `releaseWorkMapper.test.ts`,
