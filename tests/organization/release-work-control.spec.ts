@@ -54,6 +54,15 @@ function allowUnacknowledgedCancel(message: string, resourceUrl: string): boolea
   return message.includes('409') && resourceUrl.endsWith('/work/decisions');
 }
 
+/**
+ * The projects list prices every quote-less obra of the shared gate
+ * organization. Obras left by earlier specs may no longer resolve once another
+ * spec republished their module (400). Never tolerated for this spec's obra.
+ */
+function allowOtherObraEstimate(message: string, resourceUrl: string): boolean {
+  return message.includes('400') && resourceUrl.endsWith('/calculate') && !resourceUrl.includes(PROJECT_ID);
+}
+
 function allowAbortedWorkspaceRefresh(message: string): boolean {
   return message.includes('Failed to load workspace: TypeError: Failed to fetch');
 }
@@ -311,7 +320,9 @@ test.describe.serial('Suspender, reanudar y cancelar el trabajo de una liberaciÃ
     test.setTimeout(150_000);
     const browserErrors = collectBrowserErrors(page, {
       allow: (message, resourceUrl) =>
-        allowLoggedOutSessionProbe(message, resourceUrl) || allowAbortedWorkspaceRefresh(message),
+        allowLoggedOutSessionProbe(message, resourceUrl) ||
+        allowAbortedWorkspaceRefresh(message) ||
+        allowOtherObraEstimate(message, resourceUrl),
     });
     await loginToA(page);
     const before = await fetchWorkFacts();
@@ -354,6 +365,7 @@ test.describe.serial('Suspender, reanudar y cancelar el trabajo de una liberaciÃ
       allow: (message, resourceUrl) =>
         allowLoggedOutSessionProbe(message, resourceUrl) ||
         allowAbortedWorkspaceRefresh(message) ||
+        allowOtherObraEstimate(message, resourceUrl) ||
         allowUnacknowledgedCancel(message, resourceUrl),
     });
     await loginToA(page);
