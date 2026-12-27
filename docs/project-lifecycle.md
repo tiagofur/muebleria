@@ -321,7 +321,8 @@ cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
             con compromisos abiertos exige reconocerlos (409 si no)
 ```
 
-- La decisión recae sobre la liberación **dueña del trabajo**; otra más vieja
+- La decisión recae sobre la liberación **dueña del trabajo**: la de sus
+  piezas o, si todavía retiene material reservado, la de esa reserva; otra más vieja
   sin trabajo responde 409. Versión con `If-Match`, bajo el lock de la obra.
 - Con el trabajo detenido se rechazan (409, con el motivo legible): avance y
   retrabajo de piezas y muebles, estado de piso y escaneo, calidad y sus

@@ -209,7 +209,11 @@ func (s *PostgresStore) GenerateCanonicalPartExecutions(
 	if err := s.guardAuthorityWork(ctx, tx, authority); err != nil {
 		return nil, nil, err
 	}
-	if owner := governingWorkRelease(snap.Parts, snap.Units, authority.ReleaseID); owner != "" && owner != authority.ReleaseID {
+	project, err := s.loadReleaseWorkProject(ctx, tx, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if owner := governingWorkRelease(snap.Parts, snap.Units, project.planning, authority.ReleaseID); owner != "" && owner != authority.ReleaseID {
 		if err := s.guardReleaseWork(ctx, tx, owner); err != nil && !errors.Is(err, domain.ErrReleaseWorkCancelled) {
 			return nil, nil, err
 		}

@@ -63,7 +63,7 @@ function commitmentText({ kind, count }: ReleaseWorkCommitmentView): string {
     case 'materials_authorized':
       return 'Materiales autorizados para esta obra';
     case 'reservations':
-      return `${n('reserva de material', 'reservas de material')}: al cancelar queda libre para otras obras`;
+      return `${n('reserva de material, que al cancelar queda libre', 'reservas de material, que al cancelar quedan libres')} para otras obras`;
     case 'dispatched_lists':
       return n('lista ya despachada de Almacén', 'listas ya despachadas de Almacén');
     case 'purchase_orders':

@@ -243,7 +243,7 @@ func (s *PostgresStore) guardProjectWork(ctx context.Context, tx pgx.Tx, project
 	if authority == nil || authority.Source != domain.ProductionReleaseAuthorityCanonical {
 		return nil
 	}
-	governing := governingWorkRelease(project.parts, project.units, authority.ReleaseID)
+	governing := governingWorkRelease(project.parts, project.units, project.planning, authority.ReleaseID)
 	if governing == "" {
 		// Mixed or unpinned executions: the physical writers already refuse
 		// them through the continuity guard.
@@ -287,7 +287,12 @@ type releaseWorkProject struct {
 	openPurchaseLists int
 }
 
+// ownsWork reports whether the release has executions or still holds reserved
+// material: either is work that can be stopped.
 func (p *releaseWorkProject) ownsWork(releaseID string) bool {
+	if p.planning.ReservingReleaseID() == releaseID {
+		return true
+	}
 	for _, part := range p.parts {
 		if part.ProductionRevision == releaseID {
 			return true
@@ -493,15 +498,19 @@ func (s *PostgresStore) releaseWorkStates(ctx context.Context, q dbtx, releaseID
 	return out, rows.Err()
 }
 
-// governingWorkRelease is the release whose work the obra is producing: the
-// single owner of its executions, or the authority while there are none.
-// Empty when the executions do not prove one owner.
-func governingWorkRelease(parts []domain.PartInstance, units []domain.ModuleUnitExecution, authorityID string) string {
-	ownership := executionOwnershipOf(parts, units)
-	if !ownership.HasExecutions {
-		return authorityID
+// governingWorkRelease is the release whose work the obra has open: the single
+// owner of its executions, or the authority while there are none. An older
+// release that still holds reserved material governs before the authority, so
+// its hold can be decided on instead of blocking the obra out of sight. Empty
+// when the executions do not prove one owner.
+func governingWorkRelease(parts []domain.PartInstance, units []domain.ModuleUnitExecution, planning *domain.MaterialPlanning, authorityID string) string {
+	if ownership := executionOwnershipOf(parts, units); ownership.HasExecutions && ownership.Release != authorityID {
+		return ownership.Release
 	}
-	return ownership.Release
+	if holder := planning.ReservingReleaseID(); holder != "" {
+		return holder
+	}
+	return authorityID
 }
 
 // attachReleaseWork fills the read-model projection of every project that
@@ -514,7 +523,7 @@ func (s *PostgresStore) attachReleaseWork(ctx context.Context, projects []*domai
 		if authority == nil || authority.Source != domain.ProductionReleaseAuthorityCanonical {
 			continue
 		}
-		if id := governingWorkRelease(p.PartInstances, p.ModuleUnits, authority.ReleaseID); id != "" {
+		if id := governingWorkRelease(p.PartInstances, p.ModuleUnits, p.MaterialPlanning, authority.ReleaseID); id != "" {
 			governing[p.ID] = id
 			ids = append(ids, id)
 		}

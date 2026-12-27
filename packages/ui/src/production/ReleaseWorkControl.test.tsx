@@ -180,7 +180,7 @@ describe('control del trabajo en la orden (#741)', () => {
     await user.click(screen.getByTestId('prod-release-work-menu'));
     await user.click(screen.getByTestId('prod-release-work-cancel'));
     expect((await screen.findByTestId('release-work-commitment-reservations')).textContent).toContain(
-      '2 reservas de material: al cancelar queda libre para otras obras',
+      '2 reservas de material, que al cancelar quedan libres para otras obras',
     );
   });
 

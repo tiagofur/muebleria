@@ -184,8 +184,19 @@ func TestReleaseWork_SuspendedActivityClosesWithoutAdvance(t *testing.T) {
 // nothing, so cancelling frees it. It must work from the worst case too: P1
 // suspended with material reserved and P2 already published.
 func TestReleaseWork_CancelFreesReservationsEvenWhenSuperseded(t *testing.T) {
+	t.Run("with executions", func(t *testing.T) { cancelFreesReservations(t, false) })
+	// Material reserved before any piece was generated is work too.
+	t.Run("without executions", func(t *testing.T) { cancelFreesReservations(t, true) })
+}
+
+func cancelFreesReservations(t *testing.T, withoutExecutions bool) {
 	gs := releaseWorkFixture(t, "work-reserve")
 	p1 := gs.p1.Release.ID
+	if withoutExecutions {
+		if _, err := gs.fx.admin.Exec(gs.ctx, `UPDATE projects SET part_instances=NULL, module_units=NULL WHERE id=$1`, gs.fx.projectID); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := gs.fx.admin.Exec(gs.ctx, `UPDATE projects SET material_planning = jsonb_set(material_planning, '{reservations}',
 		'[{"id":"r1","kind":"board","material_id":"m1","quantity":2,"status":"active","reserved_at":"2026-09-01T00:00:00Z"},
 		  {"id":"r2","kind":"board","material_id":"m1","quantity":1,"status":"consumed","reserved_at":"2026-09-01T00:00:00Z"}]') WHERE id=$1`,
@@ -201,6 +212,17 @@ func TestReleaseWork_CancelFreesReservationsEvenWhenSuperseded(t *testing.T) {
 	stockBefore := stock()
 	gs.mustDecide(t, p1, `{"action":"suspend","reason":"rediseño"}`, 1, "work-reserve-key-0001")
 	continuityCreateP2(t, gs, "work-reserve")
+	// The obra shows the work that holds the material, not the new release's.
+	read := gs.call(http.MethodGet, "/api/projects/"+gs.fx.projectID, gs.h.tokenA, "", "", "")
+	var shown struct {
+		Work struct {
+			ReleaseID string `json:"release_id"`
+			Status    string `json:"status"`
+		} `json:"release_work"`
+	}
+	if err := json.Unmarshal(read.Body.Bytes(), &shown); err != nil || shown.Work.ReleaseID != p1 || shown.Work.Status != "suspended" {
+		t.Fatalf("shown work=%+v (%v)", shown.Work, err)
+	}
 
 	expectConflict(t, gs.decideAs(gs.h.tokenA, p1, `{"action":"cancel","reason":"no sigue"}`, 2, "work-reserve-key-0002"), "compromisos abiertos", "unacknowledged cancel")
 	reservations := func() (out string) {

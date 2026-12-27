@@ -43,6 +43,20 @@ func (p *MaterialPlanning) holdsStock(r MaterialReservation) bool {
 	return r.Status == MaterialReservationActive && !p.IsDispatched(r.Kind)
 }
 
+// ReservingReleaseID is the release whose requirements still hold reserved
+// material; empty when nothing is held or no release is named.
+func (p *MaterialPlanning) ReservingReleaseID() string {
+	if p == nil || p.Requirements == nil {
+		return ""
+	}
+	for _, r := range p.Reservations {
+		if r.Status == MaterialReservationActive {
+			return p.Requirements.ReleaseID
+		}
+	}
+	return ""
+}
+
 // ReleaseActiveReservations frees every reservation still holding stock: the
 // work it was for was cancelled (#741). On-hand stock does not move and the
 // records stay as history.

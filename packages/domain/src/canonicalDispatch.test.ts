@@ -49,6 +49,17 @@ describe('canonicalDispatchOf (#1895)', () => {
     expect(canonicalDispatchOf(obra(released, 'P1', 'released'), out('tableros', 'herrajes'))?.unrecorded).toBe(false);
   });
 
+  it('un trabajo cancelado no espera despacho ni acusa salidas sin registrar (#741)', () => {
+    const cancelled = {
+      ...released,
+      releaseWork: { releaseId: 'P1', releaseNumber: 3, status: 'cancelled' as const, version: 2 },
+    };
+    expect(canonicalDispatchOf(obra(cancelled, 'P1', 'released'), [])).toBeUndefined();
+    expect(canonicalDispatchOf(obra(cancelled, 'P1', 'released'), out('tableros'))).toMatchObject({
+      stage: 'complete', unrecorded: false, lists: [{ material: 'tableros', status: 'despachado' }],
+    });
+  });
+
   it('lists handed over for other requirements stay reachable to be unmarked', () => {
     expect(canonicalDispatchOf(obra({}, 'P0'), [])).toBeUndefined();
     expect(canonicalDispatchOf(obra({}, 'P0'), out('cintillas'))).toMatchObject({
