@@ -37,6 +37,7 @@ import type {
   CustomerNoticeRendered,
   CustomerNoticeSettings,
   CustomerSummary,
+  DecideReleaseWorkRequest,
   DeliveryCommitmentResult,
   DeriveHardwareAssetRevisionRequest,
   Design,
@@ -190,6 +191,7 @@ import type {
   RefreshRequest,
   ReleaseCuttingDemand,
   ReleaseEngineeringState,
+  ReleaseWork,
   RequoteProjectQuoteRequest,
   ResendInvitationResponse,
   ResetDesignWorkingCopyRequest,
@@ -382,6 +384,8 @@ export abstract class GeneratedGraneteApiClient {
   getProjectProductionReleaseEngineering(token: string, projectId: string, releaseId: string, signal?: AbortSignal): Promise<ReleaseEngineeringState> { return this.request("GET", `/projects/${encodeURIComponent(projectId)}/production-releases/${encodeURIComponent(releaseId)}/engineering`, { schema: "ReleaseEngineeringState", token, signal }); }
   startProjectProductionReleaseEngineering(token: string, projectId: string, releaseId: string, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ReleaseEngineeringState> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/production-releases/${encodeURIComponent(releaseId)}/engineering:start`, { schema: "ReleaseEngineeringState", token, idempotencyKey: key, signal }); }
   completeProjectProductionReleaseEngineering(token: string, projectId: string, releaseId: string, version: number, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ReleaseEngineeringState> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/production-releases/${encodeURIComponent(releaseId)}/engineering:complete`, { schema: "ReleaseEngineeringState", token, ifMatch: version, idempotencyKey: key, signal }); }
+  getProjectProductionReleaseWork(token: string, projectId: string, releaseId: string, signal?: AbortSignal): Promise<ReleaseWork> { return this.request("GET", `/projects/${encodeURIComponent(projectId)}/production-releases/${encodeURIComponent(releaseId)}/work`, { schema: "ReleaseWork", token, signal }); }
+  decideProjectProductionReleaseWork(token: string, projectId: string, releaseId: string, version: number, body: DecideReleaseWorkRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ReleaseWork> { return this.request("POST", `/projects/${encodeURIComponent(projectId)}/production-releases/${encodeURIComponent(releaseId)}/work/decisions`, { schema: "ReleaseWork", token, ifMatch: version, bodySchema: "DecideReleaseWorkRequest", body, idempotencyKey: key, signal }); }
   getDesign(token: string, designId: string, signal?: AbortSignal): Promise<Design> { return this.request("GET", `/designs/${encodeURIComponent(designId)}`, { schema: "Design", token, signal }); }
   getDesignWorkingCopy(token: string, designId: string, signal?: AbortSignal): Promise<DesignWorkingCopy> { return this.request("GET", `/designs/${encodeURIComponent(designId)}/working-copy`, { schema: "DesignWorkingCopy", token, signal }); }
   updateDesignWorkingCopy(token: string, designId: string, body: UpdateDesignWorkingCopyRequest, signal?: AbortSignal): Promise<DesignWorkingCopy> { return this.request("PUT", `/designs/${encodeURIComponent(designId)}/working-copy`, { schema: "DesignWorkingCopy", token, bodySchema: "UpdateDesignWorkingCopyRequest", body, signal }); }

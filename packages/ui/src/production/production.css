@@ -3009,6 +3009,41 @@
   flex-wrap: wrap;
 }
 
+/* #741 — decision over the work: reason, open commitments, acknowledgement. */
+.release-work-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+
+.release-work-form p,
+.release-work-form ul {
+  margin: 0;
+}
+
+.release-work-form ul {
+  padding-left: var(--space-5);
+  list-style: disc;
+}
+
+.release-work-form .alert {
+  margin-bottom: 0;
+}
+
+.release-work-form__commitments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.release-work-form__ack {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
 /* ── #1145 — scanner de piso, single-flight y targets táctiles ─────────── */
 
 .fabric__scan-bar {

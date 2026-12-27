@@ -305,10 +305,37 @@ C. historial/consulta             → release solicitado explícitamente
                                     (cutting-demand, engineering state, list)
 ```
 
-Suspend/resume/cancel del trabajo NO están implementados; el contrato
-preparado por este PR documenta `suspend ≠ cancelación comercial`,
-`cancel trabajo ≠ revocar P` y `resume ≠ crear P nueva`. La devolución de
-stock/compras es #680; el cambio comercial es #678.
+**Control del trabajo (suspender, reanudar, cancelar).** Cada decisión es una
+fila inmutable de `production_release_work_decisions` (actor, fecha, motivo,
+versión y compromisos vistos); el estado es la última fila y, sin filas, el
+trabajo está activo. No se confunden tres cosas: `suspender ≠ cancelar la
+venta` (`commercial_status`, #678), `cancelar el trabajo ≠ revocar P` (la
+liberación sigue `active` y legible) y `reanudar ≠ crear P nueva`.
+
+```text
+suspender   admin, gerente_produccion, ingeniero · motivo obligatorio
+reanudar    los mismos · revalida: obra no cancelada comercialmente, la
+            liberación sigue siendo la autoridad, routing congelado y, si ya
+            hay avance, Ingeniería y materiales vigentes
+cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
+            con compromisos abiertos exige reconocerlos (409 si no)
+```
+
+- La decisión recae sobre la liberación **dueña del trabajo**; otra más vieja
+  sin trabajo responde 409. Versión con `If-Match`, bajo el lock de la obra.
+- Con el trabajo detenido se rechazan (409, con el motivo legible): avance y
+  retrabajo de piezas y muebles, estado de piso y escaneo, calidad y sus
+  excepciones, tomar actividades, iniciar/completar Ingeniería, generar
+  ejecuciones, derivar/reservar/liberar materiales y despachar listas.
+- Siguen disponibles: toda la lectura y las descargas, observar un problema de
+  calidad, revertir un despacho, crear P2, compras, instalación y costos.
+- Una actividad abierta de un trabajo cancelado se puede cerrar: se registra
+  sin avanzar el piso.
+- Cancelar **no compensa** nada: reservas, despachos y compras se informan
+  como compromisos y se resuelven con sus propios comandos (#680). Cuando un
+  registro no prueba a qué liberación pertenece, se dice.
+- Cancelar P1 no autoriza a pisarlo: con avance físico, P2 sigue sin poder
+  regenerar las ejecuciones.
 
 ### 2.5 Pruebas históricas que se conservan
 
@@ -325,7 +352,7 @@ Estos hechos no deben volver a aparecer como trabajo pendiente por leer checklis
 | #738 | Entrada, cola y navegación de Ingeniería sin Project.status ni salto implícito. |
 | #739 | Despiece congelado y preparación de PDF/PTX de prueba desde P exacta. |
 | #740 | ENTREGADO (PR 1 + PR 2): evidencia durable de Ingeniería por release exacto, comandos start/complete y gate operacional transversal de avance físico con Ingeniería completa y material autorizado del mismo release, bajo lock y con correlación exacta. |
-| #741 | PR 1 ENTREGADO: política conservadora de continuidad — el trabajo materializado conserva su release (pre-guard en todos los writers físicos), regeneración/force bloqueados ante discontinuidad con progreso o compromiso material, P1 histórico legible sin mutaciones, P2 nace limpio, banner informativo en Producción. Pendiente: reemplazo parcial universal, matching heurístico, compensaciones #680, suspend/resume/cancel completos. |
+| #741 | PR 1 ENTREGADO: política conservadora de continuidad — el trabajo materializado conserva su release (pre-guard en todos los writers físicos), regeneración/force bloqueados ante discontinuidad con progreso o compromiso material, P1 histórico legible sin mutaciones, P2 nace limpio, banner informativo en Producción. PR 2 ENTREGADO: suspender, reanudar y cancelar el trabajo de una liberación, con motivo, historial, compromisos explícitos y bloqueo de todos los writers (§2.4). Fuera de alcance: reemplazo parcial universal, matching heurístico y compensaciones (#680). |
 | #642 | Continuación de consumidores comerciales, Q/R sencilla, export comercial y retiro de autoridad comercial legacy. |
 | #679 | Refresco entre clientes y escritura de WorkingCopy con detección de cambios concurrentes. |
 | #680 | Despacho/reversión atómicos e idempotentes. |

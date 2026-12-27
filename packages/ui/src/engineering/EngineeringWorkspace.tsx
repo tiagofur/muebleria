@@ -28,6 +28,8 @@ import {
   engineeringStatus,
   ENGINEERING_ENTRY_STATUS_LABELS_ES,
   fabricationFlowOf,
+  RELEASE_WORK_STATUS_LABELS_ES,
+  stoppedReleaseWorkOf,
   releaseAuthorityLabel,
   releaseAuthorityOf,
   type FabricationEngineeringEvidence,
@@ -423,7 +425,14 @@ export function EngineeringWorkspace({
   const fabResult = fabricationFlowOf(project, engineeringEvidence, {
     unknownEngineeringLabel: ENGINEERING_ENTRY_STATUS_LABELS_ES[entryStatus],
   });
-  const fabFlow = releaseView && fabResult.kind === 'flow' ? fabResult.flow : null;
+  // #741 — the pinned release's own work is stopped: say why there is no next
+  // step. Another release's stop does not concern this workspace.
+  const stopped = stoppedReleaseWorkOf(project);
+  const stoppedWork =
+    stopped && releaseView && stopped.releaseNumber === releaseView.releaseNumber ? stopped : null;
+  const flow = releaseView && fabResult.kind === 'flow' ? fabResult.flow : null;
+  const fabFlow =
+    flow && stoppedWork ? { ...flow, nextAction: null, nextActionLabel: null } : flow;
   // The stepper action mirrors the explicit #740 commands (only user actions
   // fire them) plus #768 navigation to the existing material surface. No
   // callback → the next step renders as honest text, never a dead button.
@@ -628,6 +637,17 @@ export function EngineeringWorkspace({
           {durableState.completedByLabel ? ` · por ${durableState.completedByLabel}` : ''}
           <span className="eng-workspace__engineering-next">
             {' '}· Siguiente etapa: autorización de materiales (pendiente)
+          </span>
+        </div>
+      ) : null}
+      {stoppedWork ? (
+        <div className="alert alert--warning" role="status" data-testid="eng-release-work-stopped">
+          <span>
+            <strong>{RELEASE_WORK_STATUS_LABELS_ES[stoppedWork.status]}.</strong>{' '}
+            {stoppedWork.status === 'suspended'
+              ? 'Ingeniería no puede avanzar esta liberación hasta que la reanuden desde Producción.'
+              : 'Esta liberación ya no admite avances; queda para consulta.'}
+            {stoppedWork.lastDecision?.reason ? ` Motivo: ${stoppedWork.lastDecision.reason}` : ''}
           </span>
         </div>
       ) : null}

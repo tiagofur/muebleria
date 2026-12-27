@@ -21,6 +21,7 @@ import {
   materialEvidenceCorrelatesWithRelease,
 } from './processStage';
 import { releaseAuthorityOf } from './releaseAuthority';
+import { stoppedAuthorityWorkOf, stoppedReleaseWorkOf } from './releaseWork';
 
 /** Steps of the compact preparation flow, in demo vocabulary. */
 export type FabricationFlowStepId =
@@ -204,14 +205,25 @@ export function fabricationFlowOf(
   // physical work is a FACT that stands on its own evidence, never on
   // `Project.status` nor on the gate. Never marked done here (full
   // completion is commercial close, out of this projection).
-  const productionReady = engineeringDone && materialsAuthorized;
+  // A stopped work (#741) admits no advance. The cancelled work of an OLDER
+  // release only blocks the new one while its physical progress remains.
+  const stoppedWork = stoppedReleaseWorkOf(project);
+  const authorityStopped = stoppedAuthorityWorkOf(project) !== undefined;
+  const productionStopped =
+    stoppedWork !== undefined &&
+    (authorityStopped || stoppedWork.status === 'suspended' || physicalWork);
+  const productionReady = engineeringDone && materialsAuthorized && !productionStopped;
   const productionStatus: FabricationStepStatus =
-    physicalWork || productionReady ? 'current' : 'pending';
-  const productionLabel = physicalWork
-    ? 'En producción'
-    : productionReady
-      ? 'Listo para producción'
-      : 'Producción';
+    !productionStopped && (physicalWork || productionReady) ? 'current' : 'pending';
+  const productionLabel = productionStopped
+    ? stoppedWork.status === 'cancelled'
+      ? 'Producción cancelada'
+      : 'Producción suspendida'
+    : physicalWork
+      ? 'En producción'
+      : productionReady
+        ? 'Listo para producción'
+        : 'Producción';
 
   const steps: readonly FabricationFlowStep[] = [
     { id: 'design', status: 'done', label: 'Diseño aprobado', stateLabel: null, detail: null },
@@ -248,7 +260,7 @@ export function fabricationFlowOf(
 
   let nextAction: FabricationNextAction = null;
   let nextActionLabel: string | null = null;
-  if (currentStep?.status === 'current') {
+  if (currentStep?.status === 'current' && !authorityStopped) {
     if (currentStep.id === 'engineering' && engineering.kind === 'phase') {
       if (engineering.phase === 'pending') {
         nextAction = 'start-engineering';

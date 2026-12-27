@@ -67,6 +67,10 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 	if err != nil {
 		return nil, err
 	}
+	// #741: no new material commitment for a suspended or cancelled work.
+	if err := s.guardAuthorityWork(ctx, tx, snap.ProductionRelease); err != nil {
+		return nil, err
+	}
 	mutation, err := mutate(snap)
 	if err != nil {
 		return nil, err

@@ -64,6 +64,10 @@ type QuoteReleaseStore interface {
 	GetReleaseEngineeringState(ctx context.Context, projectID, releaseID string) (*domain.ReleaseEngineeringState, error)
 	StartReleaseEngineering(ctx context.Context, cmd storage.StartReleaseEngineeringCommand) (*storage.ReleaseEngineeringOutcome, error)
 	CompleteReleaseEngineering(ctx context.Context, cmd storage.CompleteReleaseEngineeringCommand) (*storage.ReleaseEngineeringOutcome, error)
+	// #741: work control of the exact release — read model and the one
+	// append-only decision command (suspend, resume, cancel).
+	GetReleaseWork(ctx context.Context, projectID, releaseID string) (*storage.ReleaseWorkView, error)
+	DecideReleaseWork(ctx context.Context, cmd storage.DecideReleaseWorkCommand) (*storage.ReleaseWorkView, error)
 	// GetLatestProjectProductionRelease resolves the ONE release authority:
 	// the newest canonical release of the project (nil when none exists).
 	GetLatestProjectProductionRelease(ctx context.Context, projectID string) (*domain.ProductionRelease, error)

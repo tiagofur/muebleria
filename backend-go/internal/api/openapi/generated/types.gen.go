@@ -1765,6 +1765,37 @@ type ProductionRelease struct {
 	Staleness                ProductionReleaseStaleness `json:"staleness"`
 }
 
+type DecideReleaseWorkRequest struct {
+	Action                 string  `json:"action"`
+	Reason                 *string `json:"reason,omitempty"`
+	AcknowledgeCommitments *bool   `json:"acknowledge_commitments,omitempty"`
+}
+
+type ReleaseWork struct {
+	ReleaseID     string                  `json:"release_id"`
+	ReleaseNumber int64                   `json:"release_number"`
+	Status        string                  `json:"status"`
+	Version       int64                   `json:"version"`
+	Commitments   []ReleaseWorkCommitment `json:"commitments"`
+	History       []ReleaseWorkDecision   `json:"history"`
+}
+
+type ReleaseWorkCommitment struct {
+	Kind          string `json:"kind"`
+	Count         int64  `json:"count"`
+	ReleaseLinked bool   `json:"release_linked"`
+}
+
+type ReleaseWorkDecision struct {
+	Action        string                  `json:"action"`
+	Version       int64                   `json:"version"`
+	Reason        string                  `json:"reason"`
+	DecidedBy     string                  `json:"decided_by"`
+	DecidedByName string                  `json:"decided_by_name"`
+	DecidedAt     string                  `json:"decided_at"`
+	Commitments   []ReleaseWorkCommitment `json:"commitments"`
+}
+
 type ReleaseEngineeringState struct {
 	ReleaseID   string  `json:"release_id"`
 	Status      string  `json:"status"`

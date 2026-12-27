@@ -12,7 +12,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -749,13 +748,11 @@ func respondWithMutationError(w http.ResponseWriter, err error) {
 		respondWithError(w, http.StatusConflict, "el gate de armado bloquea el avance")
 	case msg == "project not found":
 		respondWithError(w, http.StatusNotFound, "obra no encontrada")
-	case errors.Is(err, domain.ErrPhysicalWorkEngineeringPending),
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsPending),
-		errors.Is(err, domain.ErrPhysicalWorkReleaseMismatch),
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsCommitted):
+	case domain.IsPhysicalWorkBlocker(err):
 		// #740/#741: the operational gate blocks physical work — surface the
 		// actionable reason verbatim (which preparation step is missing, or
-		// that a newer release requires the continuity review).
+		// that a newer release requires the continuity review, or that the
+		// work was suspended/cancelled).
 		respondWithError(w, http.StatusConflict, msg)
 	default:
 		respondWithError(w, http.StatusInternalServerError, "no se pudo actualizar la ejecución física")

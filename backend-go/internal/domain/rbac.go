@@ -109,6 +109,13 @@ func RoleCanReleaseProduction(role UserRole) bool {
 	}
 }
 
+// RoleCanCancelReleaseWork — cancelling the work of a release is final, so it
+// stays with who runs the plant. Suspending and resuming share
+// RoleCanReleaseProduction (#741).
+func RoleCanCancelReleaseWork(role UserRole) bool {
+	return role == RoleAdmin || role == RoleGerenteProduccion
+}
+
 // RoleCanDeleteProject — hard delete; gerente/admin only (F036 reopen pairs with this).
 func RoleCanDeleteProject(role UserRole) bool {
 	return role == RoleAdmin || role == RoleGerenteVentas

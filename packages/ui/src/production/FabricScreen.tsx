@@ -301,6 +301,10 @@ function ProjectCard({
   >(null);
   const finishAndAdvance = async (activityId: string): Promise<void> => {
     if (!onFinish) return;
+    if (card.canCloseClaims) {
+      await onFinish(activityId, 0);
+      return;
+    }
     const isLastActiveClaim = card.activeClaims.length === 1;
     if (isLastActiveClaim && confirmBatchMessage) {
       setPendingAction({ kind: 'finish', activityId });
@@ -371,7 +375,7 @@ function ProjectCard({
             <Factory size={14} strokeWidth={1.5} aria-hidden /> Generar piezas físicas
           </button>
         ) : null}
-        {canAdvance &&
+        {(canAdvance || (canAdvanceRequested && card.canCloseClaims && hasClaims)) &&
           (hasClaims ? (
             <div className="fabric-card__claim-actions">
               {card.activeClaims.map((claim) => (
@@ -382,8 +386,8 @@ function ProjectCard({
                   onClick={() => void finishAndAdvance(claim.activityId)}
                   data-testid={`fabric-finish-${claim.activityId}`}
                 >
-                  <Check size={16} strokeWidth={1.5} aria-hidden /> Terminar{' '}
-                  {stationLabel}
+                  <Check size={16} strokeWidth={1.5} aria-hidden />{' '}
+                  {card.canCloseClaims ? 'Cerrar actividad' : `Terminar ${stationLabel}`}
                 </button>
               ))}
             </div>

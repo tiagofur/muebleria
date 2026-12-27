@@ -160,6 +160,12 @@ type Project struct {
 	// otherwise. Computed on read (list/detail); never persisted on the
 	// projects row and never accepted from client writes.
 	ReleaseEngineering *ReleaseEngineeringState `json:"release_engineering,omitempty"`
+	// ReleaseWork is the server-owned projection of the work control (#741)
+	// of the release that OWNS the obra's work: the release of its
+	// materialized executions, or the resolved authority while there are
+	// none. Nil without a canonical release or when the executions do not
+	// prove a single owner. Computed on read; never accepted from clients.
+	ReleaseWork *ReleaseWorkState `json:"release_work,omitempty"`
 	// HasDigitalThreadContext is the server-owned projection that positively
 	// identifies a project as participating in the Digital Thread (#697
 	// review): it has at least one project-owned FurnitureInstance, quote

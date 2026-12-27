@@ -368,6 +368,22 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
   explica la discontinuidad (toast con copy del servidor) con poststate
   idéntico al prestate → recargar conserva exactamente el mismo estado.
 
+### Control del trabajo: suspender, reanudar y cancelar (#741)
+
+- `backend-go/internal/storage/release_work_test.go` (PostgreSQL + HTTP
+  reales): matriz de todos los writers detenidos con cero mutaciones;
+  reanudar revalida condiciones; cancelar exige reconocer compromisos y no
+  compensa ninguno; el `PUT` de la obra no borra la decisión; roles, RLS e
+  inmutabilidad de la tabla; decisiones concurrentes, avance que espera el
+  lock y fallo inyectado entre la decisión y su auditoría.
+- Dominio/UI/web TS: `releaseWork.test.ts`, `releaseWorkMapper.test.ts`,
+  `ReleaseWorkControl.test.tsx`, `releaseWorkControls.test.ts` y los casos
+  #741 de `FabricScreen` e `EngineeringWorkspace`.
+- `tests/organization/release-work-control.spec.ts` (navegador + API reales):
+  suspender con motivo, recargar, reanudar y seguir; cancelar con decisión
+  concurrente rechazada, compromisos reconocidos y piezas, liberación y venta
+  intactas.
+
 ---
 
 ## 8. Verificación producción pieza→mueble

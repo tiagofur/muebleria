@@ -50,7 +50,11 @@ export type EngineeringReleaseEventType =
   | 'engineering_documented'
   | 'engineering_completed'
   | 'production_released'
-  | 'production_release_revoked';
+  | 'production_release_revoked'
+  // #741 — written only by the server command over the release's work.
+  | 'release_work_suspended'
+  | 'release_work_resumed'
+  | 'release_work_cancelled';
 
 /** Structured site survey events (OC-040/OC-041, issue #305). */
 export type SurveyMeasureEventType =
@@ -138,6 +142,9 @@ export const PROJECT_EVENT_TYPES: readonly ProjectEventType[] = [
   'engineering_completed',
   'production_released',
   'production_release_revoked',
+  'release_work_suspended',
+  'release_work_resumed',
+  'release_work_cancelled',
   'materials_required',
   'materials_reserved',
   'materials_shortage_detected',
@@ -302,6 +309,9 @@ export const PROJECT_EVENT_TYPE_LABELS_ES: Readonly<Record<ProjectEventType, str
   engineering_completed: 'Ingeniería completa',
   production_released: 'Liberado a producción',
   production_release_revoked: 'Liberación a producción revocada',
+  release_work_suspended: 'Trabajo suspendido',
+  release_work_resumed: 'Trabajo reanudado',
+  release_work_cancelled: 'Trabajo cancelado',
   materials_required: 'Materiales requeridos por BOM',
   materials_reserved: 'Materiales reservados en stock',
   materials_shortage_detected: 'Faltante de materiales detectado',

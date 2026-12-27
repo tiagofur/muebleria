@@ -1221,6 +1221,26 @@ catálogo o la cotización. Sólo aparecen las listas que la obra lleva:
 - **Esta lista salió con una planificación anterior:** desmarcala para devolver
   el material antes de calcular el de la liberación actual.
 
+**Suspender, reanudar o cancelar el trabajo.** En la orden, abrí **Control del
+trabajo**:
+
+- **Suspender trabajo:** pide un motivo y frena la obra en todos lados: piso,
+  Almacén, Ingeniería y calidad no pueden avanzar. Lo ya hecho se conserva y
+  todo se puede seguir consultando y descargando.
+- **Reanudar trabajo:** está en el aviso de la orden suspendida. Si algo cambió
+  mientras tanto (la obra se canceló, hay una liberación más nueva, falta
+  Ingeniería o materiales), Granete no reanuda y te dice qué falta.
+- **Cancelar trabajo:** es definitivo. Antes de confirmar ves lo que queda
+  pendiente, como reservas, listas despachadas, compras o actividades en curso.
+  Nada de eso se resuelve solo: hacelo desde Almacén, Compras o el taller.
+  Si ya hay piezas avanzadas, una liberación nueva de la obra tampoco puede
+  generar las suyas: si pensás seguir, suspendé en lugar de cancelar.
+
+Cancelar el trabajo no cancela la venta. Suspender y reanudar lo hacen
+administración, gerencia de producción e ingeniería; cancelar, sólo
+administración y gerencia de producción. El motivo, la persona y la fecha quedan
+a la vista en la orden.
+
 ### 9.1 Medir en obra los muros de SketchUp
 
 Cuando el diseño publicado trae muros dibujados en SketchUp, podés anotar

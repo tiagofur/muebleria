@@ -222,4 +222,38 @@ describe('EngineeringWorkspace — durable per-release engineering state (#740)'
       true,
     );
   });
+
+  it('#741: con el trabajo detenido explica el motivo y no ofrece comandos', () => {
+    const releaseWork = (releaseNumber: number) => ({
+      releaseId: `rel-${releaseNumber}`,
+      releaseNumber,
+      status: 'suspended' as const,
+      version: 2,
+      lastDecision: {
+        action: 'suspend' as const,
+        version: 2,
+        reason: 'Falta definir la bacha',
+        decidedBy: 'u1',
+        decidedByName: 'Ana',
+        decidedAt: '2026-09-06T10:00:00Z',
+      },
+    });
+    const view = (releaseNumber: number) => (
+      <EngineeringWorkspace
+        {...baseProps}
+        project={makeCanonicalProject({ releaseWork: releaseWork(releaseNumber) })}
+        releaseContext={readyContext}
+        releaseEngineeringState={pendingState}
+        onStartReleaseEngineering={vi.fn()}
+      />
+    );
+    const { rerender } = render(view(1));
+    expect(screen.getByTestId('eng-release-work-stopped').textContent).toContain('Falta definir la bacha');
+    expect(screen.queryByTestId('eng-start-engineering')).toBeNull();
+
+    // Another release's stopped work does not hide this one's next step.
+    rerender(view(7));
+    expect(screen.queryByTestId('eng-release-work-stopped')).toBeNull();
+    expect(screen.getByTestId('eng-start-engineering')).toBeTruthy();
+  });
 });

@@ -9,6 +9,8 @@ import {
   isDeliveryAttention,
   localIsoDate,
   projectDeliveryInfo,
+  RELEASE_WORK_STATUS_LABELS_ES,
+  stoppedReleaseWorkOf,
   type Project,
 } from '@granete/domain';
 import { DeliveryRiskToggle, DeliveryStatusChip } from '../projects/delivery';
@@ -228,6 +230,7 @@ export function ProductionQueue({
             const sale = salePriceFor(project.id);
             const lastExport = project.production?.lastExportAt;
             const nestingAt = project.nestingImport?.importedAt;
+            const stoppedWork = stoppedReleaseWorkOf(project);
             return (
               <li
                 key={project.id}
@@ -287,6 +290,11 @@ export function ProductionQueue({
                     </p>
                     <p className="prod-queue-card__signals">
                       <ProjectFloorStageChip project={project} />
+                      {stoppedWork ? (
+                        <span className="prod-queue-card__signal" data-testid={`prod-signal-work-${project.id}`}>
+                          {RELEASE_WORK_STATUS_LABELS_ES[stoppedWork.status]}
+                        </span>
+                      ) : null}
                       {project.committedDeliveryDate ? (
                         <span className="prod-queue-card__signal" data-testid={`prod-signal-delivery-${project.id}`}>
                           Entrega {formatIsoDate(project.committedDeliveryDate)}{' '}

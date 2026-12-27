@@ -172,6 +172,15 @@ export function roleCanReleaseProduction(role: string | null | undefined): boole
 }
 
 /**
+ * Final cancellation of a release's work (#741). Suspending and resuming stay
+ * with roleCanReleaseProduction; cancelling cannot be undone, so it is
+ * narrower. Parity with Go RoleCanCancelReleaseWork.
+ */
+export function roleCanCancelReleaseWork(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'gerente_produccion';
+}
+
+/**
  * Explicit commercial acceptance of an exact QuoteRevision (#571 /
  * digital-thread §16 `quote:accept`). Publishing (roleCanMutateProjects) and
  * accepting are different capabilities, mirroring roleCanApproveDesignRevisions:

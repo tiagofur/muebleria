@@ -34,6 +34,7 @@ import {
   ProductionOrderHub,
   type EngineeringReleaseStateEvidence,
 } from './ProductionOrderHub';
+import type { ReleaseWorkControls } from './ReleaseWorkControl';
 import type { FabricActiveClaim } from './fabricProjectCards';
 import type { Module3DCatalogInput } from '../modules/module3dPreview';
 import {
@@ -129,6 +130,11 @@ export type ProductionWorkspaceProps = {
    * canonical authority, resolved by the shell through the existing read.
    */
   readonly orderEngineeringState?: EngineeringReleaseStateEvidence;
+  /** #741 — commands over the work of the exact release that owns it. */
+  readonly releaseWorkControlsFor?: (
+    projectId: string,
+    releaseId: string,
+  ) => ReleaseWorkControls | undefined;
 };
 
 export function ProductionWorkspace({
@@ -171,6 +177,7 @@ export function ProductionWorkspace({
   onOpenWarehouse,
   onOpenEngineering,
   orderEngineeringState,
+  releaseWorkControlsFor,
 }: ProductionWorkspaceProps): ReactNode {
   const [productionScopeId, setProductionScopeId] =
     useState<string>(PRODUCTION_SCOPE_ALL);
@@ -445,6 +452,11 @@ export function ProductionWorkspace({
         staleInfo={staleInfo}
         releaseContinuity={releaseContinuity}
         onOpenNewRevision={openAuthorityEngineering}
+        releaseWorkControls={
+          orderProject.releaseWork
+            ? releaseWorkControlsFor?.(orderProject.id, orderProject.releaseWork.releaseId)
+            : undefined
+        }
         engineeringState={orderEngineeringState}
         onOpenEngineering={openAuthorityEngineering}
         onOpenMaterialsSurface={onOpenWarehouse}

@@ -133,7 +133,7 @@ func respondWithPickingResult(w http.ResponseWriter, result *domain.PickingComma
 		respondWithError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, domain.ErrPickingLinesNotAccepted):
 		respondWithError(w, http.StatusBadRequest, err.Error())
-	case strings.HasPrefix(err.Error(), "CONFLICT:"):
+	case strings.HasPrefix(err.Error(), "CONFLICT:"), domain.IsPhysicalWorkBlocker(err):
 		respondWithMutationError(w, err)
 	case errors.Is(err, domain.ErrPickingAlreadyDispatched), errors.Is(err, domain.ErrPickingNotDispatched),
 		errors.Is(err, domain.ErrPickingNothingRequired),

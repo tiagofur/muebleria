@@ -1683,9 +1683,16 @@ allowed to consider preparation
 - Latest-consumer classification (enforced by review): A creation/new
   preparation keeps resolving latest; B existing materialized work resolves
   the work-owned release (this guard); C history/consult resolves the exact
-  requested release. Suspend/resume/cancel of work are NOT implemented; the
-  documented contract notes suspend ≠ commercial cancel, cancel work ≠
-  revoke P, resume ≠ create a new P.
+  requested release.
+- Work control: suspend/resume/cancel are append-only decisions on the
+  release that owns the work (`production_release_work_decisions`, migration
+  000209; the state is the last row). Suspend ≠ commercial cancel, cancel
+  work ≠ revoke P, resume ≠ create a new P: the release row never changes.
+  The guard is step 0 of the physical gate and also covers Engineering,
+  executions generation, material planning and dispatch. Resume revalidates
+  current conditions; cancel is final and answers 409 until the open
+  commitments are acknowledged, compensating none of them (#680). Rules and
+  roles: `docs/project-lifecycle.md` §2.4.
 
 ---
 
