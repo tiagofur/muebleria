@@ -19,7 +19,7 @@ func TestJobCostingIgnoresRevertedDispatchesOverHTTP(t *testing.T) {
 		INSERT INTO projects (id, name, customer_id, status, organization_id, costing)
 		SELECT $1, 'Obra 1897', customer_id, 'draft', organization_id, $3::jsonb FROM projects WHERE id = $2`,
 		project, fx.a.project.id, fmt.Sprintf(`{"baseline":{"revenue":%v,"estimated_direct_cost":%v}}`, revenue, estimated))
-	row := fx.queryRow(t, `SELECT id::text, cost_per_m2::float8 AS cost FROM material_boards WHERE organization_id = $1 AND cost_per_m2 > 0 ORDER BY id LIMIT 1`, fx.a.id)
+	row := fx.queryRow(t, `SELECT id::text, board_price::float8 AS cost FROM material_boards WHERE organization_id = $1 AND board_price > 0 ORDER BY id LIMIT 1`, fx.a.id)
 	board, unitCost := row["id"].(string), row["cost"].(float64)
 
 	step := 0

@@ -180,8 +180,9 @@ func loadQuoteSnapshotTx(ctx context.Context, tx querier, projectID string) (*do
 // obra (OC-082): every stock movement that took material out for the project
 // (despacho, salida or negative ajuste) and was not reverted (#1897), valued
 // with the latest received-PO unit cost per material (real price paid) and
-// the catalog unit cost as proxy fallback. Units are the material's stock
-// unit on all three sources.
+// the catalog unit cost as proxy fallback. All three sources share the unit the
+// warehouse dispatches: sheets for boards, ml for edge bands and the catalog
+// unit for hardware (#1898).
 //
 // A reversal credits the exact amount of the movement it links through
 // reverts_id, at most once. The reverted movement is left out instead of
@@ -235,7 +236,7 @@ func loadJobConsumptionTx(ctx context.Context, tx querier, projectID string) ([]
 	inputs := make([]domain.MaterialConsumptionInput, 0, len(list))
 	for _, c := range list {
 		input := domain.MaterialConsumptionInput{MaterialID: c.materialID, Quantity: c.quantity}
-		if unitCost, ok := poCosts[c.materialID]; ok {
+		if unitCost, ok := poCosts[c.kind+":"+c.materialID]; ok {
 			v := unitCost
 			input.POUnitCost = &v
 		}
@@ -248,20 +249,20 @@ func loadJobConsumptionTx(ctx context.Context, tx querier, projectID string) ([]
 	return inputs, nil
 }
 
-// loadLatestReceivedPOUnitCostsTx returns, per material, the unit cost of the
-// most recent PO that actually received it — the real price paid (OC-053
-// snapshot, used here for job costing).
+// loadLatestReceivedPOUnitCostsTx returns, per stock material kind:id, the unit
+// cost of the most recent PO that actually received it — the real price paid
+// (OC-053 snapshot, used here for job costing).
 func loadLatestReceivedPOUnitCostsTx(ctx context.Context, tx querier) (map[string]float64, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT DISTINCT ON (poi.material_id)
-			poi.material_id, poi.unit_cost
+		SELECT DISTINCT ON (poi.kind, poi.material_id)
+			poi.kind, poi.material_id, poi.unit_cost
 		FROM purchase_order_items poi
 		JOIN purchase_orders po ON po.id = poi.po_id
 		WHERE poi.unit_cost IS NOT NULL
 		  AND poi.received_quantity > 0
 		  AND po.status <> 'cancelada'
 		  AND po.organization_id = $1
-		ORDER BY poi.material_id, po.received_at DESC NULLS LAST, po.created_at DESC;
+		ORDER BY poi.kind, poi.material_id, po.received_at DESC NULLS LAST, po.created_at DESC;
 	`, OrgFromCtx(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("error loading PO unit costs: %w", err)
@@ -269,13 +270,13 @@ func loadLatestReceivedPOUnitCostsTx(ctx context.Context, tx querier) (map[strin
 	defer rows.Close()
 	costs := map[string]float64{}
 	for rows.Next() {
-		var materialID string
+		var kind, materialID string
 		var unitCost *float64
-		if err := rows.Scan(&materialID, &unitCost); err != nil {
+		if err := rows.Scan(&kind, &materialID, &unitCost); err != nil {
 			return nil, fmt.Errorf("error scanning PO unit cost: %w", err)
 		}
 		if unitCost != nil {
-			costs[materialID] = *unitCost
+			costs[kind+":"+materialID] = *unitCost
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -285,12 +286,16 @@ func loadLatestReceivedPOUnitCostsTx(ctx context.Context, tx querier) (map[strin
 }
 
 // loadCatalogUnitCostsTx returns the current catalog unit cost per stock
-// material kind:id (tableros→cost_per_m2, cintillas→cost_per_ml,
+// material kind:id (tableros→board_price, cintillas→cost_per_ml,
 // herrajes→cost_per_unit) — the proxy valuation fallback (OC-082).
+//
+// Boards leave the warehouse as whole sheets, so they cost the sheet price.
+// cost_per_m2 is for quoting net area: it carries the waste the sheet count
+// already includes (#1898).
 func loadCatalogUnitCostsTx(ctx context.Context, tx querier) (map[string]float64, error) {
 	costs := map[string]float64{}
 	orgID := OrgFromCtx(ctx)
-	boardRows, err := tx.Query(ctx, `SELECT id, cost_per_m2 FROM material_boards WHERE organization_id = $1;`, orgID)
+	boardRows, err := tx.Query(ctx, `SELECT id, board_price FROM material_boards WHERE organization_id = $1;`, orgID)
 	if err != nil {
 		return nil, fmt.Errorf("error loading board costs: %w", err)
 	}
