@@ -249,7 +249,23 @@ func (s *PostgresStore) guardProjectWork(ctx context.Context, tx pgx.Tx, project
 		// them through the continuity guard.
 		return nil
 	}
-	return s.guardReleaseWork(ctx, tx, governing)
+	if err := s.guardOwningWork(ctx, tx, governing); err != nil {
+		return err
+	}
+	return s.guardReleaseWork(ctx, tx, authority.ReleaseID)
+}
+
+// guardOwningWork is guardReleaseWork for the owner recorded in the obra's
+// pieces or planning. Work started before the Digital Thread names a legacy
+// release, which nobody can stop: the continuity guard decides about it. The
+// caller already read the obra's canonical authority, so its other releases
+// are just as visible and an absent row does mean a legacy owner.
+func (s *PostgresStore) guardOwningWork(ctx context.Context, q dbtx, ownerID string) error {
+	err := s.guardReleaseWork(ctx, q, ownerID)
+	if errors.Is(err, domain.ErrReleaseNotFound) {
+		return nil
+	}
+	return err
 }
 
 // guardReleaseWorkResume revalidates that the work can really go on: the
@@ -517,6 +533,7 @@ func governingWorkRelease(parts []domain.PartInstance, units []domain.ModuleUnit
 // resolves to a canonical release.
 func (s *PostgresStore) attachReleaseWork(ctx context.Context, projects []*domain.Project) error {
 	governing := make(map[string]string, len(projects))
+	authorities := make(map[string]string, len(projects))
 	ids := make([]string, 0, len(projects))
 	for _, p := range projects {
 		authority := p.ResolvedProductionRelease
@@ -525,7 +542,9 @@ func (s *PostgresStore) attachReleaseWork(ctx context.Context, projects []*domai
 		}
 		if id := governingWorkRelease(p.PartInstances, p.ModuleUnits, p.MaterialPlanning, authority.ReleaseID); id != "" {
 			governing[p.ID] = id
-			ids = append(ids, id)
+			// The authority answers for a legacy owner, which has no state.
+			authorities[p.ID] = authority.ReleaseID
+			ids = append(ids, id, authority.ReleaseID)
 		}
 	}
 	states, err := s.releaseWorkStates(ctx, s.db(ctx), ids)
@@ -533,7 +552,9 @@ func (s *PostgresStore) attachReleaseWork(ctx context.Context, projects []*domai
 		return err
 	}
 	for _, p := range projects {
-		p.ReleaseWork = states[governing[p.ID]]
+		if p.ReleaseWork = states[governing[p.ID]]; p.ReleaseWork == nil {
+			p.ReleaseWork = states[authorities[p.ID]]
+		}
 	}
 	return nil
 }

@@ -650,3 +650,41 @@ func TestReleaseWork_ExternalWorkshopSeesTheStop(t *testing.T) {
 		t.Fatalf("seller read=%d %s", seller.Code, seller.Body.String())
 	}
 }
+
+// Work started under a legacy release has no decision: claims, the finish and
+// the generation answer exactly what the continuity policy says, never a 500.
+func TestReleaseWork_LegacyOwnerIsNotAStoppedWork(t *testing.T) {
+	setup := func(t *testing.T, key, sql string) *gateSetup {
+		gs := releaseWorkFixture(t, key)
+		if _, err := gs.fx.admin.Exec(gs.ctx, sql, gs.fx.projectID); err != nil {
+			t.Fatal(err)
+		}
+		rr := gs.call(http.MethodGet, "/api/projects/"+gs.fx.projectID, gs.h.tokenA, "", "", "")
+		if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"release_work":{"release_id":"`+gs.p1.Release.ID) {
+			t.Fatalf("the authority must answer for a legacy owner: %d", rr.Code)
+		}
+		return gs
+	}
+	generate := func(gs *gateSetup) *httptest.ResponseRecorder {
+		return gs.call(http.MethodPut, "/api/projects/"+gs.fx.projectID+"/part-executions", gs.h.tokenA, `{"force":true}`, "", "")
+	}
+	t.Run("pieces", func(t *testing.T) {
+		gs := setup(t, "work-legacy-parts", `UPDATE projects SET
+			part_instances = (SELECT jsonb_agg(jsonb_set(e,'{production_revision}','"legacy-rel-9"')) FROM jsonb_array_elements(part_instances) e),
+			module_units = (SELECT jsonb_agg(jsonb_set(e,'{production_revision}','"legacy-rel-9"')) FROM jsonb_array_elements(module_units) e)
+			WHERE id=$1`)
+		finish := gs.call(http.MethodPost, "/api/production/activity/finish/"+gs.claimCutting(t), gs.h.tokenA, `{"pieces_count":1}`, "", "")
+		continuityBlocked(t, finish.Code, finish.Body.String(), "finish over legacy pieces")
+		rr := generate(gs)
+		continuityBlocked(t, rr.Code, rr.Body.String(), "generate over legacy progress")
+	})
+	t.Run("reservations", func(t *testing.T) {
+		gs := setup(t, "work-legacy-reserve", `UPDATE projects SET part_instances=NULL, module_units=NULL,
+			material_planning = jsonb_set(jsonb_set(material_planning,'{requirements,release_id}','"legacy-rel-9"'),'{reservations}',
+			'[{"id":"r1","kind":"board","material_id":"m1","quantity":2,"status":"active","reserved_at":"2026-09-01T00:00:00Z"}]') WHERE id=$1`)
+		gs.claimCutting(t)
+		if rr := generate(gs); rr.Code != 200 {
+			t.Fatalf("generate over legacy reservations=%d %s", rr.Code, rr.Body.String())
+		}
+	})
+}
