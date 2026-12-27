@@ -51,6 +51,11 @@ func (s *PostgresStore) DispatchPicking(ctx context.Context, cmd domain.PickingD
 	if err != nil {
 		return nil, err
 	}
+	// #741: material does not leave for a suspended or cancelled work;
+	// RevertPicking stays open because it brings material back.
+	if err := s.guardAuthorityWork(ctx, tx, snap.ProductionRelease); err != nil {
+		return nil, err
+	}
 	if cmd.Lines, err = domain.ResolvePickingLines(snap, cmd); err != nil {
 		return nil, err
 	}

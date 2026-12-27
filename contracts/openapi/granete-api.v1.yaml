@@ -5329,6 +5329,94 @@
         }
       }
     },
+    "/projects/{projectId}/production-releases/{releaseId}/work": {
+      "get": {
+        "operationId": "getProjectProductionReleaseWork",
+        "summary": "Work control state of the exact release (#741)",
+        "description": "Whether the work of this release is active, suspended or cancelled, what it still holds open and the immutable history of decisions. Reading never writes and stays available for stopped and historic work.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work state of the exact release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/production-releases/{releaseId}/work/decisions": {
+      "post": {
+        "operationId": "decideProjectProductionReleaseWork",
+        "summary": "Suspend, resume or cancel the work of the exact release (#741)",
+        "description": "Appends one audited decision under the expected version (If-Match). Suspended or cancelled work admits no new advance; resuming revalidates the current conditions; cancelling is final and never returns stock, purchases or history. Cancelling with open commitments answers 409 with the list until acknowledge_commitments is true. It is neither a commercial cancellation nor a revocation of the release.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideReleaseWorkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The work state after the decision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/designs/{designId}": {
       "get": {
         "operationId": "getDesign",
@@ -15331,6 +15419,158 @@
           "staleness": {
             "$ref": "#/components/schemas/ProductionReleaseStaleness",
             "description": "Derived read-only projection against current authoring state; stale never mutates the release."
+          }
+        }
+      },
+      "DecideReleaseWorkRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "suspend",
+              "resume",
+              "cancel"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required to suspend or cancel."
+          },
+          "acknowledge_commitments": {
+            "type": "boolean",
+            "description": "Confirms that the open commitments stay open after cancelling."
+          }
+        }
+      },
+      "ReleaseWork": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "release_id",
+          "release_number",
+          "status",
+          "version",
+          "commitments",
+          "history"
+        ],
+        "properties": {
+          "release_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "release_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "cancelled"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseWorkCommitment"
+            },
+            "description": "What the work holds open now."
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseWorkDecision"
+            }
+          }
+        }
+      },
+      "ReleaseWorkCommitment": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "count",
+          "release_linked"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "physical_progress",
+              "materials_authorized",
+              "reservations",
+              "dispatched_lists",
+              "purchase_orders",
+              "open_activities",
+              "external_manufacturing"
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "release_linked": {
+            "type": "boolean",
+            "description": "False when the record proves the project but not this exact release."
+          }
+        }
+      },
+      "ReleaseWorkDecision": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "version",
+          "reason",
+          "decided_by",
+          "decided_by_name",
+          "decided_at",
+          "commitments"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "suspend",
+              "resume",
+              "cancel"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "reason": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decided_by_name": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseWorkCommitment"
+            },
+            "description": "Commitments left open by a cancellation."
           }
         }
       },

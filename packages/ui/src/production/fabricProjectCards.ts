@@ -4,6 +4,7 @@ import {
   deriveLegacyItemFloorStatus,
   releaseAuthorityLabel,
   releaseAuthorityOf,
+  stoppedReleaseWorkOf,
   type AssemblyReadiness,
   itemsWaitingForSector,
   normalizeItemFloorStatus,
@@ -81,6 +82,11 @@ export type FabricProjectCard = {
   /** True when a release authority exists but no physical executions were generated yet (#577). */
   readonly needsPhysicalGeneration: boolean;
   readonly executionBlocker?: string;
+  /**
+   * #741: a stopped work admits no advance, but the claims somebody left
+   * open can still be closed (the server records them without advancing).
+   */
+  readonly canCloseClaims?: boolean;
   readonly items: readonly FabricStationRow[];
   readonly materials: readonly (ProductionMaterialTotal & {
     readonly estimatedSheets?: number;
@@ -207,6 +213,18 @@ export function fabricProjectCards({
   });
 }
 
+/** Why the floor cannot advance a stopped work (#741); the server enforces it. */
+function stoppedWorkBlocker(project: Project): string | undefined {
+  const stopped = stoppedReleaseWorkOf(project);
+  if (!stopped) return undefined;
+  const reason = stopped.lastDecision?.reason;
+  const state =
+    stopped.status === 'cancelled'
+      ? 'Trabajo cancelado: no se avanza.'
+      : 'Trabajo suspendido: no se avanza hasta que lo reanuden.';
+  return reason ? `${state} Motivo: ${reason}` : state;
+}
+
 function buildCard(
   project: Project,
   station: FabricStation,
@@ -241,8 +259,10 @@ function buildCard(
     // carries no frozen routing evidence (schema v1). A schema-v2 release
     // froze the neutral routing program, so generation is authorized.
     executionBlocker:
-      authority?.source === 'canonical' && !authority.frozenRouting
-        ? CANONICAL_PART_ROUTING_BLOCKER : undefined,
+      stoppedWorkBlocker(project) ??
+      (authority?.source === 'canonical' && !authority.frozenRouting
+        ? CANONICAL_PART_ROUTING_BLOCKER : undefined),
+    canCloseClaims: stoppedReleaseWorkOf(project) !== undefined,
     needsPhysicalGeneration:
       releaseAuthorityOf(project) !== undefined &&
       (project.partInstances?.length ?? 0) === 0,

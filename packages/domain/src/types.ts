@@ -1787,6 +1787,12 @@ export interface Project {
    */
   readonly releaseEngineering?: import('./engineering').ReleaseEngineeringState;
   /**
+   * #741 — server-owned projection of the control state of the release that
+   * owns this obra's work (absent = no canonical release or its owner is
+   * ambiguous). Computed on read by the API; never sent back on writes.
+   */
+  readonly releaseWork?: import('./releaseWork').ReleaseWorkState;
+  /**
    * #697 review — server-owned projection that positively identifies this
    * project as participating in the Digital Thread (it has project-owned
    * FurnitureInstances, quote revisions, DT designs or a canonical production release). The ONE signal that

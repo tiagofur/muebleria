@@ -83,6 +83,14 @@ export {
 } from './productionOrderModel';
 
 export {
+  type ReleaseWorkCommitmentKind,
+  type ReleaseWorkCommitmentView,
+  type ReleaseWorkControls,
+  type ReleaseWorkDecisionInput,
+  type ReleaseWorkDetailView,
+} from './ReleaseWorkControl';
+
+export {
   buildProductionModuleRows,
   type ProductionModuleRow,
 } from './productionModuleRows';

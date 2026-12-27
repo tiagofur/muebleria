@@ -57,6 +57,7 @@ import {
   roleCanMutateProjects,
   roleCanApproveDesignRevisions,
   roleCanReleaseProduction,
+  roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
   type AnalyticsPeriodDays,
   type WarrantyTicket,
@@ -192,6 +193,7 @@ import {
   type QuoteRevisionsQuery,
 } from './quoteRevisionAuthority';
 import { useProjectsCommercialSummaries } from './projectsCommercialSummaries';
+import { createReleaseWorkControls } from './releaseWorkControls';
 import { useStandardLibraryWorkspace } from './useStandardLibraryWorkspace';
 import { homeCommercialSummariesProps } from './homeCommercialSummaries';
 import {
@@ -1633,6 +1635,23 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onOpenWarehouse={() => navigate(pathForNav('warehouse'))}
           orderProjectId={routeProductionOrderId}
           orderEngineeringState={orderEngineeringState}
+          releaseWorkControlsFor={(projectId, releaseId) =>
+            // The server only takes decisions from the organization that owns
+            // the obra; an external workshop sees the state without commands.
+            authToken &&
+            canReleaseProductionHint &&
+            projects.find((p) => p.id === projectId)?.organizationId === activeOrg?.id
+              ? createReleaseWorkControls({
+                  client: settingsClient,
+                  token: authToken,
+                  projectId,
+                  releaseId,
+                  canSuspend: canReleaseProductionHint,
+                  canCancel: anyRole(actorRoles, roleCanCancelReleaseWork),
+                  refresh: refreshWorkspace,
+                })
+              : undefined
+          }
           onOpenEngineering={(projectId, releaseId) => {
             const target = engineeringProjectPath(projectId, { releaseId });
             if (location.pathname + location.search !== target) navigate(target);

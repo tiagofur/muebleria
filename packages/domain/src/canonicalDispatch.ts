@@ -8,6 +8,7 @@ import type { MaterialRequirementLine } from './materialPlanning';
 import { materialEvidenceCorrelatesWithRelease } from './processStage';
 import { PICKING_MATERIALS, type PickingMaterial, type PickingStatus, type ProjectPickingState } from './purchasing';
 import { releaseAuthorityOf } from './releaseAuthority';
+import { stoppedAuthorityWorkOf } from './releaseWork';
 import type { Project } from './types';
 
 export type CanonicalDispatchStage =
@@ -67,6 +68,21 @@ export function canonicalDispatchOf(
       stage: 'superseded',
       unrecorded: false,
       lists: PICKING_MATERIALS.filter((m) => dispatched.has(m)).map((material) => ({ material, status: 'despachado', lines: [] })),
+    };
+  }
+  // #741: a cancelled work dispatches nothing more and its reservations were
+  // freed; what already left stays reachable to be unmarked.
+  if (stoppedAuthorityWorkOf(project)?.status === 'cancelled') {
+    if (dispatched.size === 0) return undefined;
+    return {
+      ...base,
+      stage: 'complete',
+      unrecorded: false,
+      lists: PICKING_MATERIALS.filter((m) => dispatched.has(m)).map((material) => ({
+        material,
+        status: 'despachado',
+        lines: planning?.requirements?.lines.filter((line) => line.kind === material) ?? [],
+      })),
     };
   }
   const lists = PICKING_MATERIALS.map((material): CanonicalDispatchList => ({

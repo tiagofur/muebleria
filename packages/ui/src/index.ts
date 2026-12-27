@@ -360,6 +360,11 @@ export {
   buildProductionOrderReadiness,
   type ProductionOrderTab,
   type ProductionOrderReadiness,
+  type ReleaseWorkCommitmentKind,
+  type ReleaseWorkCommitmentView,
+  type ReleaseWorkControls,
+  type ReleaseWorkDecisionInput,
+  type ReleaseWorkDetailView,
 } from './production';
 
 export {

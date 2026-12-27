@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,7 @@ import (
 //	+ Ingeniería COMPLETA para ese release (production_release_engineering)
 //	+ materiales AUTORIZADOS para ese MISMO release
 //	  (material_planning.Requirements pina release+fingerprint Y Release != nil)
+//	+ trabajo NO suspendido ni cancelado (production_release_work_decisions)
 //	+ los gates técnicos existentes (P/R/fingerprint, routing congelado,
 //	  secuencia, permisos, QC)
 //
@@ -49,6 +51,17 @@ func (s *PostgresStore) authorizePhysicalWork(ctx context.Context, q dbtx, proje
 		return nil
 	}
 
+	// 0. #741: a suspended or cancelled work admits no advance at all.
+	if err := s.guardReleaseWork(ctx, q, authority.ReleaseID); err != nil {
+		return err
+	}
+	return s.authorizePhysicalPreparation(ctx, q, projectID, authority)
+}
+
+// authorizePhysicalPreparation checks the preparation half of the gate:
+// Engineering and materials of the exact release. Resuming a suspended work
+// asks it on its own (#741).
+func (s *PostgresStore) authorizePhysicalPreparation(ctx context.Context, q dbtx, projectID string, authority *domain.ResolvedProductionRelease) error {
 	// 1. Engineering completed for the EXACT release. Absent row = pending;
 	// in_progress is preparation, not completion. PDF/PTX generation, plan
 	// saving and engineeringLog.sentToProductionAt are never evidence here.
@@ -186,6 +199,21 @@ func (s *PostgresStore) FinishProductionActivityWithPhysicalEffect(ctx context.C
 
 	result := &FinishActivityResult{Activity: *activity, FromStatus: before, ToStatus: before}
 	needsAdvance := before != target && domain.FloorStatusRank(before) < domain.FloorStatusRank(target)
+	if needsAdvance {
+		// #741: the work stopped while the clock was running. The operator can
+		// close it, so the pause does not count as working time, but nothing
+		// advances and the note says so.
+		switch err := s.guardProjectWork(ctx, tx, activity.ProjectID); {
+		case errors.Is(err, domain.ErrReleaseWorkCancelled):
+			needsAdvance = false
+			cmd.Notes = strings.TrimSpace(cmd.Notes + " (trabajo cancelado: cerrada sin avance de piso)")
+		case errors.Is(err, domain.ErrReleaseWorkSuspended):
+			needsAdvance = false
+			cmd.Notes = strings.TrimSpace(cmd.Notes + " (trabajo suspendido: cerrada sin avance de piso)")
+		case err != nil:
+			return nil, err
+		}
+	}
 	if needsAdvance {
 		var legacyBlob *domain.LegacyProductionRelease
 		if len(legacyReleaseRaw) > 0 && string(legacyReleaseRaw) != "null" {

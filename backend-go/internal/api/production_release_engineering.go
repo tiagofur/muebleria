@@ -61,6 +61,10 @@ func respondWithEngineeringError(w http.ResponseWriter, err error) {
 		errors.Is(err, domain.ErrDesignNotFound):
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound,
 			"la liberación no corresponde a esta obra", nil)
+	case domain.IsPhysicalWorkBlocker(err):
+		// #741: Engineering does not move while the work is stopped.
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict,
+			err.Error(), map[string]any{"blocker": "work_state"})
 	case errors.Is(err, domain.ErrEngineeringNotStarted):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict,
 			"la Ingeniería de esta liberación no fue iniciada", map[string]any{"blocker": "engineering_not_started"})

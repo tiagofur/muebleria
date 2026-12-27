@@ -20,6 +20,8 @@ import type {
 import {
   fabricationFlowOf,
   PRODUCTION_SCOPE_ALL,
+  releaseAuthorityOf,
+  stoppedReleaseWorkOf,
   type FabricationEngineeringEvidence,
 } from '@granete/domain';
 import { ArrowLeft, ExternalLink, Factory } from 'lucide-react';
@@ -45,6 +47,11 @@ import { ProductionOrderLabelsPanel } from './ProductionOrderLabelsPanel';
 import { CsvExportConfigModal } from './CsvExportConfigModal';
 import { ProductionHubResumenTab } from './hub/ProductionHubResumenTab';
 import { useProductionOrderDocuments } from './hub/useProductionOrderDocuments';
+import {
+  ReleaseWorkBanner,
+  ReleaseWorkMenu,
+  type ReleaseWorkControls,
+} from './ReleaseWorkControl';
 import './production.css';
 
 export type ProductionOrderHubProps = {
@@ -107,6 +114,11 @@ export type ProductionOrderHubProps = {
    * revision's engineering surface (information only — never a command).
    */
   readonly onOpenNewRevision?: () => void;
+  /**
+   * #741: suspend/resume/cancel of the obra's work. Absent → the state is
+   * still shown, without commands (local mode or no permission).
+   */
+  readonly releaseWorkControls?: ReleaseWorkControls;
   /**
    * #768: compact "Preparación para fabricar" of the obra's canonical
    * release; `undefined` keeps the pre-#768 presentation (legacy obras
@@ -191,6 +203,7 @@ export function ProductionOrderHub({
   staleInfo = null,
   releaseContinuity = null,
   onOpenNewRevision,
+  releaseWorkControls,
   engineeringState,
   onOpenEngineering,
   onOpenMaterialsSurface,
@@ -201,6 +214,8 @@ export function ProductionOrderHub({
   onProductionScopeChange,
 }: ProductionOrderHubProps): ReactNode {
   const [isCsvConfigOpen, setIsCsvConfigOpen] = useState(false);
+
+  const authority = releaseAuthorityOf(project);
 
   // #768 — compact fabrication flow from existing authorities only. Rendered
   // exclusively for obras with a canonical release; legacy obras keep the
@@ -320,6 +335,16 @@ export function ProductionOrderHub({
           </aside>
         ) : null}
 
+        {/* #741 — a stopped work is stated first: it explains why nothing
+            below can advance. */}
+        {project.releaseWork ? (
+          <ReleaseWorkBanner
+            work={project.releaseWork}
+            superseded={authority !== undefined && authority.releaseId !== project.releaseWork.releaseId}
+            controls={releaseWorkControls}
+          />
+        ) : null}
+
         {releaseContinuity?.hasPhysicalProgress ? (
           <aside
             className="prod-hub__stale-warning"
@@ -386,6 +411,9 @@ export function ProductionOrderHub({
             <ExternalLink size={16} strokeWidth={1.5} aria-hidden />
             Ver en cotización
           </button>
+          {project.releaseWork && releaseWorkControls ? (
+            <ReleaseWorkMenu work={project.releaseWork} controls={releaseWorkControls} />
+          ) : null}
         </div>
       </header>
 
@@ -457,7 +485,7 @@ export function ProductionOrderHub({
             project={project}
             modules={modules}
             onSetFloorStatus={onSetFloorStatus}
-            canSetFloorStatus={canSetFloorStatus}
+            canSetFloorStatus={canSetFloorStatus && !stoppedReleaseWorkOf(project)}
           />
         )}
 

@@ -9,7 +9,6 @@ package api
 
 import (
 	"crypto/rand"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -283,10 +282,7 @@ func (s *Server) buildFloorScanEvent(r *http.Request, projectID, itemID, from, t
 // respondWithFloorGateError surfaces the #740 operational gate blockers with
 // their actionable copy; returns false when the error is not a gate blocker.
 func respondWithFloorGateError(w http.ResponseWriter, err error) bool {
-	if errors.Is(err, domain.ErrPhysicalWorkEngineeringPending) ||
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsPending) ||
-		errors.Is(err, domain.ErrPhysicalWorkReleaseMismatch) ||
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsCommitted) {
+	if domain.IsPhysicalWorkBlocker(err) {
 		respondWithError(w, http.StatusConflict, err.Error())
 		return true
 	}

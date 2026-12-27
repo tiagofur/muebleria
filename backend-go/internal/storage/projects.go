@@ -198,6 +198,13 @@ func (s *PostgresStore) ListProjects(ctx context.Context) ([]domain.Project, err
 		}
 		list[i].HasDigitalThreadContext = dtContext[list[i].ID]
 	}
+	withWork := make([]*domain.Project, len(list))
+	for i := range list {
+		withWork[i] = &list[i]
+	}
+	if err := s.attachReleaseWork(ctx, withWork); err != nil {
+		return nil, err
+	}
 	for i := range list {
 		// Tenant requests share one transaction and one pgx connection, so
 		// dependent queries must run after the project cursor is closed.
@@ -750,6 +757,9 @@ func (s *PostgresStore) GetProjectByID(ctx context.Context, id string) (*domain.
 			}
 			p.ReleaseEngineering = engineering[canonical.ID]
 		}
+	}
+	if err := s.attachReleaseWork(ctx, []*domain.Project{&p}); err != nil {
+		return nil, err
 	}
 	// #697 review: server-owned Digital Thread context projection — same
 	// read-model pass as the release authority above.

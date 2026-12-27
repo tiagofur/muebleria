@@ -536,6 +536,36 @@ describe('FabricScreen — project board actions (F096)', () => {
     expect(onBatch).not.toHaveBeenCalled();
   });
 
+  it('#741: en un trabajo detenido sólo se puede cerrar la actividad abierta, sin avanzar', async () => {
+    const onFinish = vi.fn(async () => undefined);
+    const onBatch = vi.fn();
+    const releaseWork = { releaseId: 'rel-1', releaseNumber: 1, version: 2 };
+    const screenFor = (status: 'suspended' | 'cancelled') => (
+      <FabricScreen
+        projects={[{ ...makeProject('p1', [makeItem('a')]), releaseWork: { ...releaseWork, status } }]}
+        assignedSectors={['cutting']}
+        canAdvance
+        onAdvance={() => undefined}
+        onFinish={onFinish}
+        onAdvanceBatch={onBatch}
+        confirmBatchMessage={() => '¿Avanzar todo?'}
+        activeClaims={[
+          { activityId: 'claim-1', projectId: 'p1', sector: 'cutting', operatorName: 'Ana', startedAt: '2026-08-18T14:32:00.000Z' },
+        ]}
+      />
+    );
+    const { rerender } = render(screenFor('suspended'));
+    expect(screen.getByTestId('fabric-routing-blocker-p1').textContent).toContain('Trabajo suspendido');
+    expect(screen.getByTestId('fabric-finish-claim-1').textContent).toContain('Cerrar actividad');
+    expect(screen.queryByTestId('fabric-batch-p1')).toBeNull();
+
+    rerender(screenFor('cancelled'));
+    expect(screen.queryByTestId('fabric-batch-p1')).toBeNull();
+    fireEvent.click(screen.getByTestId('fabric-finish-claim-1'));
+    await waitFor(() => expect(onFinish).toHaveBeenCalledWith('claim-1', 0));
+    expect(onBatch).not.toHaveBeenCalled();
+  });
+
   it('displays assembly piece readiness indicator in assembly station', () => {
     const projectWithPieces = {
       ...makeProject('p1', [makeItem('item-1', 'edged')]),

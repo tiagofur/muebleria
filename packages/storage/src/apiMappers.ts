@@ -19,6 +19,8 @@ import type {
   EngineeringLog,
   FloorStatusEvent,
   ReleaseEngineeringState,
+  ReleaseWorkDecisionSummary,
+  ReleaseWorkState,
   Hardware,
   HardwareCategoryNode,
   HardwarePiece,
@@ -2597,6 +2599,9 @@ export function projectFromApi(raw: Record<string, unknown>): Project {
     releaseEngineering: releaseEngineeringFromApi(
       raw.release_engineering ?? raw.releaseEngineering,
     ),
+    // #741 — control state of the release that owns the work. Computed on
+    // read by the API; never sent back on writes.
+    releaseWork: releaseWorkFromApi(raw.release_work ?? raw.releaseWork),
     // #697 review — server-owned Digital Thread context projection. Computed
     // on read; never sent back on writes (the write mapper below omits it).
     hasDigitalThreadContext: (() => {
@@ -3624,7 +3629,43 @@ function releaseEngineeringFromApi(raw: unknown): ReleaseEngineeringState | unde
   };
 }
 
-function floorEventsFromApi(raw: unknown): FloorStatusEvent[] | undefined {  if (!Array.isArray(raw)) return undefined;
+// #741 — control state of the work. A payload that names no known state maps
+// to undefined: the UI never invents a stop, and the server still enforces it.
+function releaseWorkFromApi(raw: unknown): ReleaseWorkState | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const releaseId = str(r.release_id ?? r.releaseId);
+  const releaseNumber = num(r.release_number ?? r.releaseNumber, 0);
+  const status = str(r.status);
+  const version = num(r.version, 0);
+  if (!releaseId || version < 1) return undefined;
+  if (status !== 'active' && status !== 'suspended' && status !== 'cancelled') return undefined;
+  return {
+    releaseId,
+    releaseNumber,
+    status,
+    version,
+    lastDecision: releaseWorkDecisionFromApi(r.last_decision ?? r.lastDecision),
+  };
+}
+
+function releaseWorkDecisionFromApi(raw: unknown): ReleaseWorkDecisionSummary | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const r = raw as Record<string, unknown>;
+  const action = str(r.action);
+  if (action !== 'suspend' && action !== 'resume' && action !== 'cancel') return undefined;
+  return {
+    action,
+    version: num(r.version, 0),
+    reason: str(r.reason),
+    decidedBy: str(r.decided_by ?? r.decidedBy),
+    decidedByName: str(r.decided_by_name ?? r.decidedByName),
+    decidedAt: str(r.decided_at ?? r.decidedAt),
+  };
+}
+
+function floorEventsFromApi(raw: unknown): FloorStatusEvent[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
   const events: FloorStatusEvent[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== 'object') continue;

@@ -95,6 +95,9 @@ func (s *PostgresStore) StartReleaseEngineering(ctx context.Context, cmd StartRe
 	if err != nil {
 		return nil, err
 	}
+	if err := s.guardReleaseWork(txCtx, tx, cmd.ReleaseID); err != nil {
+		return nil, err
+	}
 
 	// First writer wins; everyone else converges on the same durable fact.
 	state, inserted, err := scanReleaseEngineeringState(tx.QueryRow(txCtx, `
@@ -176,6 +179,9 @@ func (s *PostgresStore) CompleteReleaseEngineering(ctx context.Context, cmd Comp
 
 	release, projectOrgID, err := s.lockExactReleaseProject(txCtx, cmd.ProjectID, cmd.ReleaseID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.guardReleaseWork(txCtx, tx, cmd.ReleaseID); err != nil {
 		return nil, err
 	}
 

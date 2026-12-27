@@ -75,6 +75,8 @@ func (s *Server) HandleProjects(w http.ResponseWriter, r *http.Request) {
 		// #740: the durable per-release Engineering state is computed on read;
 		// a client-sent copy is never persisted.
 		p.ReleaseEngineering = nil
+		// #741: the control state of the work is computed on read too.
+		p.ReleaseWork = nil
 		// #1832 (A10): a create takes only the editable quote content; every
 		// state reached through its own command starts empty.
 		clearServerOwnedCreateFields(&p)

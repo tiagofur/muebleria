@@ -333,6 +333,14 @@ func (s *stubStore) GetReleaseEngineeringState(_ context.Context, _, _ string) (
 	return s.engineeringStateResult, nil
 }
 
+func (s *stubStore) GetReleaseWork(_ context.Context, _, _ string) (*storage.ReleaseWorkView, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
+func (s *stubStore) DecideReleaseWork(_ context.Context, _ storage.DecideReleaseWorkCommand) (*storage.ReleaseWorkView, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
 func (s *stubStore) StartReleaseEngineering(_ context.Context, _ storage.StartReleaseEngineeringCommand) (*storage.ReleaseEngineeringOutcome, error) {
 	if s.engineeringStartErr != nil {
 		return nil, s.engineeringStartErr

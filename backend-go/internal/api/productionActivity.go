@@ -17,7 +17,6 @@ package api
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -180,6 +179,10 @@ func (s *Server) HandleProductionClaim(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.Store.InsertProductionActivity(r.Context(), activity); err != nil {
+		if domain.IsPhysicalWorkBlocker(err) {
+			respondWithError(w, http.StatusConflict, err.Error())
+			return
+		}
 		respondWithError(w, http.StatusInternalServerError, "no se pudo registrar la actividad")
 		return
 	}
@@ -280,10 +283,7 @@ func (s *Server) HandleProductionFinish(w http.ResponseWriter, r *http.Request) 
 // gate blockers surface as 409 with their actionable copy; a concurrently
 // finished activity conflicts; anything else is a server error.
 func respondWithActivityFinishError(w http.ResponseWriter, err error) {
-	if errors.Is(err, domain.ErrPhysicalWorkEngineeringPending) ||
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsPending) ||
-		errors.Is(err, domain.ErrPhysicalWorkReleaseMismatch) ||
-		errors.Is(err, domain.ErrPhysicalWorkMaterialsCommitted) {
+	if domain.IsPhysicalWorkBlocker(err) {
 		respondWithError(w, http.StatusConflict, err.Error())
 		return
 	}

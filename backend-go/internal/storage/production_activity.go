@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,8 +19,19 @@ func nullableActivityItemID(itemID string) *string {
 	return &itemID
 }
 
+// InsertProductionActivity starts a station activity. The obra stays locked
+// until the row is written, so a claim never slips past a concurrent
+// suspension of its work (#741).
 func (s *PostgresStore) InsertProductionActivity(ctx context.Context, act domain.ProductionActivity) error {
-	_, err := s.db(ctx).Exec(ctx, `
+	tx, err := s.beginTx(ctx)
+	if err != nil {
+		return fmt.Errorf("begin activity claim: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	if err := s.guardProjectWork(ctx, tx, act.ProjectID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
 		INSERT INTO production_activities (
 			id, project_id, project_name, item_id, module_code, module_name,
 			sector, type, operator_id, operator_name, machine_id, machine_name,
@@ -30,8 +42,10 @@ func (s *PostgresStore) InsertProductionActivity(ctx context.Context, act domain
 		string(act.Sector), string(act.Type), act.OperatorID, act.OperatorName,
 		act.MachineID, act.MachineName, act.StartedAt, act.FinishedAt,
 		act.DurationMillis, act.PiecesCount, act.Notes, act.StatusBefore, act.CreatedAt, OrgFromCtx(ctx),
-	)
-	return err
+	); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *PostgresStore) InsertDamageReport(ctx context.Context, dmg domain.DamageReport) error {

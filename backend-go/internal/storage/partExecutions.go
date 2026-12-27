@@ -203,6 +203,21 @@ func (s *PostgresStore) GenerateCanonicalPartExecutions(
 	if authority == nil || authority.Source != domain.ProductionReleaseAuthorityCanonical {
 		return nil, nil, errors.New("BAD_REQUEST:la obra no tiene una liberación canónica; use la generación legacy")
 	}
+	// #741: neither the authority's work nor the work being replaced may be
+	// stopped. A cancelled older work no longer holds the obra: its own
+	// progress and commitments still decide in the continuity guard below.
+	if err := s.guardAuthorityWork(ctx, tx, authority); err != nil {
+		return nil, nil, err
+	}
+	project, err := s.loadReleaseWorkProject(ctx, tx, projectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if owner := governingWorkRelease(snap.Parts, snap.Units, project.planning, authority.ReleaseID); owner != "" && owner != authority.ReleaseID {
+		if err := s.guardOwningWork(ctx, tx, owner); err != nil && !errors.Is(err, domain.ErrReleaseWorkCancelled) {
+			return nil, nil, err
+		}
+	}
 	// #741 PR 1: the regeneration derives from the AUTHORITY — when the
 	// executions being replaced belong to an older release, the continuity
 	// policy decides before anything is derived or any force flag consulted.

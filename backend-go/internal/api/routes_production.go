@@ -49,6 +49,10 @@ func registerReleaseRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/engineering", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseEngineering))))
 	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/engineering:start", noStoreMiddleware(authMW(server.RequireIdempotency("engineering.start", http.HandlerFunc(server.HandleProjectProductionReleaseEngineeringStart)))))
 	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/engineering:complete", noStoreMiddleware(authMW(server.RequireIdempotency("engineering.complete", http.HandlerFunc(server.HandleProjectProductionReleaseEngineeringComplete)))))
+	// #741: durable suspend/resume/cancel of the release's work. The read stays
+	// open for stopped and historic work.
+	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/work", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseWork))))
+	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/work/decisions", noStoreMiddleware(authMW(server.RequireIdempotency("release-work.decide", http.HandlerFunc(server.HandleProjectProductionReleaseWorkDecide)))))
 }
 
 // Contrato: planta — floor scan (F089/F092), ejecución física (OC-030..034),

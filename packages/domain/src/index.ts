@@ -192,6 +192,7 @@ export {
   roleCanAcceptQuoteRevisions,
   roleCanApproveDesignRevisions,
   roleCanReleaseProduction,
+  roleCanCancelReleaseWork,
   roleCanReopenProject,
   roleCanViewCosts,
   roleCanViewPortfolioDashboard,
@@ -759,6 +760,18 @@ export {
   type ProjectProcessStage,
   type MaterialsRelease,
 } from './processStage';
+
+export {
+  RELEASE_WORK_REASON_MAX_LENGTH,
+  RELEASE_WORK_STATUS_LABELS_ES,
+  stoppedAuthorityWorkOf,
+  stoppedReleaseWorkOf,
+  type ReleaseWorkAction,
+  type ReleaseWorkDecisionSummary,
+  type ReleaseWorkState,
+  type ReleaseWorkStatus,
+  type StoppedReleaseWork,
+} from './releaseWork';
 
 export {
   releaseAuthorityOf,
