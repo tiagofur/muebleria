@@ -5,6 +5,7 @@
  * F126: estrategia de corte (sierra vs CNC nesting) y despacho exclusivo de export.
  */
 import { describe, expect, it, afterEach, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import {
   optimizeCutPlan,
@@ -312,20 +313,15 @@ describe('ProductionOrderOptimizationPanel — kerf de la máquina de corte (#18
     expect(trimValues()).toEqual(['0', '10', '10', '0']);
   });
 
-  it('los refilados que llegan después se siembran, pero no pisan uno escrito', () => {
+  it('la salida que llega después fija los refilados aunque el usuario haya escrito uno', () => {
     const { rerender } = render(
       <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
     );
     expect(trimValues()).toEqual(['10', '10', '10', '10']);
+    fireEvent.change(screen.getByLabelText('Sup:'), { target: { value: '5' } });
+    expect(trimValues()).toEqual(['5', '10', '10', '10']);
     rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
     expect(trimValues()).toEqual(['0', '10', '10', '0']);
-    cleanup();
-    const second = render(
-      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
-    );
-    fireEvent.change(screen.getByLabelText('Sup:'), { target: { value: '5' } });
-    second.rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
-    expect(trimValues()).toEqual(['5', '10', '10', '10']);
   });
 
   it('la salida que llega después del primer render siembra el kerf una vez', () => {
@@ -337,25 +333,170 @@ describe('ProductionOrderOptimizationPanel — kerf de la máquina de corte (#18
     expect(kerfInput().value).toBe('4.4');
   });
 
-  it('nunca pisa un kerf que el usuario escribió', () => {
-    const { rerender } = render(
-      <ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={null} />,
+  it('los campos que fija la máquina quedan bloqueados con su origen (#1818)', () => {
+    render(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
+    for (const label of ['Disco / Kerf (mm)', 'Sup:', 'Inf:', 'Izq:', 'Der:']) {
+      expect((screen.getByLabelText(label) as HTMLInputElement).readOnly).toBe(true);
+    }
+    expect(screen.getByTestId('prod-opt-machine-pinned').textContent).toContain(
+      'fijado por HOLZMA (HOMAG) HPP 250 · PTX · CADmatic 4',
     );
-    fireEvent.change(kerfInput(), { target: { value: '3.2' } });
-    rerender(<ProductionOrderOptimizationPanel project={project()} catalog={null} cutRows={[]} cuttingOutputTarget={hppTarget} />);
-    expect(kerfInput().value).toBe('3.2');
   });
 
-  it('un plan guardado conserva su kerf aunque la salida fije otro', () => {
+  it('una salida que no fija valores los deja editables y arranca con los de Ajustes (#1818)', () => {
     render(
       <ProductionOrderOptimizationPanel
-        project={{ ...project(), cutPlan: cutPlanFixture('saw-guillotine') }}
+        project={project()}
+        catalog={null}
+        cutRows={[]}
+        cuttingOutputTarget={{ ...hppTarget, sawKerfMm: undefined, cutTrimMm: undefined }}
+        defaultSawKerfMm={3.2}
+        defaultTrimMargins={{ topMm: 12, bottomMm: 8, leftMm: 7, rightMm: 6 }}
+      />,
+    );
+    expect(kerfInput().value).toBe('3.2');
+    expect(kerfInput().readOnly).toBe(false);
+    expect(trimValues()).toEqual(['12', '8', '7', '6']);
+    expect(screen.queryByTestId('prod-opt-machine-pinned')).toBeNull();
+    fireEvent.change(kerfInput(), { target: { value: '3.8' } });
+    expect(kerfInput().value).toBe('3.8');
+  });
+
+  it('el nesting CNC no toma los valores de la seccionadora (#1818)', () => {
+    render(
+      <ProductionOrderOptimizationPanel
+        project={{ ...project(), cutPlan: cutPlanFixture('cnc-nesting') }}
         catalog={null}
         cutRows={[]}
         cuttingOutputTarget={hppTarget}
       />,
     );
-    expect(kerfInput().value).toBe('4');
+    expect(trimValues()).toEqual(['10', '10', '10', '10']);
+    expect(screen.queryByTestId('prod-opt-machine-outdated')).toBeNull();
+  });
+});
+
+describe('ProductionOrderOptimizationPanel — plan desactualizado para la máquina (#1818)', () => {
+  const machine = {
+    status: 'configured-ready' as const,
+    machineLabel: 'HOLZMA (HOMAG) HPP 250',
+    formatLabel: 'PTX',
+    profileLabel: 'ptx-cadmatic-4@r6',
+    ready: true,
+    blockerMessage: '',
+    sawKerfMm: 4.4,
+    cutTrimMm: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
+    requiresLongitudinalRipFirst: true,
+  };
+  const generic = {
+    ...machine,
+    profileLabel: 'ptx-generic@r1',
+    sawKerfMm: undefined,
+    cutTrimMm: undefined,
+    requiresLongitudinalRipFirst: false,
+  };
+  const panel = (
+    target: ComponentProps<typeof ProductionOrderOptimizationPanel>['cuttingOutputTarget'],
+    extra: Partial<ComponentProps<typeof ProductionOrderOptimizationPanel>> = {},
+  ) => (
+    <ProductionOrderOptimizationPanel
+      project={{ ...project(), cutPlan: cutPlanFixture('saw-guillotine') }}
+      catalog={fixtureCatalog()}
+      cutRows={cutRowsFixture()}
+      cuttingOutputTarget={target}
+      onExportCutPlanPtx={vi.fn()}
+      onExportCutPlanPdf={vi.fn()}
+      {...extra}
+    />
+  );
+  const ptxButton = () => screen.getByTestId('prod-opt-export-ptx') as HTMLButtonElement;
+
+  it('avisa antes de exportar, con una sola acción primaria, y un clic lo deja listo', () => {
+    const onExportCutPlanPtx = vi.fn();
+    render(panel(machine, { onExportCutPlanPtx }));
+
+    expect(screen.getByTestId('prod-opt-machine-outdated').textContent).toContain('Plan desactualizado para esta máquina');
+    expect(screen.queryByTestId('prod-opt-config-drift')).toBeNull();
+    expect(ptxButton().disabled).toBe(true);
+    expect((screen.getByTestId('prod-opt-export-pdf-manual') as HTMLButtonElement).disabled).toBe(true);
+    const enabledPrimary = [...screen.getByTestId('prod-opt-config').querySelectorAll('button.btn--primary')];
+    expect(enabledPrimary.map((b) => b.textContent)).toEqual(['Regenerar con la configuración de la máquina']);
+
+    fireEvent.click(screen.getByTestId('prod-opt-machine-regenerate'));
+
+    expect(screen.queryByTestId('prod-opt-machine-outdated')).toBeNull();
+    expect(ptxButton().disabled).toBe(false);
+    fireEvent.click(ptxButton());
+    const exported = onExportCutPlanPtx.mock.calls[0]![0] as CutPlan;
+    expect(exported.config).toMatchObject({
+      sawKerfMm: 4.4,
+      trim: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
+      requireLongitudinalRipFirst: true,
+    });
+  });
+
+  it('no regenera ni guarda nada por su cuenta', () => {
+    const onSaveCutPlan = vi.fn();
+    render(panel(machine, { onSaveCutPlan }));
+    expect(onSaveCutPlan).not.toHaveBeenCalled();
+    expect(screen.getByTestId('prod-opt-machine-outdated')).toBeTruthy();
+  });
+
+  it('cambiar la salida de corte marca el plan que ya no sirve', () => {
+    const { rerender } = render(panel(generic));
+    expect(screen.queryByTestId('prod-opt-machine-outdated')).toBeNull();
+    expect(ptxButton().disabled).toBe(false);
+    rerender(panel(machine));
+    expect(screen.getByTestId('prod-opt-machine-outdated')).toBeTruthy();
+    expect(ptxButton().disabled).toBe(true);
+  });
+
+  it('un plan guardado conserva su disco aunque Ajustes tenga otro, si la salida no lo fija', () => {
+    render(panel(generic, { defaultSawKerfMm: 3.2 }));
+    expect((screen.getByLabelText('Disco / Kerf (mm)') as HTMLInputElement).value).toBe('4');
+    expect(screen.queryByTestId('prod-opt-config-drift')).toBeNull();
+    expect(ptxButton().disabled).toBe(false);
+  });
+
+  it('un plan sin corte longitudinal primero también queda desactualizado', () => {
+    render(panel({ ...generic, requiresLongitudinalRipFirst: true }));
+    expect(screen.getByTestId('prod-opt-machine-outdated')).toBeTruthy();
+  });
+
+  it('el error del compilador no es la primera señal, pero sigue bloqueando un plan alineado', () => {
+    const gate = { ...machine, ready: false, blockerMessage: 'kerf', blockerCode: 'ptx_compile.kerf_not_uniform' };
+    render(panel(machine, { resolveCuttingOutputTarget: () => gate }));
+    expect(screen.queryByTestId('prod-opt-cutting-output-blocked')).toBeNull();
+    expect(screen.getByTestId('prod-opt-cutting-output-outdated')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('prod-opt-machine-regenerate'));
+    expect(screen.getByTestId('prod-opt-cutting-output-blocked').getAttribute('data-blocker-code')).toBe(
+      'ptx_compile.kerf_not_uniform',
+    );
+    expect(ptxButton().disabled).toBe(true);
+  });
+
+  it('un bloqueo que regenerar no resuelve se sigue mostrando', () => {
+    const gate = { ...machine, ready: false, blockerMessage: 'sin etiquetas', blockerCode: 'ptx_compile.label_authority_missing' };
+    render(panel(machine, { resolveCuttingOutputTarget: () => gate }));
+    expect(screen.getByTestId('prod-opt-machine-outdated')).toBeTruthy();
+    expect(screen.getByTestId('prod-opt-cutting-output-blocked')).toBeTruthy();
+  });
+
+  it('con otra liberación sólo avisa de la liberación, que ya pide regenerar', () => {
+    const base = {
+      releaseId: 'rel-1',
+      releaseNumber: 1,
+      designRevisionId: 'rev-2',
+      designRevisionNumber: 2,
+      manufacturingFingerprint: 'sha256-' + 'a'.repeat(64),
+    };
+    render(panel(machine, {
+      initialCutPlan: { ...cutPlanFixture('saw-guillotine'), releaseBase: { ...base, releaseId: 'otra' } },
+      demandGate: { mode: 'canonical', status: 'ready', base },
+    }));
+    expect(screen.getByTestId('prod-opt-plan-base-mismatch')).toBeTruthy();
+    expect(screen.queryByTestId('prod-opt-machine-outdated')).toBeNull();
   });
 });
 

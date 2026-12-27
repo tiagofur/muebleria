@@ -133,6 +133,10 @@ func (s *Server) HandleWorkshopSettings(w http.ResponseWriter, r *http.Request) 
 		if !decodeJSONBody(w, r, &ws) {
 			return
 		}
+		if err := domain.ValidateWorkshopCutSettings(ws); err != nil {
+			respondWithError(w, http.StatusBadRequest, err.Error())
+			return
+		}
 		// #1648: a client that predates quote_validity_days omits it (0).
 		// Keep the stored value instead of silently resetting it to the
 		// default on every settings save.

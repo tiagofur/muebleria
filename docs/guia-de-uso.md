@@ -1255,12 +1255,26 @@ seccionadora, el plan de corte se genera y se descarga para esa máquina.
    empiece con un **corte longitudinal**. El recuadro lo avisa y
    **Generar Plan de Corte 2D** arma el plan así, sin que tengas que tocar
    nada.
-3. Si una pieza ocupa **todo el ancho útil** del tablero, ese plan no se
+3. Si la salida exige un **disco (kerf)** o unos **refilados** exactos, esos
+   campos aparecen bloqueados y dicen quién los fija (por ejemplo, *fijado por
+   HOLZMA (HOMAG) HPP 250 · PTX · CADmatic 4*). El plan ya sale con esos
+   valores. Los que la máquina no fija se pueden cambiar en cada obra.
+4. Si guardaste un plan antes de elegir la máquina, o cambiaste la salida
+   después, aparece **Plan desactualizado para esta máquina** y las descargas
+   del plan quedan bloqueadas. Tocá **Regenerar con la configuración de la
+   máquina**: el plan se rehace y ya podés descargarlo. Revisalo y tocá
+   **Guardar Plan** para conservarlo; Granete nunca lo rehace por su cuenta.
+5. Si una pieza ocupa **todo el ancho útil** del tablero, ese plan no se
    puede cortar con corte longitudinal primero. Granete lo dice con el nombre
    de la pieza: reducí su ancho o el refilado, o usá un tablero más ancho.
-4. Mientras la salida no esté probada en tu máquina, el recuadro dice
+6. Mientras la salida no esté probada en tu máquina, el recuadro dice
    **Candidato — no validado en máquina**. La descarga del PTX y la del pack de
    producción lo repiten. Probá el archivo en la máquina antes de cortar.
+
+El disco montado y los refilados del taller se configuran una sola vez en
+**Ajustes → Producción y Máquinas**. Los planes nuevos arrancan con esos
+valores; un plan ya guardado conserva los suyos hasta que los cambies y lo
+regeneres. Si la salida elegida los fija, Ajustes los muestra bloqueados.
 
 ### 9.3 Fotos de obra, garantías y comunicación interna — quién puede qué
 

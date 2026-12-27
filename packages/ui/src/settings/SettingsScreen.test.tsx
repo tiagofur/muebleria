@@ -104,6 +104,61 @@ describe('SettingsScreen (#37 / F044)', () => {
     });
   });
 
+  it('lo que fija la salida de corte se ve bloqueado con su origen y no pisa el ajuste guardado (#1818)', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const settings = { ...base, defaultSawKerfMm: 3.2 };
+    render(
+      <SettingsScreen
+        settings={settings}
+        onSave={onSave}
+        machineOutput={{
+          catalog: null,
+          selections: {},
+          resolved: {
+            cutting: {
+              status: 'CONFIGURED',
+              operation: 'cutting',
+              selection: {
+                operation: 'cutting',
+                machineProfileId: 'hpp',
+                machineProfileRevisionId: 'r1',
+                outputCompatibilityProfileId: 'ptx-cadmatic-4',
+                outputCompatibilityProfileRevisionId: 'r6',
+                outputCompatibilityProfileDigest: 'd',
+                postprocessorAdapterId: 'granete-ptx',
+                postprocessorAdapterVersion: '1.5.0',
+                postprocessorImplementationDigest: 'x',
+              },
+              machineLabel: 'HOLZMA (HOMAG) HPP 250',
+              profileLabel: 'ptx-cadmatic-4@r6',
+              adapterLabel: 'granete-ptx',
+              supportStatus: 'NOT_TESTED',
+              sawKerfMm: 4.4,
+              cutTrimMm: { topMm: 0, bottomMm: 10, leftMm: 10, rightMm: 0 },
+              readiness: { ready: true, reasons: [] },
+            },
+          },
+          onSave: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(screen.getByTestId('settings-tab-tab-produccion'));
+    const kerf = screen.getByTestId('settings-saw-kerf') as HTMLInputElement;
+    expect(kerf.value).toBe('4.4');
+    expect(kerf.readOnly).toBe(true);
+    expect((screen.getByTestId('settings-trim-top') as HTMLInputElement).value).toBe('0');
+    expect(screen.getByTestId('settings-saw-kerf-pinned').textContent).toContain('HPP 250 · PTX · CADmatic 4');
+
+    await user.click(screen.getByTestId('settings-save'));
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultSawKerfMm: 3.2,
+        defaultTrimMargins: { topMm: 10, bottomMm: 10, leftMm: 10, rightMm: 10 },
+      }),
+    );
+  });
+
   it('guarda el tipo de corte por defecto del taller (F133)', async () => {
     const user = userEvent.setup();
     const onSave = vi.fn();

@@ -9,7 +9,7 @@
  *   nesting → DXF R12 (tableros nesteados o piezas sueltas).
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Zap } from 'lucide-react';
 import type {
   MaterialBoard,
@@ -20,6 +20,7 @@ import type {
   CutStrategy,
   ManufacturingLabelProjection,
   ReleaseCuttingDemandBase,
+  CutTrimMargins,
 } from '@granete/domain';
 import { planMatchesReleaseBase } from '@granete/domain';
 import type { ReleaseCutPlanSaveResult } from '@granete/storage';
@@ -34,6 +35,22 @@ import {
   type Catalog,
 } from '@granete/domain';
 import { ProductionBoardView } from './ProductionBoardView';
+import { cutPlanOutdatedForMachine, MACHINE_CONFIG_BLOCKER_CODES } from './cutPlanMachineConfig';
+import { machineOutputOriginLabel } from '../settings/machineOutputLabels';
+
+const TRIM_FIELDS: readonly { readonly side: keyof CutTrimMargins; readonly label: string }[] = [
+  { side: 'topMm', label: 'Sup:' },
+  { side: 'bottomMm', label: 'Inf:' },
+  { side: 'leftMm', label: 'Izq:' },
+  { side: 'rightMm', label: 'Der:' },
+];
+
+/** #1818: a value the machine pins reads as locked, not as an open field. */
+const PINNED_INPUT_STYLE: CSSProperties = {
+  background: 'var(--surface-muted)',
+  color: 'var(--text-secondary)',
+  cursor: 'not-allowed',
+};
 
 /**
  * Display-only summary of the #591 configured cutting target (resolved by
@@ -57,13 +74,14 @@ export interface CuttingOutputTargetView {
    */
   readonly requiresLongitudinalRipFirst?: boolean;
   /**
-   * #1817: the saw kerf (mm) the selected output's receiver pins. A NEW plan
-   * starts with it; a persisted plan keeps its own.
+   * The saw kerf (mm) the selected output's receiver pins (#1817). It governs
+   * every generation and locks the field; a persisted plan with another kerf
+   * is outdated for this machine (#1818).
    */
   readonly sawKerfMm?: number;
   /**
-   * #1817: the trim margins (mm) the selected output's receiver pins (the
-   * PTX gate rejects any other). Same seeding rule as the kerf.
+   * The trim margins (mm) the selected output's receiver pins (#1817; the
+   * PTX gate rejects any other). Same rule as the kerf.
    */
   readonly cutTrimMm?: {
     readonly topMm: number;
@@ -84,6 +102,12 @@ export type ProductionOrderOptimizationPanelProps = {
   readonly cutRows: readonly ProductionCutRow[] | null;
   /** Workshop-level default (F133); the project's persisted plan always wins. */
   readonly defaultCutStrategy?: CutStrategy;
+  /**
+   * #1818 — the machine's mounted-disc kerf and trims (Ajustes → Producción y
+   * máquinas): new plans start with them where the output pins nothing.
+   */
+  readonly defaultSawKerfMm?: number;
+  readonly defaultTrimMargins?: CutTrimMargins;
   /**
    * Persists the plan; may return the honest storage outcome — the panel only
    * reports success on a confirmed write (#739 review).
@@ -163,6 +187,8 @@ export function ProductionOrderOptimizationPanel({
   catalog,
   cutRows,
   defaultCutStrategy,
+  defaultSawKerfMm,
+  defaultTrimMargins,
   onSaveCutPlan,
   onExportCutPlanPdf,
   onExportOptimizer,
@@ -192,47 +218,39 @@ export function ProductionOrderOptimizationPanel({
     seededPlan?.config.toolSpacingMm ?? DEFAULT_TOOL_SPACING_MM,
   );
   const isNesting = cutStrategy === 'cnc-nesting';
-  // Cut Configuration parameters
-  // #1817: a persisted plan keeps its kerf; a NEW plan starts with the kerf
-  // the selected cutting output's receiver pins (the PTX gate rejects any
-  // other), then the optimizer default. The selection may arrive after the
-  // first render: it seeds the field once, never over a value the user typed.
-  const [sawKerfMm, setSawKerfMm] = useState<number>(
-    seededPlan?.config.sawKerfMm ?? cuttingOutputTarget?.sawKerfMm ?? DEFAULT_CUT_PLAN_CONFIG.sawKerfMm,
-  );
-  const sawKerfTouched = useRef(false);
-  const machineSawKerfMm = seededPlan ? undefined : cuttingOutputTarget?.sawKerfMm;
-  useEffect(() => {
-    if (machineSawKerfMm !== undefined && !sawKerfTouched.current) {
-      setSawKerfMm(machineSawKerfMm);
-    }
-  }, [machineSawKerfMm]);
-  const [trimTopMm, setTrimTopMm] = useState<number>(
-    seededPlan?.config.trim.topMm ?? cuttingOutputTarget?.cutTrimMm?.topMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.topMm,
-  );
-  const [trimBottomMm, setTrimBottomMm] = useState<number>(
-    seededPlan?.config.trim.bottomMm ?? cuttingOutputTarget?.cutTrimMm?.bottomMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.bottomMm,
-  );
-  const [trimLeftMm, setTrimLeftMm] = useState<number>(
-    seededPlan?.config.trim.leftMm ?? cuttingOutputTarget?.cutTrimMm?.leftMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.leftMm,
-  );
-  const [trimRightMm, setTrimRightMm] = useState<number>(
-    seededPlan?.config.trim.rightMm ?? cuttingOutputTarget?.cutTrimMm?.rightMm ?? DEFAULT_CUT_PLAN_CONFIG.trim.rightMm,
-  );
-  // #1817: the receiver's trims seed a NEW plan exactly like the kerf.
-  const trimTouched = useRef(false);
-  const machineCutTrim = seededPlan ? undefined : cuttingOutputTarget?.cutTrimMm;
-  const machineCutTrimKey = machineCutTrim
-    ? `${machineCutTrim.topMm}/${machineCutTrim.bottomMm}/${machineCutTrim.leftMm}/${machineCutTrim.rightMm}`
+  // Cut Configuration parameters.
+  // #1818: one source of truth. What the selected output's receiver pins wins
+  // always (and its field is locked); then what the user typed, the persisted
+  // plan, the workshop's machine setting and the optimizer default. `null` =
+  // the user did not touch the field, so a selection that loads late applies.
+  const machineCut = isNesting ? null : cuttingOutputTarget;
+  const pinnedKerfMm = machineCut?.sawKerfMm;
+  const pinnedTrim = machineCut?.cutTrimMm;
+  const machineOrigin = cuttingOutputTarget
+    ? machineOutputOriginLabel(
+        cuttingOutputTarget.machineLabel,
+        cuttingOutputTarget.profileLabel,
+        cuttingOutputTarget.formatLabel,
+      )
     : '';
-  useEffect(() => {
-    if (!machineCutTrim || trimTouched.current) return;
-    setTrimTopMm(machineCutTrim.topMm);
-    setTrimBottomMm(machineCutTrim.bottomMm);
-    setTrimLeftMm(machineCutTrim.leftMm);
-    setTrimRightMm(machineCutTrim.rightMm);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value, not identity
-  }, [machineCutTrimKey]);
+  const [typedKerfMm, setTypedKerfMm] = useState<number | null>(null);
+  const [typedTrim, setTypedTrim] = useState<Partial<CutTrimMargins>>({});
+  const sawKerfMm =
+    pinnedKerfMm ??
+    typedKerfMm ??
+    seededPlan?.config.sawKerfMm ??
+    defaultSawKerfMm ??
+    DEFAULT_CUT_PLAN_CONFIG.sawKerfMm;
+  const trimValue = (side: keyof CutTrimMargins): number =>
+    pinnedTrim?.[side] ??
+    typedTrim[side] ??
+    seededPlan?.config.trim[side] ??
+    defaultTrimMargins?.[side] ??
+    DEFAULT_CUT_PLAN_CONFIG.trim[side];
+  const trimTopMm = trimValue('topMm');
+  const trimBottomMm = trimValue('bottomMm');
+  const trimLeftMm = trimValue('leftMm');
+  const trimRightMm = trimValue('rightMm');
   const [allowRotationNoGrain, setAllowRotationNoGrain] = useState<boolean>(
     seededPlan?.config.allowRotationNoGrain ?? DEFAULT_CUT_PLAN_CONFIG.allowRotationNoGrain,
   );
@@ -356,6 +374,10 @@ export function ProductionOrderOptimizationPanel({
       : null;
     const newPlan = base ? { ...generated, releaseBase: base } : generated;
 
+    // The fields keep describing the plan on screen even if the machine
+    // selection is reloading and briefly pins nothing.
+    if (!isNesting) setTypedKerfMm(config.sawKerfMm);
+    setTypedTrim(config.trim);
     setCutPlanState(newPlan);
     setActiveSheetIndex(0);
     setSelectedStepIndex(null);
@@ -478,10 +500,21 @@ export function ProductionOrderOptimizationPanel({
         (c.toolSpacingMm ?? DEFAULT_TOOL_SPACING_MM) !== Math.max(0, toolSpacingMm))
     );
   }, [currentCutPlan, cutStrategy, sawKerfMm, trimTopMm, trimBottomMm, trimLeftMm, trimRightMm, deductEdgeBand, allowRotationNoGrain, toolSpacingMm]);
+  // #1818 — a saw plan generated with parameters the selected output does not
+  // accept is flagged here, before any download attempt. The compiler gates
+  // stay as the safety net; the plan is never regenerated on its own.
+  const machineOutdated =
+    !planBaseMismatch && cutPlanOutdatedForMachine(currentCutPlan, machineCut);
+  const machineConfigBlocker =
+    machineOutdated &&
+    MACHINE_CONFIG_BLOCKER_CODES.has(activeCuttingOutputTarget?.blockerCode ?? '');
+  const generateDisabled =
+    exportBusy || !cutRows || cutRows.length === 0 || canonicalBlocked;
   // Exports are blocked while the visible result does not represent the
   // current configuration, the current release, or while the canonical base
   // is not verified (loading/error) — the previous plan is not exportable.
-  const exportsStale = configDrift || planBaseMismatch || canonicalBlocked;
+  const exportsStale =
+    configDrift || machineOutdated || planBaseMismatch || canonicalBlocked;
   // #739 review R2 — saving is blocked under the SAME base conditions: with
   // an unverified base (or a plan from another liberation) there is nothing
   // that can be persisted honestly for THIS screen.
@@ -516,6 +549,42 @@ export function ProductionOrderOptimizationPanel({
             </span>
           )}
         </div>
+
+        {machineOutdated ? (
+          <div
+            role="alert"
+            data-testid="prod-opt-machine-outdated"
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 12,
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              margin: '0 0 12px',
+              padding: '12px 16px',
+              background: 'var(--surface-muted)',
+              border: '1px solid var(--warning-700)',
+              borderRadius: 'var(--radius-md)',
+            }}
+          >
+            <div style={{ flex: '1 1 260px', fontSize: '0.9em' }}>
+              <strong style={{ color: 'var(--warning-700)' }}>Plan desactualizado para esta máquina</strong>
+              <p style={{ margin: '4px 0 0', color: 'var(--text-secondary)' }}>
+                Se generó con otra configuración de corte que la de {machineOrigin}. Regeneralo antes de descargar.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn--primary btn--small"
+              onClick={handleGenerateCutPlan}
+              disabled={generateDisabled}
+              data-testid="prod-opt-machine-regenerate"
+              title={canonicalBlockedReason ?? undefined}
+            >
+              Regenerar con la configuración de la máquina
+            </button>
+          </div>
+        ) : null}
 
         {/* Strategy selector (F126/F133) — same radio pattern as Ajustes →
             Ingeniería y Producción so both screens read identically. */}
@@ -585,74 +654,41 @@ export function ProductionOrderOptimizationPanel({
                 max={15}
                 step={0.1}
                 value={sawKerfMm}
-                onChange={(e) => {
-                  sawKerfTouched.current = true;
-                  setSawKerfMm(Number(e.target.value));
+                readOnly={pinnedKerfMm !== undefined}
+                aria-describedby={pinnedKerfMm !== undefined ? 'prod-opt-machine-pinned' : undefined}
+                onChange={(e) => setTypedKerfMm(Number(e.target.value))}
+                style={{
+                  width: 75,
+                  padding: '4px 6px',
+                  borderRadius: 4,
+                  border: '1px solid var(--border-default)',
+                  ...(pinnedKerfMm !== undefined ? PINNED_INPUT_STYLE : {}),
                 }}
-                style={{ width: 75, padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-default)' }}
               />
             </label>
           )}
 
           {/* 4-sided Trim Margins */}
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
             <span style={{ fontSize: '0.85em', fontWeight: 500 }}>Refilados (mm):</span>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8em' }}>
-              <span>Sup:</span>
-              <input
-                type="number"
-                min={0}
-                max={50}
-                value={trimTopMm}
-                onChange={(e) => {
-                  trimTouched.current = true;
-                  setTrimTopMm(Number(e.target.value));
-                }}
-                style={{ width: 50, padding: '3px 4px' }}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8em' }}>
-              <span>Inf:</span>
-              <input
-                type="number"
-                min={0}
-                max={50}
-                value={trimBottomMm}
-                onChange={(e) => {
-                  trimTouched.current = true;
-                  setTrimBottomMm(Number(e.target.value));
-                }}
-                style={{ width: 50, padding: '3px 4px' }}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8em' }}>
-              <span>Izq:</span>
-              <input
-                type="number"
-                min={0}
-                max={50}
-                value={trimLeftMm}
-                onChange={(e) => {
-                  trimTouched.current = true;
-                  setTrimLeftMm(Number(e.target.value));
-                }}
-                style={{ width: 50, padding: '3px 4px' }}
-              />
-            </label>
-            <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8em' }}>
-              <span>Der:</span>
-              <input
-                type="number"
-                min={0}
-                max={50}
-                value={trimRightMm}
-                onChange={(e) => {
-                  trimTouched.current = true;
-                  setTrimRightMm(Number(e.target.value));
-                }}
-                style={{ width: 50, padding: '3px 4px' }}
-              />
-            </label>
+            {TRIM_FIELDS.map(({ side, label }) => (
+              <label key={side} style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.8em' }}>
+                <span>{label}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={trimValue(side)}
+                  readOnly={pinnedTrim !== undefined}
+                  aria-describedby={pinnedTrim !== undefined ? 'prod-opt-machine-pinned' : undefined}
+                  onChange={(e) => {
+                    const value = Number(e.target.value);
+                    setTypedTrim((prev) => ({ ...prev, [side]: value }));
+                  }}
+                  style={{ width: 50, padding: '3px 4px', ...(pinnedTrim ? PINNED_INPUT_STYLE : {}) }}
+                />
+              </label>
+            ))}
           </div>
 
           <label
@@ -679,9 +715,9 @@ export function ProductionOrderOptimizationPanel({
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
             <button
               type="button"
-              className="btn btn--primary btn--small"
+              className={`btn btn--small ${machineOutdated ? 'btn--secondary' : 'btn--primary'}`}
               onClick={handleGenerateCutPlan}
-              disabled={exportBusy || !cutRows || cutRows.length === 0 || canonicalBlocked}
+              disabled={generateDisabled}
               data-testid="prod-opt-generate"
               title={canonicalBlockedReason ?? undefined}
             >
@@ -717,6 +753,20 @@ export function ProductionOrderOptimizationPanel({
             No se puede generar ni exportar un plan para esta liberación hasta verificar su despiece exacto.
           </p>
         ) : null}
+        {pinnedKerfMm !== undefined || pinnedTrim ? (
+          <p
+            id="prod-opt-machine-pinned"
+            data-testid="prod-opt-machine-pinned"
+            style={{ margin: '8px 0 0', fontSize: '0.85em', color: 'var(--text-muted)' }}
+          >
+            {pinnedKerfMm !== undefined && pinnedTrim
+              ? 'Disco y refilados: fijado por '
+              : pinnedTrim
+                ? 'Refilados: fijado por '
+                : 'Disco: fijado por '}
+            <strong>{machineOrigin}</strong>. La salida se elige en Ajustes → Producción y Máquinas.
+          </p>
+        ) : null}
         {generateError ? (
           <p
             role="alert"
@@ -746,7 +796,7 @@ export function ProductionOrderOptimizationPanel({
             El plan activo pertenece a otra liberación. Regenerá el plan con las piezas de la liberación actual antes de guardar o exportar.
           </p>
         ) : null}
-        {configDrift && !planBaseMismatch ? (
+        {configDrift && !planBaseMismatch && !machineOutdated ? (
           <p role="alert" style={{ color: 'var(--status-warning, #b45309)', fontSize: '0.9em', fontWeight: 500, margin: '8px 0 0' }} data-testid="prod-opt-config-drift">
             Configuración modificada: el plan activo no incluye los valores nuevos. Regenerá el plan antes de exportar.
           </p>
@@ -1222,7 +1272,15 @@ export function ProductionOrderOptimizationPanel({
                       Esta salida exige que cada hoja empiece con un corte longitudinal; el plan se genera así.
                     </p>
                   ) : null}
-                  {activeCuttingOutputTarget && !activeCuttingOutputTarget.ready ? (
+                  {machineOutdated ? (
+                    <p
+                      style={{ margin: '0 0 8px', fontSize: '0.8em', color: 'var(--warning-700)' }}
+                      data-testid="prod-opt-cutting-output-outdated"
+                    >
+                      Plan desactualizado para esta máquina: regeneralo arriba para poder descargar.
+                    </p>
+                  ) : null}
+                  {activeCuttingOutputTarget && !activeCuttingOutputTarget.ready && !machineConfigBlocker ? (
                     <p
                       role="alert"
                       style={{

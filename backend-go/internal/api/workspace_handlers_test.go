@@ -40,6 +40,30 @@ func TestF044_SettingsPutRequiresAccess(t *testing.T) {
 		t.Fatalf("flag not saved: %#v", got)
 	}
 }
+
+// #1818 — a disc or trim no panel saw can have is rejected with a reason and
+// nothing is saved.
+func TestSettingsPutRejectsImpossibleCutSettings(t *testing.T) {
+	for _, field := range []string{
+		`"default_saw_kerf_mm":-1`,
+		`"default_saw_kerf_mm":21`,
+		`"default_trim_margins":{"top_mm":101,"bottom_mm":0,"left_mm":0,"right_mm":0}`,
+	} {
+		store := &stubStore{}
+		srv := &Server{Store: store}
+		req := withClaims(httptest.NewRequest(http.MethodPut, "/api/settings", strings.NewReader(`{"default_margin_factor":1.4,`+field+`}`)), "a1", string(domain.RoleAdmin))
+		req.Header.Set("Content-Type", "application/json")
+		rr := httptest.NewRecorder()
+		srv.HandleWorkshopSettings(rr, req)
+		if rr.Code != http.StatusBadRequest {
+			t.Fatalf("%s: status=%d body=%s", field, rr.Code, rr.Body.String())
+		}
+		if store.workshopSettings != nil {
+			t.Fatalf("%s: invalid settings were saved", field)
+		}
+	}
+}
+
 func TestHandleProjectTemplatesList(t *testing.T) {
 	templates := []domain.ProjectTemplate{
 		{ID: "tmpl-1", Name: "Cocina test", Currency: "MXN", MarginFactor: 1.35, Items: []domain.ProjectItem{}},
