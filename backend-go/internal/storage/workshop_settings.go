@@ -17,9 +17,12 @@ func (s *PostgresStore) GetWorkshopSettings(ctx context.Context) (domain.Worksho
 	// through pointers so NULL rows resolve to the normalize fallbacks instead
 	// of failing the read.
 	var cutStrategy, navMode *string
+	var sawKerfMm float64
+	var trim domain.WorkshopTrimMargins
 	err := s.db(ctx).QueryRow(ctx, `
 		SELECT default_margin_factor, default_labor_fixed_cost, default_currency, vendedor_can_view_costs, default_cut_strategy, nav_mode,
-			quote_validity_days, time_zone
+			quote_validity_days, time_zone,
+			default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm
 		FROM workshop_settings
 		WHERE organization_id = $1
 	`, OrgFromCtx(ctx)).Scan(
@@ -31,11 +34,14 @@ func (s *PostgresStore) GetWorkshopSettings(ctx context.Context) (domain.Worksho
 		&navMode,
 		&ws.QuoteValidityDays,
 		&ws.TimeZone,
+		&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm,
 	)
 	if err != nil {
 		// Table empty or not migrated yet — safe defaults (COST-01: hide costs).
 		return domain.DefaultWorkshopSettings(), nil
 	}
+	ws.DefaultSawKerfMm = &sawKerfMm
+	ws.DefaultTrimMargins = &trim
 	if cutStrategy != nil {
 		ws.DefaultCutStrategy = *cutStrategy
 	}
@@ -63,11 +69,26 @@ func (s *PostgresStore) UpsertWorkshopSettingsForOrganization(ctx context.Contex
 			return domain.WorkshopSettings{}, err
 		}
 	}
+	if err := domain.ValidateWorkshopCutSettings(ws); err != nil {
+		return domain.WorkshopSettings{}, err
+	}
 	ws = normalizeWorkshopSettings(ws)
-	_, err := s.db(ctx).Exec(ctx, `
+	// #1818: absent cutting settings keep the stored value (defaults on a new
+	// row), so an older client never resets the machine's disc.
+	def := domain.DefaultWorkshopSettings()
+	var topMm, bottomMm, leftMm, rightMm *float64
+	if t := ws.DefaultTrimMargins; t != nil {
+		topMm, bottomMm, leftMm, rightMm = &t.TopMm, &t.BottomMm, &t.LeftMm, &t.RightMm
+	}
+	var sawKerfMm float64
+	var trim domain.WorkshopTrimMargins
+	err := s.db(ctx).QueryRow(ctx, `
 		INSERT INTO workshop_settings (
-			organization_id, default_margin_factor, default_labor_fixed_cost, default_currency, vendedor_can_view_costs, default_cut_strategy, nav_mode, quote_validity_days, time_zone, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+			organization_id, default_margin_factor, default_labor_fixed_cost, default_currency, vendedor_can_view_costs, default_cut_strategy, nav_mode, quote_validity_days, time_zone,
+			default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm, updated_at
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+			COALESCE($10::double precision, $15), COALESCE($11::double precision, $16), COALESCE($12::double precision, $17),
+			COALESCE($13::double precision, $18), COALESCE($14::double precision, $19), NOW())
 		ON CONFLICT (organization_id) DO UPDATE SET
 			default_margin_factor = EXCLUDED.default_margin_factor,
 			default_labor_fixed_cost = EXCLUDED.default_labor_fixed_cost,
@@ -77,7 +98,13 @@ func (s *PostgresStore) UpsertWorkshopSettingsForOrganization(ctx context.Contex
 			nav_mode = EXCLUDED.nav_mode,
 			quote_validity_days = EXCLUDED.quote_validity_days,
 			time_zone = EXCLUDED.time_zone,
+			default_saw_kerf_mm = COALESCE($10::double precision, workshop_settings.default_saw_kerf_mm),
+			default_trim_top_mm = COALESCE($11::double precision, workshop_settings.default_trim_top_mm),
+			default_trim_bottom_mm = COALESCE($12::double precision, workshop_settings.default_trim_bottom_mm),
+			default_trim_left_mm = COALESCE($13::double precision, workshop_settings.default_trim_left_mm),
+			default_trim_right_mm = COALESCE($14::double precision, workshop_settings.default_trim_right_mm),
 			updated_at = NOW()
+		RETURNING default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm
 	`,
 		organizationID,
 		ws.DefaultMarginFactor,
@@ -88,10 +115,15 @@ func (s *PostgresStore) UpsertWorkshopSettingsForOrganization(ctx context.Contex
 		ws.NavMode,
 		ws.QuoteValidityDays,
 		ws.TimeZone,
-	)
+		ws.DefaultSawKerfMm, topMm, bottomMm, leftMm, rightMm,
+		*def.DefaultSawKerfMm, def.DefaultTrimMargins.TopMm, def.DefaultTrimMargins.BottomMm,
+		def.DefaultTrimMargins.LeftMm, def.DefaultTrimMargins.RightMm,
+	).Scan(&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm)
 	if err != nil {
 		return domain.WorkshopSettings{}, fmt.Errorf("upsert workshop_settings: %w", err)
 	}
+	ws.DefaultSawKerfMm = &sawKerfMm
+	ws.DefaultTrimMargins = &trim
 	return ws, nil
 }
 

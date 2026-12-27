@@ -2,6 +2,8 @@ package domain
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"time"
 )
 
@@ -262,6 +264,43 @@ type WorkshopSettings struct {
 	// TimeZone is the factory's IANA time zone (#1648): the calendar day used
 	// to freeze and to expire quote validity. Default America/Mexico_City.
 	TimeZone string `json:"time_zone"`
+	// DefaultSawKerfMm / DefaultTrimMargins are the cutting machine's mounted
+	// disc and board trims (#1818): new cut plans start with them wherever the
+	// selected machine output pins nothing. nil on write = keep the stored value
+	// (a client that predates the fields omits them).
+	DefaultSawKerfMm   *float64             `json:"default_saw_kerf_mm,omitempty"`
+	DefaultTrimMargins *WorkshopTrimMargins `json:"default_trim_margins,omitempty"`
+}
+
+// WorkshopTrimMargins matches TS WorkshopTrimMargins (mm per board side).
+type WorkshopTrimMargins struct {
+	TopMm    float64 `json:"top_mm"`
+	BottomMm float64 `json:"bottom_mm"`
+	LeftMm   float64 `json:"left_mm"`
+	RightMm  float64 `json:"right_mm"`
+}
+
+// Bounds of the cutting settings; the DB CHECKs of 000208 use the same ones.
+const (
+	MaxWorkshopSawKerfMm = 20
+	MaxWorkshopTrimMm    = 100
+)
+
+// ValidateWorkshopCutSettings rejects values no panel saw can have. Absent
+// fields are valid: they keep what is stored.
+func ValidateWorkshopCutSettings(ws WorkshopSettings) error {
+	outside := func(v, limit float64) bool { return math.IsNaN(v) || v < 0 || v > limit }
+	if ws.DefaultSawKerfMm != nil && outside(*ws.DefaultSawKerfMm, MaxWorkshopSawKerfMm) {
+		return errors.New("el espesor del disco debe estar entre 0 y 20 mm")
+	}
+	if t := ws.DefaultTrimMargins; t != nil {
+		for _, v := range []float64{t.TopMm, t.BottomMm, t.LeftMm, t.RightMm} {
+			if outside(v, MaxWorkshopTrimMm) {
+				return errors.New("los refilados deben estar entre 0 y 100 mm")
+			}
+		}
+	}
+	return nil
 }
 
 // DefaultWorkshopTimeZone matches TS DEFAULT_WORKSHOP_TIME_ZONE (#1648).
@@ -272,6 +311,7 @@ const DefaultQuoteValidityDays = 15
 
 // DefaultWorkshopSettings matches TS DEFAULT_WORKSHOP_SETTINGS.
 func DefaultWorkshopSettings() WorkshopSettings {
+	sawKerfMm := 4.4
 	return WorkshopSettings{
 		DefaultMarginFactor:   1.35,
 		DefaultLaborFixedCost: 0,
@@ -281,6 +321,8 @@ func DefaultWorkshopSettings() WorkshopSettings {
 		NavMode:               "departmental",
 		QuoteValidityDays:     DefaultQuoteValidityDays,
 		TimeZone:              DefaultWorkshopTimeZone,
+		DefaultSawKerfMm:      &sawKerfMm,
+		DefaultTrimMargins:    &WorkshopTrimMargins{TopMm: 10, BottomMm: 10, LeftMm: 10, RightMm: 10},
 	}
 }
 

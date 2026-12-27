@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   manufacturingLabelProjectionFromDemand,
+  optimizeCutPlan,
   type ArtifactManifest,
   type CutPlan,
   type ReleaseCuttingDemandView,
@@ -536,15 +537,16 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     // the operator downloads, not only in Settings.
     await expect(page.getByTestId('prod-opt-cutting-output-candidate')).toContainText('Candidato — no validado en máquina');
     await expect(page.getByTestId('prod-opt-cutting-output-rip-first')).toBeVisible();
-    // The r5 receiver policy (HPP250-CAD4-R5-CANDIDATE) pins the machine's
-    // kerf (4.4) and the geometry trims it expects (fixed 10 mm bottom/left):
-    // the workshop sets them on the plan before generating, and a plan built
-    // with other values blocks honestly (kerf_not_uniform).
-    await page.getByLabel('Disco / Kerf (mm)').fill('4.4');
-    await page.getByLabel('Sup:', { exact: true }).fill('0');
-    await page.getByLabel('Inf:', { exact: true }).fill('10');
-    await page.getByLabel('Izq:', { exact: true }).fill('10');
-    await page.getByLabel('Der:', { exact: true }).fill('0');
+    // #1818: the receiver pins kerf and trims; the plan takes them from the
+    // machine and the workshop never types them.
+    const kerf = page.getByLabel('Disco / Kerf (mm)');
+    await expect(kerf).toHaveValue('4.4');
+    await expect(kerf).not.toBeEditable();
+    for (const [label, value] of [['Sup:', '0'], ['Inf:', '10'], ['Izq:', '10'], ['Der:', '0']] as const) {
+      await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
+      await expect(page.getByLabel(label, { exact: true })).not.toBeEditable();
+    }
+    await expect(page.getByTestId('prod-opt-machine-pinned')).toContainText('HPP 250 · PTX · CADmatic 4');
     await page.getByRole('button', { name: /Generar Plan de Corte 2D/i }).click();
     await expect(page.getByTestId('prod-opt-summary')).toContainText('tablero');
     await page.getByRole('button', { name: /Guardar Plan/i }).click();
@@ -627,6 +629,76 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
     }
     await browserErrors.assertEmpty('CADmatic candidate + readback journey');
 
+    // #1818: a plan saved before the machine was chosen (the same frozen
+    // demand cut with the old 4 mm disc and 10 mm trims) is flagged on entry,
+    // never as a compiler error, and one click leaves the PTX ready.
+    await page.evaluate(
+      ({ oldPlan, releaseId }) => {
+        const storageKey = 'granete_release_cut_plans_v1';
+        const store = JSON.parse(globalThis.localStorage.getItem(storageKey) ?? '{}') as Record<
+          string,
+          { releaseBase?: { releaseId?: string } }
+        >;
+        const key = Object.keys(store).find((k) => store[k]?.releaseBase?.releaseId === releaseId);
+        if (!key) throw new Error('saved release plan not found');
+        globalThis.localStorage.setItem(storageKey, JSON.stringify({ ...store, [key]: oldPlan }));
+      },
+      {
+        releaseId: seeded.releaseId,
+        oldPlan: {
+          ...optimizeCutPlan(
+            PROJECT_ID,
+            demand.units.flatMap((unit) =>
+              unit.pieces.map((piece) => ({
+                quantity: piece.quantity,
+                lengthMm: piece.lengthMm,
+                widthMm: piece.widthMm,
+                thicknessMm: piece.thicknessMm,
+                description: piece.description,
+                materialName: MAT_NAME,
+                materialCode: MAT_CODE,
+                partCode: piece.partCode ?? 'P',
+                partName: piece.description,
+                grain: piece.grain,
+                L1: 0 as const,
+                L2: 0 as const,
+                W1: 0 as const,
+                W2: 0 as const,
+              })),
+            ),
+            [{
+              id: MAT_ID, code: MAT_CODE, name: MAT_NAME, lengthMm: 2440, widthMm: 1830, thicknessMm: 18,
+              costPerM2: 100, wastePercent: 0, boardPrice: 100, grainDefault: true, active: true,
+            }],
+            undefined,
+            plan.projectName,
+          ),
+          releaseBase: plan.releaseBase,
+        },
+      },
+    );
+    await page.reload();
+    await page.getByTestId('eng-tab-optimizacion').click();
+    const outdated = page.getByTestId('prod-opt-machine-outdated');
+    await expect(outdated).toContainText('Plan desactualizado para esta máquina');
+    await expect(page.getByTestId('prod-opt-export-ptx')).toBeDisabled();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId('prod-opt-machine-regenerate')).toBeVisible();
+    const phone = await page.locator('html').evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }));
+    expect(phone.scroll).toBeLessThanOrEqual(phone.client);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByTestId('prod-opt-machine-regenerate').click();
+    await expect(outdated).toHaveCount(0);
+    await expect(page.getByTestId('prod-opt-export-ptx')).toBeEnabled();
+    const regenerated = await captureDownloads(page, () =>
+      page.getByTestId('prod-opt-export-ptx').click(), 2,
+    );
+    expect(
+      validatePtxDocument(parsePtxDocumentBytes(regenerated.find((f) => f.name.endsWith('.ptx'))!.bytes)),
+    ).toEqual([]);
+    await browserErrors.assertEmpty('outdated plan journey');
+
     // Serial-suite citizenship: this test leaves org A configured on the r5
     // candidate, which legitimately BLOCKS later specs that download PTX from
     // non-release plans (r5 hard gate). Restore the generic tuple so the
@@ -648,5 +720,33 @@ test.describe.serial('Engineering frozen cutting demand → plan → real PDF + 
       },
       expectedVersion: cutting?.selection.version ?? 0,
     });
+  });
+
+  test('el disco de Ajustes se guarda y llega a un plan nuevo cuando la salida no lo fija (#1818)', async ({ page }) => {
+    test.setTimeout(90_000);
+    const browserErrors = collectBrowserErrors(page, { allow: allowLoggedOutSessionProbe });
+    await login(page);
+
+    const saveDisc = async (value: string): Promise<void> => {
+      await page.goto('/settings');
+      await page.getByTestId('settings-tab-tab-produccion').click();
+      await expect(page.getByTestId('settings-saw-kerf')).toBeEditable();
+      await page.getByTestId('settings-saw-kerf').fill(value);
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith('/api/settings') && response.request().method() === 'PUT',
+      );
+      await page.getByTestId('settings-save').click();
+      expect((await saved).status()).toBe(200);
+    };
+    await saveDisc('3.2');
+
+    await page.goto(`/engineering/${PROJECT_ID}?release=${seeded.releaseId}`);
+    await page.getByTestId('eng-tab-optimizacion').click();
+    await expect(page.getByLabel('Disco / Kerf (mm)')).toHaveValue('3.2');
+    await expect(page.getByTestId('prod-opt-machine-pinned')).toHaveCount(0);
+
+    // Later specs share this organization: leave the default disc mounted.
+    await saveDisc('4.4');
+    await browserErrors.assertEmpty('workshop disc journey');
   });
 });

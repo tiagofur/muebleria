@@ -21,6 +21,7 @@ import {
   MachineOutputSelectionSection,
   type MachineOutputConfigProps,
 } from './MachineOutputSelectionSection';
+import { machineOutputOriginLabel } from './machineOutputLabels';
 import { CustomerNoticesSettingsSection } from '../customerNotices';
 import {
   ConstructionSettingsSection,
@@ -163,6 +164,14 @@ export function SettingsScreen({
     settings.navMode ?? 'departmental',
   );
 
+  // #1818: what the selected cutting output's receiver pins is shown locked,
+  // with its origin; the workshop's own values stay stored for other outputs.
+  const cuttingTarget = machineOutput?.resolved.cutting;
+  const cuttingPinned = cuttingTarget?.status === 'CONFIGURED' ? cuttingTarget : null;
+  const cuttingOrigin = cuttingPinned
+    ? machineOutputOriginLabel(cuttingPinned.machineLabel, cuttingPinned.profileLabel, 'ptx')
+    : '';
+
   const [error, setError] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
 
@@ -220,17 +229,12 @@ export function SettingsScreen({
       setError('La vigencia de las cotizaciones debe ser un número entero de días entre 1 y 365.');
       return;
     }
-    if (!Number.isFinite(kerfVal) || kerfVal < 0) {
-      setError('El espesor del disco (kerf) debe ser un número mayor o igual a 0.');
+    if (!Number.isFinite(kerfVal) || kerfVal < 0 || kerfVal > 20) {
+      setError('El espesor del disco (kerf) debe ser un número entre 0 y 20 mm.');
       return;
     }
-    if (
-      !Number.isFinite(topVal) || topVal < 0 ||
-      !Number.isFinite(botVal) || botVal < 0 ||
-      !Number.isFinite(leftVal) || leftVal < 0 ||
-      !Number.isFinite(rightVal) || rightVal < 0
-    ) {
-      setError('Los márgenes de refile deben ser números mayores o iguales a 0.');
+    if ([topVal, botVal, leftVal, rightVal].some((v) => !Number.isFinite(v) || v < 0 || v > 100)) {
+      setError('Los márgenes de refile deben ser números entre 0 y 100 mm.');
       return;
     }
 
@@ -561,14 +565,20 @@ export function SettingsScreen({
                   step="0.1"
                   min="0"
                   max="20"
-                  value={sawKerf}
+                  value={cuttingPinned?.sawKerfMm ?? sawKerf}
+                  readOnly={cuttingPinned?.sawKerfMm !== undefined}
                   onChange={(e) => setSawKerf(e.target.value)}
                   required
                   data-testid="settings-saw-kerf"
                 />
                 <span className="settings-hint">
-                  Grosor del corte de la hoja de sierra principal (típicamente 4.4 mm en seccionadoras de vigas o 3.2 mm en escuadradoras).
+                  Grosor del corte del disco montado en la máquina (típicamente 4.4 mm en seccionadoras de vigas o 3.2 mm en escuadradoras). Los planes de corte nuevos arrancan con este valor.
                 </span>
+                {cuttingPinned?.sawKerfMm !== undefined ? (
+                  <span className="settings-hint" data-testid="settings-saw-kerf-pinned">
+                    Fijado por <strong>{cuttingOrigin}</strong>. Elegí otra salida de corte para poder cambiarlo.
+                  </span>
+                ) : null}
               </div>
 
               <div className="catalog-form__field settings-form__checkbox">
@@ -598,6 +608,11 @@ export function SettingsScreen({
               <p className="settings-lead settings-lead--inline">
                 Márgenes (mm) que se recortan en los 4 bordes del tablero bruto para sanear cantos antes de trozar piezas.
               </p>
+              {cuttingPinned?.cutTrimMm ? (
+                <p className="settings-hint" data-testid="settings-trim-pinned">
+                  Fijado por <strong>{cuttingOrigin}</strong>. Elegí otra salida de corte para poder cambiarlos.
+                </p>
+              ) : null}
               <div
                 style={{
                   display: 'grid',
@@ -612,7 +627,9 @@ export function SettingsScreen({
                     type="number"
                     min="0"
                     step="1"
-                    value={trimTop}
+                    max="100"
+                    value={cuttingPinned?.cutTrimMm ? cuttingPinned.cutTrimMm.topMm : trimTop}
+                    readOnly={cuttingPinned?.cutTrimMm !== undefined}
                     onChange={(e) => setTrimTop(e.target.value)}
                     required
                     data-testid="settings-trim-top"
@@ -625,7 +642,9 @@ export function SettingsScreen({
                     type="number"
                     min="0"
                     step="1"
-                    value={trimBottom}
+                    max="100"
+                    value={cuttingPinned?.cutTrimMm ? cuttingPinned.cutTrimMm.bottomMm : trimBottom}
+                    readOnly={cuttingPinned?.cutTrimMm !== undefined}
                     onChange={(e) => setTrimBottom(e.target.value)}
                     required
                     data-testid="settings-trim-bottom"
@@ -638,7 +657,9 @@ export function SettingsScreen({
                     type="number"
                     min="0"
                     step="1"
-                    value={trimLeft}
+                    max="100"
+                    value={cuttingPinned?.cutTrimMm ? cuttingPinned.cutTrimMm.leftMm : trimLeft}
+                    readOnly={cuttingPinned?.cutTrimMm !== undefined}
                     onChange={(e) => setTrimLeft(e.target.value)}
                     required
                     data-testid="settings-trim-left"
@@ -651,7 +672,9 @@ export function SettingsScreen({
                     type="number"
                     min="0"
                     step="1"
-                    value={trimRight}
+                    max="100"
+                    value={cuttingPinned?.cutTrimMm ? cuttingPinned.cutTrimMm.rightMm : trimRight}
+                    readOnly={cuttingPinned?.cutTrimMm !== undefined}
                     onChange={(e) => setTrimRight(e.target.value)}
                     required
                     data-testid="settings-trim-right"

@@ -17,6 +17,7 @@ import type {
   ResolvedManufacturingOutputTarget,
 } from '@granete/domain';
 import { machineOutputBlockerMessageEs } from '@granete/domain';
+import { machineOutputProfileHumanLabel } from './machineOutputLabels';
 import './settings.css';
 
 export interface MachineOutputCatalogView {
@@ -70,15 +71,6 @@ const OPERATION_LABELS: Record<ManufacturingOperation, string> = {
   cutting: 'Corte',
   machining: 'CNC / mecanizado',
 };
-
-function profileHumanLabel(profileId: string, family: string): string {
-  if (profileId === 'ptx-generic') return 'PTX (dialecto Granete)';
-  if (profileId.startsWith('ptx-cadmatic-')) return `PTX · CADmatic ${profileId.slice(-1)}`;
-  if (profileId === 'saw-homag') return `SAW (HOMAG) · ${family.toUpperCase()}`;
-  if (profileId === 'mpr-woodwop') return 'MPR · woodWOP';
-  if (profileId === 'kdt-flexdrill-1200') return 'KDT XML · Flexdrill 1200';
-  return `${profileId} (${family})`;
-}
 
 function profileKey(profile: MachineOutputCatalogView['outputProfiles'][number]): string {
   return `${profile.outputCompatibilityProfileId}@${profile.revisionId}#${profile.digest}`;
@@ -317,7 +309,7 @@ function MachineOutputOperationCard({
             ) : null}
             {profiles.map((p) => (
               <option key={profileKey(p)} value={profileKey(p)}>
-                {profileHumanLabel(p.outputCompatibilityProfileId, p.formatFamily)} · {p.revisionId}
+                {machineOutputProfileHumanLabel(p.outputCompatibilityProfileId, p.formatFamily)} · {p.revisionId}
               </option>
             ))}
           </select>

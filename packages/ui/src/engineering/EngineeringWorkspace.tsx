@@ -200,6 +200,8 @@ export function EngineeringWorkspace({
   initialTab,
   onTabChange,
   defaultCutStrategy,
+  defaultSawKerfMm,
+  defaultTrimMargins,
   onBack,
   resolveMediaUrl,
   // Export callbacks
@@ -271,6 +273,9 @@ export function EngineeringWorkspace({
   readonly onTabChange?: (tab: EngineeringTab) => void;
   /** Workshop-level cut strategy default (F133) passed to the Optimización tab. */
   readonly defaultCutStrategy?: import('@granete/domain').CutStrategy;
+  /** #1818 — machine disc kerf and trims (Ajustes) for new cut plans. */
+  readonly defaultSawKerfMm?: number;
+  readonly defaultTrimMargins?: import('@granete/domain').CutTrimMargins;
   readonly onBack: () => void;
   readonly resolveMediaUrl?: (url: string | undefined) => string | undefined;
   readonly onExportCsv?: () => void | Promise<void>;
@@ -787,6 +792,8 @@ export function EngineeringWorkspace({
             catalog={catalog}
             cutRows={despieceRows}
             defaultCutStrategy={defaultCutStrategy}
+            defaultSawKerfMm={defaultSawKerfMm}
+            defaultTrimMargins={defaultTrimMargins}
             initialCutPlan={hasReleaseContext ? (releaseCutPlan ?? null) : undefined}
             demandGate={optimizationGate}
             onSaveCutPlan={

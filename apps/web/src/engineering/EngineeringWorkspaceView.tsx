@@ -366,6 +366,8 @@ export function EngineeringWorkspaceView({
               }
             }}
             defaultCutStrategy={workshopSettings.defaultCutStrategy}
+            defaultSawKerfMm={workshopSettings.defaultSawKerfMm}
+            defaultTrimMargins={workshopSettings.defaultTrimMargins}
             onBack={() => navigate(pathForNav('engineering'))}
             resolveMediaUrl={resolveMediaUrl}
             onExportModulePdf={(labels) => { void handleExportModuleLabels(engProject.id, { labels }); }}
