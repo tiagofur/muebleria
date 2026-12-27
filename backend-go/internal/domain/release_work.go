@@ -63,11 +63,6 @@ var (
 	// ErrReleaseWorkDealCancelled: a commercially cancelled obra does not
 	// resume work by itself.
 	ErrReleaseWorkDealCancelled = errors.New("La obra está cancelada comercialmente: el trabajo no se puede reanudar")
-	// ErrReleaseWorkReservations: nothing frees an active reservation except
-	// dispatching its list, and a cancelled work dispatches nothing, so the
-	// material would stay blocked for every obra. Releasing it by itself is
-	// #680.
-	ErrReleaseWorkReservations = errors.New("Este trabajo tiene material reservado que quedaría bloqueado para siempre: antes de cancelar, en Almacén marcá despachadas sus listas y desmarcalas para devolverlo al stock. Si no, suspendelo")
 	// ErrReleaseWorkCommitments: cancelling leaves open commitments behind
 	// and the actor has not acknowledged them.
 	ErrReleaseWorkCommitments = errors.New("Este trabajo tiene compromisos abiertos: revisalos y confirmá que quedan pendientes antes de cancelar")
@@ -133,9 +128,10 @@ const (
 	CommitmentExternalManufacturing ReleaseWorkCommitmentKind = "external_manufacturing"
 )
 
-// ReleaseWorkCommitment is one open commitment. Nothing compensates it
-// automatically: stock and purchases move only through their own commands
-// (#680). ReleaseLinked is false when the record belongs to the obra but does
+// ReleaseWorkCommitment is one open commitment. Stock and purchases move only
+// through their own commands (#680), so nothing compensates them; the only
+// exception is an active reservation, which is a hold and not a movement: the
+// acknowledged cancellation releases it. ReleaseLinked is false when the record belongs to the obra but does
 // not prove which release it was for; that link is reported, never guessed.
 type ReleaseWorkCommitment struct {
 	Kind          ReleaseWorkCommitmentKind `json:"kind"`

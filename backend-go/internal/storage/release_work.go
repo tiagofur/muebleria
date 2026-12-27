@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -132,13 +134,20 @@ func (s *PostgresStore) DecideReleaseWork(ctx context.Context, cmd DecideRelease
 		if commitments, err = s.releaseWorkCommitments(ctx, tx, cmd.ProjectID, cmd.ReleaseID, project); err != nil {
 			return nil, err
 		}
-		for _, commitment := range commitments {
-			if commitment.Kind == domain.CommitmentReservations {
-				return nil, domain.ErrReleaseWorkReservations
-			}
-		}
 		if len(commitments) > 0 && !cmd.AcknowledgeCommitments {
 			return nil, &ReleaseWorkCommitmentsError{Commitments: commitments}
+		}
+		// Only dispatching a list consumes its reservation and a cancelled work
+		// dispatches nothing: left active it would hold the stock against every
+		// obra forever.
+		if slices.ContainsFunc(commitments, func(c domain.ReleaseWorkCommitment) bool { return c.Kind == domain.CommitmentReservations }) {
+			released := project.planning.ReleaseActiveReservations(time.Now().UTC())
+			if err := domain.ValidateMaterialPlanningTransition(project.planning, released); err != nil {
+				return nil, err
+			}
+			if err := persistMaterialPlanningTx(ctx, tx, cmd.ProjectID, &domain.MaterialPlanningMutation{Planning: released}); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -292,6 +301,20 @@ func (p *releaseWorkProject) ownsWork(releaseID string) bool {
 	return false
 }
 
+// materialPin tells whether the planning names a release and whether it is the
+// given one.
+func (p *releaseWorkProject) materialPin(releaseID string) (linked, pinned bool) {
+	pinned = p.planning != nil && p.planning.Requirements != nil
+	return pinned && p.planning.Requirements.ReleaseID == releaseID, pinned
+}
+
+// holdsMaterialOf reports whether the planning counts for the given release's
+// work. Material pinned to ANOTHER release is that release's commitment.
+func (p *releaseWorkProject) holdsMaterialOf(releaseID string) bool {
+	linked, pinned := p.materialPin(releaseID)
+	return p.planning != nil && (linked || !pinned)
+}
+
 // loadReleaseWorkProject locks the project row and decodes its work state.
 func (s *PostgresStore) loadReleaseWorkProject(ctx context.Context, tx pgx.Tx, projectID string) (*releaseWorkProject, error) {
 	return scanReleaseWorkProject(tx.QueryRow(ctx, releaseWorkProjectQuery+" FOR UPDATE", projectID, OrgFromCtx(ctx)))
@@ -358,10 +381,8 @@ func (s *PostgresStore) releaseWorkCommitments(ctx context.Context, q dbtx, proj
 	}
 	add(domain.CommitmentPhysicalProgress, advanced, true)
 
-	pinned := project.planning != nil && project.planning.Requirements != nil
-	linked := pinned && project.planning.Requirements.ReleaseID == releaseID
-	// Material pinned to ANOTHER release is that release's commitment.
-	if project.planning != nil && (linked || !pinned) {
+	linked, pinned := project.materialPin(releaseID)
+	if project.holdsMaterialOf(releaseID) {
 		if project.planning.Release != nil {
 			add(domain.CommitmentMaterialsAuthorized, 1, linked)
 		}

@@ -128,7 +128,7 @@ describe('control del trabajo en la orden (#741)', () => {
     const list = await screen.findByTestId('release-work-commitments');
     expect(list.textContent).toContain('4 piezas o muebles con avance de piso');
     expect(list.textContent).toContain('1 orden de compra abierta (de la obra; no consta de qué liberación)');
-    expect(screen.getByTestId('release-work-progress-warning').textContent).toContain('suspendé en lugar de cancelar');
+    expect(screen.getByTestId('release-work-new-release-warning').textContent).toContain('suspendé en lugar de cancelar');
     await user.type(screen.getByTestId('release-work-reason'), 'El cliente cambió todo');
     const confirm = screen.getByTestId('release-work-confirm') as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
@@ -168,7 +168,7 @@ describe('control del trabajo en la orden (#741)', () => {
     expect(c.decide).toHaveBeenCalledTimes(1);
   });
 
-  it('con material reservado no se puede cancelar y dice cómo devolverlo', async () => {
+  it('avisa que las reservas quedan libres al cancelar', async () => {
     const user = userEvent.setup();
     const c = controls({
       loadDetail: vi.fn(async () => ({
@@ -179,10 +179,9 @@ describe('control del trabajo en la orden (#741)', () => {
     renderHub(activeWork, c);
     await user.click(screen.getByTestId('prod-release-work-menu'));
     await user.click(screen.getByTestId('prod-release-work-cancel'));
-    expect((await screen.findByTestId('release-work-reservations')).textContent).toContain('devolverlo al stock');
-    await user.type(screen.getByTestId('release-work-reason'), 'Motivo');
-    expect(screen.queryByTestId('release-work-acknowledge')).toBeNull();
-    expect((screen.getByTestId('release-work-confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect((await screen.findByTestId('release-work-commitment-reservations')).textContent).toContain(
+      '2 reservas de material: al cancelar queda libre para otras obras',
+    );
   });
 
   it('con una liberación más nueva no ofrece reanudar y lo explica', () => {

@@ -61,7 +61,7 @@ func respondWithReleaseWorkError(w http.ResponseWriter, err error) {
 	case errors.Is(err, storage.ErrVersionConflict):
 		conflict("El estado del trabajo cambió: revisalo y volvé a intentar", "version_conflict")
 	case errors.Is(err, domain.ErrReleaseWorkNotSuspended), errors.Is(err, domain.ErrReleaseWorkAbsent),
-		errors.Is(err, domain.ErrReleaseWorkDealCancelled), errors.Is(err, domain.ErrReleaseWorkReservations), domain.IsPhysicalWorkBlocker(err):
+		errors.Is(err, domain.ErrReleaseWorkDealCancelled), domain.IsPhysicalWorkBlocker(err):
 		conflict(err.Error(), "work_state")
 	case errors.Is(err, domain.ErrInvalidReleaseCommand):
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest,

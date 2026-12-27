@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"time"
 )
 
 // #1895: a picking list is handed over whole, so "delivered" is a fact about
@@ -35,10 +36,26 @@ func (p *MaterialPlanning) WithDispatchedKinds(kinds []string) *MaterialPlanning
 
 // holdsStock reports whether a reservation still occupies warehouse balance:
 // it does until its list is dispatched, before and after the release. The
-// `released` status only exists in plannings released before #1895, whose
-// material was never tracked past the release; they keep not holding.
+// `released` status exists in plannings released before #1895, whose material
+// was never tracked past the release, and in cancelled works (#741); neither
+// holds.
 func (p *MaterialPlanning) holdsStock(r MaterialReservation) bool {
 	return r.Status == MaterialReservationActive && !p.IsDispatched(r.Kind)
+}
+
+// ReleaseActiveReservations frees every reservation still holding stock: the
+// work it was for was cancelled (#741). On-hand stock does not move and the
+// records stay as history.
+func (p *MaterialPlanning) ReleaseActiveReservations(at time.Time) *MaterialPlanning {
+	next := *p
+	next.Reservations = append([]MaterialReservation(nil), p.Reservations...)
+	for i := range next.Reservations {
+		if r := &next.Reservations[i]; r.Status == MaterialReservationActive {
+			r.Status = MaterialReservationReleased
+			r.ReleasedAt = &at
+		}
+	}
+	return &next
 }
 
 // reservedQuantities sums the reservations that cover a requirement line. A

@@ -1691,8 +1691,8 @@ allowed to consider preparation
   The guard is step 0 of the physical gate and also covers Engineering,
   executions generation, material planning and dispatch. Resume revalidates
   current conditions; cancel is final and answers 409 until the open
-  commitments are acknowledged, compensating none of them (#680); active
-  reservations refuse it outright. Rules and
+  commitments are acknowledged, compensating none of them (#680)
+  except active reservations, a hold that it releases without moving stock. Rules and
   roles: `docs/project-lifecycle.md` §2.4.
 
 ---

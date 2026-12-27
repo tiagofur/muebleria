@@ -318,8 +318,7 @@ reanudar    los mismos · revalida: obra no cancelada comercialmente, la
             liberación sigue siendo la autoridad, routing congelado y, si ya
             hay avance, Ingeniería y materiales vigentes
 cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
-            con compromisos abiertos exige reconocerlos (409 si no) ·
-            con reservas activas se rechaza siempre
+            con compromisos abiertos exige reconocerlos (409 si no)
 ```
 
 - La decisión recae sobre la liberación **dueña del trabajo**; otra más vieja
@@ -337,11 +336,12 @@ cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
 - Cancelar **no compensa** nada: despachos y compras se informan como
   compromisos y se resuelven con sus propios comandos (#680). Cuando un
   registro no prueba a qué liberación pertenece, se dice.
-- Una **reserva activa** impide cancelar: hoy sólo se libera despachando su
-  lista (y revirtiéndola), y un trabajo cancelado no despacha. Mientras #680
-  no la libere por su cuenta, cancelar la dejaría bloqueada para siempre.
+- La única excepción es la **reserva activa**: es una retención, no un
+  movimiento. Sólo el despacho la consume y un trabajo cancelado no despacha,
+  así que la cancelación reconocida la libera (`released`), sin mover el saldo
+  ni borrar el registro.
 - Cancelar P1 no autoriza a pisarlo: con avance físico o materiales
-  comprometidos, P2 sigue sin poder regenerar las ejecuciones. Con P2
+  comprometidos (aunque la reserva ya esté libre), P2 sigue sin poder regenerar las ejecuciones. Con P2
   publicada, P1 suspendida no se puede reanudar.
 - El taller externo ve la detención y queda frenado por ella, pero decide la
   organización dueña de la obra. Quien vende sin fabricar ve el estado, no el

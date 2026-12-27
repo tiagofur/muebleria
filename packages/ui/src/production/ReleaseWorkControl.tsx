@@ -63,7 +63,7 @@ function commitmentText({ kind, count }: ReleaseWorkCommitmentView): string {
     case 'materials_authorized':
       return 'Materiales autorizados para esta obra';
     case 'reservations':
-      return n('reserva de material', 'reservas de material');
+      return `${n('reserva de material', 'reservas de material')}: al cancelar queda libre para otras obras`;
     case 'dispatched_lists':
       return n('lista ya despachada de Almacén', 'listas ya despachadas de Almacén');
     case 'purchase_orders':
@@ -153,16 +153,8 @@ function ReleaseWorkDecisionModal({
   const copy = ACTION_COPY[action];
   const reasonRequired = action !== 'resume';
   const commitments = action === 'cancel' ? (detail?.commitments ?? []) : [];
-  // The server refuses to cancel while material is reserved (#741): only
-  // dispatching its list frees it, and a cancelled work dispatches nothing.
-  const reserved = commitments.some(({ kind }) => kind === 'reservations');
-  const blocksNewRelease = commitments.some(
-    ({ kind }) =>
-      kind === 'physical_progress' || kind === 'materials_authorized' || kind === 'dispatched_lists',
-  );
   const ready =
     detail !== null &&
-    !reserved &&
     !busy &&
     (!reasonRequired || reason.trim() !== '') &&
     (commitments.length === 0 || acknowledged);
@@ -228,6 +220,12 @@ function ReleaseWorkDecisionModal({
           <strong>Liberación #{releaseNumber}.</strong> {copy.body}
         </p>
         {detail === null && error === null ? <InlineLoading label="Consultando el trabajo…" /> : null}
+        {action === 'cancel' ? (
+          <p data-testid="release-work-new-release-warning">
+            Si ya se avanzaron piezas o se reservaron o autorizaron materiales, una liberación nueva de esta
+            obra puede quedar sin poder fabricarse. Si pensás seguir, suspendé en lugar de cancelar.
+          </p>
+        ) : null}
         {commitments.length > 0 ? (
           <div className="alert alert--warning" data-testid="release-work-commitments">
             <div className="release-work-form__commitments">
@@ -240,22 +238,8 @@ function ReleaseWorkDecisionModal({
                   </li>
                 ))}
               </ul>
-              <p>Cancelar no devuelve material ni anula compras: cada cosa se resuelve en su pantalla.</p>
-              {blocksNewRelease ? (
-                <p data-testid="release-work-progress-warning">
-                  Con piezas avanzadas o materiales ya autorizados, una liberación nueva de esta obra tampoco va a poder generar las suyas.
-                  Si pensás seguir fabricándola, suspendé en lugar de cancelar.
-                </p>
-              ) : null}
+              <p>Cancelar no devuelve material despachado ni anula compras: eso se resuelve en su pantalla.</p>
             </div>
-          </div>
-        ) : null}
-        {reserved ? (
-          <div className="alert alert--danger" data-testid="release-work-reservations">
-            <span>
-              No se puede cancelar con material reservado: quedaría bloqueado para siempre. En Almacén, marcá
-              despachadas sus listas y desmarcalas para devolverlo al stock. Si no, suspendé el trabajo.
-            </span>
           </div>
         ) : null}
         <div className="catalog-form__field">
@@ -271,7 +255,7 @@ function ReleaseWorkDecisionModal({
             data-testid="release-work-reason"
           />
         </div>
-        {commitments.length > 0 && !reserved ? (
+        {commitments.length > 0 ? (
           <label className="release-work-form__ack">
             <input
               type="checkbox"

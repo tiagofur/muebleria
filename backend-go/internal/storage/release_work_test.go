@@ -180,29 +180,52 @@ func TestReleaseWork_SuspendedActivityClosesWithoutAdvance(t *testing.T) {
 	gs.closeWithoutAdvance(t, activityID, "suspendido")
 }
 
-// Reserved material is only freed by dispatching it, which a cancelled work
-// cannot do: the cancellation waits instead of blocking the stock forever.
-func TestReleaseWork_ActiveReservationsRefuseCancel(t *testing.T) {
+// Only a dispatch consumes a reservation and a cancelled work dispatches
+// nothing, so cancelling frees it. It must work from the worst case too: P1
+// suspended with material reserved and P2 already published.
+func TestReleaseWork_CancelFreesReservationsEvenWhenSuperseded(t *testing.T) {
 	gs := releaseWorkFixture(t, "work-reserve")
 	p1 := gs.p1.Release.ID
-	setReservation := func(status string) {
-		t.Helper()
-		if _, err := gs.fx.admin.Exec(gs.ctx, `UPDATE projects SET material_planning = jsonb_set(material_planning, '{reservations}',
-			jsonb_build_array(jsonb_build_object('id','r1','kind','board','material_id','m1','quantity',2,'status',$2::text))) WHERE id=$1`,
-			gs.fx.projectID, status); err != nil {
+	if _, err := gs.fx.admin.Exec(gs.ctx, `UPDATE projects SET material_planning = jsonb_set(material_planning, '{reservations}',
+		'[{"id":"r1","kind":"board","material_id":"m1","quantity":2,"status":"active","reserved_at":"2026-09-01T00:00:00Z"},
+		  {"id":"r2","kind":"board","material_id":"m1","quantity":1,"status":"consumed","reserved_at":"2026-09-01T00:00:00Z"}]') WHERE id=$1`,
+		gs.fx.projectID); err != nil {
+		t.Fatal(err)
+	}
+	stock := func() (out string) {
+		if err := gs.fx.admin.QueryRow(gs.ctx, `SELECT COALESCE(sum(quantity),0)::text || '/' || (SELECT count(*) FROM stock_movements) FROM material_stock`).Scan(&out); err != nil {
 			t.Fatal(err)
 		}
+		return out
 	}
-	setReservation("active")
-	cancel := `{"action":"cancel","reason":"no sigue","acknowledge_commitments":true}`
-	before := gs.workTrace(t)
-	expectConflict(t, gs.decideAs(gs.h.tokenA, p1, cancel, 1, "work-reserve-key-0001"), "material reservado", "cancel with reservations")
-	if after := gs.workTrace(t); after != before {
-		t.Fatalf("refused cancel left a trace: %s → %s", before, after)
+	stockBefore := stock()
+	gs.mustDecide(t, p1, `{"action":"suspend","reason":"rediseño"}`, 1, "work-reserve-key-0001")
+	continuityCreateP2(t, gs, "work-reserve")
+
+	expectConflict(t, gs.decideAs(gs.h.tokenA, p1, `{"action":"cancel","reason":"no sigue"}`, 2, "work-reserve-key-0002"), "compromisos abiertos", "unacknowledged cancel")
+	reservations := func() (out string) {
+		if err := gs.fx.admin.QueryRow(gs.ctx, `SELECT string_agg(r->>'id' || ':' || (r->>'status'), ',' ORDER BY r->>'id')
+			FROM projects, jsonb_array_elements(material_planning->'reservations') r WHERE id=$1`, gs.fx.projectID).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
 	}
-	setReservation("consumed")
-	if work := gs.mustDecide(t, p1, cancel, 1, "work-reserve-key-0002"); work.Status != "cancelled" {
-		t.Fatalf("cancel after the reservation was consumed=%+v", work)
+	if got := reservations(); got != "r1:active,r2:consumed" {
+		t.Fatalf("a refused cancel touched the reservations: %s", got)
+	}
+	work := gs.mustDecide(t, p1, `{"action":"cancel","reason":"no sigue","acknowledge_commitments":true}`, 2, "work-reserve-key-0003")
+	if got := reservations(); got != "r1:released,r2:consumed" {
+		t.Fatalf("reservations after cancel=%s", got)
+	}
+	var recorded bool
+	for _, c := range work.History[len(work.History)-1].Commitments {
+		recorded = recorded || (string(c.Kind) == "reservations" && c.Count == 1)
+	}
+	if !recorded {
+		t.Fatalf("the decision must record the reservation it freed: %+v", work.History)
+	}
+	if after := stock(); after != stockBefore {
+		t.Fatalf("freeing a reservation moved stock: %s → %s", stockBefore, after)
 	}
 }
 
