@@ -1231,10 +1231,18 @@ trabajo**:
   mientras tanto (la obra se canceló, hay una liberación más nueva, falta
   Ingeniería o materiales), Granete no reanuda y te dice qué falta.
 - **Cancelar trabajo:** es definitivo. Antes de confirmar ves lo que queda
-  pendiente, como reservas, listas despachadas, compras o actividades en curso.
+  pendiente, como listas despachadas, compras o actividades en curso.
   Nada de eso se resuelve solo: hacelo desde Almacén, Compras o el taller.
-  Si ya hay piezas avanzadas, una liberación nueva de la obra tampoco puede
-  generar las suyas: si pensás seguir, suspendé en lugar de cancelar.
+  Si ya hay piezas avanzadas o materiales autorizados, una liberación nueva de
+  la obra tampoco puede generar las suyas: si pensás seguir, suspendé en lugar
+  de cancelar.
+
+Con **material reservado** no se puede cancelar, porque quedaría bloqueado. En
+Almacén marcá despachadas esas listas y desmarcalas: el material vuelve al stock
+y ya podés cancelar. Si el trabajo está suspendido, reanudalo antes de hacerlo.
+
+Si alguien tenía una actividad en curso cuando se detuvo el trabajo, la cierra
+con **Cerrar actividad** en el taller: queda registrada sin avanzar nada.
 
 Cancelar el trabajo no cancela la venta. Suspender y reanudar lo hacen
 administración, gerencia de producción e ingeniería; cancelar, sólo

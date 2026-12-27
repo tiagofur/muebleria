@@ -132,6 +132,11 @@ func (s *PostgresStore) DecideReleaseWork(ctx context.Context, cmd DecideRelease
 		if commitments, err = s.releaseWorkCommitments(ctx, tx, cmd.ProjectID, cmd.ReleaseID, project); err != nil {
 			return nil, err
 		}
+		for _, commitment := range commitments {
+			if commitment.Kind == domain.CommitmentReservations {
+				return nil, domain.ErrReleaseWorkReservations
+			}
+		}
 		if len(commitments) > 0 && !cmd.AcknowledgeCommitments {
 			return nil, &ReleaseWorkCommitmentsError{Commitments: commitments}
 		}
@@ -156,10 +161,9 @@ func (s *PostgresStore) DecideReleaseWork(ctx context.Context, cmd DecideRelease
 	}); err != nil {
 		return nil, err
 	}
+	// Project events are visible to the selling organization; the reason is
+	// factory-internal and stays in the decision and its audit.
 	note := fmt.Sprintf("%s para la liberación #%d", event.note, release.ReleaseNumber)
-	if reason != "" {
-		note += ": " + reason
-	}
 	if err := appendReleaseEngineeringEventTx(ctx, cmd.ProjectID, actor, release, event.eventType, note); err != nil {
 		return nil, err
 	}
@@ -327,7 +331,8 @@ func (s *PostgresStore) releaseWorkCommitments(ctx context.Context, q dbtx, proj
 			(SELECT count(*) FROM production_activities WHERE project_id = $1 AND finished_at IS NULL AND started_at IS NOT NULL),
 			(SELECT count(DISTINCT po.id) FROM purchase_orders po
 			   JOIN purchase_order_items item ON item.po_id = po.id
-			  WHERE po.status = $3 AND item.allocated_project_id = $1)
+			  WHERE po.status = $3 AND item.allocated_project_id = $1
+			    AND item.received_quantity < item.quantity)
 	`, projectID, domain.PickingStatusDespachado, string(domain.POEmitida)).
 		Scan(&project.dispatchedLists, &project.openActivities, &project.openPurchaseLists); err != nil {
 		return nil, fmt.Errorf("load work commitments: %w", err)

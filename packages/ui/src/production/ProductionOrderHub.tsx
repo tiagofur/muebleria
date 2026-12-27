@@ -20,6 +20,7 @@ import type {
 import {
   fabricationFlowOf,
   PRODUCTION_SCOPE_ALL,
+  releaseAuthorityOf,
   stoppedReleaseWorkOf,
   type FabricationEngineeringEvidence,
 } from '@granete/domain';
@@ -214,6 +215,8 @@ export function ProductionOrderHub({
 }: ProductionOrderHubProps): ReactNode {
   const [isCsvConfigOpen, setIsCsvConfigOpen] = useState(false);
 
+  const authority = releaseAuthorityOf(project);
+
   // #768 — compact fabrication flow from existing authorities only. Rendered
   // exclusively for obras with a canonical release; legacy obras keep the
   // pre-#768 presentation instead of an invented flow.
@@ -335,7 +338,11 @@ export function ProductionOrderHub({
         {/* #741 — a stopped work is stated first: it explains why nothing
             below can advance. */}
         {project.releaseWork ? (
-          <ReleaseWorkBanner work={project.releaseWork} controls={releaseWorkControls} />
+          <ReleaseWorkBanner
+            work={project.releaseWork}
+            superseded={authority !== undefined && authority.releaseId !== project.releaseWork.releaseId}
+            controls={releaseWorkControls}
+          />
         ) : null}
 
         {releaseContinuity?.hasPhysicalProgress ? (

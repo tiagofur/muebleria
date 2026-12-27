@@ -71,7 +71,7 @@ function commitmentText({ kind, count }: ReleaseWorkCommitmentView): string {
     case 'open_activities':
       return n('actividad de taller en curso', 'actividades de taller en curso');
     case 'external_manufacturing':
-      return 'Fabricación encargada a otro taller';
+      return 'Fabricación encargada a otro taller: sus listas y actividades no se ven desde acá';
   }
 }
 
@@ -153,8 +153,16 @@ function ReleaseWorkDecisionModal({
   const copy = ACTION_COPY[action];
   const reasonRequired = action !== 'resume';
   const commitments = action === 'cancel' ? (detail?.commitments ?? []) : [];
+  // The server refuses to cancel while material is reserved (#741): only
+  // dispatching its list frees it, and a cancelled work dispatches nothing.
+  const reserved = commitments.some(({ kind }) => kind === 'reservations');
+  const blocksNewRelease = commitments.some(
+    ({ kind }) =>
+      kind === 'physical_progress' || kind === 'materials_authorized' || kind === 'dispatched_lists',
+  );
   const ready =
     detail !== null &&
+    !reserved &&
     !busy &&
     (!reasonRequired || reason.trim() !== '') &&
     (commitments.length === 0 || acknowledged);
@@ -233,13 +241,21 @@ function ReleaseWorkDecisionModal({
                 ))}
               </ul>
               <p>Cancelar no devuelve material ni anula compras: cada cosa se resuelve en su pantalla.</p>
-              {commitments.some(({ kind }) => kind === 'physical_progress') ? (
+              {blocksNewRelease ? (
                 <p data-testid="release-work-progress-warning">
-                  Con piezas ya avanzadas, una liberación nueva de esta obra tampoco va a poder generar las suyas.
+                  Con piezas avanzadas o materiales ya autorizados, una liberación nueva de esta obra tampoco va a poder generar las suyas.
                   Si pensás seguir fabricándola, suspendé en lugar de cancelar.
                 </p>
               ) : null}
             </div>
+          </div>
+        ) : null}
+        {reserved ? (
+          <div className="alert alert--danger" data-testid="release-work-reservations">
+            <span>
+              No se puede cancelar con material reservado: quedaría bloqueado para siempre. En Almacén, marcá
+              despachadas sus listas y desmarcalas para devolverlo al stock. Si no, suspendé el trabajo.
+            </span>
           </div>
         ) : null}
         <div className="catalog-form__field">
@@ -255,7 +271,7 @@ function ReleaseWorkDecisionModal({
             data-testid="release-work-reason"
           />
         </div>
-        {commitments.length > 0 ? (
+        {commitments.length > 0 && !reserved ? (
           <label className="release-work-form__ack">
             <input
               type="checkbox"
@@ -290,9 +306,12 @@ function decidedLine(work: ReleaseWorkState): string | null {
 /** Banner of a stopped work: what happened, why, who, and the way out. */
 export function ReleaseWorkBanner({
   work,
+  superseded = false,
   controls,
 }: {
   readonly work: ReleaseWorkState;
+  /** A newer release is the authority: the server will not resume this work. */
+  readonly superseded?: boolean;
   readonly controls?: ReleaseWorkControls;
 }): ReactNode {
   const [resuming, setResuming] = useState(false);
@@ -311,11 +330,13 @@ export function ReleaseWorkBanner({
       ) : null}
       {decided ? <p className="prod-hub__continuity-detail">{decided}</p> : null}
       <p className="prod-hub__continuity-detail">
-        {suspended
+        {suspended && superseded
+          ? 'Este trabajo no se puede reanudar: hay una liberación más nueva. Lo ya hecho se conserva y nada se reemplaza solo.'
+          : suspended
           ? 'No se puede avanzar la obra hasta reanudar. Lo ya hecho se conserva.'
           : 'Este trabajo ya no admite avances. Lo ya hecho se conserva como historial y la venta no se canceló.'}
       </p>
-      {suspended && controls?.canSuspend ? (
+      {suspended && !superseded && controls?.canSuspend ? (
         <div className="prod-hub__continuity-actions">
           <button
             type="button"

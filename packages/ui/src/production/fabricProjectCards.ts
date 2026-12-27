@@ -83,7 +83,7 @@ export type FabricProjectCard = {
   readonly needsPhysicalGeneration: boolean;
   readonly executionBlocker?: string;
   /**
-   * #741: a cancelled work admits no advance, but the claims somebody left
+   * #741: a stopped work admits no advance, but the claims somebody left
    * open can still be closed (the server records them without advancing).
    */
   readonly canCloseClaims?: boolean;
@@ -262,7 +262,7 @@ function buildCard(
       stoppedWorkBlocker(project) ??
       (authority?.source === 'canonical' && !authority.frozenRouting
         ? CANONICAL_PART_ROUTING_BLOCKER : undefined),
-    canCloseClaims: stoppedReleaseWorkOf(project)?.status === 'cancelled',
+    canCloseClaims: stoppedReleaseWorkOf(project) !== undefined,
     needsPhysicalGeneration:
       releaseAuthorityOf(project) !== undefined &&
       (project.partInstances?.length ?? 0) === 0,

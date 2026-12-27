@@ -1636,7 +1636,11 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           orderProjectId={routeProductionOrderId}
           orderEngineeringState={orderEngineeringState}
           releaseWorkControlsFor={(projectId, releaseId) =>
-            authToken && canReleaseProductionHint
+            // The server only takes decisions from the organization that owns
+            // the obra; an external workshop sees the state without commands.
+            authToken &&
+            canReleaseProductionHint &&
+            projects.find((p) => p.id === projectId)?.organizationId === activeOrg?.id
               ? createReleaseWorkControls({
                   client: settingsClient,
                   token: authToken,

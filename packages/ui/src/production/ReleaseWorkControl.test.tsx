@@ -59,8 +59,9 @@ function renderHub(
   releaseWork?: ReleaseWorkState,
   releaseWorkControls?: ReleaseWorkControls,
   activeTab: 'resumen' | 'piso' = 'resumen',
+  resolvedProductionRelease?: Project['resolvedProductionRelease'],
 ) {
-  const project = obra(releaseWork);
+  const project = { ...obra(releaseWork), resolvedProductionRelease };
   return render(
     <ProductionOrderHub
       project={project}
@@ -149,7 +150,7 @@ describe('control del trabajo en la orden (#741)', () => {
         .mockResolvedValueOnce({ version: 1, commitments: [] })
         .mockResolvedValue({
           version: 2,
-          commitments: [{ kind: 'reservations', count: 2, releaseLinked: true }],
+          commitments: [{ kind: 'dispatched_lists', count: 2, releaseLinked: true }],
         }),
       decide: vi.fn(async () => {
         throw new Error('Este trabajo tiene compromisos abiertos');
@@ -161,10 +162,37 @@ describe('control del trabajo en la orden (#741)', () => {
     await user.type(screen.getByTestId('release-work-reason'), 'Motivo');
     await user.click(screen.getByTestId('release-work-confirm'));
     expect((await screen.findByTestId('release-work-error')).textContent).toContain('compromisos abiertos');
-    expect((await screen.findByTestId('release-work-commitments')).textContent).toContain('2 reservas de material');
+    expect((await screen.findByTestId('release-work-commitments')).textContent).toContain('2 listas ya despachadas de Almacén');
     expect((screen.getByTestId('release-work-reason') as HTMLTextAreaElement).value).toBe('Motivo');
     expect((screen.getByTestId('release-work-confirm') as HTMLButtonElement).disabled).toBe(true);
     expect(c.decide).toHaveBeenCalledTimes(1);
+  });
+
+  it('con material reservado no se puede cancelar y dice cómo devolverlo', async () => {
+    const user = userEvent.setup();
+    const c = controls({
+      loadDetail: vi.fn(async () => ({
+        version: 1,
+        commitments: [{ kind: 'reservations' as const, count: 2, releaseLinked: true }],
+      })),
+    });
+    renderHub(activeWork, c);
+    await user.click(screen.getByTestId('prod-release-work-menu'));
+    await user.click(screen.getByTestId('prod-release-work-cancel'));
+    expect((await screen.findByTestId('release-work-reservations')).textContent).toContain('devolverlo al stock');
+    await user.type(screen.getByTestId('release-work-reason'), 'Motivo');
+    expect(screen.queryByTestId('release-work-acknowledge')).toBeNull();
+    expect((screen.getByTestId('release-work-confirm') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('con una liberación más nueva no ofrece reanudar y lo explica', () => {
+    renderHub(suspendedWork, controls(), 'resumen', {
+      source: 'canonical',
+      releaseId: 'rel-2',
+      releaseNumber: 2,
+    } as Project['resolvedProductionRelease']);
+    expect(screen.queryByTestId('prod-release-work-resume')).toBeNull();
+    expect(screen.getByTestId('prod-release-work').textContent).toContain('hay una liberación más nueva');
   });
 
   it('suspendido: motivo, autor y una sola acción principal; el piso no avanza', async () => {
@@ -223,10 +251,11 @@ describe('tarjeta del taller con el trabajo detenido (#741)', () => {
       activeClaims: [],
     })[0]!;
 
-  it('explica el bloqueo con el motivo y sólo un cancelado deja cerrar actividades', () => {
+  it('explica el bloqueo con el motivo y deja cerrar las actividades abiertas', () => {
     expect(card(activeWork).executionBlocker).toBeUndefined();
     expect(card(suspendedWork).executionBlocker).toContain('Motivo: Falta definir la bacha');
-    expect(card(suspendedWork).canCloseClaims).toBe(false);
+    expect(card(activeWork).canCloseClaims).toBe(false);
+    expect(card(suspendedWork).canCloseClaims).toBe(true);
     expect(card({ ...suspendedWork, status: 'cancelled' }).canCloseClaims).toBe(true);
   });
 });

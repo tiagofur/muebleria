@@ -536,7 +536,7 @@ describe('FabricScreen — project board actions (F096)', () => {
     expect(onBatch).not.toHaveBeenCalled();
   });
 
-  it('#741: en un trabajo cancelado sólo se puede cerrar la actividad abierta, sin avanzar', async () => {
+  it('#741: en un trabajo detenido sólo se puede cerrar la actividad abierta, sin avanzar', async () => {
     const onFinish = vi.fn(async () => undefined);
     const onBatch = vi.fn();
     const releaseWork = { releaseId: 'rel-1', releaseNumber: 1, version: 2 };
@@ -556,7 +556,7 @@ describe('FabricScreen — project board actions (F096)', () => {
     );
     const { rerender } = render(screenFor('suspended'));
     expect(screen.getByTestId('fabric-routing-blocker-p1').textContent).toContain('Trabajo suspendido');
-    expect(screen.queryByTestId('fabric-finish-claim-1')).toBeNull();
+    expect(screen.getByTestId('fabric-finish-claim-1').textContent).toContain('Cerrar actividad');
     expect(screen.queryByTestId('fabric-batch-p1')).toBeNull();
 
     rerender(screenFor('cancelled'));

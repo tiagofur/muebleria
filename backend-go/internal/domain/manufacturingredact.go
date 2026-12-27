@@ -27,6 +27,13 @@ func RedactProjectManufacturing(p *Project) {
 	p.ResolvedProductionRelease = nil
 	// #740: the durable per-release Engineering state is factory-internal.
 	p.ReleaseEngineering = nil
+	// #741: whoever sells the obra sees that its work is stopped, not the
+	// factory's reason nor who decided it.
+	if p.ReleaseWork != nil {
+		work := *p.ReleaseWork
+		work.LastDecision = nil
+		p.ReleaseWork = &work
+	}
 	p.PartInstances = nil
 	p.ModuleUnits = nil
 	p.FloorEvents = nil

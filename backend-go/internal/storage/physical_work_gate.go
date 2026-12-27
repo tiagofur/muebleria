@@ -200,14 +200,17 @@ func (s *PostgresStore) FinishProductionActivityWithPhysicalEffect(ctx context.C
 	result := &FinishActivityResult{Activity: *activity, FromStatus: before, ToStatus: before}
 	needsAdvance := before != target && domain.FloorStatusRank(before) < domain.FloorStatusRank(target)
 	if needsAdvance {
-		// #741: a cancelled work never resumes, so the operator can close the
-		// clock that was running, without any advance and saying so. A
-		// suspended work keeps answering the gate below.
-		err := s.guardProjectWork(ctx, tx, activity.ProjectID)
-		if errors.Is(err, domain.ErrReleaseWorkCancelled) {
+		// #741: the work stopped while the clock was running. The operator can
+		// close it, so the pause does not count as working time, but nothing
+		// advances and the note says so.
+		switch err := s.guardProjectWork(ctx, tx, activity.ProjectID); {
+		case errors.Is(err, domain.ErrReleaseWorkCancelled):
 			needsAdvance = false
 			cmd.Notes = strings.TrimSpace(cmd.Notes + " (trabajo cancelado: cerrada sin avance de piso)")
-		} else if err != nil {
+		case errors.Is(err, domain.ErrReleaseWorkSuspended):
+			needsAdvance = false
+			cmd.Notes = strings.TrimSpace(cmd.Notes + " (trabajo suspendido: cerrada sin avance de piso)")
+		case err != nil:
 			return nil, err
 		}
 	}

@@ -318,7 +318,8 @@ reanudar    los mismos · revalida: obra no cancelada comercialmente, la
             liberación sigue siendo la autoridad, routing congelado y, si ya
             hay avance, Ingeniería y materiales vigentes
 cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
-            con compromisos abiertos exige reconocerlos (409 si no)
+            con compromisos abiertos exige reconocerlos (409 si no) ·
+            con reservas activas se rechaza siempre
 ```
 
 - La decisión recae sobre la liberación **dueña del trabajo**; otra más vieja
@@ -329,13 +330,22 @@ cancelar    admin, gerente_produccion · motivo obligatorio · definitivo ·
   ejecuciones, derivar/reservar/liberar materiales y despachar listas.
 - Siguen disponibles: toda la lectura y las descargas, observar un problema de
   calidad, revertir un despacho, crear P2, compras, instalación y costos.
-- Una actividad abierta de un trabajo cancelado se puede cerrar: se registra
-  sin avanzar el piso.
-- Cancelar **no compensa** nada: reservas, despachos y compras se informan
-  como compromisos y se resuelven con sus propios comandos (#680). Cuando un
+- El flujo técnico manual (`technical-workflow`) y el estado de la obra no son
+  avance de una liberación y tampoco se bloquean.
+- Una actividad abierta de un trabajo detenido se puede cerrar: se registra
+  sin avanzar el piso, para que la pausa no cuente como tiempo trabajado.
+- Cancelar **no compensa** nada: despachos y compras se informan como
+  compromisos y se resuelven con sus propios comandos (#680). Cuando un
   registro no prueba a qué liberación pertenece, se dice.
-- Cancelar P1 no autoriza a pisarlo: con avance físico, P2 sigue sin poder
-  regenerar las ejecuciones.
+- Una **reserva activa** impide cancelar: hoy sólo se libera despachando su
+  lista (y revirtiéndola), y un trabajo cancelado no despacha. Mientras #680
+  no la libere por su cuenta, cancelar la dejaría bloqueada para siempre.
+- Cancelar P1 no autoriza a pisarlo: con avance físico o materiales
+  comprometidos, P2 sigue sin poder regenerar las ejecuciones. Con P2
+  publicada, P1 suspendida no se puede reanudar.
+- El taller externo ve la detención y queda frenado por ella, pero decide la
+  organización dueña de la obra. Quien vende sin fabricar ve el estado, no el
+  motivo ni quién decidió.
 
 ### 2.5 Pruebas históricas que se conservan
 

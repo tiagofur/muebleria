@@ -27,13 +27,15 @@ var ErrMaterialPlanningProjectNotFound = errors.New("project not found")
 // with the project row locked, runs the mutator, and persists the new
 // planning, an optional materials_release stamp and the audit events in one
 // transaction. The snapshot's release authority resolves latest-canonical
-// first, legacy blob last (pre-DT compatibility).
+// first, legacy blob last (pre-DT compatibility). It serves the planning view,
+// so a stopped work (#741) stays readable; the derive, reserve and release
+// commands go through the ForRelease variant, which refuses it.
 func (s *PostgresStore) MutateProjectMaterialPlanning(
 	ctx context.Context,
 	projectID string,
 	mutate func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error),
 ) (*domain.MaterialPlanningMutation, error) {
-	return s.mutateProjectMaterialPlanning(ctx, projectID, "", mutate)
+	return s.mutateProjectMaterialPlanning(ctx, projectID, "", false, mutate)
 }
 
 // MutateProjectMaterialPlanningForRelease is the OPS-DT-1 (#577) derive
@@ -46,15 +48,13 @@ func (s *PostgresStore) MutateProjectMaterialPlanningForRelease(
 	projectID, releaseID string,
 	mutate func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error),
 ) (*domain.MaterialPlanningMutation, error) {
-	if releaseID == "" {
-		return s.mutateProjectMaterialPlanning(ctx, projectID, "", mutate)
-	}
-	return s.mutateProjectMaterialPlanning(ctx, projectID, releaseID, mutate)
+	return s.mutateProjectMaterialPlanning(ctx, projectID, releaseID, true, mutate)
 }
 
 func (s *PostgresStore) mutateProjectMaterialPlanning(
 	ctx context.Context,
 	projectID, exactReleaseID string,
+	commits bool,
 	mutate func(snap *domain.MaterialPlanningSnapshot) (*domain.MaterialPlanningMutation, error),
 ) (*domain.MaterialPlanningMutation, error) {
 	tx, err := s.beginTx(ctx)
@@ -68,8 +68,10 @@ func (s *PostgresStore) mutateProjectMaterialPlanning(
 		return nil, err
 	}
 	// #741: no new material commitment for a suspended or cancelled work.
-	if err := s.guardAuthorityWork(ctx, tx, snap.ProductionRelease); err != nil {
-		return nil, err
+	if commits {
+		if err := s.guardAuthorityWork(ctx, tx, snap.ProductionRelease); err != nil {
+			return nil, err
+		}
 	}
 	mutation, err := mutate(snap)
 	if err != nil {

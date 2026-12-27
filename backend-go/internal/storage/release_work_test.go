@@ -134,6 +134,78 @@ func (gs *gateSetup) expectAllWritersBlocked(t *testing.T, releaseID, copy strin
 	}
 }
 
+// expectMaterialsReadable: the planning view is a read, even when stopped.
+func (gs *gateSetup) expectMaterialsReadable(t *testing.T) {
+	t.Helper()
+	before := gs.workTrace(t)
+	rr := gs.call(http.MethodGet, "/api/projects/"+gs.fx.projectID+"/materials", gs.h.tokenA, "", "", "")
+	if rr.Code != 200 {
+		t.Fatalf("materials view of a stopped work=%d %s", rr.Code, rr.Body.String())
+	}
+	if after := gs.workTrace(t); after != before {
+		t.Fatalf("reading materials left a trace: %s → %s", before, after)
+	}
+}
+
+func (gs *gateSetup) claimCutting(t *testing.T) string {
+	t.Helper()
+	claim := gs.call(http.MethodPost, "/api/production/activity/claim", gs.h.tokenA,
+		fmt.Sprintf(`{"project_id":%q,"item_id":%q,"sector":"cutting"}`, gs.fx.projectID, gs.itemID), "", "")
+	var claimed struct {
+		Activity domain.ProductionActivity `json:"activity"`
+	}
+	if err := json.Unmarshal(claim.Body.Bytes(), &claimed); err != nil || claim.Code != 200 {
+		t.Fatalf("claim=%d %s", claim.Code, claim.Body.String())
+	}
+	return claimed.Activity.ID
+}
+
+// closeWithoutAdvance: the clock that was running closes and the piece stays.
+func (gs *gateSetup) closeWithoutAdvance(t *testing.T, activityID, state string) {
+	t.Helper()
+	finish := gs.call(http.MethodPost, "/api/production/activity/finish/"+activityID, gs.h.tokenA, `{"pieces_count":1}`, "", "")
+	if finish.Code != 200 || !strings.Contains(finish.Body.String(), "trabajo "+state+": cerrada sin avance de piso") {
+		t.Fatalf("close activity of %s work=%d %s", state, finish.Code, finish.Body.String())
+	}
+	if c := gs.counts(t); c.itemFloor != "pending" {
+		t.Fatalf("closing the activity advanced the item to %s", c.itemFloor)
+	}
+}
+
+// A suspension does not keep the operator's clock running.
+func TestReleaseWork_SuspendedActivityClosesWithoutAdvance(t *testing.T) {
+	gs := releaseWorkFixture(t, "work-clock")
+	activityID := gs.claimCutting(t)
+	gs.mustDecide(t, gs.p1.Release.ID, `{"action":"suspend","reason":"espera"}`, 1, "work-clock-key-0001")
+	gs.closeWithoutAdvance(t, activityID, "suspendido")
+}
+
+// Reserved material is only freed by dispatching it, which a cancelled work
+// cannot do: the cancellation waits instead of blocking the stock forever.
+func TestReleaseWork_ActiveReservationsRefuseCancel(t *testing.T) {
+	gs := releaseWorkFixture(t, "work-reserve")
+	p1 := gs.p1.Release.ID
+	setReservation := func(status string) {
+		t.Helper()
+		if _, err := gs.fx.admin.Exec(gs.ctx, `UPDATE projects SET material_planning = jsonb_set(material_planning, '{reservations}',
+			jsonb_build_array(jsonb_build_object('id','r1','kind','board','material_id','m1','quantity',2,'status',$2::text))) WHERE id=$1`,
+			gs.fx.projectID, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setReservation("active")
+	cancel := `{"action":"cancel","reason":"no sigue","acknowledge_commitments":true}`
+	before := gs.workTrace(t)
+	expectConflict(t, gs.decideAs(gs.h.tokenA, p1, cancel, 1, "work-reserve-key-0001"), "material reservado", "cancel with reservations")
+	if after := gs.workTrace(t); after != before {
+		t.Fatalf("refused cancel left a trace: %s → %s", before, after)
+	}
+	setReservation("consumed")
+	if work := gs.mustDecide(t, p1, cancel, 1, "work-reserve-key-0002"); work.Status != "cancelled" {
+		t.Fatalf("cancel after the reservation was consumed=%+v", work)
+	}
+}
+
 func TestReleaseWork_SuspendBlocksEveryAdvanceAndResumeContinues(t *testing.T) {
 	gs := releaseWorkFixture(t, "work-suspend")
 	p1 := gs.p1.Release.ID
@@ -161,6 +233,7 @@ func TestReleaseWork_SuspendBlocksEveryAdvanceAndResumeContinues(t *testing.T) {
 	expectConflict(t, gs.decideAs(gs.h.tokenA, p1, `{"action":"cancel","reason":"otra cosa"}`, 1, "work-stale-key-0001"), "cambió", "stale version")
 
 	gs.expectAllWritersBlocked(t, p1, workSuspendedCopy)
+	gs.expectMaterialsReadable(t)
 
 	// Reading and the exact downloads of the release stay available.
 	for _, path := range []string{"", "/cutting-demand", "/manufacturing-snapshot", "/engineering", "/work"} {
@@ -254,14 +327,7 @@ func TestReleaseWork_ResumeRequiresCurrentConditions(t *testing.T) {
 func TestReleaseWork_CancelReportsCommitmentsAndKeepsEverything(t *testing.T) {
 	gs := releaseWorkFixture(t, "work-cancel")
 	p1 := gs.p1.Release.ID
-	claim := gs.call(http.MethodPost, "/api/production/activity/claim", gs.h.tokenA,
-		fmt.Sprintf(`{"project_id":%q,"item_id":%q,"sector":"cutting"}`, gs.fx.projectID, gs.itemID), "", "")
-	var claimed struct {
-		Activity domain.ProductionActivity `json:"activity"`
-	}
-	if err := json.Unmarshal(claim.Body.Bytes(), &claimed); err != nil || claim.Code != 200 {
-		t.Fatalf("claim=%d %s", claim.Code, claim.Body.String())
-	}
+	activityID := gs.claimCutting(t)
 
 	cancel := `{"action":"cancel","reason":"La obra no sigue"}`
 	before := gs.workTrace(t)
@@ -306,14 +372,8 @@ func TestReleaseWork_CancelReportsCommitmentsAndKeepsEverything(t *testing.T) {
 		expectConflict(t, gs.decideAs(gs.h.tokenA, p1, body, 2, "work-final-"+body[11:17]+"-0001"), workCancelledCopy, "decision after cancel "+body)
 	}
 
-	// The clock that was running closes without advancing the piece.
-	finish := gs.call(http.MethodPost, "/api/production/activity/finish/"+claimed.Activity.ID, gs.h.tokenA, `{"pieces_count":1}`, "", "")
-	if finish.Code != 200 || !strings.Contains(finish.Body.String(), "sin avance de piso") {
-		t.Fatalf("close activity of cancelled work=%d %s", finish.Code, finish.Body.String())
-	}
-	if c := gs.counts(t); c.itemFloor != "pending" {
-		t.Fatalf("closing the activity advanced the item to %s", c.itemFloor)
-	}
+	gs.expectMaterialsReadable(t)
+	gs.closeWithoutAdvance(t, activityID, "cancelado")
 }
 
 // A stale Project PUT (the client's whole aggregate) cannot erase the
@@ -518,5 +578,30 @@ func TestReleaseWork_FaultRollsBackTheDecision(t *testing.T) {
 				t.Fatalf("retry=%+v", work)
 			}
 		})
+	}
+}
+
+// The external workshop that builds the obra reads the stop and is held by it.
+func TestReleaseWork_ExternalWorkshopSeesTheStop(t *testing.T) {
+	gs := releaseWorkFixture(t, "work-shared")
+	gs.mustDecide(t, gs.p1.Release.ID, `{"action":"suspend","reason":"espera"}`, 1, "work-shared-key-0001")
+	multiOrgExec(t, gs.fx.admin, `ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership;
+	 UPDATE projects SET manufacturing_organization_id='`+rlsOrgB+`' WHERE id='`+gs.fx.projectID+`';
+	 ALTER TABLE projects ENABLE TRIGGER protect_project_organization_ownership;`)
+	rr := gs.call(http.MethodGet, "/api/projects/"+gs.fx.projectID, gs.h.tokenB, "", "", "")
+	if rr.Code != 200 || !strings.Contains(rr.Body.String(), `"release_work":{`) || !strings.Contains(rr.Body.String(), `"status":"suspended"`) {
+		t.Fatalf("workshop read=%d %s", rr.Code, rr.Body.String())
+	}
+	claim := gs.call(http.MethodPost, "/api/production/activity/claim", gs.h.tokenB,
+		fmt.Sprintf(`{"project_id":%q,"item_id":%q,"sector":"cutting"}`, gs.fx.projectID, gs.itemID), "", "")
+	expectConflict(t, claim, workSuspendedCopy, "workshop claim")
+	// Deciding stays with the organization that released the work.
+	if rr := gs.decideAs(gs.h.tokenB, gs.p1.Release.ID, `{"action":"resume"}`, 2, "work-shared-key-0002"); rr.Code == 200 {
+		t.Fatalf("the workshop resumed another organization's work: %s", rr.Body.String())
+	}
+	// The seller sees the state without the reason.
+	seller := gs.call(http.MethodGet, "/api/projects/"+gs.fx.projectID, gs.h.tokenA, "", "", "")
+	if !strings.Contains(seller.Body.String(), `"status":"suspended"`) || strings.Contains(seller.Body.String(), "last_decision") {
+		t.Fatalf("seller read=%d %s", seller.Code, seller.Body.String())
 	}
 }
