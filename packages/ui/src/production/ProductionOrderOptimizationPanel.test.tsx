@@ -451,6 +451,13 @@ describe('ProductionOrderOptimizationPanel — plan desactualizado para la máqu
     expect(ptxButton().disabled).toBe(true);
   });
 
+  it('un plan guardado conserva su disco aunque Ajustes tenga otro, si la salida no lo fija', () => {
+    render(panel(generic, { defaultSawKerfMm: 3.2 }));
+    expect((screen.getByLabelText('Disco / Kerf (mm)') as HTMLInputElement).value).toBe('4');
+    expect(screen.queryByTestId('prod-opt-config-drift')).toBeNull();
+    expect(ptxButton().disabled).toBe(false);
+  });
+
   it('un plan sin corte longitudinal primero también queda desactualizado', () => {
     render(panel({ ...generic, requiresLongitudinalRipFirst: true }));
     expect(screen.getByTestId('prod-opt-machine-outdated')).toBeTruthy();

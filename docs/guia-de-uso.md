@@ -1273,7 +1273,8 @@ seccionadora, el plan de corte se genera y se descarga para esa máquina.
 
 El disco montado y los refilados del taller se configuran una sola vez en
 **Ajustes → Producción y Máquinas**. Los planes nuevos arrancan con esos
-valores. Si la salida elegida los fija, Ajustes los muestra bloqueados.
+valores; un plan ya guardado conserva los suyos hasta que los cambies y lo
+regeneres. Si la salida elegida los fija, Ajustes los muestra bloqueados.
 
 ### 9.3 Fotos de obra, garantías y comunicación interna — quién puede qué
 
