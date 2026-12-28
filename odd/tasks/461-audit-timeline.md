@@ -24,8 +24,11 @@
 - **De la petición al correo:** el `request_id` hace de `trace_id` y viaja en el
   mensaje sellado, sin migración. No se añadió OpenTelemetry: hay un solo
   servicio y nadie que reciba las trazas.
-- **Falta:** alertas de soporte y de respaldo, métricas de producto y gates de
-  seguridad en CI. Hoy las
+- **Seguridad en CI:** cada control bloquea sólo lo que llega a producción; por
+  eso las librerías web se leen del paquete compilado y no del lockfile. Al
+  crearlos aparecieron fallas reales: Go 1.25 y Alpine 3.20 ya no recibían
+  parches, y React Router y fflate tenían avisos altos. Se actualizaron.
+- **Falta:** alertas de soporte y de respaldo, y métricas de producto. Hoy las
   decisiones sobre una liberación sólo las escribe la organización dueña de la
   obra, así que el taller que la fabrica no las ve en su propio historial.
 - **Evidencia:** `docs/verification.md` › «Historial de seguridad legible».

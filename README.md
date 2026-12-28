@@ -22,7 +22,7 @@ cotización con grupos de opciones y export directo al optimizador de corte.
 | Export | SheetJS / ExcelJS (`packages/excel`) |
 | Storage | JSON local atómico (`packages/storage`) |
 | Tests | Vitest |
-| Backend | Go 1.25 + Postgres (`backend-go/`) — Etapa 2 |
+| Backend | Go 1.27 + Postgres (`backend-go/`) — Etapa 2 |
 
 ---
 

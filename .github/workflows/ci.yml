@@ -120,7 +120,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache-dependency-path: backend-go/go.sum
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends postgresql-client
@@ -163,7 +163,7 @@ jobs:
           cache: pnpm
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache-dependency-path: backend-go/go.sum
       - run: pnpm install --frozen-lockfile
       - name: Cache Playwright browsers
@@ -237,7 +237,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache-dependency-path: backend-go/go.sum
       - name: Prove AST discovery covers exactly four non-empty storage shards
         working-directory: backend-go
@@ -270,7 +270,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache-dependency-path: backend-go/go.sum
       - name: Record storage shard start
         run: |
@@ -289,7 +289,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
-          go-version: '1.25.x'
+          go-version: '1.27.x'
           cache-dependency-path: backend-go/go.sum
       - name: Check Go formatting and vet (#1835)
         working-directory: backend-go
