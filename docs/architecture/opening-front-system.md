@@ -587,6 +587,8 @@ Italian gola fixtures (`H = 720`, `r = 1.5`):
 
 The 1 mm clearance is added to both notch dimensions, as the owner confirmed in #1524. A 16 mm strip gets a 71 × 17 mm notch.
 
+The profile declares this notch without a depth: `notchDepthSource: strip_thickness` plus `notchClearanceMm`. The layout fills the depth once the strip's board is resolved, and fails when the profile has no strip. A drawer front between two golas carries a bevel at each edge, and the SketchUp host draws both on the same board.
+
 ### 14.7. Surfaces
 
 - **Web › Ajustes › Agarres** (#1533): the list of styles, an editor with one row per furniture type, and a server-computed preview such as «Mueble de 720 → puerta de 680».

@@ -400,6 +400,10 @@ func (s *stubStore) GetProjectGrip(_ context.Context, _ string) (*storage.Projec
 	if s.projectGrip != nil {
 		return s.projectGrip, nil
 	}
+	if s.designGripFacadeState != nil {
+		// A resolve without an instance id asks for the project's grip too.
+		return &storage.ProjectGrip{}, nil
+	}
 	s.stubNotUsed("GetProjectGrip")
 	return nil, nil
 }

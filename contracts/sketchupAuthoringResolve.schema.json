@@ -643,7 +643,6 @@
       "required": [
         "componentInstanceId",
         "componentDefinitionId",
-        "catalogComponentId",
         "role"
       ],
       "additionalProperties": false

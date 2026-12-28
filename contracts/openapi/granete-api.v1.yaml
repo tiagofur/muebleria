@@ -27605,7 +27605,7 @@
           "furnitureInstanceId": {
             "type": "string",
             "format": "uuid",
-            "description": "#1532: the furniture instance this resolve belongs to. Present → the server resolves the instance's effective grip (its override, else the project's frozen snapshot) and the v2 fronts constrain the door/drawer-front boards. Absent → the design's first furniture's effective grip applies (the #1274 scope)."
+            "description": "#1532: the furniture instance this resolve belongs to. Present → the server resolves the instance's effective grip (its override, else the project's frozen snapshot) and the v2 fronts constrain the door/drawer-front boards. Absent → the furniture is not in the design yet and the project's grip applies (the design's first furniture's effective grip while the project has none)."
           },
           "libraryReleaseId": {
             "type": "string",

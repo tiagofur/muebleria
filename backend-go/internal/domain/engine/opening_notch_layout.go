@@ -136,6 +136,46 @@ func applyOpeningNotchesToBoards(boards []layoutBoard, modifiers []ResolvedOpeni
 	return nil
 }
 
+// resolveOpeningStripNotchDepths completes the notches whose depth follows the
+// strip (#1530, §14.6): the strip's effective thickness — the material chosen
+// for the fronts, else the component's own — plus the declared clearance. It
+// is the thickness the cut list gives that same strip. The input is never
+// mutated: one resolved recipe serves several furniture.
+func resolveOpeningStripNotchDepths(modifiers []ResolvedOpeningBodyModifier, members *OpeningMembers, optionChoices map[string]string, catalog domain.Catalog) ([]ResolvedOpeningBodyModifier, error) {
+	out := append([]ResolvedOpeningBodyModifier(nil), modifiers...)
+	for i := range out {
+		if out[i].Effect != OpeningModifierEffectNotch || out[i].NotchDepthSource != domain.NotchDepthFromStripThickness {
+			continue
+		}
+		var strips []OpeningComponentMember
+		if members != nil {
+			strips = members.ComponentMembers
+			if openingBoundaryKind(out[i].Boundary) == "between" {
+				strips = members.BetweenComponentMembers
+			}
+		}
+		thickness := 0
+		for _, strip := range strips {
+			comp, found := findComponent(catalog, strip.ComponentID)
+			if !found || strip.Key != domain.GolaRoleStrip {
+				continue
+			}
+			resolved, err := effectiveThicknessMm("FRENTE", comp.ThicknessMm, optionChoices, catalog.Materials)
+			if err != nil {
+				return nil, err
+			}
+			thickness = resolved
+		}
+		if thickness <= 0 {
+			return nil, fmt.Errorf(
+				"la muesca del perfil %s sigue el espesor de la tira, y el perfil no tiene una tira con alto y componente activos",
+				out[i].ProfileID)
+		}
+		out[i].NotchDepthMm = float64(thickness) + out[i].NotchClearanceMm
+	}
+	return out, nil
+}
+
 // boardIsOpeningSide reports whether a board is a body side panel — the
 // constructive role the profile's notch modifier addresses. Placement is
 // the managed vocabulary, never a name match.

@@ -28,7 +28,9 @@ import (
 //     the pinned datasheet and is never an engine constant. A depth
 //     reduction at a between boundary is an incompatible input; so is a
 //     valueless declaration on a profile whose datasheet depth is absent.
-//   - notch: requires height + depth + NotchAt complete; NotchAt must match
+//   - notch: requires height + depth + NotchAt complete (the depth is a number
+//     or, for the italian gola, the strip's thickness — completed by the
+//     layout pass, which knows the furniture's materials); NotchAt must match
 //     the boundary kind (top_front⇒top at offset 0, bottom_front⇒bottom at
 //     the available-region end, front_boundary⇒between at the end of the
 //     zone below the boundary) and the profile must declare the boundary
@@ -91,12 +93,23 @@ type OpeningContractBodyModifier struct {
 	NotchHeightMm    *float64 `json:"notchHeightMm,omitempty"`
 	NotchDepthMm     *float64 `json:"notchDepthMm,omitempty"`
 	NotchAt          string   `json:"notchAt,omitempty"`
+	// NotchDepthSource "strip_thickness" (#1530, §14.6) replaces notchDepthMm:
+	// the depth is the thickness the furniture's strip resolves to.
+	// NotchClearanceMm is added to both notch dimensions.
+	NotchDepthSource string   `json:"notchDepthSource,omitempty"`
+	NotchClearanceMm *float64 `json:"notchClearanceMm,omitempty"`
 	// #1327 slice 3: the declared 45° door bevel (italian gola). bevelAt is
 	// the door edge class (top_front | bottom_front) and must agree with the
 	// mounted boundary kind — front_boundary has no consumer and fails closed.
 	BevelAngleDeg *float64 `json:"bevelAngleDeg,omitempty"`
 	BevelSizeMm   *float64 `json:"bevelSizeMm,omitempty"`
 	BevelAt       string   `json:"bevelAt,omitempty"`
+}
+
+// declaresNotch reports whether any notch field is carried.
+func (m OpeningContractBodyModifier) declaresNotch() bool {
+	return m.NotchHeightMm != nil || m.NotchDepthMm != nil || m.NotchAt != "" ||
+		m.NotchDepthSource != "" || m.NotchClearanceMm != nil
 }
 
 // openingContractBodyModifier maps the persisted entity modifier onto the
@@ -109,6 +122,8 @@ func openingContractBodyModifier(entity domain.OpeningBodyModifier) OpeningContr
 		NotchHeightMm:    entity.NotchHeightMm,
 		NotchDepthMm:     entity.NotchDepthMm,
 		NotchAt:          entity.NotchAt,
+		NotchDepthSource: entity.NotchDepthSource,
+		NotchClearanceMm: entity.NotchClearanceMm,
 		BevelAngleDeg:    entity.BevelAngleDeg,
 		BevelSizeMm:      entity.BevelSizeMm,
 		BevelAt:          entity.BevelAt,
@@ -157,6 +172,11 @@ type ResolvedOpeningBodyModifier struct {
 	ProfileHeightMm float64 `json:"profileHeightMm,omitempty"`
 	NotchHeightMm   float64 `json:"notchHeightMm,omitempty"`
 	NotchDepthMm    float64 `json:"notchDepthMm,omitempty"`
+	// NotchDepthSource "strip_thickness" leaves notchDepthMm absent: the
+	// layout pass completes it with the strip's effective thickness plus
+	// NotchClearanceMm. NotchHeightMm already includes the clearance.
+	NotchDepthSource string  `json:"notchDepthSource,omitempty"`
+	NotchClearanceMm float64 `json:"notchClearanceMm,omitempty"`
 	// NotchOffsetMm places the notch along the front axis, measured from the
 	// start of the available region (same coordinate system as the #1131
 	// fronts' offsetMm); 0 for top_front.
@@ -191,6 +211,8 @@ func (m ResolvedOpeningBodyModifier) sameEffect(other ResolvedOpeningBodyModifie
 	}
 	return m.NotchHeightMm == other.NotchHeightMm &&
 		m.NotchDepthMm == other.NotchDepthMm &&
+		m.NotchDepthSource == other.NotchDepthSource &&
+		m.NotchClearanceMm == other.NotchClearanceMm &&
 		m.NotchOffsetMm == other.NotchOffsetMm
 }
 
@@ -303,7 +325,7 @@ func resolveOpeningBodyModifierEffect(
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				fmt.Sprintf("la reducción de profundidad no aplica en la frontera %s", boundaryKind))
 		}
-		if modifier.NotchHeightMm != nil || modifier.NotchDepthMm != nil || modifier.NotchAt != "" {
+		if modifier.declaresNotch() {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				"un modifier declara reducción de profundidad y saque a la vez")
 		}
@@ -335,18 +357,35 @@ func resolveOpeningBodyModifierEffect(
 			DepthReductionMm: reduction,
 			ProfileHeightMm:  profile.ProfileHeightMm,
 		}, nil
-	case modifier.Effect == OpeningModifierEffectNotch || modifier.NotchHeightMm != nil || modifier.NotchDepthMm != nil || modifier.NotchAt != "":
+	case modifier.Effect == OpeningModifierEffectNotch || modifier.declaresNotch():
 		if modifier.Effect != "" && modifier.Effect != OpeningModifierEffectNotch {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				fmt.Sprintf("el efecto %q no es válido", modifier.Effect))
 		}
-		if modifier.NotchHeightMm == nil || modifier.NotchDepthMm == nil || modifier.NotchAt == "" {
+		fromStrip := modifier.NotchDepthSource == domain.NotchDepthFromStripThickness
+		if modifier.NotchDepthSource != "" && !fromStrip {
+			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
+				fmt.Sprintf("la fuente de profundidad del saque %q no es válida", modifier.NotchDepthSource))
+		}
+		if fromStrip && modifier.NotchDepthMm != nil {
+			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
+				"el saque toma su profundidad del espesor de la tira; no declares otra")
+		}
+		if modifier.NotchHeightMm == nil || (modifier.NotchDepthMm == nil && !fromStrip) || modifier.NotchAt == "" {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				"el saque exige alto, profundidad y posición completos")
 		}
-		if *modifier.NotchHeightMm <= 0 || *modifier.NotchDepthMm <= 0 {
+		if *modifier.NotchHeightMm <= 0 || (!fromStrip && *modifier.NotchDepthMm <= 0) {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				"el saque exige alto y profundidad mayores a 0")
+		}
+		clearance := 0.0
+		if modifier.NotchClearanceMm != nil {
+			clearance = *modifier.NotchClearanceMm
+		}
+		if clearance < 0 {
+			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
+				"la holgura del saque no puede ser negativa")
 		}
 		if modifier.BevelAngleDeg != nil || modifier.BevelSizeMm != nil || modifier.BevelAt != "" {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
@@ -357,13 +396,19 @@ func resolveOpeningBodyModifierEffect(
 		if resErr != nil {
 			return ResolvedOpeningBodyModifier{}, resErr
 		}
-		return ResolvedOpeningBodyModifier{
+		resolved := ResolvedOpeningBodyModifier{
 			Effect:        OpeningModifierEffectNotch,
 			Role:          role,
-			NotchHeightMm: *modifier.NotchHeightMm,
-			NotchDepthMm:  *modifier.NotchDepthMm,
+			NotchHeightMm: *modifier.NotchHeightMm + clearance,
 			NotchOffsetMm: offset,
-		}, nil
+		}
+		if fromStrip {
+			resolved.NotchDepthSource = modifier.NotchDepthSource
+			resolved.NotchClearanceMm = clearance
+		} else {
+			resolved.NotchDepthMm = *modifier.NotchDepthMm + clearance
+		}
+		return resolved, nil
 	case modifier.Effect == OpeningModifierEffectBevel || modifier.BevelAngleDeg != nil || modifier.BevelSizeMm != nil || modifier.BevelAt != "":
 		if modifier.Effect != "" && modifier.Effect != OpeningModifierEffectBevel {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
@@ -373,7 +418,7 @@ func resolveOpeningBodyModifierEffect(
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				"un modifier declara reducción de profundidad y bisel a la vez")
 		}
-		if modifier.NotchHeightMm != nil || modifier.NotchDepthMm != nil || modifier.NotchAt != "" {
+		if modifier.declaresNotch() {
 			return ResolvedOpeningBodyModifier{}, openingFail(OpeningErrBodyModifierInvalid,
 				"un modifier declara saque y bisel a la vez")
 		}

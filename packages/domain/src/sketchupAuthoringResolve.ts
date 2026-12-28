@@ -406,7 +406,8 @@ export type NormalizedAuthoringIntentV1 = {
   readonly materialChoices: Readonly<Record<string, string>>;
   readonly components: readonly (AuthoringComponentOccurrenceV1 & {
     readonly componentDefinitionId: string;
-    readonly catalogComponentId: string;
+    /** Absent on a loose board part: it is not in the component library. */
+    readonly catalogComponentId?: string;
     readonly role: string;
     readonly transform?: { readonly frame: 'assembly'; readonly translationMm: readonly [number, number, number] };
   })[];
@@ -1072,8 +1073,9 @@ function validateSnapshotComponents(value: unknown, problems: string[]): Readonl
     rejectUnknownRecordKeys(component, new Set(['componentInstanceId', 'componentDefinitionId', 'catalogComponentId', 'role', 'transform']), path, problems);
     const id = component.componentInstanceId;
     if (!isBoundedString(id) || !isBoundedString(component.componentDefinitionId) ||
-      !isBoundedString(component.catalogComponentId) || !isBoundedString(component.role)) {
-      problems.push(`${path} requires all four occurrence identity strings`);
+      !isBoundedString(component.role) ||
+      (component.catalogComponentId !== undefined && !isBoundedString(component.catalogComponentId))) {
+      problems.push(`${path} requires its occurrence identity strings`);
       continue;
     }
     if (ids.has(id)) problems.push(`${path}.componentInstanceId is duplicated`);

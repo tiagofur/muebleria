@@ -297,6 +297,22 @@ describe('#477 shared authoring resolve contract fixture', () => {
     expect(costOnlyResponse.resolved.machining.manufacturingFingerprint).toMatch(/^sha256-[0-9a-f]{64}$/u);
   });
 
+  test('a loose board part carries no catalog reference; a blank one is rejected', () => {
+    const scenario = fixture.scenarios.find((entry) => entry.id === '02-move-shelf')!;
+    const withReference = (reference: string | undefined) => {
+      const response = structuredClone(scenario.response) as unknown as {
+        normalizedSnapshot: { components: Record<string, unknown>[] };
+      };
+      for (const component of response.normalizedSnapshot.components) {
+        if (reference === undefined) delete component.catalogComponentId;
+        else component.catalogComponentId = reference;
+      }
+      return response;
+    };
+    expect(parseAuthoringResolveResponse(withReference(undefined), scenario.request).status).toBe('accepted');
+    expect(() => parseAuthoringResolveResponse(withReference(''), scenario.request)).toThrow();
+  });
+
   test('shared fixture proves manual rotationDeg survives request, snapshot, and layout basis', () => {
     const scenario = fixture.scenarios.find((entry) => entry.id === '19-manual-handle-rotation-deg')!;
     const parsed = parseAuthoringResolveResponse(scenario.response, scenario.request);

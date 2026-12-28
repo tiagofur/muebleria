@@ -1176,6 +1176,109 @@
      "boundary": "between:z1:z2"
     }
    ]
+  },
+  {
+   "name": "K — gola italiana (#1530): la muesca sigue el espesor de la tira y suma la holgura; la profundidad la completa el layout",
+   "layout": {
+    "contract": "granete.opening-front.v1",
+    "resolution": {
+     "availableFrontHeightMm": 650,
+     "zones": [
+      {
+       "id": "z1",
+       "heightMm": 325,
+       "offsetFromStartMm": 0
+      },
+      {
+       "id": "z2",
+       "heightMm": 325,
+       "offsetFromStartMm": 325
+      }
+     ],
+     "boundaries": [
+      {
+       "boundary": "top",
+       "consumedMm": 70
+      }
+     ],
+     "remainderZoneId": "z2"
+    },
+    "fronts": [
+     {
+      "zoneId": "z1",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 0,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": false
+      }
+     },
+     {
+      "zoneId": "z2",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 325,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": true
+      }
+     }
+    ]
+   },
+   "profiles": [
+    {
+     "profileId": "profile.gola-l.alu",
+     "compatiblePlacements": [
+      "top"
+     ],
+     "bodyModifiers": [
+      {
+       "role": "lateral",
+       "notchHeightMm": 70,
+       "notchAt": "top_front",
+       "notchDepthSource": "strip_thickness",
+       "notchClearanceMm": 1
+      }
+     ]
+    }
+   ],
+   "expectedModifiers": [
+    {
+     "effect": "notch",
+     "role": "lateral",
+     "profileId": "profile.gola-l.alu",
+     "boundary": "top",
+     "notchHeightMm": 71,
+     "notchDepthSource": "strip_thickness",
+     "notchClearanceMm": 1,
+     "notchOffsetMm": 0
+    }
+   ]
   }
  ],
  "blockedCases": [
@@ -2219,6 +2322,191 @@
        "bevelAngleDeg": 45,
        "bevelSizeMm": 18,
        "bevelAt": "front_boundary"
+      }
+     ]
+    }
+   ],
+   "expectedErrorCode": "OPENING_BODY_MODIFIER_INVALID"
+  },
+  {
+   "name": "la muesca que sigue la tira no declara otra profundidad",
+   "layout": {
+    "contract": "granete.opening-front.v1",
+    "resolution": {
+     "availableFrontHeightMm": 650,
+     "zones": [
+      {
+       "id": "z1",
+       "heightMm": 325,
+       "offsetFromStartMm": 0
+      },
+      {
+       "id": "z2",
+       "heightMm": 325,
+       "offsetFromStartMm": 325
+      }
+     ],
+     "boundaries": [
+      {
+       "boundary": "top",
+       "consumedMm": 70
+      }
+     ],
+     "remainderZoneId": "z2"
+    },
+    "fronts": [
+     {
+      "zoneId": "z1",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 0,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": false
+      }
+     },
+     {
+      "zoneId": "z2",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 325,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": true
+      }
+     }
+    ]
+   },
+   "profiles": [
+    {
+     "profileId": "profile.gola-l.alu",
+     "compatiblePlacements": [
+      "top"
+     ],
+     "bodyModifiers": [
+      {
+       "role": "lateral",
+       "notchHeightMm": 70,
+       "notchAt": "top_front",
+       "notchDepthSource": "strip_thickness",
+       "notchClearanceMm": 1,
+       "notchDepthMm": 15
+      }
+     ]
+    }
+   ],
+   "expectedErrorCode": "OPENING_BODY_MODIFIER_INVALID"
+  },
+  {
+   "name": "fuente de profundidad de la muesca desconocida",
+   "layout": {
+    "contract": "granete.opening-front.v1",
+    "resolution": {
+     "availableFrontHeightMm": 650,
+     "zones": [
+      {
+       "id": "z1",
+       "heightMm": 325,
+       "offsetFromStartMm": 0
+      },
+      {
+       "id": "z2",
+       "heightMm": 325,
+       "offsetFromStartMm": 325
+      }
+     ],
+     "boundaries": [
+      {
+       "boundary": "top",
+       "consumedMm": 70
+      }
+     ],
+     "remainderZoneId": "z2"
+    },
+    "fronts": [
+     {
+      "zoneId": "z1",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 0,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": false
+      }
+     },
+     {
+      "zoneId": "z2",
+      "access": "hinged",
+      "widthMm": 325,
+      "heightMm": 720,
+      "offsetMm": 325,
+      "grips": [
+       {
+        "boundary": "top",
+        "side": "above",
+        "profileId": "profile.gola-l.alu",
+        "consumedMm": 70
+       }
+      ],
+      "rules": {
+       "direction": "horizontal",
+       "positioning": "overlay",
+       "ratio": 1,
+       "ratioSum": 2,
+       "remainderTarget": true
+      }
+     }
+    ]
+   },
+   "profiles": [
+    {
+     "profileId": "profile.gola-l.alu",
+     "compatiblePlacements": [
+      "top"
+     ],
+     "bodyModifiers": [
+      {
+       "role": "lateral",
+       "notchHeightMm": 70,
+       "notchAt": "top_front",
+       "notchDepthSource": "otra",
+       "notchClearanceMm": 1
       }
      ]
     }
