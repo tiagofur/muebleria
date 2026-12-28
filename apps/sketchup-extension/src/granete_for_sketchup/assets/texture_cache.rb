@@ -14,6 +14,10 @@ module Granete
         MAX_SIZE_BYTES = 10 * 1024 * 1024 # 10 MB per texture
         ALLOWED_EXTENSIONS = %w[.jpg .jpeg .png .webp].freeze
         ALLOWED_CONTENT_TYPES = %w[image/jpeg image/png image/webp].freeze
+        # A texture that just failed is not asked for again for this long: the
+        # other boards of the furniture keep their color instead of freezing
+        # SketchUp once each.
+        RETRY_AFTER_SECONDS = 60
 
         attr_reader :cache_dir
 
@@ -22,6 +26,7 @@ module Granete
           FileUtils.mkdir_p(@cache_dir) unless File.directory?(@cache_dir)
           @transport = transport
           @auth_provider = auth_provider
+          @failed_at = {}
         end
 
         # Resolves the local path for an image URL. If not cached locally, downloads it.
@@ -41,7 +46,11 @@ module Granete
           is_absolute_url = clean_url.start_with?('http://', 'https://')
           return nil unless is_absolute_url || (@transport&.configured? && @auth_provider&.configured?)
 
-          download_texture(clean_url, local_path)
+          return nil if failed_recently?(filename)
+
+          path = download_texture(clean_url, local_path)
+          path ? @failed_at.delete(filename) : @failed_at[filename] = monotonic_now
+          path
         rescue StandardError
           nil
         end
@@ -59,6 +68,15 @@ module Granete
         end
 
         private
+
+        def failed_recently?(filename)
+          failed_at = @failed_at[filename]
+          !failed_at.nil? && monotonic_now - failed_at < RETRY_AFTER_SECONDS
+        end
+
+        def monotonic_now
+          Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        end
 
         def default_cache_dir
           base = if defined?(::Sketchup) && ::Sketchup.respond_to?(:temp_dir)

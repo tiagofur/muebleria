@@ -442,8 +442,8 @@ type designOpeningResolveFailure struct {
 
 // designOpeningFrontsForResolve produces the v2 fronts of ONE furniture
 // (#1532): the furniture's effective grip — its override when the resolve
-// declares its instance id, else the design's first furniture's effective
-// grip — yields the recipe for its type, and the engine producer emits the
+// declares its instance id, else the project's (a furniture being inserted)
+// — yields the recipe for its type, and the engine producer emits the
 // EdgeGrips fronts, the member hardware and the declared body modifiers
 // from the FROZEN profiles. The A3 arithmetic (#1529) consumes them; the
 // live catalog is never consulted here. Returns nil fronts with nil failure
@@ -484,16 +484,22 @@ func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringRes
 			ftype = "inferior"
 		}
 	}
-	// #1784: without an instance id the copy is the design's first furniture's.
-	// An exception of the other zone says nothing about this module, so the
-	// project's grip governs it.
-	if strings.TrimSpace(req.Furniture.FurnitureInstanceID) == "" && snapshot != nil {
-		if _, covered := snapshot.Recipes[ftype]; !covered {
-			grip, gripErr := s.Store.GetProjectGrip(r.Context(), facadeState.ProjectID)
-			if gripErr != nil {
-				return nil, nil, nil, &designOpeningResolveFailure{code: "DESIGN_UNKNOWN", message: "el agarre del proyecto no está disponible"}
-			}
+	// Without an instance id the furniture is not in the design yet: it is
+	// born with the project's grip. The design's first furniture says nothing
+	// about it — an empty design has none, and its exception is its own
+	// (#1784). It only answers while the project has no grip of its own (the
+	// designs whose grip was written furniture by furniture).
+	if strings.TrimSpace(req.Furniture.FurnitureInstanceID) == "" {
+		grip, gripErr := s.Store.GetProjectGrip(r.Context(), facadeState.ProjectID)
+		if gripErr != nil {
+			return nil, nil, nil, &designOpeningResolveFailure{code: "DESIGN_UNKNOWN", message: "el agarre del proyecto no está disponible"}
+		}
+		if grip != nil && grip.Snapshot != nil {
 			snapshot = grip.Snapshot
+		} else if snapshot != nil {
+			if _, covered := snapshot.Recipes[ftype]; !covered {
+				snapshot = nil
+			}
 		}
 	}
 	if snapshot == nil {

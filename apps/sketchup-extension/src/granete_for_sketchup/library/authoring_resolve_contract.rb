@@ -436,6 +436,13 @@ module Granete
           value.is_a?(Numeric) && value.to_f.finite?
         end
 
+        # A loose board part belongs to its furniture and has no component in
+        # the library: the server omits the reference.
+        def valid_catalog_reference?(component)
+          !component.key?('catalogComponentId') ||
+            non_empty_string?(component['catalogComponentId'])
+        end
+
         def non_empty_string?(value)
           value.is_a?(String) && !value.empty?
         end
@@ -628,7 +635,8 @@ module Granete
               raise AuthoringResolveContract::ContractError, 'Ocurrencia del snapshot normalizado sin identidad estable'
             end
             unless component.keys.all? { |key| COMPONENT_KEYS.include?(key) } &&
-                   %w[catalogComponentId role].all? { |key| AuthoringSnapshotValues.non_empty_string?(component[key]) }
+                   AuthoringSnapshotValues.non_empty_string?(component['role']) &&
+                   AuthoringSnapshotValues.valid_catalog_reference?(component)
               raise AuthoringResolveContract::ContractError, 'Ocurrencia del snapshot normalizado inválida'
             end
 

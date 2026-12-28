@@ -464,8 +464,8 @@ type authoringResolveFurniture struct {
 	DesignID string `json:"designId,omitempty"`
 	// FurnitureInstanceID (#1532): which furniture of the design this
 	// resolve belongs to. Present → ITS effective grip applies. Absent →
-	// the design's first furniture's effective grip applies (the #1274
-	// scope the plugin used before the field existed).
+	// the furniture is not in the design yet and the project's grip applies
+	// (the design's first furniture's when the project has none).
 	FurnitureInstanceID string                         `json:"furnitureInstanceId,omitempty"`
 	Parameters          map[string]any                 `json:"parameters,omitempty"`
 	MaterialChoices     map[string]string              `json:"materialChoices,omitempty"`

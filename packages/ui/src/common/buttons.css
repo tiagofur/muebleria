@@ -134,6 +134,13 @@
   box-shadow: var(--shadow-xs);
 }
 
+/* Icons keep their size: inside shrink-to-fit parents (table action cells)
+   the reset's max-width: 100% collapsed them to zero width. */
+.btn > svg {
+  flex-shrink: 0;
+  max-width: none;
+}
+
 /* —— Sizes —— */
 
 .btn--small {

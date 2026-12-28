@@ -1457,7 +1457,11 @@ func resolveLayoutBoards(module domain.Module, catalog domain.Catalog, dims Layo
 	// boxes into the side boards — before the projection, so the published
 	// components carry the exact local subtraction.
 	if len(opts.openingBodyModifiers) > 0 {
-		if err := applyOpeningNotchesToBoards(boards, opts.openingBodyModifiers); err != nil {
+		notches, err := resolveOpeningStripNotchDepths(opts.openingBodyModifiers, opts.openingMembers, optionChoices, catalog)
+		if err != nil {
+			return nil, err
+		}
+		if err := applyOpeningNotchesToBoards(boards, notches); err != nil {
 			return nil, err
 		}
 		// #1327 slice 3: the opening's declared door bevels cut their wedge

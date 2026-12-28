@@ -90,3 +90,88 @@
 .machine-output-tech summary { cursor: pointer; font-size: var(--text-base); color: var(--text-muted); }
 .machine-output-tech ul { font-size: var(--text-base); font-family: ui-monospace, monospace; }
 .machine-output-autosave { margin: 0; color: var(--text-muted); font-size: var(--text-base); }
+
+/* Grip styles (Ajustes › Agarres) */
+.grip-styles__intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.grip-styles__intro .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.grip-styles__zone-title {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.grip-styles__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.grip-style-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+
+.grip-style-card__header,
+.grip-style-card__controls,
+.grip-style-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.grip-style-card__header {
+  justify-content: space-between;
+}
+
+.grip-style-card__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.grip-style-card__default,
+.grip-style-card__offered {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.grip-style-card__default {
+  font-weight: var(--weight-semibold);
+}
+
+.grip-style-card__summary {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 639px) {
+  .grip-styles__intro {
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+}
+
+.grip-style-card__hint {
+  margin: 0;
+}

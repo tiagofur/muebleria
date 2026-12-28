@@ -29,6 +29,10 @@
   text-align: right;
 }
 
+.catalog-table th.catalog-table__num {
+  font-family: inherit;
+}
+
 /* Expand affordance — the row opens; its affordance is the chevron
    (design.md §4.2/§6.4). Decorative: the row itself is the control. */
 .catalog-table__expander-head {
@@ -91,6 +95,30 @@
 .catalog-table__row[data-expanded='true'] .catalog-table__actions {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* When the table is too narrow for its columns plus the actions, the actions
+   float over the row's right edge instead of pushing columns off-screen. */
+.catalog-table-wrap {
+  container-type: inline-size;
+}
+
+@media (hover: hover) {
+  @container (max-width: 72rem) {
+    .catalog-table__actions-cell {
+      position: sticky;
+      right: 0;
+      padding: 0;
+    }
+
+    .catalog-table__actions {
+      position: absolute;
+      inset-block: 0;
+      right: 0;
+      padding-inline: var(--space-3);
+      background: var(--surface-hover);
+    }
+  }
 }
 
 @media (hover: none) {
@@ -193,6 +221,11 @@
   font-weight: var(--weight-semibold);
   color: var(--text-secondary);
   line-height: var(--leading-tight);
+}
+
+/* The section's flex gap does not apply after a rendered <legend>. */
+legend.catalog-form__section-title {
+  margin-bottom: var(--space-2);
 }
 
 .catalog-form__disclosure {
@@ -322,6 +355,10 @@
   flex-direction: row;
   align-items: center;
   gap: var(--space-2);
+}
+
+.catalog-form__row-check input[type='checkbox'] {
+  align-self: center;
 }
 
 /** Side-by-side numeric fields (e.g. texture tile X/Y). */
@@ -733,6 +770,16 @@
   vertical-align: middle;
   border: 1px solid var(--border-default);
   border-radius: var(--radius-sm);
+}
+
+.material-name-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.material-name-cell .material-color-swatch {
+  flex-shrink: 0;
 }
 
 .material-preview-color-row {

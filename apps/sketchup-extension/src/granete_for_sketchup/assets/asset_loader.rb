@@ -24,11 +24,13 @@ module Granete
           @logger = logger
           @diagnostics = []
           @prefetch_results = {}
+          @definitions_by_path = {}
         end
 
         def clear_diagnostics
           @diagnostics.clear
           @prefetch_results.clear
+          @definitions_by_path.clear
         end
 
         # Staged preflight (R1/R2/R3, #668-C1):
@@ -116,7 +118,7 @@ module Granete
           )
           return nil unless skp_path && File.file?(skp_path)
 
-          definition = model.definitions.load(skp_path)
+          definition = load_definition(model, skp_path)
           return nil unless definition
 
           transform = if preparation_state == 'prepared'
@@ -134,6 +136,19 @@ module Granete
         end
 
         private
+
+        # The preflight and every copy of a hardware share the file: SketchUp
+        # opens it once per furniture.
+        def load_definition(model, skp_path)
+          unless @definitions_model.equal?(model)
+            @definitions_by_path.clear
+            @definitions_model = model
+          end
+          known = @definitions_by_path[skp_path]
+          return known if known && (!known.respond_to?(:valid?) || known.valid?)
+
+          @definitions_by_path[skp_path] = model.definitions.load(skp_path)
+        end
 
         def default_org_id
           @downloader.respond_to?(:current_org_id, true) ? @downloader.send(:current_org_id) : nil
@@ -231,6 +246,7 @@ module Granete
         end
 
         def revert_definitions(model, definitions)
+          @definitions_by_path.clear
           return unless model.respond_to?(:definitions) && model.definitions.respond_to?(:remove)
 
           definitions.each do |defn|
@@ -244,7 +260,7 @@ module Granete
         def probe_loadability(model, skp_path)
           return nil unless model.respond_to?(:definitions)
 
-          model.definitions.load(skp_path)
+          load_definition(model, skp_path)
         rescue StandardError => e
           @logger&.warn('preflight_probe_loadability_failed', error: e, path: skp_path)
           nil

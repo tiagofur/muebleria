@@ -40,6 +40,26 @@ class AssetLoaderTest < Minitest::Test
     FileUtils.remove_entry(@tmp_dir) if @tmp_dir && File.directory?(@tmp_dir)
   end
 
+  def test_copies_of_a_hardware_open_its_file_once
+    path = File.join(@tmp_dir, 'hinge.skp')
+    File.binwrite(path, 'SKP')
+    loads = 0
+    definitions = @model.definitions
+    original = definitions.method(:load)
+    definitions.define_singleton_method(:load) { |file| (loads += 1) && original.call(file) }
+    loader = Granete::SketchUpExtension::Assets::AssetLoader.new(downloader: FakeDownloader.new(path))
+    copy = lambda do
+      loader.load_asset_instance(@model, 'hinge', @target_group.definition, [0, 0, 0], revision_id: 'rev-1')
+    end
+
+    assert_equal 1, Array.new(3) { copy.call.definition }.uniq.length
+    assert_equal 1, loads
+
+    loader.clear_diagnostics
+    copy.call
+    assert_equal 2, loads
+  end
+
   def test_asset_resolver_returns_nil_for_missing_asset
     resolver = Granete::SketchUpExtension::Assets::AssetResolver.new
     assert_nil resolver.resolve_skp_path('non_existent_asset_xyz')

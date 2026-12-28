@@ -51,7 +51,8 @@ export function MaterialExpandedDetail({
       <div className="catalog-row-detail__field">
         <span className="catalog-row-detail__label">Medidas (Largo × Ancho)</span>
         <span className="catalog-row-detail__value">
-          {row.lengthMm} mm × {row.widthMm} mm
+          {row.lengthMm} mm × {row.widthMm} mm (
+          {((row.lengthMm * row.widthMm) / 1_000_000).toFixed(2)} m²)
         </span>
       </div>
       <div className="catalog-row-detail__field">

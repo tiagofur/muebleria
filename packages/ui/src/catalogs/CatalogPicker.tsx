@@ -104,7 +104,15 @@ export function CatalogPicker({
   const filtered = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('es-UY');
     if (!q) return baseOptions;
-    return baseOptions.filter((item) => optionMatchesQuery(item, q));
+    const matches = baseOptions.filter((item) => optionMatchesQuery(item, q));
+    // An exact code goes first: typing «8006» + Enter must pick 8006, never
+    // another item whose code merely contains it (CF8006TP).
+    const isExactCode = (item: CatalogPickerOption) =>
+      item.code.trim().toLocaleLowerCase('es-UY') === q;
+    return [
+      ...matches.filter(isExactCode),
+      ...matches.filter((item) => !isExactCode(item)),
+    ];
   }, [baseOptions, query]);
 
   const selected = useMemo(

@@ -93,10 +93,13 @@ function catalogImagePlaceholder(
     <div
       className={`${base} catalog-image--placeholder`}
       aria-hidden="true"
+      title={label}
       data-testid="catalog-image-placeholder"
     >
       <Package size={size === 'lg' ? 40 : 24} strokeWidth={1.5} />
-      <span className="catalog-image__ph-label">
+      {/* 48 px is too small for the text (it wrapped and was clipped): table
+          rows show just the icon, with the label as tooltip. */}
+      <span className={size === 'sm' ? 'visually-hidden' : 'catalog-image__ph-label'}>
         <ImageIcon size={14} strokeWidth={1.5} /> {label}
       </span>
     </div>

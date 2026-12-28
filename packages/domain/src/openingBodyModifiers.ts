@@ -69,6 +69,11 @@ export type OpeningContractBodyModifier = {
   readonly notchHeightMm?: number;
   readonly notchDepthMm?: number;
   readonly notchAt?: string;
+  /** #1530 (§14.6): 'strip_thickness' replaces notchDepthMm — the depth is
+   * the thickness the furniture's strip resolves to. */
+  readonly notchDepthSource?: string;
+  /** Added to both notch dimensions. */
+  readonly notchClearanceMm?: number;
   /** #1327 slice 3: the declared 45° door bevel (italian gola). bevelAt is
    * the door edge class (top_front | bottom_front, or front_boundary at a
    * between boundary since #1532) and must agree with the mounted boundary
@@ -105,6 +110,11 @@ export type ResolvedOpeningBodyModifier = {
   readonly profileHeightMm?: number;
   readonly notchHeightMm?: number;
   readonly notchDepthMm?: number;
+  /** 'strip_thickness' leaves notchDepthMm absent: the layout pass completes
+   * it with the strip's effective thickness plus notchClearanceMm.
+   * notchHeightMm already includes the clearance. */
+  readonly notchDepthSource?: string;
+  readonly notchClearanceMm?: number;
   /** Offset along the front axis from the available-region start (same
    * coordinate system as the #1131 fronts' offsetMm). */
   readonly notchOffsetMm?: number;
@@ -163,6 +173,8 @@ const sameEffect = (
   return (
     a.notchHeightMm === b.notchHeightMm &&
     a.notchDepthMm === b.notchDepthMm &&
+    a.notchDepthSource === b.notchDepthSource &&
+    a.notchClearanceMm === b.notchClearanceMm &&
     a.notchOffsetMm === b.notchOffsetMm
   );
 };
@@ -252,7 +264,9 @@ function resolveEffect(
   const declaresNotch =
     modifier.notchHeightMm !== undefined ||
     modifier.notchDepthMm !== undefined ||
-    modifier.notchAt !== undefined;
+    modifier.notchAt !== undefined ||
+    modifier.notchDepthSource !== undefined ||
+    modifier.notchClearanceMm !== undefined;
   const declaresBevel =
     modifier.bevelAngleDeg !== undefined ||
     modifier.bevelSizeMm !== undefined ||
@@ -314,15 +328,26 @@ function resolveEffect(
     if (declaresBevel) {
       return fail('OPENING_BODY_MODIFIER_INVALID', 'un modifier declara saque y bisel a la vez');
     }
+    const fromStrip = modifier.notchDepthSource === 'strip_thickness';
+    if (modifier.notchDepthSource !== undefined && !fromStrip) {
+      return fail('OPENING_BODY_MODIFIER_INVALID', `la fuente de profundidad del saque "${modifier.notchDepthSource}" no es válida`);
+    }
+    if (fromStrip && modifier.notchDepthMm !== undefined) {
+      return fail('OPENING_BODY_MODIFIER_INVALID', 'el saque toma su profundidad del espesor de la tira; no declares otra');
+    }
     if (
       modifier.notchHeightMm === undefined ||
-      modifier.notchDepthMm === undefined ||
+      (modifier.notchDepthMm === undefined && !fromStrip) ||
       modifier.notchAt === undefined
     ) {
       return fail('OPENING_BODY_MODIFIER_INVALID', 'el saque exige alto, profundidad y posición completos');
     }
-    if (modifier.notchHeightMm <= 0 || modifier.notchDepthMm <= 0) {
+    if (modifier.notchHeightMm <= 0 || (modifier.notchDepthMm !== undefined && modifier.notchDepthMm <= 0)) {
       return fail('OPENING_BODY_MODIFIER_INVALID', 'el saque exige alto y profundidad mayores a 0');
+    }
+    const clearance = modifier.notchClearanceMm ?? 0;
+    if (clearance < 0) {
+      return fail('OPENING_BODY_MODIFIER_INVALID', 'la holgura del saque no puede ser negativa');
     }
     const offset = resolveNotchOffset(modifier.notchAt as OpeningNotchAt, boundaryKind, availableFrontHeightMm, fronts, boundaryKey);
     if (typeof offset !== 'number') {
@@ -333,8 +358,10 @@ function resolveEffect(
       modifier: {
         effect: 'notch',
         role: modifier.role,
-        notchHeightMm: modifier.notchHeightMm,
-        notchDepthMm: modifier.notchDepthMm,
+        notchHeightMm: modifier.notchHeightMm + clearance,
+        ...(modifier.notchDepthMm !== undefined
+          ? { notchDepthMm: modifier.notchDepthMm + clearance }
+          : { notchDepthSource: 'strip_thickness', ...(clearance > 0 ? { notchClearanceMm: clearance } : {}) }),
         notchOffsetMm: offset,
       },
     };

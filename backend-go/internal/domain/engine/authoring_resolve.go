@@ -113,11 +113,13 @@ type AuthoringManualPlacement struct {
 
 // NormalizedAuthoringComponent is the server-normalized occurrence echo.
 type NormalizedAuthoringComponent struct {
-	ComponentInstanceID   string                        `json:"componentInstanceId"`
-	ComponentDefinitionID string                        `json:"componentDefinitionId"`
-	CatalogComponentID    string                        `json:"catalogComponentId"`
-	Role                  string                        `json:"role"`
-	Transform             *AuthoringOccurrenceTransform `json:"transform,omitempty"`
+	ComponentInstanceID   string `json:"componentInstanceId"`
+	ComponentDefinitionID string `json:"componentDefinitionId"`
+	// CatalogComponentID is absent on a loose board part: it belongs to its
+	// furniture, not to the component library.
+	CatalogComponentID string                        `json:"catalogComponentId,omitempty"`
+	Role               string                        `json:"role"`
+	Transform          *AuthoringOccurrenceTransform `json:"transform,omitempty"`
 }
 
 // NormalizedAuthoringIntent is the stateless mutation receipt: the complete

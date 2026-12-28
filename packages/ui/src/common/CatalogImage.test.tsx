@@ -215,4 +215,11 @@ describe('CatalogImage fallo de carga y recuperación', () => {
     expect(ph.textContent).not.toContain('Imagen no disponible');
     expect(ph.getAttribute('aria-hidden')).toBe('true');
   });
+
+  it('en filas de tabla (sm) el placeholder es sólo el icono, sin texto cortado', () => {
+    render(<CatalogImage alt="Tablero" size="sm" />);
+    const ph = screen.getByTestId('catalog-image-placeholder');
+    expect(ph.querySelector('.catalog-image__ph-label')).toBeNull();
+    expect(ph.getAttribute('title')).toBe('Sin foto');
+  });
 });

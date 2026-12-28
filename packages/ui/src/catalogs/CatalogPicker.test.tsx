@@ -474,4 +474,25 @@ describe('CatalogPicker — foco y activación por teclado', () => {
     expect(qty).toHaveFocus();
     expect(screen.queryByLabelText('Herraje')).toBeNull();
   });
+
+  it('an exact code match goes first, so Enter picks it over codes that contain it', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <CatalogPicker
+        id="gola-picker"
+        label="Pieza"
+        items={[
+          { id: 'caps', code: 'CF8006TP', name: 'Tapas gola', active: true },
+          { id: 'gola', code: '8006', name: 'Perfil Gola L', active: true },
+        ]}
+        value=""
+        onChange={onChange}
+        searchPlaceholder="Buscar pieza…"
+      />,
+    );
+    await user.click(screen.getByLabelText('Pieza'));
+    await user.type(screen.getByLabelText('Buscar pieza…'), '8006{Enter}');
+    expect(onChange).toHaveBeenCalledWith('gola');
+  });
 });

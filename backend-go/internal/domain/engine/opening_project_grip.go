@@ -270,7 +270,7 @@ func isCleanDepthReductionDeclaration(modifier OpeningContractBodyModifier) bool
 	if modifier.Effect != "" && modifier.Effect != OpeningModifierEffectDepthReduction {
 		return false
 	}
-	if modifier.NotchHeightMm != nil || modifier.NotchDepthMm != nil || modifier.NotchAt != "" {
+	if modifier.declaresNotch() {
 		return false
 	}
 	if modifier.BevelAngleDeg != nil || modifier.BevelSizeMm != nil || modifier.BevelAt != "" {

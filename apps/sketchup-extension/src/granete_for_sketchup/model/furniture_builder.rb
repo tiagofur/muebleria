@@ -12,6 +12,8 @@ module Granete
       module MaterialApplier
         DEFAULT_TILE_MM = 600.0
         MM_TO_INCHES = 1.0 / 25.4
+        ATTRIBUTE_DICTIONARY = 'com.granete.sketchup_extension'
+        FINISH_ATTRIBUTE = 'material_finish.v1'
 
         class << self
           def apply(model, target, name, color_hex, texture_path: nil, tile_width_mm: nil, tile_length_mm: nil,
@@ -22,12 +24,30 @@ module Granete
             material = find_or_create_material(model.materials, name)
             return unless material
 
-            apply_color(material, color_hex)
-            apply_texture(material, texture_path, tile_width_mm, tile_length_mm)
+            finish = [color_hex, texture_path, tile_width_mm, tile_length_mm].join('|')
+            unless painted?(material, finish)
+              apply_color(material, color_hex)
+              apply_texture(material, texture_path, tile_width_mm, tile_length_mm)
+              remember_finish(material, finish)
+            end
             target.material = material if target.respond_to?(:material=)
           end
 
           private
+
+          # SketchUp reads the image again on every `texture=`, so a furniture
+          # of thirty boards used to load the same photo thirty times. The
+          # finish already on the material travels with it (and with undo).
+          def painted?(material, finish)
+            material.respond_to?(:get_attribute) &&
+              material.get_attribute(ATTRIBUTE_DICTIONARY, FINISH_ATTRIBUTE) == finish
+          end
+
+          def remember_finish(material, finish)
+            return unless material.respond_to?(:set_attribute)
+
+            material.set_attribute(ATTRIBUTE_DICTIONARY, FINISH_ATTRIBUTE, finish)
+          end
 
           def find_or_create_material(materials, name)
             return nil unless materials
@@ -315,12 +335,10 @@ module Granete
           full = { x0: 0.0, x1: extents[0], y0: 0.0, y1: extents[1], z0: 0.0, z1: extents[2] }
           return [full] if (bevels.nil? || bevels.empty?) && (notches.nil? || notches.empty?)
 
-          raise ArgumentError, 'sólo se materializa un bisel por tablero' if !bevels.nil? && bevels.size > 1
-
           if notches.nil? || notches.empty?
             return [full] if bevels.nil? || bevels.empty?
 
-            return bevel_box_segments(full, bevels.first, extents, basis)
+            return bevel_box_segments(bevels, extents, basis)
           end
 
           raise ArgumentError, 'un tablero no combina muesca y bisel en v1' if !bevels.nil? && !bevels.empty?
@@ -396,9 +414,14 @@ module Granete
         # (never add_face-normal + pushpull guessing: that pair put the
         # prism outside the door when the host wound the section against
         # the guess). The cut corner derives from the PUBLISHED basis.
-        def bevel_box_segments(_full, bevel, extents, basis)
-          band = bevel_band_in_inches(bevel, extents)
-          [{ faces: bevel_profile_faces(band, extents, basis) }]
+        # The upper front of a gripped pair may carry TWO: its top edge under
+        # the top strip and its bottom edge over the between strip (#1729).
+        def bevel_box_segments(bevels, extents, basis)
+          bands = bevels.map { |bevel| bevel_band_in_inches(bevel, extents) }
+          raise ArgumentError, 'dos biseles sobre el mismo borde del tablero' if bands.uniq { |b| b[:edge] } != bands
+          raise ArgumentError, 'los biseles no atraviesan el mismo eje' if bands.uniq { |b| b[:through] }.size > 1
+
+          [{ faces: bevel_profile_faces(bands, extents, basis) }]
         end
 
         # rubocop:disable-next Metrics/AbcSize
@@ -442,11 +465,12 @@ module Granete
         end
 
         # #1342: the WHOLE door as ONE prism of its beveled profile — the
-        # full (edge × length) rectangle with the 45° corner triangle
+        # full (edge × length) rectangle with each 45° corner triangle
         # removed, extruded along the through axis. One solid, one
         # continuous front face: no stacked-seam edge where the box and the
         # wedge band would meet (the horizontal line the owner saw).
-        def bevel_profile_faces(band, extents, basis)
+        def bevel_profile_faces(bands, extents, basis)
+          band = bands.first
           through = band[:through]
           raise ArgumentError, 'el bisel no declaró un eje through' if through.nil?
 
@@ -454,14 +478,17 @@ module Granete
           edge_extent = through == :x ? extents[1] : extents[0]
           front_local_end = published_axis_end(basis, 1, edge_axis, edge_extent)
           top_local_end = published_axis_end(basis, 2, :z, extents[2])
-          z_end = band[:edge] == 'top_front' ? top_local_end : opposite_end(top_local_end)
           back_end = opposite_end(front_local_end)
+          cuts = bands.map do |cut|
+            { z_end: cut[:edge] == 'top_front' ? top_local_end : opposite_end(top_local_end),
+              leg: cut[:z1] - cut[:z0] }
+          end
+          raise ArgumentError, 'los biseles no caben en el alto del tablero' if cuts.sum { |c| c[:leg] } >= extents[2]
 
-          leg = band[:z1] - band[:z0]
           t_lo = band[through == :x ? :x0 : :y0]
           t_hi = band[through == :x ? :x1 : :y1]
 
-          section = profile_section(edge_extent, extents[2], back_end, z_end, leg)
+          section = profile_section(edge_extent, extents[2], back_end, cuts)
           stitch_section_prism(section, through, t_lo, t_hi)
         end
 
@@ -484,21 +511,22 @@ module Granete
           faces.map { |ring| orient_ring!(ring, centroid) }
         end
 
-        # The board's FULL cross-section with the bevel corner triangle
+        # The board's FULL cross-section with every bevel corner triangle
         # removed: the rectangle's cut-corner vertex replaced by the two
         # leg-inward points of the 45° chamfer (each sits on one of the
         # corner's axis-aligned edges).
-        def profile_section(edge_extent, length_extent, back_end, z_end, leg)
-          ring = [[0.0, 0.0], [edge_extent, 0.0], [edge_extent, length_extent], [0.0, length_extent]]
+        def profile_section(edge_extent, length_extent, back_end, cuts)
+          corners = [[0.0, 0.0], [edge_extent, 0.0], [edge_extent, length_extent], [0.0, length_extent]]
           cut_e = back_end == :start ? 0.0 : edge_extent
-          cut_z = z_end == :end ? length_extent : 0.0
-          cut_index = ring.index([cut_e, cut_z])
-          raise ArgumentError, 'esquina de corte del bisel no clasificable' if cut_index.nil?
+          leg_by_corner = cuts.to_h { |cut| [[cut_e, cut[:z_end] == :end ? length_extent : 0.0], cut[:leg]] }
 
-          prev_corner = ring[(cut_index - 1) % ring.size]
-          next_corner = ring[(cut_index + 1) % ring.size]
-          ring[cut_index] = chamfer_step([cut_e, cut_z], prev_corner, leg)
-          ring.insert(cut_index + 1, chamfer_step([cut_e, cut_z], next_corner, leg))
+          ring = corners.each_with_index.flat_map do |corner, index|
+            leg = leg_by_corner[corner]
+            next [corner] unless leg
+
+            [chamfer_step(corner, corners[(index - 1) % corners.size], leg),
+             chamfer_step(corner, corners[(index + 1) % corners.size], leg)]
+          end
           dedupe_polygon_points(ring)
         end
 

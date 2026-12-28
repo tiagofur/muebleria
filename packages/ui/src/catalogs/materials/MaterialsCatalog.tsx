@@ -418,63 +418,48 @@ export function MaterialsCatalog({
         ),
       },
       {
-        key: 'previewColor',
-        header: 'Color',
-        render: (r) =>
-          r.previewColor ? (
-            <svg
-              className="material-color-swatch"
-              width={20}
-              height={20}
-              viewBox="0 0 20 20"
-              aria-label={r.previewColor}
-              data-testid={`material-swatch-${r.id}`}
-            >
-              <rect
-                x={0}
-                y={0}
-                width={20}
-                height={20}
-                rx={4}
-                fill={r.previewColor}
-              />
-            </svg>
-          ) : (
-            <span className="catalog-form__hint">—</span>
-          ),
-      },
-      {
         key: 'code',
         header: 'Código',
         render: (r) => (
           <span className="catalog-row-detail__value--mono">{r.code}</span>
         ),
       },
-      { key: 'name', header: 'Nombre', render: (r) => r.name },
       {
-        key: 'thickness',
-        header: 'Espesor (mm)',
-        numeric: true,
-        render: (r) => r.thicknessMm,
+        key: 'name',
+        header: 'Nombre',
+        render: (r) => (
+          <span className="material-name-cell">
+            {r.previewColor ? (
+              <svg
+                className="material-color-swatch"
+                width={20}
+                height={20}
+                viewBox="0 0 20 20"
+                aria-label={r.previewColor}
+                data-testid={`material-swatch-${r.id}`}
+              >
+                <rect x={0} y={0} width={20} height={20} rx={4} fill={r.previewColor} />
+              </svg>
+            ) : null}
+            {r.name}
+          </span>
+        ),
       },
       {
         key: 'dimensions',
         header: 'Medidas (mm)',
         numeric: true,
-        render: (r) => {
-          const areaM2 = (r.lengthMm * r.widthMm) / 1_000_000;
-          return `${r.lengthMm} × ${r.widthMm} (${areaM2.toFixed(2)} m²)`;
-        },
+        render: (r) => `${r.lengthMm} × ${r.widthMm} × ${r.thicknessMm}`,
       },
       {
         key: 'boardPrice',
-        header: 'Precio Hoja',
+        header: 'Precio hoja',
         numeric: true,
         render: (r) => formatMoneyDisplay(r.boardPrice),
       },
       {
         key: 'waste',
-        header: 'Merma (%)',
+        header: 'Merma',
         numeric: true,
         render: (r) => `${r.wastePercent}%`,
       },
