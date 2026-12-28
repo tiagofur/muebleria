@@ -39,6 +39,7 @@ import {
   rolesOfUser,
   roleCanDeleteProject,
   roleCanExportProduction,
+  manufacturesProject,
   roleCanReleaseProduction,
   roleCanMarkProduced,
   roleCanMutateCatalog,
@@ -1705,12 +1706,12 @@ export function AppContent({
   const canPrintReleaseLabels =
     anyRole(actorRoles, roleCanExportProduction) || anyRole(actorRoles, roleCanReleaseProduction);
   // #682: the frozen labels of an obra's releases. Only the organization that
-  // released the obra owns them; any other one gets none to print.
+  // manufactures the obra prints them; any other one gets none.
   const releaseLabelsFor = useCallback(
     (projectId: string) => {
       const project = projects.find((p) => p.id === projectId);
       return session === 'auth' && authToken && project && canPrintReleaseLabels &&
-        project.organizationId === activeOrg?.id
+        manufacturesProject(project, activeOrg?.id)
         ? createReleaseLabelsSource({ client: shellApiClient, token: authToken, project })
         : undefined;
     },

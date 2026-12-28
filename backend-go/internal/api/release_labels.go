@@ -13,8 +13,15 @@ import (
 
 // Labels and QR of one exact release (#682). Reading and reprinting stay
 // available for replaced and stopped releases; the standing travels with the
-// answer so no surface can present an old label as the valid one.
+// answer so no surface can present an old label as the valid one. They belong to
+// the organization that manufactures the obra: for any other one the storage
+// answers as if the release did not exist (#327).
 
+// releaseLabelPrintMaxBytes fits ReleaseLabelMaxPerPrint identities.
+const releaseLabelPrintMaxBytes = 4 << 20
+
+// canPrintReleaseLabels keeps the roles that already printed workshop labels.
+// The labels carry the despiece they print, nothing of its cost.
 func canPrintReleaseLabels(roles []domain.UserRole) bool {
 	return domain.AnyRole(roles, domain.RoleCanExportProduction) || domain.AnyRole(roles, domain.RoleCanReleaseProduction)
 }
@@ -114,7 +121,7 @@ func (s *Server) HandleProjectProductionReleaseLabelPrint(w http.ResponseWriter,
 		return
 	}
 	var body openapi.RecordReleaseLabelPrintRequest
-	if !decodeJSONBody(w, r, &body) {
+	if !decodeJSONBodyLimited(w, r, &body, false, releaseLabelPrintMaxBytes) {
 		return
 	}
 	_, name := s.stockActor(r.Context(), claims)

@@ -318,3 +318,60 @@ func TestReleaseLabels_PermissionsAndIsolation(t *testing.T) {
 		t.Fatalf("refused prints left receipts: %+v", prints)
 	}
 }
+
+// An obra manufactured by another organization: its workshop prints and scans
+// the labels, and the organization that sold and released it sees none (#327).
+func TestReleaseLabels_BelongToTheOrganizationThatManufactures(t *testing.T) {
+	gs := releaseWorkFixture(t, "labels-shared")
+	p1 := gs.p1.Release.ID
+	own := gs.mustLabels(t, p1)
+	ids := labelPieceIDs(own)
+	multiOrgExec(t, gs.fx.admin, `ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership;
+	 UPDATE projects SET manufacturing_organization_id='`+rlsOrgB+`' WHERE id='`+gs.fx.projectID+`';
+	 ALTER TABLE projects ENABLE TRIGGER protect_project_organization_ownership;`)
+
+	rr := gs.call(http.MethodGet, gs.labelsPath(p1), gs.h.tokenB, "", "", "")
+	var workshop openapi.ReleaseLabels
+	if err := json.Unmarshal(rr.Body.Bytes(), &workshop); err != nil || rr.Code != 200 {
+		t.Fatalf("workshop labels=%d %s", rr.Code, rr.Body.String())
+	}
+	if frozenLabels(t, workshop) != frozenLabels(t, own) {
+		t.Fatalf("the workshop reads other labels:\n%s\n%s", frozenLabels(t, workshop), frozenLabels(t, own))
+	}
+	for i := range 2 {
+		printed := gs.printLabels(gs.h.tokenB, p1, "pieces", ids, fmt.Sprintf("labels-shared-key-000%d", i))
+		if printed.Code != 200 || !strings.Contains(printed.Body.String(), fmt.Sprintf(`"print_number":%d`, i+1)) {
+			t.Fatalf("workshop print=%d %s", printed.Code, printed.Body.String())
+		}
+	}
+	if scan := gs.scanLabel(gs.h.tokenB, ids[0]); scan.Code != 200 || !strings.Contains(scan.Body.String(), `"state":"current"`) {
+		t.Fatalf("workshop scan=%d %s", scan.Code, scan.Body.String())
+	}
+	for name, rr := range map[string]*httptest.ResponseRecorder{
+		"read":  gs.call(http.MethodGet, gs.labelsPath(p1), gs.h.tokenA, "", "", ""),
+		"print": gs.printLabels(gs.h.tokenA, p1, "pieces", ids, "labels-shared-key-0009"),
+		"scan":  gs.scanLabel(gs.h.tokenA, ids[0]),
+	} {
+		if rr.Code != http.StatusNotFound {
+			t.Fatalf("seller %s=%d %s", name, rr.Code, rr.Body.String())
+		}
+	}
+	// The labels are all the workshop gets from the private snapshot.
+	if demand := gs.call(http.MethodGet, strings.TrimSuffix(gs.labelsPath(p1), "labels")+"cutting-demand", gs.h.tokenB, "", "", ""); demand.Code == 200 {
+		t.Fatalf("the snapshot opened to the workshop: %s", demand.Body.String())
+	}
+}
+
+// A print as large as the contract allows is refused for its ids, not its size.
+func TestReleaseLabels_LargePrintsFitInTheRequest(t *testing.T) {
+	gs := gateSetupFixture(t)
+	p1 := gs.p1.Release.ID
+	ids := make([]string, 20000)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("%s:%s:%s:p%d", p1, gs.fx.fiA, strings.Repeat("x", 50), i)
+	}
+	rr := gs.printLabels(gs.h.tokenA, p1, "pieces", ids, "labels-large-key-0001")
+	if rr.Code != http.StatusBadRequest || !strings.Contains(rr.Body.String(), "no son de esta liberación") {
+		t.Fatalf("large print=%d %s", rr.Code, rr.Body.String())
+	}
+}

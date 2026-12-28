@@ -85,15 +85,21 @@ func (s *PostgresStore) GetProductionReleaseManufacturingSnapshot(ctx context.Co
 	if !isValidUUID(projectID) || !isValidUUID(releaseID) {
 		return nil, ErrReleaseSnapshotUnavailable
 	}
+	return readReleaseManufacturingSnapshot(projectID, releaseID, s.db(ctx).QueryRow(ctx, `SELECT ms.schema_version, ms.payload,
+  pr.design_revision_id::text, COALESCE(pr.quote_revision_id::text,''), pr.manufacturing_fingerprint, pr.release_number, pr.status
+  FROM production_release_manufacturing_snapshots ms JOIN production_releases pr ON pr.id=ms.release_id
+  WHERE ms.release_id=$1 AND ms.project_id=$2 AND ms.organization_id=$3`,
+		releaseID, projectID, OrgFromCtx(ctx)))
+}
+
+// readReleaseManufacturingSnapshot validates the frozen payload against the
+// release row it was read with.
+func readReleaseManufacturingSnapshot(projectID, releaseID string, row pgx.Row) (*ReleaseManufacturingSnapshot, error) {
 	var snapshot ReleaseManufacturingSnapshot
 	var version int
 	var revision, quote, fingerprint, status string
 	var number int
-	err := s.db(ctx).QueryRow(ctx, `SELECT ms.schema_version, ms.payload,
-  pr.design_revision_id::text, COALESCE(pr.quote_revision_id::text,''), pr.manufacturing_fingerprint, pr.release_number, pr.status
-  FROM production_release_manufacturing_snapshots ms JOIN production_releases pr ON pr.id=ms.release_id
-  WHERE ms.release_id=$1 AND ms.project_id=$2 AND ms.organization_id=$3`,
-		releaseID, projectID, OrgFromCtx(ctx)).Scan(&version, &snapshot, &revision, &quote, &fingerprint, &number, &status)
+	err := row.Scan(&version, &snapshot, &revision, &quote, &fingerprint, &number, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrReleaseSnapshotUnavailable
 	}

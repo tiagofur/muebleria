@@ -18,7 +18,8 @@ import {
 import { ResolutionError } from './errors';
 import type { ParsedPieceLabelScan } from './pieceLabelQr';
 import { releaseAuthorityOf, type ReleaseAuthorityInput } from './releaseAuthority';
-import type { LabelReleaseRef, ModuleLabel, PieceLabel } from './types';
+import { RELEASE_WORK_STATUS_LABELS_ES, stoppedReleaseWorkOf } from './releaseWork';
+import type { LabelReleaseRef, ModuleLabel, PieceLabel, Project } from './types';
 
 /** Structural view of the generated ReleaseLabels contract. */
 export interface ReleaseLabelsContentView {
@@ -156,6 +157,7 @@ export function releasePieceLabels(
           : null,
       ),
       cncRequired: frozen.cnc_required,
+      itemId: unit.project_item_id ?? undefined,
       release,
     };
     frozen.part_instance_ids.forEach((partInstanceId, index) => {
@@ -264,7 +266,7 @@ export function labelNameWithCode(name: string, code: string): string {
  */
 export function releaseLabelRefusal(
   parsed: ParsedPieceLabelScan | null,
-  project: ReleaseAuthorityInput & { readonly id: string },
+  project: ReleaseAuthorityInput & Pick<Project, 'id' | 'releaseWork'>,
 ): string | null {
   if (!parsed || parsed.kind === 'plainCode' || parsed.version !== 3) return null;
   const { projectId, releaseNumber } = parsed.fields;
@@ -277,5 +279,27 @@ export function releaseLabelRefusal(
       authority?.releaseNumber !== undefined ? ` por la liberación #${authority.releaseNumber}` : '';
     return `Etiqueta de la liberación #${releaseNumber ?? '?'}, reemplazada${current}. No avances con ella: buscá la etiqueta vigente o consultá a producción.`;
   }
+  const stopped = stoppedReleaseWorkOf(project);
+  if (stopped && stopped.releaseId === authority.releaseId) {
+    return `${RELEASE_WORK_STATUS_LABELS_ES[stopped.status]}: escanear la etiqueta no avanza nada.`;
+  }
   return null;
+}
+
+/**
+ * Quote line a release label belongs to, among those of the obra; null when
+ * none does. It never guesses: without its line, the label only matches a code
+ * that a single line has. `undefined` = a label from before the releases.
+ */
+export function releaseLabelItemId(
+  parsed: ParsedPieceLabelScan | null,
+  lines: readonly { readonly itemId: string; readonly moduleCode: string }[],
+): string | null | undefined {
+  if (!parsed || parsed.kind === 'plainCode' || parsed.version !== 3) return undefined;
+  const { itemId, moduleCode } = parsed.fields;
+  if (itemId) return lines.some((line) => line.itemId === itemId) ? itemId : null;
+  const matches = new Set(
+    lines.filter((line) => line.moduleCode === moduleCode).map((line) => line.itemId),
+  );
+  return matches.size === 1 ? [...matches][0]! : null;
 }

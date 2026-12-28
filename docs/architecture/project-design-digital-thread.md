@@ -1707,6 +1707,10 @@ allowed to consider preparation
     A reprint creates no identity.
   - *QR v3* carries that id and the release number. v1/v2 labels parse forever.
     A QR identifies; it never authorizes production.
+  - *Who.* Only the organization that manufactures the obra reads, prints and
+    scans (#327); for any other one the release does not exist. When it is not
+    the one that released it, the function `release_label_snapshot` is its only
+    way into the private snapshot, and the API returns labels, never the payload.
   - *Receipt.* `POST …/labels/prints` appends to
     `production_release_label_prints` (migration 000210): who, when, format,
     label ids, content hash, how many were reprints and whether the release was

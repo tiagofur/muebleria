@@ -19,6 +19,7 @@ import {
   ITEM_FLOOR_STATUS_LABELS_ES,
   nextItemFloorStatus,
   parsePieceLabelScan,
+  releaseLabelItemId,
   releaseLabelRefusal,
 } from '@granete/domain';
 import { Camera, ScanLine } from 'lucide-react';
@@ -55,6 +56,11 @@ export function matchModuleFromScan(
 ): ProductionModuleRow | null {
   const parsed = parsePieceLabelScan(scan);
   if (!parsed) return null;
+  // #682: a release label names its exact line; never match it by similarity.
+  const releaseItemId = releaseLabelItemId(parsed, rows);
+  if (releaseItemId !== undefined) {
+    return rows.find((r) => r.itemId === releaseItemId) ?? null;
+  }
   if (parsed.kind === 'modulePayload' && parsed.fields.itemId) {
     const directMatch = rows.find((r) => r.itemId === parsed.fields.itemId);
     if (directMatch) return directMatch;

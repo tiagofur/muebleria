@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { labelAllowsManualStatus, useFloorScannerStore } from './floorScannerStore';
 import {
+  DomainError,
   moduleLabelQrFields,
   moduleLabelQrPayload,
   pieceLabelQrFields,
@@ -478,5 +479,29 @@ describe('etiquetas de una liberación exacta (#682)', () => {
     expect(pendingScans).toEqual([]);
     expect(history[0]?.error).toBe(`El escaneo guardado sin conexión no se registró: ${notice}`);
     expect(activeScan?.id).toBe(history[0]?.id);
+  });
+
+  it('si el servidor falla o la sesión venció, el escaneo sigue en la cola', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    postMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    await useFloorScannerStore.getState().processScan(releasePieceQr);
+    for (const status of [401, 503]) {
+      postMock.mockRejectedValueOnce(new DomainError('no disponible', { status }));
+      await useFloorScannerStore.getState().syncPending();
+      expect(useFloorScannerStore.getState().pendingScans).toHaveLength(1);
+    }
+  });
+
+  it('lo que se escanea durante la sincronización no se pierde', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    postMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    await useFloorScannerStore.getState().processScan(releasePieceQr);
+    const later = { rawText: releaseUnitQr, advance: true, at: '2026-12-28T00:00:00Z' };
+    postMock.mockImplementationOnce(async () => {
+      useFloorScannerStore.setState((s) => ({ pendingScans: [...s.pendingScans, later as never] }));
+      return {};
+    });
+    await useFloorScannerStore.getState().syncPending();
+    expect(useFloorScannerStore.getState().pendingScans).toEqual([later]);
   });
 });

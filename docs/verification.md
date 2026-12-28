@@ -390,8 +390,8 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - `backend-go/internal/storage/release_labels_test.go` (PostgreSQL + HTTP
   reales): P1 idéntica tras cambiar obra, catálogo y liberar P2; identidades
   iguales a las ejecuciones; registro inmutable con conteo de reimpresas;
-  escaneo de etiquetas reemplazadas o detenidas; roles, RLS y otra
-  organización.
+  escaneo de etiquetas reemplazadas o detenidas; roles, RLS, otra
+  organización y obra fabricada por un taller distinto del que la liberó.
 - Dominio: `releaseLabels.test.ts` (códigos iguales a los del plan de corte,
   liberaciones anteriores sin nombres, QR v3 y lectura de v1/v2, ZPL con una
   sola línea nueva). Excel: `releaseLabelsPdf.test.ts` (el golden sin

@@ -115,7 +115,7 @@ describe('etiquetas del pack de producción (#682)', () => {
     });
     const labels = await loadPackLabels(released, source);
     if (labels?.kind !== 'release') throw new Error('expected frozen labels');
-    await recordPackLabels(source, labels);
+    expect(await recordPackLabels(source, labels, ['pieces', 'modules'])).toEqual([]);
     expect(source.recordPrint.mock.calls.map(([id, print]) => [id, print.kind, print.format, print.label_ids.length])).toEqual([
       [P1, 'pieces', 'pack', 6],
       [P1, 'modules', 'pack', 2],
@@ -142,7 +142,22 @@ describe('etiquetas del pack de producción (#682)', () => {
     await h.handleExportProductionPack(released.id);
     const zip = await deliveredPack();
     expect(Object.keys(zip.files).filter((name) => name.startsWith('etiquetas'))).toEqual([]);
-    expect(JSON.stringify(state.ui.toast.mock.calls)).toContain('etiquetas (no se pudo registrar su impresión)');
+    expect(JSON.stringify(state.ui.toast.mock.calls)).toContain(
+      'etiquetas de piezas (no se pudo registrar su impresión), etiquetas de muebles (no se pudo registrar su impresión)',
+    );
+  });
+
+  it('si falla solo un registro, salen las etiquetas del otro', async () => {
+    const source = sourceMock();
+    source.recordPrint.mockImplementation(async (_id, print) => {
+      if (print.kind === 'modules') throw new Error('sin red');
+      return {} as never;
+    });
+    const { h } = handlers(released, source);
+    await h.handleExportProductionPack(released.id);
+    const names = Object.keys((await deliveredPack()).files).filter((name) => name.startsWith('etiquetas'));
+    expect(names.some((name) => name.endsWith('.zpl'))).toBe(true);
+    expect(names.filter((name) => name.startsWith('etiquetas_muebles'))).toEqual([]);
   });
 });
 

@@ -14,15 +14,16 @@ import {
   pieceLabelQrPayload,
   pieceLabelQrPayloadUrl,
 } from './pieceLabelQr';
-import { labelAuthorityOf } from './releaseAuthority';
+import { labelAuthorityOf, manufacturesProject } from './releaseAuthority';
 import {
   labelLineage,
   labelNameWithCode,
+  releaseLabelItemId,
   releaseLabelRefusal,
   releaseModuleLabels,
   releasePieceLabels,
 } from './releaseLabels';
-import type { Catalog, ModuleLabel, PieceLabel } from './types';
+import type { Catalog, ModuleLabel, PieceLabel, Project } from './types';
 import { moduleToZpl, pieceToZpl, type ZplSizePreset } from './zplLabels';
 
 const content = releaseLabelsFixture();
@@ -141,6 +142,7 @@ describe('QR v3 (#682)', () => {
           projectId: PROJECT,
           workshopId: '1-P01-C2',
           partInstanceId: piece.partInstanceId,
+          itemId: 'item-1',
           releaseNumber: 1,
           quantity: 1,
         },
@@ -178,7 +180,7 @@ describe('ZPL con liberación (#682)', () => {
 
   it('conserva el diseño y suma solo la línea de la liberación', () => {
     const piece = releasePieceLabels(content)[0]!;
-    const { release: _r, partInstanceId: _p, cncRequired: _c, ...plain } = piece;
+    const { release: _r, partInstanceId: _p, cncRequired: _c, itemId: _i, ...plain } = piece;
     const unit = releaseModuleLabels(content, PROJECT)[0]!;
     const { release: _r2, moduleUnitId: _u, ...plainUnit } = unit;
     for (const preset of presets) {
@@ -214,11 +216,50 @@ describe('releaseLabelRefusal (#682)', () => {
     );
     expect(releaseLabelRefusal(scan(piece, 'p-ajeno'), obra(P1, 1))).toBe('Esta etiqueta es de otra obra.');
     expect(releaseLabelRefusal(parsePieceLabelScan('GAB-01'), obra(P1, 1))).toBeNull();
+    const work = (releaseId: string) =>
+      ({ releaseId, status: 'suspended', version: 2 }) as unknown as Project['releaseWork'];
+    expect(releaseLabelRefusal(scan(piece), { ...obra(P1, 1), releaseWork: work(P1) })).toContain(
+      'Trabajo suspendido',
+    );
+    expect(releaseLabelRefusal(scan(piece), { ...obra(P1, 1), releaseWork: work('otra') })).toBeNull();
     expect(releaseLabelRefusal(parsePieceLabelScan('{"v":2,"projectId":"z","module":"GAB"}'), obra(P1, 1))).toBeNull();
   });
 });
 
+describe('releaseLabelItemId (#682)', () => {
+  const lines = [
+    { itemId: 'item-1', moduleCode: 'GAB-01' },
+    { itemId: 'item-2', moduleCode: 'GAB-01' },
+    { itemId: 'item-3', moduleCode: 'HM100' },
+  ];
+  const itemOf = (label: PieceLabel) =>
+    releaseLabelItemId(parsePieceLabelScan(pieceLabelQrPayload(pieceLabelQrFields(label, PROJECT))), lines);
+  const second = releasePieceLabels(content)[3]!;
+
+  it('lleva a la línea exacta aunque otra tenga el mismo código', () => {
+    expect(itemOf(second)).toBe('item-2');
+    expect(itemOf({ ...second, itemId: 'item-9' })).toBeNull();
+  });
+
+  it('sin línea solo acepta un código único y nunca uno parecido', () => {
+    const { itemId: _i, ...unlinked } = second;
+    expect(itemOf(unlinked)).toBeNull();
+    expect(itemOf({ ...unlinked, moduleCode: 'HM100' })).toBe('item-3');
+    expect(itemOf({ ...unlinked, moduleCode: 'M1' })).toBeNull();
+    expect(releaseLabelItemId(parsePieceLabelScan('GAB-01'), lines)).toBeUndefined();
+  });
+});
+
 describe('labelAuthorityOf (#682)', () => {
+  it('la obra que fabrica otro taller no pide liberarla a quien solo la vende', () => {
+    const shared = { organizationId: 'a', manufacturingOrganizationId: 'b' };
+    expect(labelAuthorityOf({ ...shared, hasDigitalThreadContext: true })).toEqual({ kind: 'external' });
+    expect(manufacturesProject(shared, 'b')).toBe(true);
+    expect(manufacturesProject(shared, 'a')).toBe(false);
+    expect(manufacturesProject({ organizationId: 'a' }, 'a')).toBe(true);
+    expect(manufacturesProject({}, undefined)).toBe(false);
+  });
+
   it('distingue liberación exacta, obra sin liberar y obra anterior', () => {
     expect(
       labelAuthorityOf({ resolvedProductionRelease: { source: 'canonical', releaseId: P1 } }),

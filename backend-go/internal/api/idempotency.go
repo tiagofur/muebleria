@@ -103,7 +103,8 @@ func copyIdempotentResponse(w http.ResponseWriter, response storage.IdempotencyR
 // legitimately carries a file (#1650: the exact quote PDF, base64, ≤ 5 MiB
 // decoded). Every other command keeps maxJSONBodyBytes.
 var idempotencyBodyLimits = map[string]int64{
-	"quote.send-email": 8 << 20,
+	"quote.send-email":     8 << 20,
+	"release-labels.print": releaseLabelPrintMaxBytes,
 }
 
 func (s *Server) RequireIdempotency(operation string, next http.Handler) http.Handler {

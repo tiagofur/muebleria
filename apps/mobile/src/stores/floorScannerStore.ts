@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as Haptics from 'expo-haptics';
 import {
+  DomainError,
   parsePieceLabelScan,
   type ParsedPieceLabelScan,
   type ItemFloorStatus,
@@ -203,6 +204,13 @@ export function labelAllowsManualStatus(record: ScannedPieceRecord): boolean {
 
 function isNetworkError(err: unknown): boolean {
   return err instanceof Error && err.message.includes('Error de red');
+}
+
+/** The server did not decide about the scan: it stays queued for later. */
+function isTemporaryError(err: unknown): boolean {
+  if (isNetworkError(err)) return true;
+  const status = err instanceof DomainError ? err.context?.status : undefined;
+  return typeof status === 'number' && (status === 401 || status >= 500);
 }
 
 function recordId(): string {
@@ -589,7 +597,7 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
           });
         }
       } catch (err) {
-        if (isNetworkError(err)) {
+        if (isTemporaryError(err)) {
           remaining.push(pending);
           continue;
         }
@@ -611,7 +619,9 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
         await haptic('error');
       }
     }
-    savePendingScans(remaining);
-    set({ pendingScans: remaining, syncing: false });
+    // Scans queued while this ran stay in the queue.
+    const queued = get().pendingScans.filter((scan) => !pendingScans.includes(scan));
+    savePendingScans([...remaining, ...queued]);
+    set({ pendingScans: [...remaining, ...queued], syncing: false });
   },
 }));

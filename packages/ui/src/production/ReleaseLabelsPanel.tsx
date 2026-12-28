@@ -144,6 +144,7 @@ export function ReleaseLabelsPanel({
     }
   }, [content, project.id, itemIds]);
 
+  const standing = content?.state;
   const record = useCallback(
     async (
       kind: LabelKind,
@@ -156,12 +157,15 @@ export function ReleaseLabelsPanel({
         label_ids: printedLabelIds(printed),
       });
       setState((prev) =>
-        prev.kind === 'ready'
+        prev.kind === 'ready' && prev.content.demand.releaseId === selectedId
           ? { kind: 'ready', content: { ...prev.content, prints: [receipt, ...prev.content.prints] } }
           : prev,
       );
+      // Another release took over since this list was read: read it again so
+      // the panel says these labels are no longer the current ones.
+      if (receipt.state !== standing) setAttempt((n) => n + 1);
     },
-    [source, selectedId],
+    [source, selectedId, standing],
   );
 
   const exportPdf = async (
@@ -352,8 +356,18 @@ export function WorkshopLabelsTab({
     ) : (
       <div className="prod-labels" data-testid="release-labels-unavailable">
         <p className="prod-hub__ready-banner prod-hub__ready-banner--blocked">
-          Las etiquetas de esta liberación las imprime la organización que liberó la obra, con un
-          rol de producción o ingeniería.
+          Las etiquetas de esta liberación las imprime el taller que fabrica la obra, con un rol de
+          producción o ingeniería.
+        </p>
+      </div>
+    );
+  }
+  if (authority.kind === 'external') {
+    return (
+      <div className="prod-labels" data-testid="release-labels-external">
+        <p className="prod-hub__ready-banner prod-hub__ready-banner--blocked">
+          Otro taller fabrica esta obra: las etiquetas las imprime ese taller cuando la obra está
+          liberada.
         </p>
       </div>
     );

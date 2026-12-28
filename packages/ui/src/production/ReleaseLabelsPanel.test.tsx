@@ -172,6 +172,36 @@ describe('WorkshopLabelsTab (#682)', () => {
     );
   });
 
+  it('si otra liberación ya la reemplazó, el registro lo revela y la pantalla lo dice', async () => {
+    let state = 'current';
+    const load = vi.fn<ReleaseLabelsSource['load']>(async (id) =>
+      content(id, { state } as Partial<ReleaseLabelsData>),
+    );
+    const recordPrint = vi.fn<ReleaseLabelsSource['recordPrint']>(async (_id, print) => {
+      state = 'superseded';
+      return { ...receipt(1, print), state: 'superseded' };
+    });
+    const { user } = harness({ load, recordPrint });
+    await user.click(await screen.findByTestId('prod-labels-download-pdf'));
+    expect(await screen.findByTestId('release-labels-superseded')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('un registro que llega tarde no aparece en el historial de otra liberación', async () => {
+    let finish!: () => void;
+    const recordPrint = vi.fn<ReleaseLabelsSource['recordPrint']>(
+      (_id, print) => new Promise((resolve) => (finish = () => resolve(receipt(7, print)))),
+    );
+    const { source, user } = harness({ recordPrint });
+    await user.click(await screen.findByTestId('prod-labels-download-pdf'));
+    await waitFor(() => expect(recordPrint).toHaveBeenCalled());
+    await user.selectOptions(screen.getByTestId('release-labels-select'), P1);
+    await screen.findByTestId('release-labels-superseded');
+    finish();
+    await waitFor(() => expect(source.deliver).toHaveBeenCalled());
+    expect(screen.queryByTestId('release-labels-print-7')).toBeNull();
+  });
+
   it('un error de lectura se puede reintentar', async () => {
     const load = vi
       .fn<ReleaseLabelsSource['load']>()
@@ -186,6 +216,16 @@ describe('WorkshopLabelsTab (#682)', () => {
   it('sin liberación, sin acceso u obra anterior: cada caso lo dice', () => {
     harness({}, { project: obra({ resolvedProductionRelease: undefined, hasDigitalThreadContext: true }) });
     expect(screen.getByTestId('release-labels-blocked')).toBeTruthy();
+    cleanup();
+    harness({}, {
+      project: obra({
+        resolvedProductionRelease: undefined,
+        hasDigitalThreadContext: true,
+        organizationId: 'a',
+        manufacturingOrganizationId: 'b',
+      }),
+    });
+    expect(screen.getByTestId('release-labels-external').textContent).toContain('Otro taller fabrica');
     cleanup();
     harness({}, { releaseLabels: undefined });
     expect(screen.getByTestId('release-labels-unavailable')).toBeTruthy();

@@ -34,6 +34,8 @@ export type PieceLabelQrFields = {
   readonly widthMm: number;
   /** Unique physical piece instance identifier (OC-030). */
   readonly partInstanceId?: string;
+  /** Quote line of the piece's unit (v3). */
+  readonly itemId?: string;
   /** Unit index (1..N) within the module item (OC-030). */
   readonly unitIndex?: number;
   /** Piece quantity (v2) — how many identical pieces share this label. */
@@ -88,6 +90,7 @@ export function pieceLabelQrFields(
     edgeCode: label.edgeBandCode,
     revision,
     partInstanceId: label.partInstanceId,
+    itemId: label.itemId,
     releaseNumber: label.release?.releaseNumber,
   };
 }
@@ -127,6 +130,7 @@ export function pieceLabelQrPayload(fields: PieceLabelQrFields): string {
       L: fields.lengthMm,
       W: fields.widthMm,
       pId: fields.partInstanceId,
+      ...(fields.itemId ? { item: fields.itemId } : {}),
     });
   }
   return JSON.stringify({
@@ -337,6 +341,7 @@ export function parsePieceLabelScan(text: string): ParsedPieceLabelScan | null {
       lengthMm: scanNumber(parsed.L),
       widthMm: scanNumber(parsed.W),
       partInstanceId: scanString(parsed.pId) || undefined,
+      itemId: version === 3 ? scanString(parsed.item) || undefined : undefined,
       unitIndex: scanNumber(parsed.uIdx) || undefined,
       quantity: version === 1 ? undefined : Math.max(1, scanNumber(parsed.qty) || 1),
       edgeSides: version === 2 ? scanString(parsed.edges) || undefined : undefined,

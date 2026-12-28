@@ -2272,6 +2272,8 @@ export interface PieceLabel {
   readonly workshopId?: string;
   /** #682 — physical identity of this exact piece; only on release labels. */
   readonly partInstanceId?: string;
+  /** #682 — quote line of the piece's unit; only on release labels. */
+  readonly itemId?: string;
   /** #682 — the piece goes through the machining center (frozen routing). */
   readonly cncRequired?: boolean;
   /** #682 — exact release the label belongs to; absent on older flows. */

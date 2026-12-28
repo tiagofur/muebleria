@@ -1263,7 +1263,10 @@ da lo mismo.
   autoriza a producir. Si la etiqueta es de una liberación reemplazada, de otra
   obra o de un trabajo suspendido o cancelado, la pantalla lo explica y no
   avanza nada. En la app del celular pasa igual con los escaneos guardados sin
-  conexión: al volver la red, los que ya no valen aparecen con su aviso.
+  conexión: al volver la red, los que ya no valen aparecen con su aviso y
+  los que el servidor no pudo atender siguen en la cola.
+- **Obra que fabrica otro taller:** las etiquetas las imprime y las escanea el
+  taller que fabrica. Quien solo vende la obra no las ve.
 - **Sin liberación:** una obra que todavía no se liberó no tiene etiquetas.
   Las obras anteriores a las liberaciones conservan las suyas, con un aviso de
   que salen de los datos actuales. Las etiquetas viejas se siguen leyendo.

@@ -60,7 +60,13 @@ func decodeGeneratedJSONBody(w http.ResponseWriter, r *http.Request, dst any) bo
 }
 
 func decodeJSONBodyWithPolicy(w http.ResponseWriter, r *http.Request, dst any, rejectUnknown bool) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, maxJSONBodyBytes)
+	return decodeJSONBodyLimited(w, r, dst, rejectUnknown, maxJSONBodyBytes)
+}
+
+// decodeJSONBodyLimited serves the few commands whose body is legitimately
+// larger than maxJSONBodyBytes.
+func decodeJSONBodyLimited(w http.ResponseWriter, r *http.Request, dst any, rejectUnknown bool, limit int64) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	dec := json.NewDecoder(r.Body)
 	if rejectUnknown {
 		dec.DisallowUnknownFields()

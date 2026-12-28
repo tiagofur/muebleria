@@ -243,13 +243,13 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       const authority = labelAuthorityOf(project);
       if (authority.kind !== 'live') {
         const source = releaseLabelsFor?.(project.id);
-        if (authority.kind === 'blocked' || !source) {
+        if (authority.kind !== 'release' || !source) {
           toast({
             type: 'error',
             message:
               authority.kind === 'blocked'
                 ? 'Todavía no hay etiquetas: liberá la obra a fabricación para imprimirlas'
-                : 'Las etiquetas de esta liberación las imprime la organización que liberó la obra',
+                : 'Las etiquetas de esta obra las imprime el taller que la fabrica',
           });
           return;
         }
@@ -891,7 +891,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             if (session === 'auth') console.warn('[export] released plan fetch failed', error);
           }
           // #682: the pack carries the frozen labels of the release with
-          // their receipt; without a receipt it goes without them.
+          // their receipt; those without a receipt stay out of it.
           const labelSource = releaseLabelsFor?.(project.id);
           const labels = await loadPackLabels(project, labelSource);
           const buildPack = (packLabels: typeof labels) =>
@@ -906,14 +906,8 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
             );
           let result = await buildPack(labels);
           if (result.ok && labels?.kind === 'release' && labelSource) {
-            try {
-              await recordPackLabels(labelSource, labels);
-            } catch {
-              result = await buildPack({
-                kind: 'omitted',
-                reason: 'etiquetas (no se pudo registrar su impresión)',
-              });
-            }
+            const unregistered = await recordPackLabels(labelSource, labels, result.includedLabels);
+            if (unregistered.length > 0) result = await buildPack({ ...labels, unregistered });
           }
           if (result.ok && result.omissions.length > 0) {
             omissionNote = ` (sin: ${result.omissions.join(', ')})`;

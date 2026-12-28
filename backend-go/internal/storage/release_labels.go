@@ -242,9 +242,19 @@ func labelPlacesByItem(raw []byte) (map[string]ReleaseLabelUnitContext, error) {
 	return places, nil
 }
 
+// releaseLabelSnapshot reads the frozen payload as the organization that
+// manufactures the obra, whoever released it. Other organizations get nothing.
+func (s *PostgresStore) releaseLabelSnapshot(ctx context.Context, projectID, releaseID string) (*ReleaseManufacturingSnapshot, error) {
+	return readReleaseManufacturingSnapshot(projectID, releaseID, s.db(ctx).QueryRow(ctx, `
+		SELECT ms.schema_version, ms.payload, pr.design_revision_id::text, COALESCE(pr.quote_revision_id::text, ''),
+			pr.manufacturing_fingerprint, pr.release_number, pr.status
+		FROM production_releases pr, release_label_snapshot(pr.project_id, pr.id) ms
+		WHERE pr.id = $1 AND pr.project_id = $2`, releaseID, projectID))
+}
+
 // releaseLabelContent projects the frozen snapshot into the label content.
 func (s *PostgresStore) releaseLabelContent(ctx context.Context, projectID, releaseID string) (*ReleaseLabelContent, error) {
-	snapshot, err := s.GetProductionReleaseManufacturingSnapshot(ctx, projectID, releaseID)
+	snapshot, err := s.releaseLabelSnapshot(ctx, projectID, releaseID)
 	if err != nil {
 		return nil, err
 	}
@@ -367,11 +377,13 @@ func (c *ReleaseLabelContent) labelIDs(kind domain.ReleaseLabelKind) map[string]
 }
 
 // releaseLabelStanding reads whether the release still governs the obra. The
-// newest canonical release is the authority, listed first.
+// newest canonical release is the authority, listed first. Only the
+// organization that manufactures the obra gets an answer (#327).
 func (s *PostgresStore) releaseLabelStanding(ctx context.Context, projectID, releaseID string) (domain.ReleaseLabelState, []ReleaseLabelRef, *domain.ReleaseWorkState, error) {
 	rows, err := s.db(ctx).Query(ctx, `
 		SELECT id::text, release_number FROM production_releases
-		WHERE project_id = $1 ORDER BY release_number DESC`, projectID)
+		WHERE project_id = $1 AND app_manufactures_project(project_id)
+		ORDER BY release_number DESC`, projectID)
 	if err != nil {
 		return "", nil, nil, err
 	}
@@ -458,7 +470,16 @@ func (s *PostgresStore) RecordReleaseLabelPrint(ctx context.Context, cmd RecordR
 		})
 		return receipt, err
 	}
-	release, _, err := s.lockExactReleaseProject(ctx, cmd.ProjectID, cmd.ReleaseID)
+	// The project row lock serializes print numbers.
+	var projectID string
+	err := s.db(ctx).QueryRow(ctx, `SELECT id FROM projects WHERE id = $1 FOR UPDATE`, cmd.ProjectID).Scan(&projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrReleaseNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	state, _, _, err := s.releaseLabelStanding(ctx, cmd.ProjectID, cmd.ReleaseID)
 	if err != nil {
 		return nil, err
 	}
@@ -476,14 +497,9 @@ func (s *PostgresStore) RecordReleaseLabelPrint(ctx context.Context, cmd RecordR
 	if err != nil {
 		return nil, err
 	}
-	state, _, _, err := s.releaseLabelStanding(ctx, cmd.ProjectID, cmd.ReleaseID)
-	if err != nil {
-		return nil, err
-	}
 	receipt := &ReleaseLabelPrint{
 		Kind: cmd.Kind, Format: cmd.Format, LabelCount: len(ids), ContentSHA256: hash, State: state, PrintedByName: cmd.ActorName,
 	}
-	// The projects row lock serializes print numbers.
 	err = s.db(ctx).QueryRow(ctx, `
 		INSERT INTO production_release_label_prints
 			(release_id, print_number, project_id, organization_id, kind, format, label_ids, reprinted_count,
@@ -495,7 +511,7 @@ func (s *PostgresStore) RecordReleaseLabelPrint(ctx context.Context, cmd RecordR
 				WHERE previous.release_id = $1 AND label.id = ANY(previous.label_ids))),
 			$7, $8, $9, $10, $11
 		RETURNING print_number, reprinted_count, printed_at
-	`, cmd.ReleaseID, cmd.ProjectID, release.OrganizationID, string(cmd.Kind), string(cmd.Format), ids,
+	`, cmd.ReleaseID, cmd.ProjectID, OrgFromCtx(ctx), string(cmd.Kind), string(cmd.Format), ids,
 		domain.ReleaseLabelSchemaVersion, hash, string(state), actor, cmd.ActorName).
 		Scan(&receipt.PrintNumber, &receipt.ReprintedCount, &receipt.PrintedAt)
 	if err != nil {

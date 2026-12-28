@@ -128,18 +128,40 @@ export function projectAllowsProductionAccess(
 /**
  * #682 — where the workshop labels of a project come from:
  * - `release`: the exact canonical release; its frozen content is the only source.
+ * - `external`: another workshop manufactures the obra and prints them; its
+ *   release is not visible to whoever only sells it (#327).
  * - `blocked`: a modern obra without a release has nothing to identify yet.
  * - `live`: pre-Digital-Thread obras, whose labels never had an exact release.
  */
 export type LabelAuthority =
   | { readonly kind: 'release'; readonly releaseId: string }
+  | { readonly kind: 'external' }
   | { readonly kind: 'blocked' }
   | { readonly kind: 'live' };
 
-export function labelAuthorityOf(project: ProductionAccessInput): LabelAuthority {
+export type LabelAuthorityInput = ProductionAccessInput & {
+  readonly organizationId?: string;
+  readonly manufacturingOrganizationId?: string;
+};
+
+export function labelAuthorityOf(project: LabelAuthorityInput): LabelAuthority {
   const authority = releaseAuthorityOf(project);
   if (authority?.source === 'canonical') return { kind: 'release', releaseId: authority.releaseId };
-  return project.hasDigitalThreadContext === true ? { kind: 'blocked' } : { kind: 'live' };
+  if (project.hasDigitalThreadContext !== true) return { kind: 'live' };
+  return project.manufacturingOrganizationId &&
+    project.organizationId &&
+    project.manufacturingOrganizationId !== project.organizationId
+    ? { kind: 'external' }
+    : { kind: 'blocked' };
+}
+
+/** #682 — the organization that prints the labels: the one that manufactures. */
+export function manufacturesProject(
+  project: Pick<LabelAuthorityInput, 'organizationId' | 'manufacturingOrganizationId'>,
+  organizationId: string | undefined,
+): boolean {
+  const owner = project.manufacturingOrganizationId || project.organizationId;
+  return owner !== undefined && owner === organizationId;
 }
 
 /**

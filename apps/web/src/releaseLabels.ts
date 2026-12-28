@@ -102,6 +102,8 @@ export type PackLabels =
       readonly customerName: string | undefined;
       readonly pieces: readonly PieceLabel[];
       readonly modules: readonly ModuleLabel[];
+      /** Kinds left out because their print could not be registered. */
+      readonly unregistered?: readonly PackLabelKind[];
     }
   | { readonly kind: 'omitted'; readonly reason: string };
 
@@ -118,8 +120,8 @@ export async function loadPackLabels(
   if (authority.kind === 'blocked') {
     return { kind: 'omitted', reason: 'etiquetas (la obra no tiene liberación)' };
   }
-  if (!source) {
-    return { kind: 'omitted', reason: 'etiquetas (las imprime la organización que liberó la obra)' };
+  if (authority.kind === 'external' || !source) {
+    return { kind: 'omitted', reason: 'etiquetas (las imprime el taller que fabrica la obra)' };
   }
   try {
     const content = await source.load(authority.releaseId);
@@ -139,20 +141,28 @@ export async function loadPackLabels(
   }
 }
 
-/** Receipts of a pack: one per kind of label it carries. */
+export type PackLabelKind = 'pieces' | 'modules';
+
+/**
+ * Receipts of a pack, one per kind of label that really travels in it. Answers
+ * the kinds without a receipt: the pack must be rebuilt without them.
+ */
 export async function recordPackLabels(
   source: ReleaseLabelsSource,
   labels: Extract<PackLabels, { kind: 'release' }>,
-): Promise<void> {
-  for (const [kind, printed] of [
-    ['pieces', labels.pieces],
-    ['modules', labels.modules],
-  ] as const) {
-    if (printed.length === 0) continue;
-    await source.recordPrint(labels.releaseId, {
-      kind,
-      format: 'pack',
-      label_ids: printedLabelIds(printed),
-    });
+  included: readonly PackLabelKind[],
+): Promise<PackLabelKind[]> {
+  const refused: PackLabelKind[] = [];
+  for (const kind of included) {
+    try {
+      await source.recordPrint(labels.releaseId, {
+        kind,
+        format: 'pack',
+        label_ids: printedLabelIds(labels[kind]),
+      });
+    } catch {
+      refused.push(kind);
+    }
   }
+  return refused;
 }

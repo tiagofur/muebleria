@@ -24,6 +24,7 @@ import {
   generateModuleLabels,
   ITEM_FLOOR_STATUS_LABELS_ES,
   parsePieceLabelScan,
+  releaseLabelItemId,
   releaseLabelRefusal,
 } from '@granete/domain';
 import {
@@ -123,7 +124,14 @@ export function ProductionOrderDispatchPanel({
       let targetItemId: string | null = null;
       let matchedLabel: ModuleLabel | undefined;
 
-      if (parsed?.kind === 'modulePayload' && parsed.fields.itemId) {
+      // #682: a release label names its exact line; never match it by similarity.
+      const releaseItemId = releaseLabelItemId(parsed, labels);
+      if (releaseItemId !== undefined) {
+        targetItemId = releaseItemId;
+        const unitIndex = parsed?.kind === 'modulePayload' ? parsed.fields.unitIndex : undefined;
+        const ofItem = labels.filter((l) => l.itemId === releaseItemId);
+        matchedLabel = ofItem.find((l) => l.unitIndex === unitIndex) ?? ofItem[0];
+      } else if (parsed?.kind === 'modulePayload' && parsed.fields.itemId) {
         targetItemId = parsed.fields.itemId;
         matchedLabel = labels.find((l) => l.itemId === targetItemId);
       } else {
