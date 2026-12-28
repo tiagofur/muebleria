@@ -125,6 +125,11 @@ if ! gunzip -t "$DB_FILE" 2>/dev/null; then
   exit 1
 fi
 
+if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]] && ! tar tzf "$MEDIA_FILE" >/dev/null 2>&1; then
+  echo "ERROR: $MEDIA_FILE is damaged or incomplete. Nothing was changed." >&2
+  exit 1
+fi
+
 # A backup does not keep the database permissions: the backend image puts back
 # the ones its migrations define.
 if ! dc run --rm --no-deps -T --entrypoint /app/admin backend repair-permissions --help &>/dev/null; then
@@ -192,7 +197,7 @@ if ! dc run --rm --no-deps -T --entrypoint /app/admin backend repair-permissions
   echo "ERROR: the data was restored but its permissions were not. The backend stays stopped," >&2
   echo "  because it could reach data it must not. Fix the cause above and run:" >&2
   echo "    docker compose -f $COMPOSE_FILE run --rm --no-deps --entrypoint /app/admin backend repair-permissions --apply" >&2
-  echo "    docker compose -f $COMPOSE_FILE start backend" >&2
+  echo "    docker compose -f $COMPOSE_FILE up -d --no-deps backend" >&2
   echo "  Media files were not restored. Safety backup: $SAFETY_DIR/pre_restore.sql.gz" >&2
   exit 1
 fi
@@ -226,7 +231,9 @@ fi
 
 # ---------- Start backend ----------
 echo "[5/5] Starting backend..."
-dc start backend
+# Not start: it would bring back a container made from an older image than the
+# one that has just migrated the database.
+dc up -d --no-deps backend
 echo "  ✓ Backend started"
 
 # ---------- Post-restore verification ----------

@@ -5,6 +5,9 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -21,6 +24,9 @@ func runRepairPermissions(args []string) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
+	// Ctrl-C must also drop the temporary database.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	log.Printf("Comparando los permisos con los que dejan las migraciones…")
 	report, err := store.RepairPermissions(ctx, *apply)
 	if err != nil {

@@ -53,20 +53,28 @@ func (s *PostgresStore) EmailOutboxLag(ctx context.Context) (time.Duration, erro
 
 // VerifyRuntimePrivileges fails when the application role can do what the
 // migrations took away from it, as after restoring a backup without its
-// permissions. It asks for the most sensitive tables; `admin
+// permissions. It asks for the most sensitive objects; `admin
 // repair-permissions` compares them all.
 func (s *PostgresStore) VerifyRuntimePrivileges(ctx context.Context) error {
 	var excess []string
 	if err := s.db(ctx).QueryRow(ctx, `
-		SELECT COALESCE(array_agg(privilege || ' ON ' || object ORDER BY object, privilege), '{}')
-		FROM (VALUES
-			('password_reset_tokens', 'SELECT'),
-			('email_outbox', 'SELECT'),
-			('schema_migrations', 'SELECT'),
-			('security_audit_events', 'UPDATE'),
-			('security_audit_events', 'DELETE')
-		) AS denied(object, privilege)
-		WHERE has_table_privilege('public.' || object, privilege)`).Scan(&excess); err != nil {
+		SELECT COALESCE(array_agg(excess ORDER BY excess), '{}') FROM (
+			SELECT privilege || ' ON ' || object AS excess
+			FROM (VALUES
+				('password_reset_tokens', 'SELECT'),
+				('email_outbox', 'SELECT'),
+				('schema_migrations', 'SELECT'),
+				('security_audit_events', 'UPDATE'),
+				('security_audit_events', 'DELETE')
+			) AS denied(object, privilege)
+			WHERE has_table_privilege('public.' || object, privilege)
+			UNION ALL
+			SELECT 'EXECUTE ON ' || proname
+			FROM pg_proc
+			WHERE pronamespace = 'public'::regnamespace
+			  AND proname = 'app_revoke_auth_session_internal'
+			  AND has_function_privilege(oid, 'EXECUTE')
+		) AS found`).Scan(&excess); err != nil {
 		return fmt.Errorf("read runtime privileges: %w", err)
 	}
 	if len(excess) != 0 {

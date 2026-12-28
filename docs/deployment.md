@@ -346,7 +346,7 @@ scripts/restore.sh /var/backups/granete/granete_YYYY-MM-DD_HHMMSS.sql.gz
 ```
 
 El script `restore.sh` ejecuta automáticamente:
-1. Comprueba el archivo y la imagen del backend antes de cambiar nada.
+1. Comprueba los archivos y la imagen del backend antes de cambiar nada.
 2. Backup de seguridad de la DB actual (por si acaso).
 3. Detiene el backend para evitar escrituras concurrentes.
 4. Reemplaza la base completa en una sola transacción. Si el backup falla a la
@@ -375,7 +375,11 @@ docker compose -f docker-compose.prod.yml exec backend /app/admin repair-permiss
 El comando compara la base con otra temporal, creada sólo con las migraciones y
 borrada al terminar. Corrige lo que tienen de más o de menos `granete_app` y
 `PUBLIC`; los permisos que hayas dado a otros roles no se tocan, pero un backup
-tampoco los guarda.
+tampoco los guarda. Aun sin `--apply`, deja al rol `granete_app` sin atributos
+especiales, como `BYPASSRLS`, igual que las migraciones.
+
+El script restaura el esquema `public`, el único que usa Granete. Si agregaste
+otro esquema a la base, la restauración se detiene sin cambiar nada.
 
 Esa versión anterior también podía dejar las fotos sin permiso de escritura. Si
 `/api/health/ready` muestra `media` en `degraded`:

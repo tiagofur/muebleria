@@ -148,7 +148,9 @@ func comparePermissions(want, got permissionSet) PermissionReport {
 // and drops. With apply it also runs the pending migrations and corrects the
 // difference in one transaction. The report describes the state it found.
 //
-// It needs the migration role: one that can create databases.
+// It needs the migration role: one that can create databases. Even without
+// apply, running the migrations in the temporary database resets the
+// attributes of granete_app (000094), which belong to the whole server.
 func (s *PostgresStore) RepairPermissions(ctx context.Context, apply bool) (PermissionReport, error) {
 	if apply {
 		if err := s.RunMigrations(ctx); err != nil {

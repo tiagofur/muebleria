@@ -77,6 +77,10 @@ func TestReadinessDetectsEachFailure(t *testing.T) {
 	expect("audit writable", 503, "unavailable", "access", "unavailable")
 	multiOrgExec(t, fx.admin, `REVOKE UPDATE ON security_audit_events FROM granete_app`)
 	expect("audit protected", 200, "ok", "access", "ok")
+	multiOrgExec(t, fx.admin, `GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO PUBLIC`)
+	expect("internal functions open", 503, "unavailable", "access", "unavailable")
+	multiOrgExec(t, fx.admin, `REVOKE EXECUTE ON FUNCTION app_revoke_auth_session_internal FROM PUBLIC`)
+	expect("internal functions closed", 200, "ok", "access", "ok")
 
 	if _, err := fx.store.Pool.Exec(ctx, `SELECT 1 FROM email_outbox`); err == nil {
 		t.Error("the runtime role reads the outbox directly")
