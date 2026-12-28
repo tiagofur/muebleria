@@ -12,6 +12,7 @@ const HW_SUPPORT_SU116 = '71830000-0000-4000-8000-000000000004';
 const HW_CAPS_CF8006TP = '71830000-0000-4000-8000-000000000005';
 const PROFILE_L_ID = '71830000-0000-4000-8000-000000000006';
 const PROFILE_C_ID = '71830000-0000-4000-8000-00000000000b';
+const PROFILE_WALL_ID = '71830000-0000-4000-8000-00000000000f';
 const DOOR_COMPONENT_ID = '71830000-0000-4000-8000-00000000000c';
 const STRUCTURE_ID = '71830000-0000-4000-8000-00000000000d';
 const DOOR_MODULE_ID = '71830000-0000-4000-8000-00000000000e';
@@ -91,6 +92,21 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
       },
       active: true,
     },
+    {
+      id: PROFILE_WALL_ID,
+      code: 'GOLA-ALACENA-1533',
+      name: 'Gola de alacena',
+      grip_type: 'gola',
+      cross_section_shape: 'L',
+      material: 'aluminum',
+      positions: ['bottom'],
+      profile_height_mm: 38,
+      profile_depth_mm: 22,
+      datasheet_status: 'verified',
+      body_modifiers: [{ role: 'horizontal', effect: 'depth_reduction', depth_reduction_mm: 20 }],
+      bom_members: { profile: { hardware_id: HW_PROFILE_8006, rule: 'interior_width', unit: 'meter' } },
+      active: true,
+    },
   ];
   // The hardware the BOM members reference (idempotent seed).
   await client.request<unknown>('POST', '/catalog/hardware', {
@@ -139,11 +155,17 @@ test('1533: el taller crea «Gola negra», la marca predeterminada y la vista pr
   const createdId = (await created.getAttribute('data-testid'))!.replace('grip-style-card-', '');
   expect(await page.getByTestId(`grip-style-summary-${createdId}`).textContent()).toContain('gola GOLA-L-8006-1533 arriba');
 
-  // #1784: wall cabinets take their own style; the upper editor has no gola.
+  // #1784: wall cabinets take their own style. Their gola goes on the floor,
+  // so the upper editor lists only wall profiles, never the L or the C.
   await uiClick(page, 'grip-styles-create');
   await page.getByTestId('grip-style-zone').selectOption('upper');
   await page.getByTestId('grip-style-name').fill('Rebase alacenas 1533');
-  await expect(page.getByTestId('grip-style-mode-superior').locator('option[value="gola"]')).toHaveCount(0);
+  await page.getByTestId('grip-style-mode-superior').selectOption('gola');
+  await expect(page.getByTestId('grip-style-top-profile-superior')).toHaveCount(0);
+  const wallProfile = page.getByTestId('grip-style-bottom-profile-superior');
+  await expect(wallProfile.locator(`option[value="${PROFILE_L_ID}"], option[value="${PROFILE_C_ID}"]`)).toHaveCount(0);
+  await wallProfile.selectOption(PROFILE_WALL_ID);
+  await expect(page.getByTestId('grip-style-preview-superior')).toContainText('puerta completa · piso 20 mm más corto');
   await page.getByTestId('grip-style-mode-superior').selectOption('bottom_overhang');
   await expect(page.getByTestId('grip-style-overhang-superior')).toHaveValue(/^2\d$/);
   await uiClick(page, 'grip-style-editor-save');
