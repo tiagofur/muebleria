@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { Pool } from 'pg';
 import { putWorkingCopyCurrent, required } from './support/api';
 
 /**
@@ -240,4 +241,50 @@ test('FAIL CLOSED sin Web Locks: la rotación se rechaza aunque IndexedDB exista
   // requests a /auth/refresh en toda la sesión sin locks.
   expect(outcome).not.toBe('refreshed');
   expect(refreshRequests).toHaveLength(0);
+});
+
+test('fin de la jornada (#460): avisa la hora, se puede ocultar y termina en login sin rotar en bucle', async ({ page }) => {
+  // Sesión y familia propias: acortar su vencimiento no toca otras pruebas.
+  const loginResponse = page.waitForResponse((response) => response.url().endsWith('/auth/login'));
+  await login(page);
+  const { session_id: sessionId } = (await (await loginResponse).json()) as { session_id: string };
+  const banner = page.getByTestId('session-deadline-banner');
+  await expect(banner).toHaveCount(0);
+
+  const pool = new Pool({ connectionString: required('ORGANIZATION_TEST_DATABASE_URL') });
+  /** Mueve el fin absoluto real de esta sesión, como si la jornada avanzara. */
+  const endSessionIn = async (seconds: number): Promise<void> => {
+    const result = await pool.query(
+      `WITH session_update AS (
+         UPDATE auth_sessions SET absolute_expires_at = now() + make_interval(secs => $2) WHERE id = $1 RETURNING absolute_expires_at
+       ), family_update AS (
+         UPDATE auth_refresh_families SET absolute_expires_at = (SELECT absolute_expires_at FROM session_update) WHERE session_id = $1 RETURNING id
+       )
+       UPDATE auth_refresh_credentials SET expires_at = (SELECT absolute_expires_at FROM session_update) WHERE session_id = $1`,
+      [sessionId, seconds],
+    );
+    expect(result.rowCount).toBeGreaterThan(0);
+  };
+
+  try {
+    await endSessionIn(20 * 60);
+    await page.reload();
+    await dismissTour(page);
+    await expect(banner).toContainText('termina tu sesión');
+    await banner.getByRole('button', { name: 'Ocultar aviso' }).click();
+    await expect(banner).toHaveCount(0);
+
+    await endSessionIn(20);
+    const refreshes: string[] = [];
+    await page.reload();
+    await expect(banner).toContainText('En unos minutos');
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname.endsWith('/auth/refresh')) refreshes.push(request.url());
+    });
+    await expect(page.getByText('Tu sesión expiró.', { exact: false })).toBeVisible({ timeout: 40_000 });
+    await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+    expect(refreshes).toHaveLength(0);
+  } finally {
+    await pool.end();
+  }
 });

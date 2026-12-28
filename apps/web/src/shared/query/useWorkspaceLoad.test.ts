@@ -28,7 +28,7 @@ function authScope(
       organization_id: organizationId, mode: 'auth', support_session_id: null,
       recovery_session_id: null, membership_credential_version: 1,
       organization_credential_version: 1,
-      absolute_expires_at: '2026-09-01T00:00:00Z',
+      session_id: 'sess-1', absolute_expires_at: '2026-09-01T00:00:00Z',
     } }, generation);
 }
 

@@ -441,12 +441,26 @@ export function scheduleWebAccessRefresh(): void {
   }
   const expiresIn = credentialExpiresIn();
   if (expiresIn === null) return; // anónimo/support: nada que renovar por cookie.
-  const delay = Math.max(expiresIn - REFRESH_LEAD_MS, REFRESH_MIN_DELAY_MS);
+  // Último access de la jornada: rotar otra vez devolvería el mismo
+  // vencimiento, así que el próximo despertar es el deadline, no un refresh.
+  const finalAccess = isFinalAccessOfSession();
+  const delay = finalAccess
+    ? Math.max(expiresIn, 0)
+    : Math.max(expiresIn - REFRESH_LEAD_MS, REFRESH_MIN_DELAY_MS);
   refreshTimer = setTimeout(() => {
     refreshTimer = null;
     void maybeRefreshAfterWake();
   }, delay);
   installWakeListeners();
+}
+
+/** El access ya está topado por el fin absoluto de la sesión (T0+18h). */
+function isFinalAccessOfSession(): boolean {
+  const credential = getCredential();
+  const absolute = absoluteSessionExpiresAtMs();
+  if (credential === null || credential.kind !== 'web' || absolute === null) return false;
+  const accessExpiresAt = Date.parse(credential.accessExpiresAt);
+  return Number.isFinite(accessExpiresAt) && accessExpiresAt >= absolute;
 }
 
 function credentialExpiresIn(): number | null {
@@ -469,6 +483,11 @@ function maybeRefreshAfterWake(): void {
   if (absolute !== null && Date.now() >= absolute) {
     // Deadline absoluto alcanzado: refresh no puede mantener la sesión.
     endThisTabSession('ABSOLUTE_DEADLINE');
+    return;
+  }
+  if (isFinalAccessOfSession()) {
+    // El timer pudo adelantarse o dormirse: se reprograma hasta el deadline.
+    scheduleWebAccessRefresh();
     return;
   }
   const expiresIn = credentialExpiresIn();

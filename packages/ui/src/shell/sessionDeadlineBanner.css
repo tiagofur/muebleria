@@ -1,0 +1,29 @@
+/* SessionDeadlineBanner (#460) */
+
+.session-deadline-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  background: var(--warning-50);
+  border-bottom: 1px solid var(--warning-100);
+  color: var(--warning-800);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+}
+
+.session-deadline-banner__icon {
+  color: var(--warning-700);
+  flex-shrink: 0;
+}
+
+.session-deadline-banner__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.session-deadline-banner .btn {
+  color: var(--warning-800);
+  flex-shrink: 0;
+}

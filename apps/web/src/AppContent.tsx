@@ -158,6 +158,7 @@ import { SessionGate } from './SessionGate';
 import { ShellView } from './ShellView';
 import { ToastViewport } from './components/ToastViewport';
 import { BoardEditor } from './components/BoardEditor';
+import { SessionDeadlineNotice } from './SessionDeadlineNotice';
 import { SupportBanner } from './SupportBanner';
 
 
@@ -2253,6 +2254,7 @@ export function AppContent({
           onExit={() => void exitSupport()}
         />
       ) : null}
+      <SessionDeadlineNotice />
       <ShellView ctx={shellViewCtx} />
     </>
   );

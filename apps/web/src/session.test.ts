@@ -21,7 +21,7 @@ import {
 const SESSION_SCOPE = {
   user_id: '1', membership_id: 'membership-1', organization_id: 'org-1', mode: 'auth',
   support_session_id: null, recovery_session_id: null, membership_credential_version: 2,
-  organization_credential_version: 3, absolute_expires_at: '2026-08-31T00:00:00Z',
+  organization_credential_version: 3, session_id: 'sess-1', absolute_expires_at: '2026-08-31T00:00:00Z',
 } as const;
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
@@ -107,7 +107,7 @@ describe('loginRequest', () => {
           license: { plan: 'none', status: 'none' },
           roles: ['admin'],
           memberships: [],
-          selection_required: false,
+          selection_required: false, session_id: 'sess-1',
           transport: 'web',
         }),
         {
@@ -183,7 +183,7 @@ describe('selectOrgRequest', () => {
           organization: { id: 'org-1', name: 'Taller 1', slug: 'taller-1', type: 'factory', status: 'active', license: { plan: 'none', status: 'none' } },
           roles: ['admin'],
           memberships: [],
-          selection_required: false,
+          selection_required: false, session_id: 'sess-1',
           transport: 'web',
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -242,7 +242,7 @@ describe('selectOrgRequest', () => {
       user: { id: '1', email: 'a@b.com', normalized_email: 'a@b.com', name: 'Ana', account_status: 'active', email_verified_at: null, last_login_at: null, platform_admin: false, created_at: '2026-08-29T00:00:00Z', updated_at: '2026-08-29T00:00:00Z' },
       license: { plan: 'none', status: 'none' },
       organization: { id: mismatch.selectedOrganizationId ?? 'org-1', name: 'Taller 1', slug: 'taller-1', type: 'factory', status: 'active', license: { plan: 'none', status: 'none' } },
-      roles: ['admin'], memberships: [], selection_required: false, transport: 'web',
+      roles: ['admin'], memberships: [], selection_required: false, session_id: 'sess-1', transport: 'web',
     });
     const validatedScope = sessionScopeFromSession({
       user: {
