@@ -121,6 +121,8 @@ export interface ProjectsScreenProps {
     readonly name: string;
     readonly role?: string;
   }[];
+  /** #453 — factories a store can choose; absent when it manufactures. */
+  readonly loadManufacturers?: import('./components/ProjectManufacturerField').LoadManufacturers;
   readonly ownerLabels?: Readonly<Record<string, string>>;
   readonly quoteAuthority?: import('./components/projectDetailContext').ProjectDetailContextValue['quoteAuthority'];
   readonly onCreate: (draft: ProjectDraft) => void;
@@ -499,6 +501,7 @@ export function ProjectsScreen({
   customers = [],
   canAssignOwner = false,
   assignableOwners = [],
+  loadManufacturers,
   ownerLabels = {},
   quoteAuthority,
   onCreate,
@@ -1038,6 +1041,7 @@ export function ProjectsScreen({
         canAssignOwner={canAssignOwner}
         canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow}
         assignableOwners={assignableOwners}
+        loadManufacturers={loadManufacturers}
         showCosts={showCosts}
         canMutate={canMutateCommercialDraft}
         metaModalOpen={state.metaModalOpen}

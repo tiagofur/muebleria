@@ -410,9 +410,18 @@ Implemented by #453 (`organization_relationships`, migration 000216):
   migration reports the others as warnings and leaves them unconnected.
 - **Audit.** Each change leaves an event in both organizations. The copy of the
   other one does not carry the address of the person.
+- **Factory of a project.** Another workshop manufactures only under an active
+  relationship that grants `manufacturing_order:create` to the one that sells.
+  Belonging to the factory's team or knowing its id is not enough. With one
+  factory available the server takes it; with several it answers
+  `FACTORY_CHOICE_REQUIRED` and the person chooses; without one, or with an
+  unknown id, `FACTORY_NOT_AUTHORIZED`. `GET /manufacturers` lists the available
+  ones to whoever creates projects. The project keeps the relationship in
+  `manufacturing_relationship_id`, a trigger repeats the rule for the runtime
+  role, and ending the relationship does not change existing projects.
 - **Pending.** Changing the agreed capabilities or terms, `catalogPolicyId`,
-  `pricePolicyId` and `territoryId` (with #454 and #455), and making the
-  relationship the authority when a store picks its factory.
+  `pricePolicyId` and `territoryId` (with #454 and #455), the screens to manage
+  relationships (#459), and the remaining readers of `parent_organization_id`.
 
 ### 5.8 CatalogPublication and subscription
 

@@ -17,8 +17,11 @@ import (
 // its two parties, so every method runs inside the tenant of one of them.
 
 var (
-	ErrRelationshipNotFound      = errors.New("organization relationship not found")
-	ErrRelationshipExists        = errors.New("an open organization relationship already exists")
+	ErrRelationshipNotFound = errors.New("organization relationship not found")
+	ErrRelationshipExists   = errors.New("an open organization relationship already exists")
+	// ErrProjectManufacturerDenied: the relationship was cut while the project
+	// was being created.
+	ErrProjectManufacturerDenied = errors.New("the relationship does not allow this manufacturer")
 	ErrRelationshipCursorInvalid = errors.New("invalid organization relationship cursor")
 )
 
@@ -26,8 +29,10 @@ var (
 type RelationshipQuery struct {
 	Status domain.RelationshipStatus
 	Type   domain.RelationshipType
-	Cursor string
-	Limit  int
+	// CounterpartyID is the other organization of the relationship.
+	CounterpartyID string
+	Cursor         string
+	Limit          int
 }
 
 // RelationshipPage is one page, newest first.
@@ -104,6 +109,9 @@ func (s *PostgresStore) ListOrganizationRelationships(ctx context.Context, q Rel
 		}
 		if q.Type != "" {
 			where = append(where, "r.type = "+arg(string(q.Type)))
+		}
+		if q.CounterpartyID != "" {
+			where = append(where, arg(q.CounterpartyID)+"::uuid IN (r.source_organization_id, r.target_organization_id)")
 		}
 		if q.Cursor != "" {
 			at, id, err := decodeAuditCursor(q.Cursor)

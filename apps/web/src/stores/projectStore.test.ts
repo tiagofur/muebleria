@@ -238,6 +238,29 @@ describe('projectStore — createProject (cross-store customers)', () => {
     ).toBe(true);
   });
 
+  it('sends the chosen factory and keeps nothing the server refused (#453)', async () => {
+    const sent: Project[] = [];
+    const refusal = new GraneteApiError(403, {
+      code: 'FACTORY_NOT_AUTHORIZED', message: 'Tu taller no tiene un vínculo activo', fieldErrors: {},
+      requestId: 'r', retryable: false, details: {},
+    });
+    const { deps, toasts } = makeDeps({
+      createProject: async (p) => {
+        sent.push(p);
+        throw refusal;
+      },
+    });
+    const store = createProjectStore({ deps });
+    store.setState({ projectTemplates: [makeTemplate()] });
+    const draft = { ...projectDraft, customerId: 'existing-cust', customerName: '', manufacturingOrganizationId: 'factory-1' };
+    store.getState().createProject(draft, seedCatalog(), { id: 'user-1' });
+    store.getState().createFromTemplate('tpl-1', draft, seedCatalog(), { id: 'user-1' });
+
+    await vi.waitFor(() => expect(store.getState().projects).toEqual([]));
+    expect(sent.map((p) => p.manufacturingOrganizationId)).toEqual(['factory-1', 'factory-1']);
+    expect(toasts.filter((t) => t.type === 'error').map((t) => t.message)).toEqual([refusal.message, refusal.message]);
+  });
+
   it('no-op when draft has existing customerId (no new customer)', () => {
     const { deps, createdProjects } = makeDeps();
     const store = createProjectStore({ deps });

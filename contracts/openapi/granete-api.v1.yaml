@@ -1227,6 +1227,30 @@
         }
       }
     },
+    "/manufacturers": {
+      "get": {
+        "operationId": "listManufacturers",
+        "description": "Factories that an active relationship lets the active organization choose to manufacture its projects (#453).",
+        "responses": {
+          "200": {
+            "description": "Available factories",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Manufacturer"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/organization-relationships": {
       "get": {
         "operationId": "listOrganizationRelationships",
@@ -12192,6 +12216,7 @@
           "RELATIONSHIP_OPEN_WORK",
           "SALES_NETWORK_NOT_ALLOWED",
           "FACTORY_NOT_AUTHORIZED",
+          "FACTORY_CHOICE_REQUIRED",
           "CATALOG_VERSION_UNAVAILABLE",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
@@ -14254,6 +14279,23 @@
           "reactivate",
           "terminate"
         ]
+      },
+      "Manufacturer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
       },
       "OrganizationRelationshipParty": {
         "type": "object",

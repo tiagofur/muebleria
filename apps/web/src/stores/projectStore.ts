@@ -152,6 +152,7 @@ function draftToProjectMeta(
   | 'surveyCompletedAt'
   | 'installationScheduledDate'
   | 'authoringSurface'
+  | 'manufacturingOrganizationId'
 > {
   return {
     name: draft.name.trim(),
@@ -166,6 +167,9 @@ function draftToProjectMeta(
     surveyCompletedAt: draft.surveyCompletedAt || undefined,
     installationScheduledDate: draft.installationScheduledDate || undefined,
     authoringSurface: draft.authoringSurface ?? 'sketchup',
+    ...(draft.manufacturingOrganizationId
+      ? { manufacturingOrganizationId: draft.manufacturingOrganizationId }
+      : {}),
   };
 }
 
@@ -1134,7 +1138,7 @@ export function createProjectStore(options: InternalOptions) {
             console.error('Error al crear proyecto con cliente nuevo:', err);
             toast({
               type: 'error',
-              message: 'No se pudo guardar la cotización en el servidor',
+              message: factoryRefusalMessage(err) ?? 'No se pudo guardar la cotización en el servidor',
             });
           },
         );
@@ -1151,9 +1155,12 @@ export function createProjectStore(options: InternalOptions) {
 
       persistCreateProject(project).catch((err) => {
         console.error('Error al crear proyecto:', err);
+        const refusal = factoryRefusalMessage(err);
+        // The server did not create it: nothing to keep on screen (#453).
+        if (refusal) set({ projects: get().projects.filter((p) => p.id !== project.id) });
         toast({
           type: 'error',
-          message: 'No se pudo guardar la cotización en el servidor',
+          message: refusal ?? 'No se pudo guardar la cotización en el servidor',
         });
       });
       toast({ type: 'success', message: `✓ "${meta.name}" creado` });
@@ -1349,7 +1356,7 @@ export function createProjectStore(options: InternalOptions) {
           console.error('Error al duplicar proyecto:', err);
           toast({
             type: 'error',
-            message: 'No se pudo guardar el duplicado en el servidor',
+            message: factoryRefusalMessage(err) ?? 'No se pudo guardar el duplicado en el servidor',
           });
           throw err;
         }
@@ -1418,7 +1425,7 @@ export function createProjectStore(options: InternalOptions) {
           console.error('Error al duplicar proyecto con cliente nuevo:', err);
           toast({
             type: 'error',
-            message: 'No se pudo guardar el duplicado en el servidor',
+            message: factoryRefusalMessage(err) ?? 'No se pudo guardar el duplicado en el servidor',
           });
           throw err;
         }
@@ -1437,7 +1444,7 @@ export function createProjectStore(options: InternalOptions) {
         console.error('Error al duplicar proyecto:', err);
         toast({
           type: 'error',
-          message: 'No se pudo guardar el duplicado en el servidor',
+          message: factoryRefusalMessage(err) ?? 'No se pudo guardar el duplicado en el servidor',
         });
         throw err;
       }
@@ -1686,7 +1693,7 @@ export function createProjectStore(options: InternalOptions) {
         rolesOfUser(actor),
         draft.ownerUserId,
       );
-      const project = createProjectFromTemplate(template, {
+      const fromTemplate = createProjectFromTemplate(template, {
         newId: newId(),
         itemIdFactory: newId,
         nowIso: now,
@@ -1695,6 +1702,9 @@ export function createProjectStore(options: InternalOptions) {
         ownerUserId,
         createdBy: actor.id,
       });
+      const project: Project = draft.manufacturingOrganizationId
+        ? { ...fromTemplate, manufacturingOrganizationId: draft.manufacturingOrganizationId }
+        : fromTemplate;
 
       // F062 bug fix: persist customers via catalogStore.
       getCatalogStoreState().upsertCustomers(resolved.customers);
@@ -1703,9 +1713,11 @@ export function createProjectStore(options: InternalOptions) {
 
       persistCreateProject(project).catch((err) => {
         console.error('Error al crear proyecto desde plantilla:', err);
+        const refusal = factoryRefusalMessage(err);
+        if (refusal) set({ projects: get().projects.filter((p) => p.id !== project.id) });
         toast({
           type: 'error',
-          message: 'No se pudo crear la cotización en el servidor',
+          message: refusal ?? 'No se pudo crear la cotización en el servidor',
         });
       });
       toast({
@@ -2186,7 +2198,7 @@ export function createProjectStore(options: InternalOptions) {
         console.error('Error al duplicar con escenario B:', err);
         toast({
           type: 'error',
-          message: 'No se pudo guardar el duplicado en el servidor',
+          message: factoryRefusalMessage(err) ?? 'No se pudo guardar el duplicado en el servidor',
         });
       });
       toast({
@@ -2752,6 +2764,11 @@ function projectSaveFailureToast(
     };
   }
   return { type: 'error', message: fallback };
+}
+
+/** Why the server refused the factory of a new project, or null (#453). */
+function factoryRefusalMessage(err: unknown): string | null {
+  return err instanceof GraneteApiError && err.code.startsWith('FACTORY_') ? err.message : null;
 }
 
 function deleteRefusalMessage(err: unknown, fallback: string): string {

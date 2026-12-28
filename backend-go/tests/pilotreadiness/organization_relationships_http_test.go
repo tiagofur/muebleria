@@ -204,3 +204,100 @@ func TestOrganizationRelationshipHTTPProvisionedStoreIsConnected(t *testing.T) {
 	}
 	fx.want(t, http.MethodGet, "/api/organization-relationships/"+items[0].ID, fx.b.admin.token, nil, http.StatusNotFound)
 }
+
+// A person of the store, who never joins the factory's team, creates work for
+// it: the relationship decides, and not the memberships or a known id.
+func TestOrganizationRelationshipHTTPStoreCreatesWorkForItsFactory(t *testing.T) {
+	var created struct {
+		Organization struct {
+			ID   string `json:"id"`
+			Slug string `json:"slug"`
+		} `json:"organization"`
+	}
+	fx.decode(t, http.MethodPost, "/api/organizations", fx.a.admin.token, map[string]any{
+		"name": "Tienda Con Fábrica", "slug": "tienda-con-fabrica", "type": "store", "license_plan": "none",
+	}, http.StatusCreated, &created)
+	storeID := created.Organization.ID
+	ownerToken := fx.scopedToken(t, fx.a.admin.email, created.Organization.Slug)
+	fx.inviteAndAccept(t, ownerToken, "store-seller@pilot-readiness.test", "vendedor")
+	seller := fx.scopedToken(t, "store-seller@pilot-readiness.test", created.Organization.Slug)
+
+	var customer struct {
+		ID string `json:"id"`
+	}
+	fx.decode(t, http.MethodPost, "/api/customers", seller, map[string]any{"name": "Cliente de tienda"}, http.StatusCreated, &customer)
+	var factories []map[string]string
+	fx.decode(t, http.MethodGet, "/api/manufacturers", seller, nil, http.StatusOK, &factories)
+	if len(factories) != 1 || factories[0]["id"] != fx.a.id || len(factories[0]) != 2 {
+		t.Fatalf("factories = %+v", factories)
+	}
+	fx.want(t, http.MethodGet, "/api/manufacturers", fx.platform.token, nil, http.StatusForbidden)
+
+	project := func(name, factoryID string) map[string]any {
+		return map[string]any{"name": name, "customer_id": customer.ID, "margin_factor": 1.35, "labor_fixed_cost": 100,
+			"currency": "MXN", "manufacturing_organization_id": factoryID}
+	}
+	count := func() int64 {
+		n, _ := toInt(fx.queryRow(t, `SELECT count(*) AS n FROM projects WHERE organization_id=$1`, storeID)["n"])
+		return n
+	}
+	var work struct {
+		ID      string `json:"id"`
+		Factory string `json:"manufacturing_organization_id"`
+	}
+	fx.decode(t, http.MethodPost, "/api/projects", seller, project("Obra de tienda", ""), http.StatusCreated, &work)
+	if work.Factory != fx.a.id {
+		t.Fatalf("factory = %s", work.Factory)
+	}
+	relationship := listRelationships(t, ownerToken, "?status=active")[0]
+	stored := fx.queryRow(t, `SELECT sales_organization_id::text AS sales, manufacturing_relationship_id::text AS relationship FROM projects WHERE id=$1`, work.ID)
+	if stored["sales"] != storeID || stored["relationship"] != relationship.ID {
+		t.Fatalf("stored = %+v", stored)
+	}
+	fx.want(t, http.MethodPost, "/api/projects", seller, project("Obra elegida", fx.a.id), http.StatusCreated)
+	fx.want(t, http.MethodGet, "/api/projects/"+work.ID, fx.a.admin.token, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/projects/"+work.ID, fx.b.admin.token, nil, http.StatusNotFound)
+
+	// B is a real factory without a relationship; the other id does not exist.
+	var answers []string
+	for _, factoryID := range []string{fx.b.id, "99999999-9999-4999-8999-999999999999"} {
+		raw := fx.want(t, http.MethodPost, "/api/projects", seller, project("Obra ajena", factoryID), http.StatusForbidden)
+		wantErrorCode(t, raw, "FACTORY_NOT_AUTHORIZED")
+		var body struct {
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(raw, &body); err != nil {
+			t.Fatal(err)
+		}
+		answers = append(answers, body.Message)
+	}
+	if answers[0] != answers[1] {
+		t.Fatalf("the answer tells which factory exists: %v", answers)
+	}
+
+	// The owner belongs to both teams, and that no longer matters.
+	fx.pilotStepUp(t, fx.a.admin, fx.mfaFor(t, fx.a.admin), "organization_admin")
+	before := count()
+	suspended, _, _ := relationshipRequest(t, fx.a.admin.token, "/"+relationship.ID+":suspend", map[string]any{"reason": "pausa"}, relationship.Version, "store-work-suspend-0001", http.StatusOK)
+	for _, token := range []string{seller, ownerToken} {
+		for _, factoryID := range []string{"", fx.a.id} {
+			wantErrorCode(t, fx.want(t, http.MethodPost, "/api/projects", token, project("Obra tardía", factoryID), http.StatusForbidden), "FACTORY_NOT_AUTHORIZED")
+		}
+	}
+	fx.decode(t, http.MethodGet, "/api/manufacturers", seller, nil, http.StatusOK, &factories)
+	if len(factories) != 0 {
+		t.Fatalf("a suspended factory is offered: %+v", factories)
+	}
+	relationshipRequest(t, fx.a.admin.token, "/"+relationship.ID+":terminate", map[string]any{"reason": "fin", "open_work_count": suspended.OpenWorkCount}, suspended.Version, "store-work-terminate-0001", http.StatusOK)
+	fx.want(t, http.MethodPost, "/api/projects", seller, project("Obra tardía", ""), http.StatusForbidden)
+	if after := count(); after != before {
+		t.Fatalf("refused work was persisted: %d, was %d", after, before)
+	}
+	// What was created keeps its factory.
+	kept := fx.queryRow(t, `SELECT manufacturing_organization_id::text AS factory, manufacturing_relationship_id::text AS relationship FROM projects WHERE id=$1`, work.ID)
+	if kept["factory"] != fx.a.id || kept["relationship"] != relationship.ID {
+		t.Fatalf("history = %+v", kept)
+	}
+	fx.want(t, http.MethodGet, "/api/projects/"+work.ID, fx.a.admin.token, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/projects/"+work.ID, seller, nil, http.StatusOK)
+}

@@ -1148,6 +1148,12 @@ export function AppContent({
   // #989: governed demand + demand-priced card estimates, server-derived at
   // the shell boundary. The client owns no state — one per shell is safe.
   const shellApiClient = useMemo(() => new GraneteApiClient(DEFAULT_API_BASE), []);
+  // #453 — a factory manufactures its own work; the others choose one.
+  const choosesManufacturer = session === 'auth' && Boolean(activeOrg?.type) && activeOrg?.type !== 'factory';
+  const loadManufacturers = useMemo(
+    () => (choosesManufacturer && authToken ? () => shellApiClient.listManufacturers(authToken) : undefined),
+    [choosesManufacturer, authToken, shellApiClient],
+  );
   const profileDemand = useProjectProfileDemand({
     project: selectedProject ?? undefined,
     catalog: catalog ?? undefined,
@@ -1966,6 +1972,7 @@ export function AppContent({
       : undefined,
     selectOrg,
     orgType: activeOrg?.type ?? null,
+    loadManufacturers,
     backendBreakdown,
     boardOverrides,
     breakdownError,

@@ -21,6 +21,7 @@ var (
 	ErrRelationshipNotActive            = errors.New("relationship is not active")
 	ErrRelationshipCapabilityDenied     = errors.New("relationship does not grant this capability")
 	ErrRelationshipActorDenied          = errors.New("the actor is not an active member of the organization")
+	ErrFactoryNotAuthorized             = errors.New("no relationship allows this factory to manufacture")
 	ErrSalesNetworkNotAllowed           = errors.New("the plan of the organization does not allow more sales partners")
 )
 
@@ -29,6 +30,15 @@ type RelationshipOpenWorkError struct{ Count int64 }
 
 func (e *RelationshipOpenWorkError) Error() string {
 	return fmt.Sprintf("relationship has %d open projects", e.Count)
+}
+
+// FactoryChoiceError asks which of several factories manufactures.
+type FactoryChoiceError struct {
+	Factories []domain.RelationshipOrganization
+}
+
+func (e *FactoryChoiceError) Error() string {
+	return fmt.Sprintf("choose one of %d factories", len(e.Factories))
 }
 
 const relationshipReasonMaxLength = 500
@@ -74,6 +84,7 @@ type RelationshipStore interface {
 	GetOrganizationEntitlements(context.Context, string) (*domain.OrganizationEntitlements, error)
 	GetActiveMembership(context.Context, string, string) (*domain.MembershipWithOrg, error)
 	GetOrganizationRelationship(context.Context, string) (*domain.OrganizationRelationship, error)
+	ListOrganizationRelationships(context.Context, storage.RelationshipQuery) (*storage.RelationshipPage, error)
 	CreateOrganizationRelationship(context.Context, domain.OrganizationRelationship) (*domain.OrganizationRelationship, error)
 	TransitionOrganizationRelationship(context.Context, string, domain.RelationshipStatus, string, int64) (*domain.OrganizationRelationship, error)
 	LockSalesPartnerCount(context.Context) (int64, error)
@@ -330,4 +341,49 @@ func (s *RelationshipService) AuthorizeRelationshipAction(ctx context.Context, a
 		return nil
 	})
 	return result, err
+}
+
+// ManufacturerRelationships lists the relationships under which another factory
+// manufactures for organizationID, only with factoryID when it is not empty.
+func (s *RelationshipService) ManufacturerRelationships(ctx context.Context, organizationID, factoryID string) ([]domain.OrganizationRelationship, error) {
+	candidates := []domain.OrganizationRelationship{}
+	query := storage.RelationshipQuery{Status: domain.RelationshipStatusActive, CounterpartyID: factoryID, Limit: 100}
+	for {
+		page, err := s.store.ListOrganizationRelationships(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range page.Items {
+			if item.UsableAt(s.now()) && item.Grants(organizationID, domain.RelationshipManufacturingCreate) {
+				candidates = append(candidates, item)
+			}
+		}
+		if query.Cursor = page.NextCursor; query.Cursor == "" {
+			return candidates, nil
+		}
+	}
+}
+
+// ResolveManufacturer returns the relationship under which another factory
+// manufactures for the actor's organization. With factoryID it must be that
+// one; without it the only one available is taken, and with several the person
+// chooses. Knowing the id of a factory is not enough to use it.
+func (s *RelationshipService) ResolveManufacturer(ctx context.Context, actor RelationshipActor, factoryID string) (*domain.OrganizationRelationship, error) {
+	candidates, err := s.ManufacturerRelationships(ctx, actor.OrganizationID, factoryID)
+	if err != nil {
+		return nil, err
+	}
+	if len(candidates) == 0 {
+		return nil, ErrFactoryNotAuthorized
+	}
+	if len(candidates) > 1 {
+		choice := &FactoryChoiceError{}
+		for _, item := range candidates {
+			choice.Factories = append(choice.Factories, item.Counterparty(actor.OrganizationID))
+		}
+		return nil, choice
+	}
+	return s.AuthorizeRelationshipAction(ctx, RelationshipAction{
+		RelationshipActor: actor, RelationshipID: candidates[0].ID, Capability: domain.RelationshipManufacturingCreate,
+	})
 }

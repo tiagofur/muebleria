@@ -27,6 +27,7 @@ import type {
 import { Project3DModal } from './Project3DModal';
 import { ProjectAddItemModal } from './ProjectAddItemModal';
 import { ProjectConfirmDeleteModal } from './ProjectConfirmDeleteModal';
+import type { LoadManufacturers } from './ProjectManufacturerField';
 import { ProjectMetaModal } from './ProjectMetaModal';
 import { ProjectSaveAsTemplateModal } from './ProjectSaveAsTemplateModal';
 import { ProjectTemplatePickerModal } from './ProjectTemplatePickerModal';
@@ -58,6 +59,7 @@ export interface ProjectModalsContainerProps {
     readonly name: string;
     readonly role?: string;
   }[];
+  readonly loadManufacturers?: LoadManufacturers;
   readonly showCosts?: boolean;
   readonly canMutate?: boolean;
   readonly metaModalOpen: boolean;
@@ -174,6 +176,7 @@ export function ProjectModalsContainer({
   canAssignOwner,
   canUpdateTechnicalWorkflow,
   assignableOwners,
+  loadManufacturers,
   showCosts,
   canMutate,
   metaModalOpen,
@@ -249,6 +252,7 @@ export function ProjectModalsContainer({
         customers={customers}
         canAssignOwner={canAssignOwner ?? false}
         assignableOwners={assignableOwners ?? []}
+        loadManufacturers={loadManufacturers}
         showCosts={showCosts ?? false}
         canUpdateTechnicalWorkflow={canUpdateTechnicalWorkflow ?? false}
       />
@@ -385,6 +389,7 @@ export function ProjectModalsContainer({
         workshopSettings={workshopSettings ?? null}
         onClose={onCloseTemplatePicker}
         onConfirm={onConfirmFromTemplate}
+        loadManufacturers={loadManufacturers}
       />
 
       <ProjectSaveAsTemplateModal
