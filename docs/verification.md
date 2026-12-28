@@ -446,8 +446,29 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - `internal/storage/email_outbox_test.go` (PostgreSQL): el log de envío lleva el
   `request_id` que pidió el correo. Si el servidor acepta un correo y no se pudo
   anotar, el reintento lleva el mismo `Message-ID`; después no se repite.
-- **Pendiente de #461:** alertas de soporte y de respaldo, métricas de producto
-  (invitaciones, relaciones, pasos de alta) y gates de seguridad en CI.
+- **Pendiente de #461:** alertas de soporte y de respaldo, y métricas de producto
+  (invitaciones, relaciones, pasos de alta).
+
+### Controles de seguridad en CI (#461)
+
+Corren en cada PR, en `main` y los lunes, porque una falla se puede publicar
+después de fusionar (`.github/workflows/security.yml` y `production-images.yml`).
+
+| Control | Qué bloquea | Qué sólo informa |
+|---------|-------------|------------------|
+| `govulncheck` | Una falla conocida en código que el servidor llega a ejecutar, incluida la versión de Go | Las de módulos que no se ejecutan |
+| Librerías web (`scripts/web_bundle_vulnerabilities.py`, OSV) | Una falla alta o crítica en lo que llega al navegador | Las menores |
+| CodeQL (Go, TypeScript, Ruby y los workflows) | Un hallazgo nuevo alto o crítico, en la revisión de código de GitHub | El resto, en la pestaña Security |
+| Imagen de producción (`scripts/scan-image.sh`) | Un paquete instalado que Alpine ya corrigió | Lo que todavía no tiene corrección. La lista de contenidos (SBOM) queda como artefacto |
+| Secretos | GitGuardian revisa cada PR | — |
+
+- CodeQL hace la revisión que el issue pedía a `gosec` «o equivalente».
+- Las imágenes sólo corren cuando cambia algo que llevan dentro, no los lunes.
+- Quedan fuera las herramientas de compilación, la app móvil y la de escritorio:
+  no llegan al servidor ni al navegador. `osv-scanner scan source -L pnpm-lock.yaml`
+  las lista; Electron 35 es la más atrasada.
+- Si `govulncheck` falla en un PR que no tocó nada de eso, la corrección es
+  actualizar la dependencia o la versión de Go, no saltarse el control.
 
 ---
 

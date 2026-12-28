@@ -1,0 +1,36 @@
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from web_bundle_vulnerabilities import bundled_packages, vulnerable
+
+
+def entry(name, version, *scores):
+    return {"package": {"name": name, "version": version},
+            "groups": [{"ids": [f"GHSA-{i}"], "max_severity": score} for i, score in enumerate(scores)]}
+
+
+class WebBundleVulnerabilitiesTest(unittest.TestCase):
+    def test_reads_the_packages_of_the_source_maps(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "assets").mkdir()
+            (Path(directory) / "assets" / "index.js.map").write_text(json.dumps({"sources": [
+                "../../src/App.tsx",
+                "../../node_modules/.pnpm/react-dom@19.2.7_react@19.2.7/node_modules/react-dom/index.js",
+                "../../node_modules/.pnpm/@react-three+drei@10.7.7_@types+react@19.2.17/node_modules/@react-three/drei/core.js",
+            ]}))
+            self.assertEqual(bundled_packages(Path(directory)), {("react-dom", "19.2.7"), ("@react-three/drei", "10.7.7")})
+
+    def test_only_the_bundled_version_counts(self):
+        report = {"results": [{"packages": [entry("fflate", "0.6.10", "7.5", "5.3"), entry("fflate", "0.8.3", "9.8"),
+                                            entry("tar", "6.2.1", "9.2"), entry("three", "1.0.0", "")]}]}
+        found = vulnerable(report, {("fflate", "0.6.10"), ("three", "1.0.0")})
+        self.assertEqual([score for score, _ in found], [7.5, 7.0, 5.3])
+        self.assertEqual(vulnerable({"results": None}, {("fflate", "0.6.10")}), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

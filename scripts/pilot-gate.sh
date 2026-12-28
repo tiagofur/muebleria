@@ -17,7 +17,7 @@
 # El modo externo requiere ambas URLs: runtime usa granete_app y migraciones
 # usan autoridad administrativa. --dsn único ya no es seguro y falla cerrado.
 #
-# Requisitos: go >= 1.25 y una base PostgreSQL alcanzable. Con
+# Requisitos: go >= 1.27 y una base PostgreSQL alcanzable. Con
 # postgresql-client instalado corre además la pata de backup/restore
 # (pg_dump/pg_restore); sin ella esa pata se salta con un aviso explícito.
 

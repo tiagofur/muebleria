@@ -1,7 +1,7 @@
 # Multi-stage production build for Granete Go backend
 # 1. Builder stage
 # Keep in step with the `go` line of go.mod (CI checks it: production-images.yml).
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 RUN apk add --no-cache git ca-certificates tzdata
 
@@ -19,9 +19,10 @@ RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /bin/muebles-server ./
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o /bin/muebles-admin ./cmd/admin
 
 # 2. Minimal production runtime
-FROM alpine:3.20
+FROM alpine:3.24 AS runtime
 
-RUN apk add --no-cache ca-certificates tzdata wget
+# The base image is published less often than its fixes (CI: scan-image.sh).
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates tzdata wget
 
 # Create non-root user
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
