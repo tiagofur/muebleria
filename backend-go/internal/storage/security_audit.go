@@ -57,19 +57,23 @@ func (s *PostgresStore) insertSecurityAuditEvent(ctx context.Context, ev Securit
 			requestID = legacyRequestID
 		}
 	}
+	args := []any{ev.EventType, schemaVersion, requestID, ev.ActorUserID,
+		ev.TargetUserID, ev.OrganizationID, ev.IP, details}
+	// Without a value the column takes the support session of the transaction.
+	column, value := "", ""
+	if sessionID := supportSessionForAudit(ctx, ev.OrganizationID); sessionID != "" {
+		column, value = ", support_session_id", ", $9::uuid"
+		args = append(args, sessionID)
+	}
 	_, err = s.db(ctx).Exec(ctx, `
 		INSERT INTO security_audit_events (
 			event_type, schema_version, request_id, actor_user_id,
-			target_user_id, organization_id, ip, details, support_session_id
+			target_user_id, organization_id, ip, details`+column+`
 		)
 		VALUES (
 			$1, $2, nullif($3, ''), nullif($4, '')::uuid,
-			nullif($5, '')::uuid, nullif($6, '')::uuid, nullif($7, ''), $8::jsonb,
-			coalesce(nullif($9, ''), nullif(current_setting('app.support_session_id', true), ''))::uuid
-		)`,
-		ev.EventType, schemaVersion, requestID, ev.ActorUserID,
-		ev.TargetUserID, ev.OrganizationID, ev.IP, details,
-		supportSessionForAudit(ctx, ev.OrganizationID))
+			nullif($5, '')::uuid, nullif($6, '')::uuid, nullif($7, ''), $8::jsonb`+value+`
+		)`, args...)
 	return err
 }
 
