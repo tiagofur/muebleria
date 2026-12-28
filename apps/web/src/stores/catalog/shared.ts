@@ -26,6 +26,7 @@ import type {
   MaterialBoard,
   Module,
   ModuleCategory,
+  OfferAgregadoKitModelsRequest,
   OptionGroup,
   Structure,
   RecipeChangeSimulationResponse,
@@ -397,6 +398,8 @@ export interface CatalogState {
   readonly saveKitTemplate: (row: WorkshopKitTemplateRow) => Promise<WorkshopKitTemplateRow>;
   readonly deleteKitTemplate: (id: string, expectedVersion: number) => Promise<void>;
   readonly updateAgregado: (item: Agregado) => Promise<void>;
+  /** #1435: ofrecer otros juegos en un agregado, a elegir mueble por mueble. */
+  readonly offerAgregadoKitModels: (req: OfferAgregadoKitModelsRequest) => Promise<void>;
   /** #1369: simular un cambio de receta (dry-run clasificado; server authority). */
   readonly simulateAgregadoRecipe: RecipeChangeActions['simulate'];
   /** #1369: aplicar la receta candidata con If-Match; 412 → re-simular. */

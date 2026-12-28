@@ -20,9 +20,16 @@ import type {
   EdgeBand,
   Hardware,
   MaterialBoard,
+  Module,
+  OfferAgregadoKitModelsRequest,
   OptionGroup,
+  Structure,
 } from '@granete/domain';
-import { findHardwarePlacementsWithoutIdentity, validateAgregadoAssemblyDefinition } from '@granete/domain';
+import {
+  agregadoKitModelsBlocker,
+  findHardwarePlacementsWithoutIdentity,
+  validateAgregadoAssemblyDefinition,
+} from '@granete/domain';
 import {
   EntityEditorLayout,
   ConfirmDialog,
@@ -44,6 +51,7 @@ import {
 } from './agregadoDraft';
 import { AgregadoListView } from './editor/AgregadoListView';
 import { AgregadoDetailView } from './editor/AgregadoDetailView';
+import { AgregadoKitModelsModal } from './editor/AgregadoKitModelsModal';
 import { AgregadoEditorForm, type AgregadoEditorTab } from './editor/AgregadoEditorForm';
 import { Agregado3DModal } from './editor/Agregado3DModal';
 import {
@@ -82,6 +90,10 @@ export interface AgregadosScreenProps {
   }) => Promise<RecipeApplyResult>;
   /** #1460: abrir el juego comercial del agregado en Catálogos de herrajes. */
   readonly onEditKit?: (kitHardwareId: string) => void;
+  /** #1435: ofrecer otros juegos, a elegir mueble por mueble. */
+  readonly onOfferKitModels?: (req: OfferAgregadoKitModelsRequest) => Promise<void>;
+  readonly catalogModules?: readonly Module[];
+  readonly catalogStructures?: readonly Structure[];
 }
 
 export function AgregadosScreen({
@@ -101,6 +113,9 @@ export function AgregadosScreen({
   onSimulateRecipe,
   onApplyRecipe,
   onEditKit,
+  onOfferKitModels,
+  catalogModules,
+  catalogStructures,
 }: AgregadosScreenProps): ReactNode {
   const formId = useId();
   const [search, setSearch] = useState('');
@@ -322,6 +337,7 @@ export function AgregadosScreen({
 
   const [view3dItem, setView3dItem] = useState<Agregado | null>(null);
   const [recipeSimOpen, setRecipeSimOpen] = useState(false);
+  const [kitModelsOpen, setKitModelsOpen] = useState(false);
   // #1369: el modal de simulación opera sobre la ENTIDAD guardada (expandedId).
   // S1 #1009: delete is destructive on a shared library asset — it only runs
   // after the ConfirmDialog; the detail view just requests it.
@@ -414,6 +430,11 @@ export function AgregadosScreen({
                       ? () => setRecipeSimOpen(true)
                       : undefined
                   }
+                  onOfferKitModels={
+                    onOfferKitModels && !agregadoKitModelsBlocker(selectedAgregado)
+                      ? () => setKitModelsOpen(true)
+                      : undefined
+                  }
                   onDelete={canMutate && onDelete ? (id) => setConfirmDeleteId(id) : undefined}
                   onDuplicate={canMutate ? () => handleDuplicate(selectedAgregado) : undefined}
                   canMutate={canMutate}
@@ -476,6 +497,21 @@ export function AgregadosScreen({
           />
         );
       })()}
+
+      {kitModelsOpen && selectedAgregado && onOfferKitModels ? (
+        <AgregadoKitModelsModal
+          agregado={selectedAgregado}
+          catalog={{
+            agregados,
+            hardware: catalogHardware,
+            modules: catalogModules ?? [],
+            structures: catalogStructures ?? [],
+            optionGroups: optionGroups ?? [],
+          }}
+          onSubmit={onOfferKitModels}
+          onClose={() => setKitModelsOpen(false)}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={deleteTarget != null}

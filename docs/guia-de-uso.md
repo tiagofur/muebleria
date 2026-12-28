@@ -682,6 +682,31 @@ juego entero: si el modelo nuevo cuesta distinto, corregí también el precio y
 el código del juego. Si después editás el herraje elegido, la parte no se
 actualiza sola: volvé a elegirlo.
 
+**Elegir el modelo mueble por mueble:** cuando un mismo cajón o puerta se puede
+armar con más de un juego (por ejemplo, corredera estándar o con cierre suave),
+ofrecelos desde la ficha del agregado y elegí en cada mueble.
+
+1. Creá en Herrajes el juego de cada modelo, con su precio y sus partes.
+2. **Agregados** → abrí el cajón o la puerta → tarjeta **Receta** → **Ofrecer
+   otros modelos**.
+3. Marcá los juegos. La ventana dice qué muebles van a poder elegir.
+4. **Cobrar el juego en la cotización** viene marcada: suma un juego por cada
+   cajón, también en los muebles que sigan con el original. Si la desmarcás, el
+   precio no cambia al elegir otro modelo. Viene sin marcar cuando algún mueble
+   ya tiene ese juego en su propia lista de herrajes, para no cobrarlo dos
+   veces.
+5. En la cotización, cada mueble muestra **Modelo de…** con las opciones. El que
+   no elige usa el modelo de la obra y, si la obra tampoco eligió, el original.
+
+Cada modelo queda como un agregado propio: si necesita otras medidas de piezas,
+abrilo y editalo sin tocar el original. La elección vale para todos los cajones
+iguales de ese mueble. Si después creás otro mueble con el cajón original, volvé
+a **Ofrecer otros modelos** para sumarlo. Los sistemas de cajón por altura no
+usan esta ventana: eligen el juego solos según la medida.
+
+**Cómo saber que quedó bien:** al cambiar el modelo de un mueble, el 3D muestra
+las partes del otro juego y la cotización cobra ese juego sólo en ese mueble.
+
 **Lado de una parte de bisagra (piezas en puerta):** además de Izquierda,
 Derecha y Centro, el **Lado (Eje X)** ofrece **Lado de la bisagra
 (puerta)**. Esa opción pone la pieza fija (la base o copa) en el costado

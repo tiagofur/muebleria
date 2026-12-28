@@ -1836,6 +1836,7 @@ export * from "./recipeChangeDiff";
 
 // Hardware kit wizard plan (#1416)
 export * from "./hardwareKit";
+export * from "./agregadoKitModels";
 
 // Hardware design parts (#1417)
 export * from "./hardwareDesignParts";

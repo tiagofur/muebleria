@@ -1284,6 +1284,7 @@ export function AppContent({
   const toggleComponentActive = catalogActions.toggleComponentActive;
   const createAgregado = catalogActions.createAgregado;
   const updateAgregado = catalogActions.updateAgregado;
+  const offerAgregadoKitModels = catalogActions.offerAgregadoKitModels;
   const simulateAgregadoRecipe = catalogActions.simulateAgregadoRecipe;
   const applyAgregadoRecipe = catalogActions.applyAgregadoRecipe;
   const deleteAgregado = catalogActions.deleteAgregado;
@@ -2215,6 +2216,7 @@ export function AppContent({
     suppliers,
     toggleComponentActive,
     updateAgregado,
+    offerAgregadoKitModels,
     updateAmbientCategory,
     updateAmbientMaterial,
     updateCategory,
