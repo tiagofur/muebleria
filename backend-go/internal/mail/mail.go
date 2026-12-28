@@ -30,6 +30,12 @@ type Message struct {
 	Text        string
 	HTML        string
 	Attachments []Attachment `json:",omitempty"`
+	// RequestID is the request that asked for the email. It travels with the
+	// queued message so that its delivery can be traced back.
+	RequestID string `json:",omitempty"`
+	// ID is the outbox row. Every retry carries the same Message-ID, so a
+	// mailbox can recognize a repeated message.
+	ID string `json:"-"`
 }
 
 // Validate rejects header injection and empty parts before anything is
@@ -37,6 +43,9 @@ type Message struct {
 func (m Message) Validate() error {
 	if strings.ContainsAny(m.To, "\r\n") || strings.ContainsAny(m.Subject, "\r\n") {
 		return errors.New("mail: header injection")
+	}
+	if strings.ContainsAny(m.ID, "\r\n<>@ ") {
+		return errors.New("mail: invalid message id")
 	}
 	if !ValidAddress(m.To) {
 		return fmt.Errorf("mail: invalid recipient")

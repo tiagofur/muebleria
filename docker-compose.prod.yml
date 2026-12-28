@@ -1,10 +1,18 @@
 name: granete-prod
 
+# Docker keeps container logs forever unless told otherwise.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "10"
+
 services:
   postgres:
     image: postgres:16-alpine
     container_name: granete-postgres
     restart: unless-stopped
+    logging: *logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-granete_prod}
       # Required: compose refuses to start without it.
@@ -29,6 +37,7 @@ services:
       dockerfile: Dockerfile
     container_name: granete-backend
     restart: unless-stopped
+    logging: *logging
     environment:
       PORT: 8080
       DATABASE_URL: postgres://granete_app:${APP_DATABASE_PASSWORD}@postgres:5432/${POSTGRES_DB:-granete_prod}?sslmode=disable
@@ -55,6 +64,11 @@ services:
       SMTP_TLS: ${SMTP_TLS:-}
       APP_PUBLIC_URL: ${APP_PUBLIC_URL:-}
       GRANETE_EMAIL_TIMEZONE: ${GRANETE_EMAIL_TIMEZONE:-}
+      # #461 server alerts by email. Empty = only in the log.
+      ALERT_EMAILS: ${ALERT_EMAILS:-}
+      # #461 /metrics has no authentication: this port stays inside the
+      # compose network. Never publish it nor proxy it from Caddy.
+      METRICS_ADDR: ":9091"
       RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-0.5}
       RATE_LIMIT_BURST: ${RATE_LIMIT_BURST:-10}
       # SEC-8 (#1191, review #1195): Caddy fronts the backend on the internal
@@ -78,6 +92,8 @@ services:
       start_period: 5s
     networks:
       - internal_net
+      # The way out to the SMTP server: internal_net has none.
+      - egress_net
 
   web:
     build:
@@ -85,6 +101,7 @@ services:
       dockerfile: Dockerfile.web
     container_name: granete-web
     restart: unless-stopped
+    logging: *logging
     volumes:
       - web_dist:/srv
     networks:
@@ -94,6 +111,7 @@ services:
     image: caddy:2.8-alpine
     container_name: granete-caddy
     restart: unless-stopped
+    logging: *logging
     ports:
       - "80:80"
       - "443:443"
@@ -129,5 +147,7 @@ volumes:
 networks:
   internal_net:
     internal: true
+  egress_net:
+    driver: bridge
   public_net:
     driver: bridge

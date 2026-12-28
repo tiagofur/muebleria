@@ -3,9 +3,11 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/audit"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"log/slog"
 	"time"
 )
@@ -14,8 +16,27 @@ import (
 // sanitización de detalles y listado por org.
 func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev SecurityAuditEvent) error {
 	if transactionFromContext(ctx) == nil {
+		// On its own, not part of a change: a client that hangs up must not
+		// erase the evidence of what it tried.
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		ctx = detached
+	}
+	err := s.insertSecurityAuditEvent(ctx, ev)
+	if err != nil {
+		if !errors.Is(ctx.Err(), context.Canceled) { // else the request was abandoned, with its change
+			metrics.AuditFailures.Inc()
+		}
+		return err
+	}
+	metrics.AuditEvents.Inc(ev.EventType)
+	return nil
+}
+
+func (s *PostgresStore) insertSecurityAuditEvent(ctx context.Context, ev SecurityAuditEvent) error {
+	if transactionFromContext(ctx) == nil {
 		return s.WithinTenantTx(ctx, TenantActor{OrganizationID: ev.OrganizationID, UserID: ev.ActorUserID}, func(txCtx context.Context) error {
-			return s.InsertSecurityAuditEvent(txCtx, ev)
+			return s.insertSecurityAuditEvent(txCtx, ev)
 		})
 	}
 	details, undeclared, err := audit.Encode(ev.EventType, ev.Details)

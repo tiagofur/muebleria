@@ -434,8 +434,20 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - `internal/storage/permissions_test.go` (PostgreSQL) y
   `tests/pilotreadiness/backup_test.go` (`pg_dump`/`pg_restore` reales): tras
   restaurar, los permisos de `granete_app` vuelven a ser los de las migraciones.
-- **Pendiente de #461:** correlación hasta el outbox, métricas y
-  alertas, denegaciones de RLS observables y gates de seguridad en CI.
+
+### Métricas y alertas (#461)
+
+- `internal/metrics` y `internal/api/request_metrics_test.go`: formato, ruta
+  declarada en lugar de la dirección, y una línea de log sin datos del cliente.
+- `internal/storage/query_tracer_test.go` (PostgreSQL, rol real): un acceso
+  rechazado por permisos o por RLS se cuenta y su aviso no trae los valores.
+- `internal/alerts`: umbrales, ventana, silencio de una hora, recuperación y
+  reintento cuando el correo falla.
+- `internal/storage/email_outbox_test.go` (PostgreSQL): el log de envío lleva el
+  `request_id` que pidió el correo. Si el servidor acepta un correo y no se pudo
+  anotar, el reintento lleva el mismo `Message-ID`; después no se repite.
+- **Pendiente de #461:** alertas de soporte y de respaldo, métricas de producto
+  (invitaciones, relaciones, pasos de alta) y gates de seguridad en CI.
 
 ---
 

@@ -88,6 +88,12 @@ type Config struct {
 	// messages (GRANETE_EMAIL_OUTBOX_POLL_INTERVAL, Go duration, 1s–5m,
 	// default 10s).
 	EmailOutboxPollInterval time.Duration
+	// AlertEmails receive the server alerts (ALERT_EMAILS, comma separated,
+	// #461). Empty: alerts only reach the log.
+	AlertEmails []string
+	// MetricsAddr serves /metrics without authentication on its own listener
+	// (METRICS_ADDR, host:port, #461). Empty disables it.
+	MetricsAddr string
 	// MigrationTimeout bounds the whole startup migration run, including the
 	// wait for another instance's advisory lock (#1835).
 	MigrationTimeout time.Duration
@@ -229,6 +235,14 @@ func LoadConfig() (Config, error) {
 		}
 		outboxPoll = parsed
 	}
+	alertEmails, err := parseAlertEmails(os.Getenv("ALERT_EMAILS"), smtpConfig != nil || devEmailLog)
+	if err != nil {
+		return Config{}, err
+	}
+	metricsAddr, err := parseMetricsAddr(os.Getenv("METRICS_ADDR"), port)
+	if err != nil {
+		return Config{}, err
+	}
 	migrationTimeout := 5 * time.Minute
 	if raw := strings.TrimSpace(os.Getenv("GRANETE_MIGRATION_TIMEOUT")); raw != "" {
 		parsed, parseErr := time.ParseDuration(raw)
@@ -262,6 +276,8 @@ func LoadConfig() (Config, error) {
 		EmailLocation:                    emailLocation,
 		DevEmailLog:                      devEmailLog,
 		EmailOutboxPollInterval:          outboxPoll,
+		AlertEmails:                      alertEmails,
+		MetricsAddr:                      metricsAddr,
 		MigrationTimeout:                 migrationTimeout,
 		Production:                       graneteEnv == "production",
 	}, nil

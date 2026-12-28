@@ -395,6 +395,7 @@ func serveAuthenticatedRequest(
 		return
 	}
 
+	identifyRequest(r.Context(), actor)
 	ctx := context.WithValue(r.Context(), UserContextKey, claims)
 	ctx = storage.WithTenantActorCtx(ctx, actor)
 	next.ServeHTTP(w, r.WithContext(ctx))

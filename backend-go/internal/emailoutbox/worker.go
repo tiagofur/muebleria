@@ -1,8 +1,8 @@
 // Package emailoutbox delivers the durable email outbox (#1646).
 //
 // The worker leases due messages, sends them through a mail.Sender and
-// records the outcome. Logs carry the outbox id, kind, attempt and a masked
-// recipient — never the full address, the link, the token or the body.
+// records the outcome. Logs carry the outbox id, the request that queued it,
+// kind, attempt and a masked recipient — never the full address, the link, the token or the body.
 package emailoutbox
 
 import (
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/mail"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
@@ -99,6 +100,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 			// The lease returns the rest to the queue.
 			return res, ctx.Err()
 		}
+		log := w.Logger.With("outbox_id", msg.ID, "kind", msg.Kind, "request_id", msg.Message.RequestID)
 		// Outcomes are recorded even if shutdown cancels ctx mid-batch: an
 		// accepted message must not be re-sent after restart.
 		markCtx := context.WithoutCancel(ctx)
@@ -106,6 +108,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 		if msg.OpenErr != nil {
 			sendErr = &mail.InvalidMessageError{Err: msg.OpenErr}
 		} else {
+			msg.Message.ID = msg.ID
 			sendErr = w.Sender.Send(ctx, msg.Message)
 		}
 		if sendErr == nil {
@@ -113,14 +116,15 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 			if err != nil {
 				// Sent but not recorded: the lease will retry it. Logged so an
 				// operator can explain a possible duplicate.
-				w.Logger.Error("email sent but outbox not updated", "outbox_id", msg.ID, "kind", msg.Kind, "error", err)
+				log.Error("email sent but outbox not updated", "error", err)
 				continue
 			}
 			if !held {
-				w.Logger.Warn("email sent after its lease lapsed; another worker owns the row", "outbox_id", msg.ID, "kind", msg.Kind)
+				log.Warn("email sent after its lease lapsed; another worker owns the row")
 			}
 			res.Sent++
-			w.Logger.Info("email sent", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts)
+			metrics.Emails.Inc(msg.Kind, metrics.EmailSent)
+			log.Info("email sent", "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts)
 			continue
 		}
 		summary, permanent := mail.Classify(sendErr)
@@ -131,19 +135,21 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 		retryAt := w.Now().Add(w.backoff(msg.Attempts))
 		held, err := w.Queue.MarkEmailFailed(markCtx, msg.ID, msg.LeaseToken, summary, retryAt, final)
 		if err != nil {
-			w.Logger.Error("email outbox failure not recorded", "outbox_id", msg.ID, "kind", msg.Kind, "error", err)
+			log.Error("email outbox failure not recorded", "error", err)
 			continue
 		}
 		if !held {
-			w.Logger.Warn("email failure not recorded: lease lapsed; another worker owns the row", "outbox_id", msg.ID, "kind", msg.Kind)
+			log.Warn("email failure not recorded: lease lapsed; another worker owns the row")
 			continue
 		}
 		if final {
 			res.Failed++
-			w.Logger.Error("email delivery failed permanently", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "reason", summary)
+			metrics.Emails.Inc(msg.Kind, metrics.EmailFailed)
+			log.Error("email delivery failed permanently", "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "reason", summary)
 		} else {
 			res.Retrying++
-			w.Logger.Warn("email delivery failed; will retry", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "retry_at", retryAt.UTC().Format(time.RFC3339), "reason", summary)
+			metrics.Emails.Inc(msg.Kind, metrics.EmailRetrying)
+			log.Warn("email delivery failed; will retry", "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "retry_at", retryAt.UTC().Format(time.RFC3339), "reason", summary)
 		}
 	}
 	return res, nil

@@ -144,13 +144,14 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 }
 
 func parseAddress(from string) (string, error) {
-	if i := strings.LastIndex(from, "<"); i >= 0 && strings.HasSuffix(strings.TrimSpace(from), ">") {
-		return strings.TrimSuffix(strings.TrimSpace(from[i+1:]), ">"), nil
+	address := strings.TrimSpace(from)
+	if i := strings.LastIndex(address, "<"); i >= 0 && strings.HasSuffix(address, ">") {
+		address = strings.TrimSpace(address[i+1 : len(address)-1])
 	}
-	if strings.Contains(from, "@") {
-		return strings.TrimSpace(from), nil
+	if !ValidAddress(address) {
+		return "", errors.New("smtp: invalid from address")
 	}
-	return "", errors.New("smtp: invalid from address")
+	return address, nil
 }
 
 // buildMIME renders a multipart/alternative message (text + optional HTML),
@@ -174,6 +175,13 @@ func buildMIME(from string, msg Message) ([]byte, error) {
 	header("To", msg.To)
 	header("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	header("Date", time.Now().UTC().Format(time.RFC1123Z))
+	if msg.ID != "" {
+		sender, err := parseAddress(from)
+		if err != nil {
+			return nil, err
+		}
+		header("Message-ID", "<"+msg.ID+sender[strings.LastIndex(sender, "@"):]+">")
+	}
 	header("MIME-Version", "1.0")
 	header("Auto-Submitted", "auto-generated")
 	textPart := func(contentType, content string) error {

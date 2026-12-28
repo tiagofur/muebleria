@@ -93,9 +93,12 @@ rollback, pooled-connection reuse, shared projects, support scope, and attempted
 `row_security=off`. PostgreSQL permits a normal role to request `off`, but the
 subsequent protected query fails because the role cannot bypass forced RLS.
 
-Every SQLSTATE `42501` observed by the API increments `rls_denial_total` and emits
-a structured warning with only operation, SQLSTATE, request ID, and counter. It
-does not log tenant IDs, row values, tokens, or SQL parameters. Investigate a
+Every statement that PostgreSQL refuses with SQLSTATE `42501` increments
+`granete_db_authorization_denied_total` and emits a structured warning, even when
+the API answers 404. The warning has the statement text with its placeholders,
+SQLSTATE and request ID. It does not log row values, tokens, or SQL parameters.
+Rows that a read policy filters out are not an error in PostgreSQL and cannot be
+counted. Investigate a
 spike by request ID; keep cross-org client responses generic/404 according to the
 endpoint contract and never expose policy text.
 
