@@ -163,10 +163,12 @@ func main() {
 		close(workerDone)
 	}
 	// #461: readiness. Email is checked only when this server delivers it.
-	checks := append(health.StoreChecks(store), health.WritableDir(cfg.MediaDir))
+	// The disk goes last: if it stalls it uses up the time of the ones after it.
+	checks := health.StoreChecks(store)
 	if sender != nil {
 		checks = append(checks, health.EmailLag(store, 5*time.Minute+cfg.EmailOutboxPollInterval))
 	}
+	checks = append(checks, health.WritableDir(cfg.MediaDir))
 	serverAPI.Health = &health.Checker{Checks: checks}
 	handler := api.RegisterRoutes(serverAPI)
 	if os.Getenv("ORGANIZATION_TEST_ISOLATED") == "1" {

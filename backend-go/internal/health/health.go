@@ -122,7 +122,14 @@ func (c *Checker) run(ctx context.Context, check Check) error {
 			c.running = map[string]chan error{}
 		}
 		c.running[check.Name] = result
-		go func() { result <- check.Run(ctx) }()
+		go func() {
+			defer func() {
+				if cause := recover(); cause != nil {
+					result <- fmt.Errorf("check panicked: %v", cause)
+				}
+			}()
+			result <- check.Run(ctx)
+		}()
 	}
 	select {
 	case err := <-result:

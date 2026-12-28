@@ -101,6 +101,16 @@ func TestReportDoesNotWaitForAStuckComponent(t *testing.T) {
 	}
 }
 
+func TestReportSurvivesAPanic(t *testing.T) {
+	checker := &Checker{
+		Checks: []Check{{Name: "database", Critical: true, Run: func(context.Context) error { panic("boom") }}},
+		Logger: slog.New(slog.DiscardHandler),
+	}
+	if report := checker.Report(); report.Status != StatusUnavailable {
+		t.Fatalf("report = %+v", report)
+	}
+}
+
 func TestWritableDir(t *testing.T) {
 	dir := t.TempDir()
 	if err := WritableDir(filepath.Join(dir, "new")).Run(context.Background()); err != nil {
