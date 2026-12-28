@@ -159,6 +159,7 @@ type Store interface {
 	Ping(ctx context.Context) error
 	VerifySchemaVersion(ctx context.Context) error
 	VerifyRLSReadiness(ctx context.Context) error
+	VerifyRuntimePrivileges(ctx context.Context) error
 	EmailOutboxLag(ctx context.Context) (time.Duration, error)
 }
 
@@ -168,7 +169,12 @@ func StoreChecks(store Store) []Check {
 		{Name: "database", Critical: true, Run: store.Ping},
 		{Name: "migrations", Critical: true, Run: store.VerifySchemaVersion},
 		// The public name does not say which defence is down.
-		{Name: "access", Critical: true, Run: store.VerifyRLSReadiness},
+		{Name: "access", Critical: true, Run: func(ctx context.Context) error {
+			if err := store.VerifyRLSReadiness(ctx); err != nil {
+				return err
+			}
+			return store.VerifyRuntimePrivileges(ctx)
+		}},
 	}
 }
 

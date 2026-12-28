@@ -431,6 +431,9 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - `internal/storage/runtime_health_test.go` (PostgreSQL, rol real): correo
   atrasado, migración faltante, `FORCE RLS` apagado y base caída. En todos
   `live` sigue en 200 y la respuesta pública no dice la causa.
+- `internal/storage/permissions_test.go` (PostgreSQL) y
+  `tests/pilotreadiness/backup_test.go` (`pg_dump`/`pg_restore` reales): tras
+  restaurar, los permisos de `granete_app` vuelven a ser los de las migraciones.
 - **Pendiente de #461:** correlación hasta el outbox, métricas y
   alertas, denegaciones de RLS observables y gates de seguridad en CI.
 

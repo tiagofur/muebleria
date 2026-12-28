@@ -30,6 +30,10 @@ const migrationAdvisoryLockKey int64 = 0x6772616e657465 // "granete"
 // holds a session advisory lock, so a second instance waits (bounded by ctx)
 // and then finds every version already applied.
 func (s *PostgresStore) RunMigrations(ctx context.Context) error {
+	return s.runMigrations(ctx, log.Printf)
+}
+
+func (s *PostgresStore) runMigrations(ctx context.Context, logf func(string, ...any)) error {
 	migrations, err := db.EmbeddedMigrations()
 	if err != nil {
 		return fmt.Errorf("loading embedded migrations: %w", err)
@@ -79,7 +83,7 @@ func (s *PostgresStore) RunMigrations(ctx context.Context) error {
 		if err := s.applyOne(ctx, m); err != nil {
 			return err
 		}
-		log.Printf("✓ Applied migration %05d_%s", m.Version, m.Name)
+		logf("✓ Applied migration %05d_%s", m.Version, m.Name)
 	}
 	return nil
 }

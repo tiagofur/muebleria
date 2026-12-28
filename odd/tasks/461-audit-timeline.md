@@ -13,6 +13,10 @@
   `/api/health/ready` (`internal/health`). Base, migraciones y RLS responden
   503; correo y archivos sólo degradan, porque el resto del sistema sigue
   sirviendo. El correo mide el atraso de la cola, no los rechazos del proveedor.
+- **Permisos tras restaurar:** un backup no los guarda y los permisos por
+  defecto daban a `granete_app` acceso a tokens y auditoría.
+  `admin repair-permissions` los compara con los que dejan las migraciones;
+  `restore.sh` lo corre siempre y `ready` detecta los casos más graves.
 - **Falta:** métricas y alertas, denegaciones RLS observables,
   correlación hasta el outbox y gates de seguridad en CI. Hoy las
   decisiones sobre una liberación sólo las escribe la organización dueña de la

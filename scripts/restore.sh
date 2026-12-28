@@ -70,6 +70,11 @@ if [[ -z "$MEDIA_FILE" ]]; then
   fi
 fi
 
+# Docker takes a relative directory for the name of a volume.
+if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
+  MEDIA_FILE="$(realpath "$MEDIA_FILE")"
+fi
+
 # ---------- Helper: compose command ----------
 dc() {
   docker compose -f "$COMPOSE_FILE" "$@"
@@ -114,7 +119,25 @@ echo "⚠ WARNING: This will REPLACE the current database."
 echo "  Press Enter to continue, or Ctrl+C to abort."
 read -r
 
-# ---------- Read what the backend image needs, before changing anything ----------
+# ---------- Check what the restore needs, before changing anything ----------
+if ! gunzip -t "$DB_FILE" 2>/dev/null; then
+  echo "ERROR: $DB_FILE is damaged or incomplete. Nothing was changed." >&2
+  exit 1
+fi
+
+if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]] && ! tar tzf "$MEDIA_FILE" >/dev/null 2>&1; then
+  echo "ERROR: $MEDIA_FILE is damaged or incomplete. Nothing was changed." >&2
+  exit 1
+fi
+
+# A backup does not keep the database permissions: the backend image puts back
+# the ones its migrations define.
+if ! dc run --rm --no-deps -T --entrypoint /app/admin backend repair-permissions --help &>/dev/null; then
+  echo "ERROR: the backend image cannot repair the database permissions. Nothing was changed." >&2
+  echo "  Build it first: docker compose -f $COMPOSE_FILE build backend" >&2
+  exit 1
+fi
+
 APP_OWNER=""
 if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
   # The uid of appuser is whatever the image assigned.
@@ -129,7 +152,7 @@ fi
 # ---------- Backup current state first ----------
 SAFETY_TS="$(date '+%Y-%m-%d_%H%M%S')"
 SAFETY_DIR="/tmp/granete-pre-restore-${SAFETY_TS}"
-mkdir -p "$SAFETY_DIR"
+mkdir -m 700 "$SAFETY_DIR"
 
 echo "[1/5] Saving safety backup of current DB..."
 dc exec -T postgres \
@@ -144,13 +167,41 @@ echo "  ✓ Backend stopped"
 
 # ---------- Restore PostgreSQL ----------
 echo "[3/5] Restoring PostgreSQL from $DB_FILE..."
-gunzip -c "$DB_FILE" | dc exec -T postgres \
-  pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
-  --clean --if-exists --no-owner --no-privileges --no-acl 2>&1 || {
-    # pg_restore returns non-zero on warnings; check if DB is actually up
-    echo "  (pg_restore completed with warnings — this is normal)"
-  }
+# One transaction: it replaces the whole schema or changes nothing. COMMIT is
+# sent only if the backup was read to its end.
+restore_sql() {
+  cat <<'SQL'
+BEGIN;
+SET LOCAL client_min_messages = warning;
+SET LOCAL lock_timeout = '60s';
+DROP SCHEMA public CASCADE;
+CREATE SCHEMA public AUTHORIZATION pg_database_owner;
+GRANT USAGE ON SCHEMA public TO PUBLIC;
+COMMENT ON SCHEMA public IS 'standard public schema';
+SQL
+  gunzip -c "$DB_FILE" \
+    | dc exec -T postgres pg_restore -f - --no-owner --no-privileges \
+    && echo 'COMMIT;'
+}
+if ! restore_sql | dc exec -T postgres \
+  psql -X -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null; then
+  echo "ERROR: the restore failed. The database was not changed." >&2
+  echo "  Starting the backend again with the data it had..." >&2
+  dc start backend
+  exit 1
+fi
 echo "  ✓ PostgreSQL restored"
+
+echo "  Putting back the database permissions..."
+if ! dc run --rm --no-deps -T --entrypoint /app/admin backend repair-permissions --apply; then
+  echo "ERROR: the data was restored but its permissions were not. The backend stays stopped," >&2
+  echo "  because it could reach data it must not. Fix the cause above and run:" >&2
+  echo "    docker compose -f $COMPOSE_FILE run --rm --no-deps --entrypoint /app/admin backend repair-permissions --apply" >&2
+  echo "    docker compose -f $COMPOSE_FILE up -d --no-deps backend" >&2
+  echo "  Media files were not restored. Safety backup: $SAFETY_DIR/pre_restore.sql.gz" >&2
+  exit 1
+fi
+echo "  ✓ Permissions verified"
 
 # ---------- Restore media ----------
 if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
@@ -180,7 +231,9 @@ fi
 
 # ---------- Start backend ----------
 echo "[5/5] Starting backend..."
-dc start backend
+# Not start: it would bring back a container made from an older image than the
+# one that has just migrated the database.
+dc up -d --no-deps backend
 echo "  ✓ Backend started"
 
 # ---------- Post-restore verification ----------
@@ -269,7 +322,5 @@ echo "  2. Log in as admin and check catalog images"
 echo "  3. If dangling media URLs exist, run:"
 echo "     docker compose -f $COMPOSE_FILE exec backend /app/admin clean-media --apply"
 echo "  4. If something is wrong, restore from safety backup:"
-echo "     gunzip -c $SAFETY_DIR/pre_restore.sql.gz | \\"
-echo "       docker compose -f $COMPOSE_FILE exec -T postgres \\"
-echo "       pg_restore -U $POSTGRES_USER -d $POSTGRES_DB --clean --if-exists"
+echo "     scripts/restore.sh $SAFETY_DIR/pre_restore.sql.gz"
 echo "============================================="
