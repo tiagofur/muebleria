@@ -528,6 +528,148 @@ func TestAuthorizeRelationshipAction(t *testing.T) {
 	}
 }
 
+// The relationship decides which factory manufactures, also for direct SQL of
+// the application's role.
+func TestProjectManufacturerComesFromTheRelationship(t *testing.T) {
+	fx := newRelationshipFixture(t)
+	// The seller also administers the third workshop: that does not connect it.
+	fx.exec(t, `INSERT INTO memberships (organization_id, user_id, roles) VALUES ($1, $2, '{admin}')`, rlsOrgC, rlsUserB)
+	resolve := func(factoryID string) (got *domain.OrganizationRelationship, err error) {
+		fx.in(t, rlsOrgB, func(ctx context.Context) {
+			got, err = fx.service.ResolveManufacturer(ctx, fx.actor(rlsOrgB), factoryID)
+		})
+		return got, err
+	}
+	if _, err := resolve(""); !errors.Is(err, application.ErrFactoryNotAuthorized) {
+		t.Fatalf("without relationships: %v", err)
+	}
+	relationship := fx.activate(t)
+	for _, factoryID := range []string{"", rlsOrgA} {
+		if got, err := resolve(factoryID); err != nil || got.ID != relationship.ID {
+			t.Fatalf("factory %q: %+v %v", factoryID, got, err)
+		}
+	}
+	if _, err := resolve(rlsOrgC); !errors.Is(err, application.ErrFactoryNotAuthorized) {
+		t.Fatalf("a factory without a relationship: %v", err)
+	}
+
+	create := func(factoryID, relationshipID string) (string, error) {
+		project := &domain.Project{Name: "Obra", CustomerID: "30000000-0000-0000-0000-00000000000b", Currency: "MXN", MarginFactor: 1.3, Status: domain.StatusDraft,
+			OwnerUserID: rlsUserB, CreatedBy: rlsUserB, ManufacturingOrganizationID: factoryID, ManufacturingRelationshipID: relationshipID}
+		actor := fx.actor(rlsOrgB)
+		err := fx.store.WithinTenantTx(fx.ctx, storage.TenantActor{UserID: actor.UserID, OrganizationID: rlsOrgB, MembershipID: actor.MembershipID},
+			func(ctx context.Context) error { return fx.store.CreateProject(ctx, project) })
+		return project.ID, err
+	}
+	projectID, err := create(rlsOrgA, relationship.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func() string {
+		var out string
+		if err := fx.admin.QueryRow(fx.ctx, `SELECT row_to_json(p)::text FROM projects p WHERE id=$1 AND manufacturing_organization_id=$2 AND manufacturing_relationship_id=$3`,
+			projectID, rlsOrgA, relationship.ID).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	created := read()
+	for name, pair := range map[string][2]string{
+		"no relationship":         {rlsOrgA, ""},
+		"of another factory":      {rlsOrgC, relationship.ID},
+		"unknown relationship":    {rlsOrgA, rlsOrgC},
+		"without the third party": {rlsOrgC, ""},
+	} {
+		if _, err := create(pair[0], pair[1]); !errors.Is(err, storage.ErrProjectManufacturerDenied) {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if _, err := create(rlsOrgB, relationship.ID); err == nil {
+		t.Fatal("a relationship with itself was recorded")
+	}
+	// Its own work does not need one.
+	if _, err := create("", ""); err != nil {
+		t.Fatal(err)
+	}
+	// A suspension in progress and a new project never cross.
+	for round := range 5 {
+		start := make(chan struct{})
+		type outcome struct {
+			id  string
+			err error
+		}
+		done := make(chan outcome, 1)
+		go func() { <-start; id, err := create(rlsOrgA, relationship.ID); done <- outcome{id, err} }()
+		close(start)
+		suspended, err := fx.service.SuspendRelationship(fx.ctx, fx.command(rlsOrgA, relationship))
+		if err != nil {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if got := <-done; got.err != nil && !errors.Is(got.err, storage.ErrProjectManufacturerDenied) {
+			t.Fatalf("round %d: %v", round, got.err)
+		}
+		if _, err := create(rlsOrgA, relationship.ID); !errors.Is(err, storage.ErrProjectManufacturerDenied) {
+			t.Fatalf("round %d: created under a suspended relationship: %v", round, err)
+		}
+		if _, err := resolve(rlsOrgA); !errors.Is(err, application.ErrFactoryNotAuthorized) {
+			t.Fatalf("round %d: %v", round, err)
+		}
+		if relationship, err = fx.service.ReactivateRelationship(fx.ctx, fx.command(rlsOrgA, suspended)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	terminate := fx.command(rlsOrgB, relationship)
+	fx.in(t, rlsOrgB, func(ctx context.Context) {
+		current, err := fx.store.GetOrganizationRelationship(ctx, relationship.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		terminate.OpenWorkCount = current.OpenWorkCount
+	})
+	if _, err := fx.service.TerminateRelationship(fx.ctx, terminate); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := create(rlsOrgA, relationship.ID); !errors.Is(err, storage.ErrProjectManufacturerDenied) {
+		t.Fatalf("created under a terminated relationship: %v", err)
+	}
+	if after := read(); after != created {
+		t.Fatalf("ending the relationship changed the project:\n%s\n%s", created, after)
+	}
+}
+
+func TestProjectManufacturingRelationshipMigration(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	ctx := context.Background()
+	identityApplyThrough(t, pool, 216)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	const factory, store = "a0000000-0000-0000-0000-000000000001", "a0000000-0000-0000-0000-000000000002"
+	exec(`INSERT INTO organizations (id, name, slug, type, status) VALUES ($1, 'F', 'f', 'factory', 'provisioning'), ($2, 'S', 's', 'store', 'provisioning')`, factory, store)
+	exec(`INSERT INTO customers (id, name, organization_id) VALUES ($1, 'Cliente', $1)`, store)
+	exec(`INSERT INTO projects (id, name, customer_id, status, organization_id, sales_organization_id, manufacturing_organization_id) VALUES ($1, 'Obra', $1, 'draft', $1, $1, $2)`, store, factory)
+	up, down := "000217_project_manufacturing_relationship.up.sql", "000217_project_manufacturing_relationship.down.sql"
+	applyMigrationFile(t, pool, up)
+	var kept bool
+	if err := pool.QueryRow(ctx, `SELECT manufacturing_organization_id=$1 AND manufacturing_relationship_id IS NULL FROM projects`, factory).Scan(&kept); err != nil || !kept {
+		t.Fatalf("the shared project changed: %v %v", kept, err)
+	}
+	applyMigrationFile(t, pool, down)
+	applyMigrationFile(t, pool, up)
+	exec(`INSERT INTO organization_relationships (id, source_organization_id, target_organization_id, type, status, capabilities, origin) VALUES ($1, $1, $2, 'sales_channel', 'invited', '{manufacturing_order:create}', 'proposal')`, factory, store)
+	exec(`UPDATE projects SET manufacturing_relationship_id=$1`, factory)
+	raw, err := os.ReadFile("../../db/migration/" + down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(raw)); err == nil || !strings.Contains(err.Error(), "cannot roll back 000217") {
+		t.Fatalf("rolled back over facts: %v", err)
+	}
+}
+
 func TestOrganizationRelationshipMigrationKeepsOnlyValidParentLinks(t *testing.T) {
 	pool := multiOrgFreshMigrationDB(t)
 	ctx := context.Background()

@@ -7,9 +7,11 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
 // #327 hardening: project organization ownership is server-authoritative.
@@ -56,7 +58,7 @@ func TestProjectOrgOwnership_CreateRejectsForeignOrg(t *testing.T) {
 			"u1": {membershipFor("u1", orgSales, domain.OrganizationTypeStore, domain.RoleVendedor)},
 		},
 	}}
-	body := strings.NewReader(`{"name":"Cocina","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","manufacturing_organization_id":"` + orgOther + `"}`)
+	body := strings.NewReader(`{"name":"Cocina","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","sales_organization_id":"` + orgOther + `"}`)
 	req := withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgSales, string(domain.RoleVendedor))
 	req.Header.Set("Content-Type", "application/json")
 	rr := httptest.NewRecorder()
@@ -71,61 +73,121 @@ func TestProjectOrgOwnership_CreateRejectsForeignOrg(t *testing.T) {
 	}
 }
 
-func TestProjectOrgOwnership_CreateRejectsNonFactoryMfg(t *testing.T) {
-	const orgSales, orgStoreFriend = "org-sales", "org-store-friend"
-	srv := &Server{Store: &stubStore{
-		membershipsByUser: map[string][]domain.MembershipWithOrg{
-			"u1": {
-				membershipFor("u1", orgSales, domain.OrganizationTypeStore, domain.RoleVendedor),
-				membershipFor("u1", orgStoreFriend, domain.OrganizationTypeStore, domain.RoleVendedor),
-			},
-		},
-	}}
-	// Caller IS a member of orgStoreFriend, but it is a store, not a factory.
-	body := strings.NewReader(`{"name":"Cocina","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","manufacturing_organization_id":"` + orgStoreFriend + `"}`)
-	req := withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgSales, string(domain.RoleVendedor))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-
-	srv.HandleProjects(rr, req)
-
-	if rr.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403 (body=%s)", rr.Code, rr.Body.String())
-	}
-	if msg := errorBody(t, rr); !strings.Contains(msg, "fábrica") {
-		t.Errorf("error message = %q, want it to mention factory requirement", msg)
-	}
+// relationshipStubStore answers with the relationships of the workshop (#453).
+type relationshipStubStore struct {
+	*stubStore
+	relationships []domain.OrganizationRelationship
 }
 
-func TestProjectOrgOwnership_CreateAllowsOwnFactoryMembership(t *testing.T) {
-	const orgSales, orgFactory = "org-sales", "org-factory"
-	store := &stubStore{
-		membershipsByUser: map[string][]domain.MembershipWithOrg{
-			"u1": {
-				membershipFor("u1", orgSales, domain.OrganizationTypeStore, domain.RoleVendedor),
-				membershipFor("u1", orgFactory, domain.OrganizationTypeFactory, domain.RoleIngeniero),
-			},
-		},
-	}
-	srv := &Server{Store: store}
-	body := strings.NewReader(`{"name":"Cocina","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","sales_organization_id":"` + orgSales + `","manufacturing_organization_id":"` + orgFactory + `"}`)
-	req := withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgSales, string(domain.RoleVendedor))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
+func (s *relationshipStubStore) WithinTenantTx(ctx context.Context, _ storage.TenantActor, run func(context.Context) error) error {
+	return run(ctx)
+}
 
-	srv.HandleProjects(rr, req)
+func (s *relationshipStubStore) GetOrganizationRelationship(_ context.Context, id string) (*domain.OrganizationRelationship, error) {
+	for _, item := range s.relationships {
+		if item.ID == id {
+			return &item, nil
+		}
+	}
+	return nil, storage.ErrRelationshipNotFound
+}
 
-	if rr.Code != http.StatusCreated {
-		t.Fatalf("status = %d, want 201 (body=%s)", rr.Code, rr.Body.String())
+func (s *relationshipStubStore) ListOrganizationRelationships(_ context.Context, q storage.RelationshipQuery) (*storage.RelationshipPage, error) {
+	page := &storage.RelationshipPage{}
+	for _, item := range s.relationships {
+		if item.Status == q.Status && (q.CounterpartyID == "" || item.Has(q.CounterpartyID)) {
+			page.Items = append(page.Items, item)
+		}
 	}
-	if store.lastCreatedProject == nil {
-		t.Fatal("project was not persisted by the stub")
+	return page, nil
+}
+
+func (s *relationshipStubStore) TransitionOrganizationRelationship(context.Context, string, domain.RelationshipStatus, string, int64) (*domain.OrganizationRelationship, error) {
+	return nil, storage.ErrRelationshipNotFound
+}
+
+func (s *relationshipStubStore) GetOrganizationEntitlements(context.Context, string) (*domain.OrganizationEntitlements, error) {
+	return &domain.OrganizationEntitlements{}, nil
+}
+
+func (s *relationshipStubStore) LockSalesPartnerCount(context.Context) (int64, error) {
+	return 0, nil
+}
+
+func TestProjectOrgOwnership_RelationshipDecidesTheFactory(t *testing.T) {
+	const (
+		orgStore  = "10000000-0000-0000-0000-000000000001"
+		factoryA  = "10000000-0000-0000-0000-00000000000a"
+		factoryB  = "10000000-0000-0000-0000-00000000000b"
+		stranger  = "10000000-0000-0000-0000-00000000000c"
+		suspended = "10000000-0000-0000-0000-00000000000d"
+	)
+	link := func(factory string, status domain.RelationshipStatus, capabilities ...domain.RelationshipCapability) domain.OrganizationRelationship {
+		party := func(id string, kind domain.OrganizationType) domain.RelationshipOrganization {
+			return domain.RelationshipOrganization{ID: id, Name: "Org " + id, Type: kind, Operational: true}
+		}
+		return domain.OrganizationRelationship{
+			ID: "relationship-" + factory, Type: domain.RelationshipTypeSalesChannel, Status: status, Capabilities: capabilities,
+			Source: party(factory, domain.OrganizationTypeFactory), Target: party(orgStore, domain.OrganizationTypeStore),
+			ValidFrom: time.Now().Add(-time.Hour),
+		}
 	}
-	if got := store.lastCreatedProject.SalesOrganizationID; got != orgSales {
-		t.Errorf("sales org = %q, want %q", got, orgSales)
-	}
-	if got := store.lastCreatedProject.ManufacturingOrganizationID; got != orgFactory {
-		t.Errorf("mfg org = %q, want %q", got, orgFactory)
+	manufacture := domain.RelationshipManufacturingCreate
+	a, b := link(factoryA, domain.RelationshipStatusActive, manufacture), link(factoryB, domain.RelationshipStatusActive, manufacture)
+	for _, test := range []struct {
+		name          string
+		factory       string
+		kind          domain.OrganizationType
+		relationships []domain.OrganizationRelationship
+		status        int
+		code          string
+		want          string
+	}{
+		{name: "the only one by default", relationships: []domain.OrganizationRelationship{a}, status: 201, want: factoryA},
+		{name: "itself is not a factory", factory: orgStore, relationships: []domain.OrganizationRelationship{a}, status: 201, want: factoryA},
+		{name: "one of several", factory: factoryB, relationships: []domain.OrganizationRelationship{a, b}, status: 201, want: factoryB},
+		{name: "several and none chosen", relationships: []domain.OrganizationRelationship{a, b}, status: 422, code: "FACTORY_CHOICE_REQUIRED"},
+		{name: "no relationship", status: 403, code: "FACTORY_NOT_AUTHORIZED"},
+		{name: "a member of a factory without a relationship", factory: stranger, relationships: []domain.OrganizationRelationship{a}, status: 403, code: "FACTORY_NOT_AUTHORIZED"},
+		{name: "not an identifier", factory: "x", relationships: []domain.OrganizationRelationship{a}, status: 403, code: "FACTORY_NOT_AUTHORIZED"},
+		{name: "suspended", factory: suspended, relationships: []domain.OrganizationRelationship{link(suspended, domain.RelationshipStatusSuspended, manufacture)}, status: 403, code: "FACTORY_NOT_AUTHORIZED"},
+		{name: "manufacturing not agreed", relationships: []domain.OrganizationRelationship{link(factoryA, domain.RelationshipStatusActive, domain.RelationshipCatalogConsume)}, status: 403, code: "FACTORY_NOT_AUTHORIZED"},
+		{name: "a factory manufactures its own", kind: domain.OrganizationTypeFactory, relationships: []domain.OrganizationRelationship{a}, status: 201},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.kind == "" {
+				test.kind = domain.OrganizationTypeStore
+			}
+			own := membershipFor("u1", orgStore, test.kind, domain.RoleVendedor)
+			store := &relationshipStubStore{relationships: test.relationships, stubStore: &stubStore{
+				getOrgByID: &own.Organization,
+				membershipsByUser: map[string][]domain.MembershipWithOrg{
+					"u1": {own, membershipFor("u1", stranger, domain.OrganizationTypeFactory, domain.RoleAdmin)},
+				},
+			}}
+			body := strings.NewReader(`{"name":"Cocina","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","manufacturing_organization_id":"` + test.factory + `"}`)
+			req := withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgStore, string(domain.RoleVendedor))
+			req.Header.Set("Content-Type", "application/json")
+			rr := httptest.NewRecorder()
+			(&Server{Store: store}).HandleProjects(rr, req)
+			if rr.Code != test.status || !strings.Contains(rr.Body.String(), test.code) {
+				t.Fatalf("got %d %s, want %d %s", rr.Code, rr.Body.String(), test.status, test.code)
+			}
+			if test.status != http.StatusCreated {
+				if store.lastCreatedProject != nil {
+					t.Fatal("the refused project was persisted")
+				}
+				return
+			}
+			got := store.lastCreatedProject
+			relationship := ""
+			if test.want != "" {
+				relationship = "relationship-" + test.want
+			}
+			if got.ManufacturingOrganizationID != test.want || got.ManufacturingRelationshipID != relationship {
+				t.Fatalf("factory=%q relationship=%q", got.ManufacturingOrganizationID, got.ManufacturingRelationshipID)
+			}
+		})
 	}
 }
 
@@ -276,41 +338,6 @@ func TestManufacturingOnly_RouteGate(t *testing.T) {
 	wrapped(newSrv()).ServeHTTP(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("manufacturing org on manufacturing route: got %d, want 200", rr.Code)
-	}
-}
-
-// F178: a store cannot be its own manufacturer — the escape hatch that made
-// the sales/manufacturing split never apply is closed.
-func TestProjectOrgOwnership_StoreNeedsFactory(t *testing.T) {
-	const orgStore, orgFactory = "org-store", "org-factory"
-	store := &stubStore{
-		membershipsByUser: map[string][]domain.MembershipWithOrg{
-			"u1": {
-				membershipFor("u1", orgStore, domain.OrganizationTypeStore, domain.RoleAdmin),
-				membershipFor("u1", orgFactory, domain.OrganizationTypeFactory, domain.RoleIngeniero),
-			},
-		},
-	}
-	srv := &Server{Store: store}
-
-	// No mfg assigned → store would become its own manufacturer → 400.
-	body := strings.NewReader(`{"name":"Cocina tienda","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN"}`)
-	req := withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgStore, string(domain.RoleAdmin))
-	req.Header.Set("Content-Type", "application/json")
-	rr := httptest.NewRecorder()
-	srv.HandleProjects(rr, req)
-	if rr.Code != http.StatusBadRequest {
-		t.Fatalf("store without factory mfg: got %d, want 400 (body=%s)", rr.Code, rr.Body.String())
-	}
-
-	// Explicit factory mfg → allowed.
-	body = strings.NewReader(`{"name":"Cocina tienda","customer_id":"11111111-1111-1111-1111-111111111111","currency":"MXN","manufacturing_organization_id":"` + orgFactory + `"}`)
-	req = withOrgClaims(httptest.NewRequest(http.MethodPost, "/api/projects", body), "u1", orgStore, string(domain.RoleAdmin))
-	req.Header.Set("Content-Type", "application/json")
-	rr = httptest.NewRecorder()
-	srv.HandleProjects(rr, req)
-	if rr.Code != http.StatusCreated {
-		t.Fatalf("store with factory mfg: got %d, want 201 (body=%s)", rr.Code, rr.Body.String())
 	}
 }
 

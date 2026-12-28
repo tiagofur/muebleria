@@ -25,6 +25,11 @@ import {
   validateProjectDraft,
   type ProjectDraft,
 } from '../projectHelpers';
+import {
+  ProjectManufacturerField,
+  useManufacturerChoice,
+  type LoadManufacturers,
+} from './ProjectManufacturerField';
 
 export interface ProjectMetaModalProps {
   readonly open: boolean;
@@ -56,6 +61,8 @@ export interface ProjectMetaModalProps {
    * workflow; other roles see them read-only (the server answers 403).
    */
   readonly canUpdateTechnicalWorkflow?: boolean;
+  /** #453 — factories a store can choose; absent when it manufactures. */
+  readonly loadManufacturers?: LoadManufacturers;
 }
 
 export function ProjectMetaModal({
@@ -70,6 +77,7 @@ export function ProjectMetaModal({
   assignableOwners,
   showCosts,
   canUpdateTechnicalWorkflow = false,
+  loadManufacturers,
 }: ProjectMetaModalProps): ReactNode {
   const formId = useId();
   const [draft, setDraft] = useState<ProjectDraft>(initialDraft);
@@ -91,6 +99,13 @@ export function ProjectMetaModal({
     prevOpen.current = open;
   }, [open, initialDraft]);
 
+  // The factory of an existing project never changes.
+  const manufacturer = useManufacturerChoice(
+    open && !editingId,
+    initialDraft.manufacturingOrganizationId ?? '',
+    loadManufacturers,
+  );
+
   const pickerCustomers = customersForProjectPicker(
     customers,
     draft.customerId,
@@ -99,18 +114,21 @@ export function ProjectMetaModal({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
+    const base: ProjectDraft = manufacturer.options
+      ? { ...draft, manufacturingOrganizationId: manufacturer.value }
+      : draft;
     const payload: ProjectDraft = newCustomerMode
       ? {
-          ...draft,
+          ...base,
           customerId: '',
           customerName: (draft.customerName ?? '').trim(),
         }
       : {
-          ...draft,
+          ...base,
           customerId: draft.customerId.trim(),
           customerName: '',
         };
-    const err = validateProjectDraft(payload);
+    const err = validateProjectDraft(payload) ?? manufacturer.problem;
     if (err) {
       setError(err);
       return;
@@ -231,6 +249,7 @@ export function ProjectMetaModal({
               <label htmlFor="prj-new-client">Nuevo cliente</label>
             </div>
           </div>
+          <ProjectManufacturerField id="prj-manufacturer" choice={manufacturer} />
           <div className="catalog-form__field">
             <label htmlFor="prj-currency">Moneda</label>
             <input

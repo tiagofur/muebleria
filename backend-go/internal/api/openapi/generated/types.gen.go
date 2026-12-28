@@ -583,6 +583,7 @@ const (
 	ApiErrorCodeRelationshipOpenWork             ApiErrorCode = "RELATIONSHIP_OPEN_WORK"
 	ApiErrorCodeSalesNetworkNotAllowed           ApiErrorCode = "SALES_NETWORK_NOT_ALLOWED"
 	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
+	ApiErrorCodeFactoryChoiceRequired            ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
 	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
 	ApiErrorCodeIdempotencyConflict              ApiErrorCode = "IDEMPOTENCY_CONFLICT"
 	ApiErrorCodeInvitationNotFound               ApiErrorCode = "INVITATION_NOT_FOUND"
@@ -1203,6 +1204,11 @@ const (
 	OrganizationRelationshipActionReactivate OrganizationRelationshipAction = "reactivate"
 	OrganizationRelationshipActionTerminate  OrganizationRelationshipAction = "terminate"
 )
+
+type Manufacturer struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
 
 type OrganizationRelationshipParty struct {
 	ID   string           `json:"id"`

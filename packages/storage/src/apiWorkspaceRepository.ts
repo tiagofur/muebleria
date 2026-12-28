@@ -80,6 +80,16 @@ import type { ApiError, PickingDispatchRequest, ProjectLifecycleEvent, RecordPro
 import { parseGenerated } from './openapi/generated/types';
 import { CatalogEntityDeletedError, CatalogEntityVersionUnknownError, GraneteApiError, HardwareVersionUnknownError, ModuleVersionUnknownError, GraneteNetworkError, ProjectRevisionConflictError } from './apiErrors';
 
+/** The typed refusal of a project's factory (#453), whose message is for the person. */
+function factoryRefusal(status: number, text: string): GraneteApiError | null {
+  try {
+    const body = JSON.parse(text) as ApiError;
+    return typeof body.code === 'string' && body.code.startsWith('FACTORY_') ? new GraneteApiError(status, body) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * #1422 slice 2 — one workshop kit template row (org-scoped, If-Match
  * guarded). Shape-compatible with the domain HardwareKitTemplate (embedded
@@ -1640,7 +1650,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     const text = await res.text().catch(() => '');
     if (isConflict(res.status, text)) return;
     console.error(`API create failed /projects: ${res.status} ${text}`);
-    throw new Error(`Failed to create project: ${res.status} ${text}`);
+    throw factoryRefusal(res.status, text) ?? new Error(`Failed to create project: ${res.status} ${text}`);
   }
 
   /**
@@ -1713,7 +1723,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       };
     }
     console.error(`API create failed /projects: ${res.status} ${text}`);
-    throw new Error(`Failed to create project: ${res.status} ${text}`);
+    throw factoryRefusal(res.status, text) ?? new Error(`Failed to create project: ${res.status} ${text}`);
   }
 
   /**

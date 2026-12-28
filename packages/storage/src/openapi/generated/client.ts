@@ -119,6 +119,7 @@ import type {
   MFAStepUpResponse,
   MachineOutputSelectionRecord,
   MachineOutputSelectionsReadModel,
+  Manufacturer,
   ManufacturingPreflightResult,
   MaterializeQuoteLineFurniture,
   MeResponse,
@@ -287,6 +288,7 @@ export abstract class GeneratedGraneteApiClient {
   exportPlatformAudit(token: string, signal?: AbortSignal): Promise<AuditExport> { return this.request("GET", "/platform/audit/export", { schema: "AuditExport", token, signal }); }
   listOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditTimeline> { return this.request("GET", "/org/audit", { schema: "AuditTimeline", token, signal }); }
   exportOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditExport> { return this.request("GET", "/org/audit/export", { schema: "AuditExport", token, signal }); }
+  listManufacturers(token: string, signal?: AbortSignal): Promise<ReadonlyArray<Manufacturer>> { return this.request("GET", "/manufacturers", { arrayOf: "Manufacturer", token, signal }); }
   listOrganizationRelationships(token: string, signal?: AbortSignal): Promise<OrganizationRelationshipPage> { return this.request("GET", "/organization-relationships", { schema: "OrganizationRelationshipPage", token, signal }); }
   proposeOrganizationRelationship(token: string, body: ProposeOrganizationRelationshipRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("POST", "/organization-relationships", { schema: "OrganizationRelationship", token, bodySchema: "ProposeOrganizationRelationshipRequest", body, idempotencyKey: key, signal }); }
   getOrganizationRelationship(token: string, relationshipId: string, signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("GET", `/organization-relationships/${encodeURIComponent(relationshipId)}`, { schema: "OrganizationRelationship", token, signal }); }

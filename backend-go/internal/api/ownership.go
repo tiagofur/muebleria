@@ -1,10 +1,14 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
+	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
+	"github.com/tiagofur/muebles-backend/internal/application"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
 func claimsFromRequest(r *http.Request) *auth.Claims {
@@ -80,50 +84,71 @@ func filterProjectsByOwner(list []domain.Project, actorID string, roles []domain
 	return out
 }
 
-// authorizeProjectOrgOwnership enforces #327 on create: ownership fields may
-// only point at organizations the caller actively belongs to, and the
-// manufacturing organization must be a factory. Empty values keep the caller's
-// organization default resolved by the storage layer; assigning the caller's
-// own org is always allowed (pilot semantics: one factory acting as both).
+// authorizeProjectOrgOwnership decides on create which organizations take part.
+// The selling one may only be another when the caller belongs to it (#327). The
+// manufacturing one, when it is not the caller's, comes from an active
+// relationship and never from belonging to the factory's team (#453): the
+// caller names a factory or, with only one available, gets it by default.
 func (s *Server) authorizeProjectOrgOwnership(w http.ResponseWriter, r *http.Request, p *domain.Project) bool {
 	claims := claimsFromRequest(r)
 	if claims == nil || claims.OrgID == "" {
 		return true
 	}
-	checks := []struct {
-		orgID   string
-		needMfg bool
-	}{
-		{p.SalesOrganizationID, false},
-		{p.ManufacturingOrganizationID, true},
-	}
-	for _, c := range checks {
-		if c.orgID == "" || c.orgID == claims.OrgID {
-			continue
-		}
-		m, err := s.Store.GetActiveMembership(r.Context(), claims.UserID, c.orgID)
+	if p.SalesOrganizationID != "" && p.SalesOrganizationID != claims.OrgID {
+		m, err := s.Store.GetActiveMembership(r.Context(), claims.UserID, p.SalesOrganizationID)
 		if err != nil || m == nil || m.Status != domain.MembershipStatusActive || m.Organization.Status != domain.OrganizationStatusActive {
 			respondWithError(w, http.StatusForbidden, "no podés asignar una organización a la que no pertenecés")
 			return false
 		}
-		if c.needMfg && m.Organization.Type != domain.OrganizationTypeFactory {
-			respondWithError(w, http.StatusForbidden, "la organización de fabricación debe ser una fábrica")
-			return false
-		}
 	}
-	// #327 (F178): a store/dealer cannot be its own manufacturer — leaving
-	// manufacturing empty would default it to the caller's org and the
-	// sales/manufacturing split would never apply. Pilot factories acting as
-	// their own sales org stay allowed.
-	if own, err := s.Store.GetActiveMembership(r.Context(), claims.UserID, claims.OrgID); err == nil && own != nil &&
-		(own.Organization.Type == domain.OrganizationTypeStore || own.Organization.Type == domain.OrganizationTypeDealer) {
-		if p.ManufacturingOrganizationID == "" || p.ManufacturingOrganizationID == claims.OrgID {
-			respondWithError(w, http.StatusBadRequest,
-				"una tienda necesita asignar la fábrica que fabricará el proyecto (manufacturing_organization_id)")
-			return false
-		}
+	organization, err := s.Store.GetOrganizationByID(r.Context(), claims.OrgID)
+	if err != nil || organization == nil {
+		respondWithInternalError(w, err, "project organization")
+		return false
 	}
+	factoryID := p.ManufacturingOrganizationID
+	if factoryID == claims.OrgID {
+		factoryID = ""
+	}
+	if factoryID == "" && organization.Type == domain.OrganizationTypeFactory {
+		return true
+	}
+	if factoryID != "" && !isValidUUID(factoryID) {
+		respondWithFactoryError(w, application.ErrFactoryNotAuthorized)
+		return false
+	}
+	store, ok := s.Store.(application.RelationshipStore)
+	if !ok {
+		respondWithError(w, http.StatusServiceUnavailable, "organization relationships are unavailable")
+		return false
+	}
+	relationship, err := application.NewRelationshipService(store).ResolveManufacturer(r.Context(), relationshipActor(r, claims), factoryID)
+	if err != nil {
+		respondWithFactoryError(w, err)
+		return false
+	}
+	p.ManufacturingOrganizationID, p.ManufacturingRelationshipID = relationship.Manufacturer(), relationship.ID
 	return true
+}
+
+func respondWithFactoryError(w http.ResponseWriter, err error) {
+	var choice *application.FactoryChoiceError
+	switch {
+	case errors.As(err, &choice):
+		factories := make([]map[string]string, 0, len(choice.Factories))
+		for _, factory := range choice.Factories {
+			factories = append(factories, map[string]string{"id": factory.ID, "name": factory.Name})
+		}
+		respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeFactoryChoiceRequired,
+			"Elegí qué fábrica va a fabricar la obra", map[string]any{"factories": factories})
+	case errors.Is(err, application.ErrFactoryNotAuthorized), errors.Is(err, application.ErrRelationshipNotActive),
+		errors.Is(err, application.ErrRelationshipCapabilityDenied), errors.Is(err, application.ErrRelationshipActorDenied),
+		errors.Is(err, storage.ErrRelationshipNotFound), errors.Is(err, storage.ErrProjectManufacturerDenied):
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeFactoryNotAuthorized,
+			"Tu taller no tiene un vínculo activo con una fábrica que pueda fabricar esta obra", nil)
+	default:
+		respondWithInternalError(w, err, "project manufacturer")
+	}
 }
 
 // orgSeesManufacturing reports whether the caller's organization scope may see

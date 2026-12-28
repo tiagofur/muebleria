@@ -82,12 +82,15 @@ func IsValidAuthoringSurface(surface string) bool {
 }
 
 type Project struct {
-	ID                          string           `json:"id"`
-	Name                        string           `json:"name"`
-	CustomerID                  string           `json:"customer_id"`
-	OrganizationID              string           `json:"organization_id,omitempty"`
-	SalesOrganizationID         string           `json:"sales_organization_id,omitempty"`
-	ManufacturingOrganizationID string           `json:"manufacturing_organization_id,omitempty"`
+	ID                          string `json:"id"`
+	Name                        string `json:"name"`
+	CustomerID                  string `json:"customer_id"`
+	OrganizationID              string `json:"organization_id,omitempty"`
+	SalesOrganizationID         string `json:"sales_organization_id,omitempty"`
+	ManufacturingOrganizationID string `json:"manufacturing_organization_id,omitempty"`
+	// ManufacturingRelationshipID is the relationship that authorized another
+	// workshop to manufacture it (#453). Only the server sets it.
+	ManufacturingRelationshipID string           `json:"-"`
 	CreatedBy                   string           `json:"created_by,omitempty"`
 	AuthoringSurface            AuthoringSurface `json:"authoring_surface,omitempty"`
 	// DevModeMarkedAt (#1599): first moment the project was created or synced

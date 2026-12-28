@@ -182,7 +182,11 @@ se mantiene abierto para corregirlo sin perder tus cambios.
 ## 6. Cotizar
 
 1. **Cotizaciones → Nueva cotización.** Nombre, cliente (o crearlo al vuelo),
-   margen y MO propios si cambian.
+   margen y MO propios si cambian. Si trabajás en una tienda, acá ves qué
+   **Fábrica** va a fabricar la obra: con una sola vinculada ya viene puesta y
+   con varias la elegís vos. No hace falta ser parte del equipo de la fábrica.
+   Si el vínculo se suspende o termina, las obras ya creadas siguen igual y no
+   se pueden crear nuevas para esa fábrica.
 2. **Agregar mueble:** buscá en el catálogo (con filtro por categoría),
    elegí el preset de medida y las opciones obligatorias. El mueble entra a
    la lista con su precio estimado.

@@ -138,6 +138,10 @@ func respondWithProjectCreateError(w http.ResponseWriter, err error) {
 		respondWithError(w, http.StatusNotFound, "El cliente indicado no existe")
 		return
 	}
+	if errors.Is(err, storage.ErrProjectManufacturerDenied) {
+		respondWithFactoryError(w, err)
+		return
+	}
 	respondWithInternalError(w, err, "handler")
 }
 

@@ -30,6 +30,7 @@ func registerRelationshipRoutes(server *Server, mux *http.ServeMux, authMW func(
 	}
 	mux.Handle("GET /api/organization-relationships", authMW(http.HandlerFunc(server.HandleListOrganizationRelationships)))
 	mux.Handle("GET /api/organization-relationships/{relationshipId}", authMW(http.HandlerFunc(server.HandleGetOrganizationRelationship)))
+	mux.Handle("GET /api/manufacturers", authMW(http.HandlerFunc(server.HandleListManufacturers)))
 	mux.Handle("POST /api/organization-relationships", command("relationships.propose", server.HandleProposeOrganizationRelationship))
 	mux.Handle("POST /api/organization-relationships/{relationshipCommand}", relationshipCommandRouter(map[string]http.Handler{
 		"accept":     command("relationships.accept", server.HandleAcceptOrganizationRelationship),
@@ -83,6 +84,32 @@ func toRelationshipDTO(value domain.OrganizationRelationship, organizationID str
 func respondWithRelationship(w http.ResponseWriter, status int, value domain.OrganizationRelationship, organizationID string) {
 	w.Header().Set("ETag", FormatVersionETag(value.Version))
 	respondWithJSON(w, status, toRelationshipDTO(value, organizationID))
+}
+
+// HandleListManufacturers answers which factories can manufacture for the
+// workshop. Whoever creates projects needs it, without managing the network.
+func (s *Server) HandleListManufacturers(w http.ResponseWriter, r *http.Request) {
+	claims := claimsFromRequest(r)
+	if claims == nil || claims.OrgID == "" || !domain.AnyRole(actorRoles(claims), domain.RoleCanMutateProjects) {
+		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeForbidden, "no tenés permiso para crear cotizaciones", nil)
+		return
+	}
+	store, ok := s.Store.(application.RelationshipStore)
+	if !ok {
+		respondWithError(w, http.StatusServiceUnavailable, "organization relationships are unavailable")
+		return
+	}
+	relationships, err := application.NewRelationshipService(store).ManufacturerRelationships(r.Context(), claims.OrgID, "")
+	if err != nil {
+		respondWithInternalError(w, err, "list manufacturers")
+		return
+	}
+	out := make([]openapi.Manufacturer, 0, len(relationships))
+	for _, relationship := range relationships {
+		factory := relationship.Counterparty(claims.OrgID)
+		out = append(out, openapi.Manufacturer{ID: factory.ID, Name: factory.Name})
+	}
+	respondWithJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) HandleListOrganizationRelationships(w http.ResponseWriter, r *http.Request) {

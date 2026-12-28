@@ -222,7 +222,7 @@ import type {
 } from '@granete/domain';
 import type { AmbientMaterialDraft, CuttingOutputTargetView, MachineOutputConfigProps } from '@granete/ui';
 import type { OwnerPortfolioRow } from '@granete/ui';
-import type { WorkspaceRepository } from '@granete/storage';
+import type { Manufacturer, WorkspaceRepository } from '@granete/storage';
 import type { AuthUser, MembershipChoice, OrgSummary } from './session';
 import type { AssignableOwner } from './stores/workspaceStore';
 import type { StockCatalogView } from './derivations/stockCatalog';
@@ -259,6 +259,8 @@ export interface ShellViewCtx {
   readonly sessionScope: SessionScope | null;
   /** Active organization type (factory/store/dealer) — org-type role gates. */
   readonly orgType: string | null | undefined;
+  /** #453 — factories a store can choose; absent when it manufactures. */
+  readonly loadManufacturers?: () => Promise<readonly Manufacturer[]>;
   readonly authUser: AuthUser | null;
   readonly backendBreakdown: QuoteBreakdown | null;
   readonly boardOverrides: Readonly<Record<string, unknown>>;
@@ -648,6 +650,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     sessionScope,
     authUser,
     orgType,
+    loadManufacturers,
     boardOverrides,
     canAssignOwner,
     canDeleteProjects,
@@ -2508,6 +2511,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           customers={customers}
           canAssignOwner={canAssignOwner}
           assignableOwners={assignableOwners}
+          loadManufacturers={loadManufacturers}
           ownerLabels={ownerLabels}
           quoteAuthority={quoteAuthorityView}
           onCreate={createProject}

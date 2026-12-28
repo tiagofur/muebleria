@@ -22,6 +22,11 @@ import {
   emptyProjectDraft,
   type ProjectDraft,
 } from '../projectHelpers';
+import {
+  ProjectManufacturerField,
+  useManufacturerChoice,
+  type LoadManufacturers,
+} from './ProjectManufacturerField';
 
 export interface ProjectTemplatePickerConfirmPayload {
   readonly templateId: string;
@@ -38,6 +43,8 @@ export interface ProjectTemplatePickerModalProps {
   /** Receives the validated templateId + ProjectDraft. Parent routes to
    * onCreateFromTemplate and closes the modal. */
   readonly onConfirm: (payload: ProjectTemplatePickerConfirmPayload) => void;
+  /** #453 — factories a store can choose; absent when it manufactures. */
+  readonly loadManufacturers?: LoadManufacturers;
 }
 
 export function ProjectTemplatePickerModal({
@@ -47,12 +54,14 @@ export function ProjectTemplatePickerModal({
   workshopSettings,
   onClose,
   onConfirm,
+  loadManufacturers,
 }: ProjectTemplatePickerModalProps): ReactNode {
   const [fromTemplateDraft, setFromTemplateDraft] =
     useState<ProjectTemplate | null>(null);
   const [fromTemplateName, setFromTemplateName] = useState('');
   const [fromTemplateCustomer, setFromTemplateCustomer] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const manufacturer = useManufacturerChoice(open, '', loadManufacturers);
 
   // Reset internal state only on the closed → open transition so an in-flight
   // session is never clobbered by a parent re-render.
@@ -86,6 +95,10 @@ export function ProjectTemplatePickerModal({
       setError('Elegí un cliente.');
       return;
     }
+    if (manufacturer.problem) {
+      setError(manufacturer.problem);
+      return;
+    }
     // Reuse ProjectDraft shape so the shell handles currency/margin/labor via
     // the same path as createProject. Name + customerId are the template picks.
     const draft: ProjectDraft = {
@@ -97,6 +110,9 @@ export function ProjectTemplatePickerModal({
       laborFixedCost: String(fromTemplateDraft.laborFixedCost),
       notes: fromTemplateDraft.notes ?? '',
       status: 'draft',
+      ...(manufacturer.value
+        ? { manufacturingOrganizationId: manufacturer.value }
+        : {}),
     };
     setError(null);
     onConfirm({ templateId: fromTemplateDraft.id, draft });
@@ -192,6 +208,7 @@ export function ProjectTemplatePickerModal({
               ))}
             </select>
           </div>
+          <ProjectManufacturerField id="from-template-manufacturer" choice={manufacturer} />
           {error ? (
             <p className="project-editor__error" role="alert">
               {error}

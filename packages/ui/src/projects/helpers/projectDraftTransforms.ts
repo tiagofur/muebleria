@@ -48,6 +48,8 @@ export type ProjectDraft = {
   installationScheduledDate?: string;
   /** #1375: Authoring surface per project ('sketchup' | 'proyectar'). */
   authoringSurface?: ProjectAuthoringSurface;
+  /** #453: factory of a store's project; empty lets the server resolve it. */
+  manufacturingOrganizationId?: string;
 };
 
 export type AddItemDraft = {
@@ -179,6 +181,7 @@ export function projectToDraft(
     surveyCompletedAt: project.surveyCompletedAt ?? '',
     installationScheduledDate: project.installationScheduledDate ?? '',
     authoringSurface: project.authoringSurface ?? 'sketchup',
+    manufacturingOrganizationId: project.manufacturingOrganizationId ?? '',
   };
 }
 
