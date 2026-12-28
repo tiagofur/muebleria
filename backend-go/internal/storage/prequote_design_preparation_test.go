@@ -216,7 +216,7 @@ func prequoteHTTPToken(t *testing.T, fx *rlsFixture, orgID, userID, secret strin
 		Scan(&membershipID, &membershipVersion, &organizationVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(userID, "prequote@example.test", auth.TokenContext{
+	token, err := registeredWebToken(fx.store, userID, "prequote@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: orgID, MembershipID: membershipID,
 		MembershipCredentialVersion: membershipVersion, OrganizationCredentialVersion: organizationVersion,
 	}, secret)

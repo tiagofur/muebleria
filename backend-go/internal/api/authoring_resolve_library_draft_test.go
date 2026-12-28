@@ -82,9 +82,9 @@ func TestAuthoringResolveLibraryDraftIsEngineeringOnly(t *testing.T) {
 				Roles: roleNames, OrgID: "org-1", MembershipID: "u1:org-1",
 				MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 			}
-			generate := auth.GenerateLegacyWebToken
+			generate := mintWebToken
 			if tc.extension {
-				generate = auth.GenerateLegacyExtensionToken
+				generate = mintExtensionToken
 			}
 			token, err := generate("u1", "u@example.com", tokenContext, furnitureTestSecret)
 			if err != nil {

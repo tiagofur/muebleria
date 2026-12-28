@@ -39,7 +39,7 @@ func engineeringGateRedHarness(t *testing.T, fx *releaseFixture, secret string) 
  WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgA, rlsUserA).Scan(&membership, &memberVersion, &orgVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(rlsUserA, "rls-a@example.test", auth.TokenContext{
+	token, err := registeredWebToken(fx.store, rlsUserA, "rls-a@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgA, MembershipID: membership,
 		MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion,
 	}, secret)

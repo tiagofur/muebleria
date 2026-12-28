@@ -20,7 +20,7 @@ import (
 // #460 / SEC-7 step-up boundary and MFA handler contract: the sensitive
 // commands answer a typed 403 (never 401, so no client mistakes it for access
 // expiry) distinguishing MFA_REQUIRED / STEP_UP_REQUIRED / STEP_UP_EXPIRED,
-// a valid grant passes through, and a legacy ver4 bearer (no sid) can never
+// a valid grant passes through, and claims without a sid can never
 // be elevated. Route-level proofs with real PostgreSQL live in
 // tests/pilotreadiness.
 
@@ -129,10 +129,10 @@ func TestRequireStepUp_ValidGrantExecutesCommand(t *testing.T) {
 	}
 }
 
-func TestRequireStepUp_LegacyVer4TokenCannotElevate(t *testing.T) {
+func TestRequireStepUp_ClaimsWithoutSessionCannotElevate(t *testing.T) {
 	store := &stubStore{mfaEnabledFactors: 1, mfaStepUpFreshness: storage.MFAStepUpFreshness{Valid: true}}
 	srv := stepUpTestServer(store)
-	// No sid: the ver4 transitional shape. Step-up authority binds to the
+	// No sid: step-up authority binds to the
 	// registry session, so a valid-looking freshness answer is irrelevant —
 	// the boundary rejects before consulting it.
 	rec := stepUpRequest(t, srv, store, `{"code":"K7M2QP"}`, "")
@@ -165,7 +165,7 @@ func TestHandleMFAStepUp_Contract(t *testing.T) {
 		}
 	})
 
-	t.Run("ver4 without sid is refused", func(t *testing.T) {
+	t.Run("claims without sid are refused", func(t *testing.T) {
 		store := &stubStore{}
 		srv := stepUpTestServer(store)
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/mfa/step-up", strings.NewReader(`{"scope":"security_admin","method":"totp","code":"123456"}`))
@@ -396,7 +396,7 @@ func TestMFAEnrollment_SecondFactorRequiresSecurityAdminStepUp(t *testing.T) {
 		}
 	})
 
-	t.Run("ver4 session cannot enroll a second factor", func(t *testing.T) {
+	t.Run("claims without sid cannot enroll a second factor", func(t *testing.T) {
 		store := &stubStore{mfaEnabledFactors: 1, mfaStepUpFreshness: storage.MFAStepUpFreshness{Valid: true}}
 		srv := stepUpTestServer(store)
 		req := httptest.NewRequest(http.MethodPost, "/api/auth/mfa/totp:begin", strings.NewReader(`{}`))

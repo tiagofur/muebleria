@@ -87,7 +87,7 @@ func (s *Server) performRefreshRotation(r *http.Request, presentedRaw string, ex
 			return err
 		}
 		response = LoginResponse{
-			Token: accessToken, SessionID: &rotation.Session.ID, User: toOpenAPIUser(u),
+			Token: accessToken, SessionID: rotation.Session.ID, User: toOpenAPIUser(u),
 			License: license, Roles: roles, Organization: organization,
 			Memberships: []MembershipDTO{}, SelectionRequired: rotation.Session.ActiveOrganizationID == nil && !u.PlatformAdmin,
 			Transport: transport,

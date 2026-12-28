@@ -58,7 +58,7 @@ func TestSketchupProfileReturnsOnlyCurrentSessionIdentity(t *testing.T) {
 		Roles: []string{"vendedor"}, OrgID: "org-1", MembershipID: "u1:org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}
-	extensionToken, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
+	extensionToken, err := mintExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSketchupProfileReturnsOnlyCurrentSessionIdentity(t *testing.T) {
 		t.Fatalf("private profile cache control = %q, want no-store", cache)
 	}
 
-	webToken, err := auth.GenerateLegacyWebToken("u1", "u@example.com", tc, server.JWTSecret)
+	webToken, err := mintWebToken("u1", "u@example.com", tc, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,14 +116,14 @@ func TestSketchupProfileReturnsOnlyCurrentSessionIdentity(t *testing.T) {
 	}
 	wrongScope := tc
 	wrongScope.MembershipID = "u1:org-2"
-	wrongOrgToken, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", wrongScope, server.JWTSecret)
+	wrongOrgToken, err := mintExtensionToken("u1", "u@example.com", wrongScope, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rec := serve("/api/auth/sketchup/profile", wrongOrgToken); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong-org membership read SketchUp profile: %d", rec.Code)
 	}
-	supportToken, err := auth.GenerateLegacySupportToken("u1", "u@example.com", auth.SupportClaims{
+	supportToken, err := mintSupportToken("u1", "u@example.com", auth.SupportClaims{
 		OrgID: "org-1", SessionID: "support-1", OrganizationCredentialVersion: 1, Reason: "investigation",
 	}, server.JWTSecret)
 	if err != nil {
@@ -139,7 +139,7 @@ func TestSketchupProfileReturnsOnlyCurrentSessionIdentity(t *testing.T) {
 		t.Fatalf("query credential profile status = %d", rec.Code)
 	}
 	tc.AuthStartedAt = time.Now().Add(-31 * 24 * time.Hour)
-	expiredToken, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
+	expiredToken, err := mintExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestSketchupProfileReturnsOnlyCurrentSessionIdentity(t *testing.T) {
 // server-confirmed identity — with no organization block to display.
 func TestSketchupProfileOrglessSessionReturnsIdentityWithoutOrganization(t *testing.T) {
 	server, _ := loginTestServer(t)
-	orglessToken, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
+	orglessToken, err := mintExtensionToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestSketchupProfileCapabilitiesFollowTheActiveMembership(t *testing.T) {
 		Roles: []string{"admin"}, OrgID: "org-2", MembershipID: "u1:org-2",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}
-	token, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
+	token, err := mintExtensionToken("u1", "u@example.com", tc, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestMe_EmitsAuthoritativeSessionScope(t *testing.T) {
 	suspended := orgTestMembership("u1", "org-suspended", "suspended", []domain.UserRole{domain.RoleAdmin})
 	suspended.Status = domain.MembershipStatusSuspended
 	st.membershipsByUser["u1"] = append(st.membershipsByUser["u1"], suspended)
-	token, err := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{
+	token, err := mintWebToken("u1", "u@example.com", auth.TokenContext{
 		Roles: []string{"admin"}, OrgID: "org-2", MembershipID: "u1:org-2",
 		MembershipCredentialVersion: 4, OrganizationCredentialVersion: 7,
 	}, server.JWTSecret)
@@ -365,7 +365,7 @@ func TestMe_SeparatesSupportScopeFromMembershipScope(t *testing.T) {
 		ID: "org-2", Name: "Support target", Slug: "support-target", Type: domain.OrganizationTypeFactory,
 		Status: domain.OrganizationStatusActive, CredentialVersion: 9,
 	}
-	token, err := auth.GenerateLegacySupportToken("u1", "u@example.com", auth.SupportClaims{
+	token, err := mintSupportToken("u1", "u@example.com", auth.SupportClaims{
 		OrgID: "org-2", SessionID: "support-1", OrganizationCredentialVersion: 9, Reason: "investigation",
 	}, server.JWTSecret)
 	if err != nil {
@@ -400,7 +400,7 @@ func TestSelectOrg_IssuesScopedToken(t *testing.T) {
 	server, _ := loginTestServer(t)
 
 	// Org-less token (as issued to platform staff / multi-membership users).
-	token, err := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
+	token, err := mintWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func TestSelectOrg_ScopesValidatedSelectionBeforeAudit(t *testing.T) {
 	server, stub := loginTestServer(t)
 	store := &selectOrgTenantActorStore{stubStore: stub}
 	server.Store = store
-	token, err := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
+	token, err := mintWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -447,7 +447,7 @@ func TestSelectOrg_ScopesValidatedSelectionBeforeAudit(t *testing.T) {
 
 func TestSelectOrg_RejectsForeignOrganization(t *testing.T) {
 	server, _ := loginTestServer(t)
-	token, _ := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
+	token, _ := mintWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
 
 	body, _ := json.Marshal(map[string]string{"organization_id": "org-x"})
 	rec := httptest.NewRecorder()
@@ -477,7 +477,7 @@ func TestSelectOrg_InternalMembershipFailureIsNotRevoked(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			server, store := loginTestServer(t)
 			test.configure(store)
-			token, _ := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
+			token, _ := mintWebToken("u1", "u@example.com", auth.TokenContext{}, server.JWTSecret)
 			body, _ := json.Marshal(map[string]string{"organization_id": "org-1"})
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodPost, "/api/auth/select-org", bytes.NewReader(body))
@@ -515,7 +515,7 @@ func TestLogin_FailureIsAudited(t *testing.T) {
 func TestSelectOrg_PreservesAbsoluteAuthStart(t *testing.T) {
 	server, _ := loginTestServer(t)
 	started := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	token, err := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{AuthStartedAt: started}, server.JWTSecret)
+	token, err := mintWebToken("u1", "u@example.com", auth.TokenContext{AuthStartedAt: started}, server.JWTSecret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -555,7 +555,7 @@ func TestRefresh_PreservesAbsoluteAuthStart(t *testing.T) {
 	started := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
 	// #1830: the bodyless bearer bridge serves support sessions only; the
 	// absolute-origin preservation is proven with a support token.
-	token, err := auth.GenerateLegacySupportTokenFrom("u1", "u@example.com", auth.SupportClaims{
+	token, err := mintSupportTokenFrom("u1", "u@example.com", auth.SupportClaims{
 		OrgID: "org-1", SessionID: "support-session-1", OrganizationCredentialVersion: 1,
 	}, started, server.JWTSecret)
 	if err != nil {

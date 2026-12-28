@@ -459,10 +459,9 @@ func TestValidate_RequiresEveryRegisteredClaim(t *testing.T) {
 	}
 }
 
-// TestValidate_Ver5RequiresKidHeader locks the residual exact-policy rule: a
-// kidless token is only acceptable while it is ver4 (legacy window). A ver5
-// token without a kid — even correctly signed with the legacy key — and a
-// malformed (non-string or empty) kid are rejected for every version.
+// TestValidate_Ver5RequiresKidHeader locks the exact-policy rule: a token
+// without a kid — even correctly signed with the legacy key — and a malformed
+// (non-string or empty) kid are rejected.
 func TestValidate_Ver5RequiresKidHeader(t *testing.T) {
 	secret := "test-secret-key-1234567890abcdef"
 	authority := mustTestAuthority(t, secret)
@@ -499,25 +498,48 @@ func TestValidate_Ver5RequiresKidHeader(t *testing.T) {
 	}
 }
 
-// TestValidate_LegacyVer4StillValidates locks the transitional acceptance
-// window (#460 SEC-9 removes it together with GenerateLegacyToken).
-func TestValidate_LegacyVer4StillValidates(t *testing.T) {
+// TestValidate_RejectsRetiredVer4 locks the end of the transition (#460
+// SEC-9): a ver4 token is refused whatever its header looks like, including a
+// correctly signed one without kid (the shape that used to be accepted) and one
+// that carries every other current claim.
+func TestValidate_RejectsRetiredVer4(t *testing.T) {
 	secret := "test-secret-key-1234567890abcdef"
 	authority := mustTestAuthority(t, secret)
+	now := time.Now()
 
-	token, err := GenerateLegacyWebToken("u1", "u@example.com", TokenContext{
-		Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "m-1",
+	historical := &Claims{
+		UserID: "u1", Email: "u@example.com", Role: "admin", Roles: []string{"admin"},
+		OrgID: "org-1", MembershipID: "m-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
-	}, secret)
+		Transport: "web", Ver: 4, AuthStartedAt: jwt.NewNumericDate(now),
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "u1",
+			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(now),
+			NotBefore: jwt.NewNumericDate(now),
+		},
+	}
+	current := fullVer5Claims(TokenTypeAccessWeb)
+	current.Ver = 4
+
+	kidless, err := jwtNewSigned(historical, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := authority.Validate(token)
+	withKID, err := signWithKID(historical, secret, LegacyKeyID)
 	if err != nil {
-		t.Fatalf("legacy ver4 token must validate during transition: %v", err)
+		t.Fatal(err)
 	}
-	if claims.Ver != LegacyTokenVersion || claims.Sid != "" {
-		t.Fatalf("legacy claims wrong: ver=%d sid=%q", claims.Ver, claims.Sid)
+	onlyVersionDiffers, err := signWithKID(current, secret, LegacyKeyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, token := range map[string]string{
+		"kidless": kidless, "with kid": withKID, "only the version differs": onlyVersionDiffers,
+	} {
+		if _, err := authority.Validate(token); err == nil {
+			t.Fatalf("ver4 token (%s) must be rejected", name)
+		}
 	}
 }
 
@@ -800,46 +822,51 @@ func TestIssueSupportToken_RejectsMissingSessionCredentials(t *testing.T) {
 func TestValidate_RejectsSupportOrganizationMismatch(t *testing.T) {
 	secret := "test-secret-key-1234567890abcdef"
 	authority := mustTestAuthority(t, secret)
-	now := time.Now()
-	claims := &Claims{
-		UserID: "platform-admin-1", Email: "support@example.com", OrgID: "organization-1",
-		Support:       &SupportClaims{OrgID: "organization-2", SessionID: "support-session-1", OrganizationCredentialVersion: 1},
-		Ver:           LegacyTokenVersion,
-		AuthStartedAt: jwt.NewNumericDate(now),
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(now.Add(time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-		},
+	support := func(supportOrg string) string {
+		claims := fullVer5Claims(TokenTypeSupportAccess)
+		claims.Transport = "support"
+		claims.Audience = jwt.ClaimStrings{AudienceSupport}
+		claims.OrgID = "organization-1"
+		claims.Support = &SupportClaims{OrgID: supportOrg, SessionID: "support-session-1", OrganizationCredentialVersion: 1}
+		token, err := signWithKID(claims, secret, LegacyKeyID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return token
 	}
-	token, err := jwtNewSigned(claims, secret)
-	if err != nil {
-		t.Fatal(err)
+	if _, err := authority.Validate(support("organization-1")); err != nil {
+		t.Fatalf("matching support organization must validate: %v", err)
 	}
-	if _, err := authority.Validate(token); err == nil {
+	if _, err := authority.Validate(support("organization-2")); err == nil {
 		t.Fatal("support organization mismatch must be rejected")
 	}
 }
 
-// TestValidate_RejectsKilessTokenUnderKeyringWithoutLegacyEntry documents the
-// fail-closed rotation rule: ver4 tokens (no kid) only validate while the old
-// secret is registered under the legacy kid.
-func TestValidate_RejectsKilessTokenUnderKeyringWithoutLegacyEntry(t *testing.T) {
-	keyring, err := NewKeyring("k-new", map[string]string{"k-new": "new-secret-key-1234567890abcdef0"})
+// A token signed by a secret that is no longer registered fails closed: the
+// single-secret deployment signs under kid "legacy", so rotating to a keyring
+// without that entry revokes its tokens.
+func TestValidate_RejectsTokenOfUnregisteredLegacySecret(t *testing.T) {
+	const oldSecret, newSecret = "old-secret-key-1234567890abcdef0", "new-secret-key-1234567890abcdef0"
+	token, err := signWithKID(fullVer5Claims(TokenTypeAccessWeb), oldSecret, LegacyKeyID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	authority, err := NewAuthority(keyring, "")
-	if err != nil {
-		t.Fatal(err)
+	validate := func(secrets map[string]string) error {
+		keyring, err := NewKeyring("k-new", secrets)
+		if err != nil {
+			t.Fatal(err)
+		}
+		authority, err := NewAuthority(keyring, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = authority.Validate(token)
+		return err
 	}
-	token, err := GenerateLegacyWebToken("u1", "u@example.com", TokenContext{
-		Roles: []string{"admin"},
-	}, "old-secret-key-1234567890abcdef0")
-	if err != nil {
-		t.Fatal(err)
+	if err := validate(map[string]string{"k-new": newSecret, LegacyKeyID: oldSecret}); err != nil {
+		t.Fatalf("registered legacy secret must keep its tokens valid: %v", err)
 	}
-	if _, err := authority.Validate(token); err == nil {
-		t.Fatal("kidless ver4 token must fail closed when the legacy secret is not registered")
+	if err := validate(map[string]string{"k-new": newSecret}); err == nil {
+		t.Fatal("token must fail closed when its secret is not registered")
 	}
 }

@@ -32,7 +32,7 @@ func TestProductionReleaseCaptureHTTPFrozen(t *testing.T) {
  WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgA, rlsUserA).Scan(&membership, &memberVersion, &orgVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(rlsUserA, "rls-a@example.test", auth.TokenContext{
+	token, err := registeredWebToken(fx.store, rlsUserA, "rls-a@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgA, MembershipID: membership,
 		MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion,
 	}, secret)
@@ -263,7 +263,7 @@ func assertWarehouseFrozenHTTP(t *testing.T, fx *releaseFixture, handler http.Ha
 	if err := fx.admin.QueryRow(context.Background(), `SELECT m.id,m.credential_version,o.credential_version FROM memberships m JOIN organizations o ON o.id=m.organization_id WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgB, rlsUserB).Scan(&membership, &memberVersion, &orgVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(rlsUserB, "rls-b@example.test", auth.TokenContext{Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgB, MembershipID: membership, MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion}, "release-capture-http-test-secret")
+	token, err := registeredWebToken(fx.store, rlsUserB, "rls-b@example.test", auth.TokenContext{Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgB, MembershipID: membership, MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion}, "release-capture-http-test-secret")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -480,7 +480,7 @@ func assertExecutionRoutingBlockedHTTP(t *testing.T, fx *releaseFixture, handler
  WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgB, rlsUserB).Scan(&membership, &memberVersion, &orgVersion); err != nil {
 		t.Fatal(err)
 	}
-	foreignToken, err := auth.GenerateLegacyWebToken(rlsUserB, "rls-b@example.test", auth.TokenContext{
+	foreignToken, err := registeredWebToken(fx.store, rlsUserB, "rls-b@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgB, MembershipID: membership,
 		MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion,
 	}, "release-capture-http-test-secret")

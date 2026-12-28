@@ -52,7 +52,7 @@ func TestLoginTransportBoundaryRejectsInvalidMismatchAndUnknown(t *testing.T) {
 
 func TestTransportClaimSurvivesCanonicalToken(t *testing.T) {
 	for _, transport := range []string{"web", "mobile", "sketchup"} {
-		token, err := auth.GenerateLegacyToken("00000000-0000-0000-0000-000000000001", "a@b.test", auth.TokenContext{}, transport, transportTestSecret)
+		token, err := mintTransportToken("00000000-0000-0000-0000-000000000001", "a@b.test", auth.TokenContext{}, transport, transportTestSecret)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +64,7 @@ func TestTransportClaimSurvivesCanonicalToken(t *testing.T) {
 			t.Fatalf("sketchup client=%q", claims.Client)
 		}
 	}
-	if _, err := auth.GenerateLegacyToken("00000000-0000-0000-0000-000000000001", "a@b.test", auth.TokenContext{}, "support", transportTestSecret); err == nil {
+	if _, err := mintTransportToken("00000000-0000-0000-0000-000000000001", "a@b.test", auth.TokenContext{}, "support", transportTestSecret); err == nil {
 		t.Fatal("normal token generator accepted support transport")
 	}
 }
@@ -108,7 +108,7 @@ func TestVer5TokenTypeAndAudiencePerTransport(t *testing.T) {
 }
 
 func TestSupportTransportOnlyComesFromAuditedSupportToken(t *testing.T) {
-	token, err := auth.GenerateLegacySupportToken(
+	token, err := mintSupportToken(
 		"00000000-0000-0000-0000-000000000001",
 		"support@example.test",
 		auth.SupportClaims{OrgID: "00000000-0000-0000-0000-000000000002", SessionID: "session-448", OrganizationCredentialVersion: 1, Reason: "customer support"},

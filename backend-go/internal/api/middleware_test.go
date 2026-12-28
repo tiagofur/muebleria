@@ -70,6 +70,10 @@ func (s *staticUsers) GetOpenSupportSession(context.Context, string) (*domain.Su
 	return nil, errors.New("support session not found")
 }
 
+func (s *staticUsers) GetAuthSessionForRequest(_ context.Context, sessionID, expectedUserID string) (*domain.AuthSession, error) {
+	return mintedSessionForRequest(sessionID, expectedUserID)
+}
+
 // membershipsByUser keyed by "userID:orgID" lets middleware tests simulate
 // live membership state (revocation, role changes, suspended organizations).
 func (s *staticUsers) GetActiveMembership(_ context.Context, userID, organizationID string) (*domain.MembershipWithOrg, error) {
@@ -189,7 +193,7 @@ func TestAuthMiddleware(t *testing.T) {
 	}
 
 	// Case 4: Valid org-scoped Token + active user in DB → 200.
-	token, err := auth.GenerateLegacyWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	token, err := mintWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +225,7 @@ func TestAuthMiddleware_MapsDeferredTeamInvariantCommitError(t *testing.T) {
 		},
 		commitErr: &pgconn.PgError{Code: "23514", ConstraintName: organizationRequiresActiveAdminConstraint},
 	}
-	token, err := auth.GenerateLegacyWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	token, err := mintWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,7 +267,7 @@ func TestAuthMiddleware_ClientCanceledTenantRequestIsNotAnInternalError(t *testi
 			commitErr: errors.New("commit tenant transaction: failed to deallocate cached statement(s): conn closed"),
 		}
 	}
-	token, err := auth.GenerateLegacyWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	token, err := mintWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -359,7 +363,7 @@ func TestAuthMiddleware_OrgLessTokenFailClosed(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	token, err := auth.GenerateLegacyWebToken("p-1", "platform@test.com", auth.TokenContext{Roles: []string{"admin"}}, secret)
+	token, err := mintWebToken("p-1", "platform@test.com", auth.TokenContext{Roles: []string{"admin"}}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +422,7 @@ func TestAuthMiddleware_RejectsDeactivatedUser(t *testing.T) {
 	}}
 	handler := AuthMiddleware(mustAuthority(secret), users)(okHandler())
 
-	token, err := auth.GenerateLegacyWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}}, secret)
+	token, err := mintWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +462,7 @@ func TestAuthMiddleware_UsesLiveRoleFromDB(t *testing.T) {
 		w.Write([]byte("admin-ok"))
 	}))
 
-	adminToken, err := auth.GenerateLegacyWebToken("a-1", "was-admin@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "a-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	adminToken, err := mintWebToken("a-1", "was-admin@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "a-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -501,7 +505,7 @@ func TestAdminMiddleware(t *testing.T) {
 	}))
 
 	// Non-admin role → 403 JSON.
-	userToken, err := auth.GenerateLegacyWebToken("u-1", "user@test.com", auth.TokenContext{Roles: []string{"user"}, OrgID: "org-1", MembershipID: "u-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	userToken, err := mintWebToken("u-1", "user@test.com", auth.TokenContext{Roles: []string{"user"}, OrgID: "org-1", MembershipID: "u-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -517,7 +521,7 @@ func TestAdminMiddleware(t *testing.T) {
 	}
 
 	// Admin role → 200.
-	adminToken, err := auth.GenerateLegacyWebToken("a-1", "admin@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "a-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	adminToken, err := mintWebToken("a-1", "admin@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "a-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -757,7 +761,7 @@ func orgScopedToken(t *testing.T, secret, userID, orgID string, roles []domain.U
 	for i, r := range roles {
 		strRoles[i] = string(r)
 	}
-	token, err := auth.GenerateLegacyWebToken(userID, "u@test.com", auth.TokenContext{
+	token, err := mintWebToken(userID, "u@test.com", auth.TokenContext{
 		Roles: strRoles, OrgID: orgID, MembershipID: userID + ":" + orgID, MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, secret)
 	if err != nil {
@@ -972,7 +976,7 @@ func TestAuthMiddleware_SupportSessionActsAsOrgAdmin(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
-	token, err := auth.GenerateLegacySupportToken("pa-1", "soporte@granete.test", auth.SupportClaims{
+	token, err := mintSupportToken("pa-1", "soporte@granete.test", auth.SupportClaims{
 		OrgID: "org-9", SessionID: "ss-1", Reason: "ayuda catálogo", OrganizationCredentialVersion: 5,
 	}, secret)
 	if err != nil {
@@ -1014,7 +1018,7 @@ func TestAuthMiddleware_SupportTokenRequiresPlatformAdmin(t *testing.T) {
 		},
 	}
 	handler := AuthMiddleware(mustAuthority(secret), users)(okHandler())
-	token, _ := auth.GenerateLegacySupportToken("u-1", "u@test.com", auth.SupportClaims{
+	token, _ := mintSupportToken("u-1", "u@test.com", auth.SupportClaims{
 		OrgID: "org-9", SessionID: "ss-x", OrganizationCredentialVersion: 5,
 	}, secret)
 	req := httptest.NewRequest("GET", "/api/projects", nil)
@@ -1063,7 +1067,7 @@ func TestAuthMiddleware_SupportSessionFailsClosedOnEveryLiveBoundary(t *testing.
 				},
 			}
 			test.mutate(users)
-			token, err := auth.GenerateLegacySupportToken("pa-1", "support@example.test", auth.SupportClaims{
+			token, err := mintSupportToken("pa-1", "support@example.test", auth.SupportClaims{
 				OrgID: "org-9", SessionID: "ss-1", OrganizationCredentialVersion: 5,
 			}, secret)
 			if err != nil {
@@ -1090,7 +1094,7 @@ func TestAuthMiddleware_RejectsMembershipIdentityCredentialAndSessionRevocationM
 		},
 		memberships: map[string]*domain.MembershipWithOrg{"u-1:org-1": membership},
 	}
-	token, err := auth.GenerateLegacyWebToken("u-1", "u@test.com", auth.TokenContext{
+	token, err := mintWebToken("u-1", "u@test.com", auth.TokenContext{
 		Roles: []string{"admin"}, OrgID: "org-1", MembershipID: membership.ID,
 		MembershipCredentialVersion: membership.CredentialVersion, OrganizationCredentialVersion: membership.Organization.CredentialVersion, AuthStartedAt: started,
 	}, secret)
@@ -1267,7 +1271,7 @@ func TestExtensionTokenMayReadExactDesignCommercialProjection(t *testing.T) {
 			Organization: domain.Organization{ID: "org-1", Status: domain.OrganizationStatusActive, CredentialVersion: 1},
 		}},
 	}
-	token, err := auth.GenerateLegacyExtensionToken("u-1", "u@test.com", auth.TokenContext{
+	token, err := mintExtensionToken("u-1", "u@test.com", auth.TokenContext{
 		Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "u-1:org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, secret)
@@ -1308,7 +1312,7 @@ func TestAuthMiddleware_PlatformAdminLiveAuthority(t *testing.T) {
 			},
 		}
 
-		tok, err := auth.GenerateLegacyWebToken("u1", "u1@example.com", auth.TokenContext{
+		tok, err := mintWebToken("u1", "u1@example.com", auth.TokenContext{
 			PlatformAdmin: true,
 		}, secret)
 		if err != nil {
@@ -1346,7 +1350,7 @@ func TestAuthMiddleware_PlatformAdminLiveAuthority(t *testing.T) {
 			},
 		}
 
-		tok, err := auth.GenerateLegacyWebToken("u1", "u1@example.com", auth.TokenContext{
+		tok, err := mintWebToken("u1", "u1@example.com", auth.TokenContext{
 			PlatformAdmin: false,
 		}, secret)
 		if err != nil {
@@ -1395,7 +1399,7 @@ func TestAuthMiddleware_FlushesRendered4xxWhenCommitRolledBack(t *testing.T) {
 		},
 		commitErr: errors.New("commit unexpectedly resulted in rollback"),
 	}
-	token, err := auth.GenerateLegacyWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
+	token, err := mintWebToken("user-1", "user@test.com", auth.TokenContext{Roles: []string{"admin"}, OrgID: "org-1", MembershipID: "user-1:org-1", MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1}, secret)
 	if err != nil {
 		t.Fatal(err)
 	}

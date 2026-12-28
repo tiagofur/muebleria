@@ -186,7 +186,7 @@ func TestLoginCreatesSessionAndReturnsSessionID(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp.SessionID == nil || *resp.SessionID == "" {
+	if resp.SessionID == "" {
 		t.Fatal("login response must carry session_id")
 	}
 	if len(st.authSessions) != 1 {
@@ -196,8 +196,8 @@ func TestLoginCreatesSessionAndReturnsSessionID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.Sid != *resp.SessionID || claims.Typ != auth.TokenTypeAccessWeb {
-		t.Fatalf("claims sid/typ = %q/%q, want %q/%s", claims.Sid, claims.Typ, *resp.SessionID, auth.TokenTypeAccessWeb)
+	if claims.Sid != resp.SessionID || claims.Typ != auth.TokenTypeAccessWeb {
+		t.Fatalf("claims sid/typ = %q/%q, want %q/%s", claims.Sid, claims.Typ, resp.SessionID, auth.TokenTypeAccessWeb)
 	}
 }
 
@@ -213,7 +213,7 @@ func TestSelectOrgKeepsStableSessionID(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &login); err != nil {
 		t.Fatal(err)
 	}
-	if !login.SelectionRequired || login.SessionID == nil {
+	if !login.SelectionRequired || login.SessionID == "" {
 		t.Fatalf("expected selection_required with session_id: %+v", login)
 	}
 
@@ -235,81 +235,40 @@ func TestSelectOrgKeepsStableSessionID(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &selected); err != nil {
 		t.Fatal(err)
 	}
-	if selected.SessionID == nil || *selected.SessionID != *login.SessionID {
+	if selected.SessionID != login.SessionID {
 		t.Fatalf("session id must stay stable across select-org: %v -> %v", login.SessionID, selected.SessionID)
 	}
 	if len(st.authSessions) != 1 {
 		t.Fatalf("select-org must not mint a second registry row (rows=%d)", len(st.authSessions))
 	}
-	session := st.authSessions[*login.SessionID]
+	session := st.authSessions[login.SessionID]
 	if session.MembershipID == nil || *session.MembershipID != "u1:org-1" {
 		t.Fatalf("scope not updated: %+v", session)
 	}
 }
 
-// A ver4 refresh upgrades to ver5: a registry row is created bounded by the
-// ORIGINAL absolute origin, so the upgrade cannot extend the session.
-func TestRefreshVer4UpgradesToVer5PreservingAbsoluteOrigin(t *testing.T) {
-	server, st := loginTestServer(t)
-	started := time.Now().UTC().Add(-30 * time.Minute).Truncate(time.Second)
-	// #1830: the bodyless bearer bridge serves support sessions only, so the
-	// upgrade mechanism is proven with a support token.
-	legacy, err := auth.GenerateLegacySupportTokenFrom("u1", "u@example.com", auth.SupportClaims{
-		OrgID: "org-1", SessionID: "support-session-1", OrganizationCredentialVersion: 1,
-	}, started, "unit-test-secret-0123456789abcdef")
-	if err != nil {
-		t.Fatal(err)
-	}
-	claims, err := mustAuthority("unit-test-secret-0123456789abcdef").Validate(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := context.WithValue(context.Background(), UserContextKey, claims)
-	req := httptest.NewRequest(http.MethodPost, "/api/auth/refresh", nil)
-	req = req.WithContext(ctx)
-	rec := httptest.NewRecorder()
-	server.HandleRefresh(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("refresh: %d %s", rec.Code, rec.Body.String())
-	}
-	var resp LoginResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatal(err)
-	}
-	if resp.SessionID == nil {
-		t.Fatal("upgraded refresh must return session_id")
-	}
-	session := st.authSessions[*resp.SessionID]
-	if session == nil {
-		t.Fatal("upgraded refresh must register the session")
-	}
-	if want := started.Add(auth.SupportTokenTTL); !session.AbsoluteExpiresAt.Equal(want) {
-		t.Fatalf("registry absolute expiry = %s, want original origin + support TTL (%s)", session.AbsoluteExpiresAt, want)
-	}
-}
-
 // SEC-4A / #1830: the bodyless bearer bridge serves support sessions only. A
-// web bearer — ver4 or ver5 — must be denied so web sessions only rotate
+// web bearer must be denied so web sessions only rotate
 // through the cookie flow, and a SketchUp bearer must be denied so the
 // extension renews only from its device secret.
 func TestRefreshLegacyBridgeDeniesWebAndMobileBearers(t *testing.T) {
 	server, _ := loginTestServer(t)
 	started := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	legacyWeb, err := auth.GenerateLegacyWebToken("u1", "u@example.com", auth.TokenContext{
+	webToken, err := mintWebToken("u1", "u@example.com", auth.TokenContext{
 		Roles: []string{"vendedor"}, OrgID: "org-1", MembershipID: "u1:org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1, AuthStartedAt: started,
 	}, "unit-test-secret-0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacySketchup, err := auth.GenerateLegacyExtensionToken("u1", "u@example.com", auth.TokenContext{
+	sketchupToken, err := mintExtensionToken("u1", "u@example.com", auth.TokenContext{
 		Roles: []string{"vendedor"}, OrgID: "org-1", MembershipID: "u1:org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1, AuthStartedAt: started,
 	}, "unit-test-secret-0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, token := range map[string]string{"ver4 web": legacyWeb, "ver4 sketchup": legacySketchup} {
+	for name, token := range map[string]string{"web": webToken, "sketchup": sketchupToken} {
 		claims, err := mustAuthority("unit-test-secret-0123456789abcdef").Validate(token)
 		if err != nil {
 			t.Fatalf("validate %s: %v", name, err)
@@ -324,7 +283,7 @@ func TestRefreshLegacyBridgeDeniesWebAndMobileBearers(t *testing.T) {
 		}
 	}
 
-	// A ver5 web session token is equally denied: its family rotates through
+	// A bearer issued by a real login is equally denied: its family rotates through
 	// the HttpOnly cookie flow, never through the bearer bridge.
 	loginRec := doLogin(t, server, map[string]string{"email": "u@example.com", "password": "secret123"})
 	var login LoginResponse
@@ -336,7 +295,7 @@ func TestRefreshLegacyBridgeDeniesWebAndMobileBearers(t *testing.T) {
 	req.Header.Set("Authorization", "Bearer "+login.Token)
 	AuthMiddleware(mustAuthority("unit-test-secret-0123456789abcdef"), server.Store)(http.HandlerFunc(server.HandleRefresh)).ServeHTTP(rec, req)
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "REFRESH_INVALID") {
-		t.Fatalf("ver5 web bearer bridge must be denied, got %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("login web bearer bridge must be denied, got %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -486,7 +445,7 @@ func TestSelectOrgFailedSwitchPreservesScope(t *testing.T) {
 	if rec := doSwitch(userFailing); rec.Code == http.StatusOK {
 		t.Fatal("switch with failing user lookup must not succeed")
 	}
-	if len(st.authSessions) != 1 || st.authSessions[*login.SessionID].ActiveOrganizationID != nil {
+	if len(st.authSessions) != 1 || st.authSessions[login.SessionID].ActiveOrganizationID != nil {
 		t.Fatalf("failed switch must not change the scope: %+v", st.authSessions)
 	}
 	if code := serveOrgless(); code != http.StatusOK {
@@ -498,7 +457,7 @@ func TestSelectOrgFailedSwitchPreservesScope(t *testing.T) {
 	if rec := doSwitch(scopeFailing); rec.Code == http.StatusOK {
 		t.Fatal("switch with failing scope update must not succeed")
 	}
-	if st.authSessions[*login.SessionID].ActiveOrganizationID != nil {
+	if st.authSessions[login.SessionID].ActiveOrganizationID != nil {
 		t.Fatalf("failed scope update must leave the registry org-less: %+v", st.authSessions)
 	}
 	if code := serveOrgless(); code != http.StatusOK {

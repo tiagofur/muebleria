@@ -3,9 +3,11 @@ package api
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -58,11 +60,14 @@ func (s *stubStore) GetAuthSessionForRequest(_ context.Context, sessionID, expec
 	if session, ok := s.authSessions[sessionID]; ok && session.UserID == expectedUserID {
 		return session, nil
 	}
-	return nil, storage.ErrAuthSessionNotFound
+	return mintedSessionForRequest(sessionID, expectedUserID)
 }
 
 func (s *stubStore) UpdateAuthSessionScope(_ context.Context, sessionID, membershipID, organizationID string) error {
 	session, ok := s.authSessions[sessionID]
+	if !ok {
+		session, ok = mintedSession(sessionID)
+	}
 	if !ok {
 		return storage.ErrAuthSessionNotFound
 	}
@@ -208,4 +213,72 @@ func issueTransportTokenCapped(a *auth.Authority, userID, email string, tc auth.
 		return a.IssueTransportTokenUntil(userID, email, tc, transport, time.Now().Add(auth.WebSessionAbsoluteTTL))
 	}
 	return a.IssueTransportToken(userID, email, tc, transport)
+}
+
+// --- Tokens for tests that only need "a signed-in user" ---
+//
+// Every session token is bound to a registry row, so these helpers register one
+// per token. The rows live here instead of on a stub because most callers mint
+// before (or without) holding one; stubStore and staticUsers fall back to them.
+var mintedSessions sync.Map // session id → *domain.AuthSession
+
+func mintedSession(sessionID string) (*domain.AuthSession, bool) {
+	value, ok := mintedSessions.Load(sessionID)
+	if !ok {
+		return nil, false
+	}
+	return value.(*domain.AuthSession), true
+}
+
+func mintedSessionForRequest(sessionID, expectedUserID string) (*domain.AuthSession, error) {
+	if session, ok := mintedSession(sessionID); ok && session.UserID == expectedUserID {
+		return session, nil
+	}
+	return nil, storage.ErrAuthSessionNotFound
+}
+
+func registerMintedSession(userID string, clientType domain.SessionClientType, startedAt time.Time, ttl time.Duration) *domain.AuthSession {
+	if startedAt.IsZero() {
+		startedAt = time.Now()
+	}
+	session := &domain.AuthSession{
+		ID: uuid.NewString(), UserID: userID, ClientType: clientType,
+		CreatedAt: startedAt, AbsoluteExpiresAt: startedAt.Add(ttl),
+	}
+	mintedSessions.Store(session.ID, session)
+	return session
+}
+
+func mintTransportToken(userID, email string, tc auth.TokenContext, transport, secret string) (string, error) {
+	session := registerMintedSession(userID, sessionClientType(transport), tc.AuthStartedAt, auth.TransportSessionTTL(transport))
+	if tc.MembershipID != "" {
+		session.MembershipID = &tc.MembershipID
+	}
+	if tc.OrgID != "" {
+		session.ActiveOrganizationID = &tc.OrgID
+	}
+	tc.SessionID = session.ID
+	if transport == "web" {
+		return mustAuthority(secret).IssueTransportTokenUntil(userID, email, tc, transport, session.AbsoluteExpiresAt)
+	}
+	return mustAuthority(secret).IssueTransportToken(userID, email, tc, transport)
+}
+
+func mintWebToken(userID, email string, tc auth.TokenContext, secret string) (string, error) {
+	return mintTransportToken(userID, email, tc, "web", secret)
+}
+
+func mintExtensionToken(userID, email string, tc auth.TokenContext, secret string) (string, error) {
+	return mintTransportToken(userID, email, tc, "sketchup", secret)
+}
+
+func mintSupportToken(userID, email string, sc auth.SupportClaims, secret string) (string, error) {
+	return mintSupportTokenFrom(userID, email, sc, time.Time{}, secret)
+}
+
+func mintSupportTokenFrom(userID, email string, sc auth.SupportClaims, startedAt time.Time, secret string) (string, error) {
+	session := registerMintedSession(userID, domain.SessionClientSupport, startedAt, auth.SupportTokenTTL)
+	session.ActiveOrganizationID = &sc.OrgID
+	session.SupportSessionID = &sc.SessionID
+	return mustAuthority(secret).IssueSupportTokenFrom(userID, email, sc, startedAt, session.ID)
 }

@@ -132,8 +132,8 @@ func (s *Server) reserveMFAAttempt(userID, purpose string) (func(err error), boo
 //   - grant missing      → STEP_UP_REQUIRED with details {scope};
 //   - grant TTL passed   → STEP_UP_EXPIRED with details {scope}.
 //
-// Legacy ver4 sessions have no sid and can never hold a grant: sensitive
-// commands on them require re-login to a ver5 session by design.
+// Grants are anchored to the registry session: claims without a sid can never
+// hold one, so they are refused before any lookup.
 func (s *Server) RequireStepUp(scope string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !s.enforceStepUp(w, r, scope) {
@@ -230,8 +230,7 @@ func (s *Server) mfaSecretsRequired(w http.ResponseWriter) (*auth.MFASecrets, bo
 // re-read at each boundary so a state change between them cannot slip a
 // factor through (TOCTOU).
 func (s *Server) requireFactorEnrollmentAuthority(w http.ResponseWriter, r *http.Request, claims *auth.Claims) bool {
-	// A ver4 bearer carries no sid and can never hold a step-up grant; a
-	// user with existing factors on such a session must re-login.
+	// Without a registry session there is no step-up grant to check.
 	if claims.Sid == "" {
 		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpRequired,
 			"Confirmá tu identidad para continuar.", map[string]any{"scope": domain.StepUpScopeSecurityAdmin})
@@ -493,8 +492,8 @@ func (s *Server) HandleMFAStepUp(w http.ResponseWriter, r *http.Request) {
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "method inválido", nil)
 		return
 	}
-	// A ver5 registry session is the step-up anchor: legacy ver4 bearers and
-	// tokens without a live sid cannot be elevated.
+	// The registry session is the step-up anchor: claims without a sid cannot
+	// be elevated.
 	if claims.Sid == "" {
 		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeStepUpRequired,
 			"Iniciá sesión de nuevo para confirmar tu identidad.", map[string]any{"scope": scope})

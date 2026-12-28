@@ -38,10 +38,9 @@ type MembershipLookup interface {
 	GetOpenSupportSession(ctx context.Context, sessionID string) (*domain.SupportSession, error)
 }
 
-// authSessionLookup resolves ver5 session registry rows. Production stores
-// always implement it; a store that cannot look sessions up fails CLOSED for
-// ver5 tokens (they are registry-bound by design), so test stubs that omit it
-// simply keep exercising the transitional ver4 path.
+// authSessionLookup resolves session registry rows. Every session token is
+// registry-bound by design, so a store that cannot look sessions up fails
+// CLOSED. Production stores always implement it.
 type authSessionLookup interface {
 	GetAuthSessionForRequest(ctx context.Context, sessionID, expectedUserID string) (*domain.AuthSession, error)
 }
@@ -277,33 +276,30 @@ func serveAuthenticatedRequest(
 		// leave a revoked platform admin writing with a stale marker.
 		actor.PlatformAdmin = claims.PlatformAdmin
 
-		// #460/SEC-1: ver5 tokens are bounded by the server-side session
+		// #460/SEC-1: session tokens are bounded by the server-side session
 		// registry. The row is resolved live on every request: revocation or
 		// absolute expiry cuts access immediately even with an unexpired JWT,
 		// the registry's client type must match the token's transport, and the
 		// token's scope must still be the session's CURRENT scope — a bearer
 		// for organization A stops validating the moment select-org switches
-		// the session to B. A store that cannot resolve sessions fails CLOSED
-		// for registry-bound tokens.
-		if claims.Sid != "" {
-			lookup, ok := users.(authSessionLookup)
-			if !ok {
-				respondWithError(w, http.StatusUnauthorized, "invalid token")
-				return
-			}
-			session, err := lookup.GetAuthSessionForRequest(r.Context(), claims.Sid, claims.UserID)
-			if err != nil || session == nil {
-				respondWithError(w, http.StatusUnauthorized, "invalid token")
-				return
-			}
-			if session.RevokedAt != nil || !session.AbsoluteExpiresAt.After(time.Now()) {
-				respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
-				return
-			}
-			if session.ClientType != expectedSessionClientType(claims) || !sessionScopeMatchesClaims(claims, session) {
-				respondWithError(w, http.StatusUnauthorized, "invalid token")
-				return
-			}
+		// the session to B. A store that cannot resolve sessions fails CLOSED.
+		lookup, ok := users.(authSessionLookup)
+		if !ok {
+			respondWithError(w, http.StatusUnauthorized, "invalid token")
+			return
+		}
+		session, err := lookup.GetAuthSessionForRequest(r.Context(), claims.Sid, claims.UserID)
+		if err != nil || session == nil {
+			respondWithError(w, http.StatusUnauthorized, "invalid token")
+			return
+		}
+		if session.RevokedAt != nil || !session.AbsoluteExpiresAt.After(time.Now()) {
+			respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
+			return
+		}
+		if session.ClientType != expectedSessionClientType(claims) || !sessionScopeMatchesClaims(claims, session) {
+			respondWithError(w, http.StatusUnauthorized, "invalid token")
+			return
 		}
 
 		// Live organization scope: the token names the organization,
