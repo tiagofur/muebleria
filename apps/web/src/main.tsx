@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ErrorBoundary } from '@granete/ui';
 import { migrateLegacyStorageKeys } from '@granete/storage';
+import '@fontsource-variable/inter';
 import '@granete/ui/design-system/tokens.css';
 import '@granete/ui/design-system/reset.css';
 import '@granete/ui/common/buttons.css';

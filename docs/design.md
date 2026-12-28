@@ -73,17 +73,15 @@ contra eso — no contra una demo:
 
 **Fuente principal:** [Inter](https://fonts.google.com/specimen/Inter) — Sans-serif de alta legibilidad, diseñada para pantallas.
 
-```html
-<!-- Agregar en apps/web/index.html -->
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-```
+La web sirve su propia copia, con el paquete `@fontsource-variable/inter` importado en
+`apps/web/src/main.tsx`. `apps/web/index.html` no carga nada de otros servidores: una hoja
+externa que no responde retrasa o impide que la aplicación abra. La licencia de Inter (OFL) se
+publica en `apps/web/public/licenses/inter-OFL.txt`.
 
 **Escala tipográfica:**
 
 ```css
---font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+--font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
 --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
 
 --text-xs:   0.6875rem; /* 11px — badges, captions secundarios */
