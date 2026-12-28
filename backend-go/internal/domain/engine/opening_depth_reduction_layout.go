@@ -92,9 +92,11 @@ func applyOpeningDepthReductionToBoards(
 		} else {
 			bandZ0, bandZ1 = 0, modifier.ProfileHeightMm
 		}
+		trimmed := false
 		for i := range boards {
 			board := &boards[i]
-			if board.constructiveRole != modifier.Role {
+			if board.constructiveRole != modifier.Role &&
+				!(kind == "bottom" && isUndeclaredFloor(board.placement, board.constructiveRole)) {
 				continue
 			}
 			local, err := boardLocalTransform(board)
@@ -125,7 +127,10 @@ func applyOpeningDepthReductionToBoards(
 			fullDepth := math.Abs(y0) <= openingDepthReductionToleranceMm &&
 				math.Abs(y1-depthMm) <= openingDepthReductionToleranceMm
 			frontFlush := math.Abs(y1-depthMm) <= openingDepthReductionToleranceMm
-			if fullDepth {
+			// A floor never recedes like the front manguete: the wall
+			// cabinet's gola takes its front edge, whatever its rear end.
+			if fullDepth || (kind == "bottom" && frontFlush) {
+				fullDepth = true
 				if y1-y0 <= modifier.DepthReductionMm+openingDepthReductionToleranceMm {
 					return nil, fmt.Errorf(
 						"el componente %s mide %g mm de fondo y la banda del perfil %s consume %g mm: el recorte no deja panel",
@@ -144,6 +149,9 @@ func applyOpeningDepthReductionToBoards(
 				// Manguete frontal: the whole board recedes with the
 				// profile's back face; measure and orientation intact.
 				board.y -= modifier.DepthReductionMm
+			} else if kind == "bottom" {
+				// The floor stops short of the front: nowhere to fit the profile.
+				return nil, errWallGolaNeedsFloor
 			} else {
 				return nil, fmt.Errorf(
 					"el tablero %s (rol %q) atraviesa la banda del perfil %s sin estar a fondo ni a tope de frente (Y [%g, %g] sobre profundidad %g); la corrección no es clasificable",
@@ -174,12 +182,30 @@ func applyOpeningDepthReductionToBoards(
 					board.id, z0, z1, vz0, vz1)
 			}
 			affected[i] = true
+			trimmed = true
+		}
+		// The wall cabinet's gola is fitted TO the floor: without one the
+		// profile would hang in the air, so the furniture is refused.
+		if kind == "bottom" && !trimmed {
+			return nil, errWallGolaNeedsFloor
 		}
 		// #1723: an empty band (no addressed-role wood at all) is a NO-OP —
 		// the alacena case. Nothing is corrected and nothing is invented;
 		// the interference paths above still fail closed.
 	}
 	return affected, nil
+}
+
+// errWallGolaNeedsFloor refuses the wall cabinet's gola where its profile has
+// no floor to sit on.
+var errWallGolaNeedsFloor = openingFail(OpeningErrLayoutInvalid,
+	"la gola de alacena va encajada en el frente del piso y este mueble no tiene un piso que llegue al frente; revisá el piso en Componentes o elegí otro agarre")
+
+// isUndeclaredFloor: the base placement IS the floor, so a catalog that never
+// declared its constructive role still takes the wall cabinet's gola. A
+// declared role always wins.
+func isUndeclaredFloor(placement, role string) bool {
+	return placement == string(domain.PlacementBase) && role == ""
 }
 
 // constructionConstructiveRole reads the component's DECLARED constructive

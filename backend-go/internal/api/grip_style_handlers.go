@@ -186,6 +186,21 @@ func (s *Server) HandleGripStylePreview(w http.ResponseWriter, r *http.Request) 
 			continue
 		}
 		var topDiscount, betweenDiscount *int
+		if recipe.Mode == domain.GripModeGola && domain.GripZoneFor(ftype) == domain.GripZoneUpper {
+			if recipe.BottomProfileID == "" {
+				respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeBadRequest,
+					"la gola de "+gripTypeLabels[ftype]+" necesita el perfil del piso", nil)
+				return
+			}
+			if _, err = resolve(recipe.BottomProfileID, domain.GolaPositionBottom); err != nil {
+				respondGripPreviewError(w, err)
+				return
+			}
+			previews = append(previews, domain.GripStylePreview{
+				FurnitureType: ftype, Mode: recipe.Mode, Preview: engine.WallGolaPreviewSentence(byID[recipe.BottomProfileID]),
+			})
+			continue
+		}
 		if recipe.Mode == domain.GripModeGola {
 			if recipe.TopProfileID == "" {
 				respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeBadRequest,

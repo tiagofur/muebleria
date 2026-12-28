@@ -18,6 +18,10 @@ const (
 
 	GolaPositionTop     = "top"
 	GolaPositionBetween = "between"
+	// GolaPositionBottom is the wall cabinet's gola (§17): a profile fitted
+	// to the front edge of the floor, between the sides. The door keeps its
+	// full height, so the position declares no front discount.
+	GolaPositionBottom = "bottom"
 
 	GolaRoleProfile  = "profile"
 	GolaRoleSupports = "supports"
@@ -35,7 +39,10 @@ const (
 
 var (
 	GolaMaterials = []string{GolaMaterialAluminum, GolaMaterialMelamine}
-	GolaPositions = []string{GolaPositionTop, GolaPositionBetween}
+	GolaPositions = []string{GolaPositionTop, GolaPositionBetween, GolaPositionBottom}
+	// legacyGolaPositions are the positions a pre-#1530 write can declare: its
+	// "bottom" placement was the retired v1 bottom gola, not this one.
+	legacyGolaPositions = []string{GolaPositionTop, GolaPositionBetween}
 	// GolaHardwareRoles accept only hardware; GolaRoleStrip accepts only a
 	// panel component. Any other key is rejected (422).
 	GolaHardwareRoles = []string{GolaRoleProfile, GolaRoleSupports, GolaRoleEndCaps, GolaRoleCornerInternal, GolaRoleCornerExternal}
@@ -68,6 +75,7 @@ type OpeningProfilePositionUsage struct {
 var golaPositionLabels = map[string]string{
 	GolaPositionTop:     "arriba",
 	GolaPositionBetween: "entre frentes",
+	GolaPositionBottom:  "en el piso de la alacena",
 }
 
 // UsageAt applies the v2 use rule (A2.1): the profile is active, declares the
@@ -109,7 +117,8 @@ func (p *OpeningProfile) UsageAt(position string) OpeningProfilePositionUsage {
 		{"profile_depth_mm", "la profundidad del perfil", p.ProfileDepthMm != nil},
 		// #1534 r1: the issue's workshop-facing copy names it plain —
 		// «No se puede usar entre frentes: falta el descuento».
-		{discountField, "el descuento", discount != nil},
+		// The wall cabinet's gola leaves the door whole: nothing to discount.
+		{discountField, "el descuento", discount != nil || position == GolaPositionBottom},
 	}
 	missing := []string{}
 	labels := []string{}
@@ -199,7 +208,7 @@ func NormalizeOpeningProfileWrite(p *OpeningProfile, existing *OpeningProfile) {
 		// as the #1530 bridge did). Whichever carries the declaration feeds
 		// the other, restricted to the v2 positions vocabulary.
 		if len(p.Positions) == 0 && len(p.CompatiblePlacements) > 0 {
-			for _, position := range GolaPositions {
+			for _, position := range legacyGolaPositions {
 				if containsString(p.CompatiblePlacements, position) {
 					p.Positions = append(p.Positions, position)
 				}
@@ -221,7 +230,7 @@ func NormalizeOpeningProfileWrite(p *OpeningProfile, existing *OpeningProfile) {
 	}
 
 	p.Positions = []string{}
-	for _, position := range GolaPositions {
+	for _, position := range legacyGolaPositions {
 		if containsString(p.CompatiblePlacements, position) {
 			p.Positions = append(p.Positions, position)
 		}
@@ -315,17 +324,22 @@ func validateOpeningProfileV2(p OpeningProfile) error {
 		return invalidOpeningProfile("un perfil de aluminio declara una sección L, C o J")
 	}
 	if len(p.Positions) == 0 {
-		return invalidOpeningProfile("el perfil debe declarar al menos una posición: arriba o entre frentes")
+		return invalidOpeningProfile("el perfil debe declarar al menos una posición: arriba, entre frentes o en el piso de la alacena")
 	}
 	seen := map[string]bool{}
 	for _, position := range p.Positions {
 		if !containsString(GolaPositions, position) {
-			return invalidOpeningProfile("la posición %q no es válida: usa arriba (top) o entre frentes (between)", position)
+			return invalidOpeningProfile("la posición %q no es válida: usa arriba (top), entre frentes (between) o piso de alacena (bottom)", position)
 		}
 		if seen[position] {
 			return invalidOpeningProfile("la posición %q está repetida", position)
 		}
 		seen[position] = true
+	}
+	if seen[GolaPositionBottom] {
+		if err := validateWallGolaProfile(p); err != nil {
+			return err
+		}
 	}
 	if p.FrontDiscountTopMm != nil && *p.FrontDiscountTopMm <= 0 {
 		return invalidOpeningProfile("el descuento del frente arriba debe ser mayor a 0")
@@ -343,6 +357,31 @@ func validateOpeningProfileV2(p OpeningProfile) error {
 		return err
 	}
 	return validateGolaBodyEffects(p)
+}
+
+// validateWallGolaProfile enforces what the wall cabinet's gola is: one
+// aluminium profile that shortens the floor. It never shares its declaration
+// with the base cabinets' positions, because their notches, bevels and
+// companion parts do not exist here.
+func validateWallGolaProfile(p OpeningProfile) error {
+	if len(p.Positions) > 1 {
+		return invalidOpeningProfile("la posición «piso de alacena» no se combina con otras: creá un perfil aparte")
+	}
+	if p.Material != GolaMaterialAluminum {
+		return invalidOpeningProfile("el material del perfil de alacena debe ser aluminio")
+	}
+	if len(p.BodyModifiers) != 1 || p.BodyModifiers[0].Role != "horizontal" ||
+		p.BodyModifiers[0].NotchAt != "" || p.BodyModifiers[0].NotchHeightMm != nil ||
+		p.BodyModifiers[0].BevelAt != "" || p.BodyModifiers[0].BevelSizeMm != nil ||
+		(p.BodyModifiers[0].Effect != "depth_reduction" && p.BodyModifiers[0].DepthReductionMm == nil) {
+		return invalidOpeningProfile("la gola de alacena sólo recorta el piso: declará la reducción de profundidad, sin muescas ni bisel")
+	}
+	for key := range p.BOMMembers {
+		if key != GolaRoleProfile {
+			return invalidOpeningProfile("el rol «%s» no existe en la gola de alacena: sólo lleva el perfil", golaRoleLabels[key])
+		}
+	}
+	return nil
 }
 
 var golaRoleLabels = map[string]string{
@@ -416,7 +455,8 @@ func validateGolaBodyEffects(p OpeningProfile) error {
 		// furniture ever applies, so the declaration is rejected at write.
 		declaresDepthReduction := modifier.Effect == "depth_reduction" ||
 			modifier.DepthReductionMm != nil
-		if declaresDepthReduction && !containsString(p.Positions, GolaPositionTop) {
+		if declaresDepthReduction && !containsString(p.Positions, GolaPositionTop) &&
+			!containsString(p.Positions, GolaPositionBottom) {
 			return invalidOpeningProfile("la reducción de profundidad sólo se aplica con el perfil arriba: marca la posición «Superior» o quita la reducción")
 		}
 		switch modifier.NotchDepthSource {

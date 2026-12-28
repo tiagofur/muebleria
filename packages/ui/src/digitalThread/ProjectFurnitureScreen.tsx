@@ -1223,6 +1223,8 @@ export interface GripProvenanceState {
         readonly mode: string;
         readonly top?: { readonly code: string; readonly bomVersion: number; readonly frontDiscountTopMm?: number } | null;
         readonly between?: { readonly code: string; readonly bomVersion: number; readonly frontDiscountBetweenMm?: number } | null;
+        /** The wall cabinet's gola: only its floor changes. */
+        readonly bottom?: { readonly code: string; readonly bomVersion: number } | null;
         readonly overhangMm?: number;
       }
     > | null;
@@ -1270,6 +1272,8 @@ export function gripProvenanceLines(
       frozen = 'jaladera (sin descuento)';
     } else if (recipe.mode === 'bottom_overhang' && recipe.overhangMm != null) {
       frozen = `rebase ${recipe.overhangMm} mm`;
+    } else if (recipe.mode === 'gola' && recipe.bottom) {
+      frozen = `${recipe.bottom.code} v${recipe.bottom.bomVersion} · en el piso, puerta completa`;
     } else if (recipe.mode === 'gola' && recipe.top) {
       const parts = [`${recipe.top.code} v${recipe.top.bomVersion} · puertas H−${recipe.top.frontDiscountTopMm ?? 0}`];
       if (recipe.between) {

@@ -575,6 +575,8 @@ test('#1682 S5: la oración no repite el modo salvo cuando nombra un lugar', () 
   assert.strictEqual(grip.sentenceFor(handle), '1 frente de 717 mm');
   const two = Object.assign({}, handle, { layout: { state: 'resolved', rows: [{ id: 'a', heightMm: 360 }, { id: 'b', heightMm: 357 }] } });
   assert.strictEqual(grip.sentenceFor(two), '2 frentes: 360 y 357 mm');
+  const wall = Object.assign({}, handle, { recipeMode: 'gola', applied: { bottomGola: true } });
+  assert.strictEqual(grip.sentenceFor(wall), '1 frente: 717 mm · gola en el piso');
   assert.ok(grip.sentenceFor(resolvedItem()).endsWith('· gola arriba + gola entre frentes'), 'la gola dice dónde');
 });
 

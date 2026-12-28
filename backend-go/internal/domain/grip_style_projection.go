@@ -65,10 +65,15 @@ func OpeningCapabilitiesFromGripStyles(styles []GripStyle, profiles []OpeningPro
 			if recipe.Mode != GripModeGola {
 				continue
 			}
-			golaProfiles[recipe.TopProfileID] = true
 			if placements[ftype] == nil {
 				placements[ftype] = map[string]bool{}
 			}
+			if recipe.BottomProfileID != "" {
+				golaProfiles[recipe.BottomProfileID] = true
+				placements[ftype][GolaPositionBottom] = true
+				continue
+			}
+			golaProfiles[recipe.TopProfileID] = true
 			placements[ftype][GolaPositionTop] = true
 			if recipe.BetweenProfileID != "" {
 				golaProfiles[recipe.BetweenProfileID] = true

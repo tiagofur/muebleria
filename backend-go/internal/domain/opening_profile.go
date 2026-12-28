@@ -231,7 +231,9 @@ func validateOpeningProfileLegacy(p OpeningProfile) error {
 	}
 	// #1530: the verified rule protects the legacy design pin, which only
 	// consumes top/bottom profiles. A between-only v2 profile is outside it.
-	legacyUsable := containsString(p.CompatiblePlacements, "top") || containsString(p.CompatiblePlacements, "bottom")
+	// The wall cabinet's gola declares no door discount at all.
+	legacyUsable := containsString(p.CompatiblePlacements, "top") ||
+		(containsString(p.CompatiblePlacements, "bottom") && !containsString(p.Positions, GolaPositionBottom))
 	if p.DatasheetStatus == "verified" && legacyUsable {
 		// #1316: the workshop-facing requirement is the ENVELOPE (height,
 		// depth, origin) plus an EFFECTIVE door discount — the declared

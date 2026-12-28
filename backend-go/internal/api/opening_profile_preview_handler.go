@@ -22,11 +22,12 @@ func (s *Server) HandleOpeningProfilePreview(w http.ResponseWriter, r *http.Requ
 		Positions            []string `json:"positions"`
 		FrontDiscountTopMm   *int     `json:"frontDiscountTopMm"`
 		FrontDiscountBetween *int     `json:"frontDiscountBetweenMm"`
+		FloorReductionMm     *float64 `json:"floorReductionMm"`
 	}
 	if !decodeJSONBody(w, r, &body) {
 		return
 	}
-	lines, resErr := engine.GolaProfilePreviewSentences(body.HeightMm, body.Positions, body.FrontDiscountTopMm, body.FrontDiscountBetween)
+	lines, resErr := engine.GolaProfilePreviewSentences(body.HeightMm, body.Positions, body.FrontDiscountTopMm, body.FrontDiscountBetween, body.FloorReductionMm)
 	if resErr != nil {
 		// Input-shape failures answer 422 with the exact Spanish message
 		// (same family as the editor's other field validations).

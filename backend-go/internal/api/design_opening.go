@@ -69,6 +69,13 @@ func (s *Server) handleDesignOpeningState(w http.ResponseWriter, r *http.Request
 		respondWithJSON(w, http.StatusOK, state)
 		return
 	}
+	if recipe, recipeErr := facadeState.Snapshot.GripRecipeFor(facadeState.FurnitureType); recipeErr == nil && recipe != nil && recipe.BottomProfile != nil {
+		// The v1 selection has no words for the wall cabinet's gola (door
+		// whole, floor trimmed). Answering without a selection is honest; the
+		// project grip report and the authoring resolve carry the real one.
+		respondWithJSON(w, http.StatusOK, state)
+		return
+	}
 	selection := derivedDesignOpeningSelection(facadeState.Snapshot, facadeState.FurnitureType)
 	if selection == nil {
 		// Reaching here after the shape gate means the snapshot does not
@@ -531,22 +538,7 @@ func (s *Server) designOpeningFrontsForResolve(r *http.Request, req authoringRes
 	if len(fronts) == 0 {
 		return nil, nil, nil, nil
 	}
-	// #1536 r2: the between profile's declared strips/hardware attach even
-	// when the TOP profile declares no parts (the suggested 8006 L has an
-	// empty BOMMembers — usability does not require top parts, and dropping
-	// the between content here silently lost its strips while its modifiers
-	// still applied).
-	betweenStrips := engine.ProjectGripBetweenStrips(recipe.BetweenProfile)
-	betweenHWID, betweenHWHeight, betweenHWDepth := engine.ProjectGripBetweenHardware(recipe.BetweenProfile)
-	members := engine.ProjectGripMembers(recipe.TopProfile)
-	if members == nil && (len(betweenStrips) > 0 || betweenHWID != "") {
-		members = &engine.OpeningMembers{}
-	}
-	if members != nil {
-		members.BetweenComponentMembers = betweenStrips
-		members.BetweenProfileHardwareID, members.BetweenProfileHeightMm, members.BetweenProfileDepthMm =
-			betweenHWID, betweenHWHeight, betweenHWDepth
-	}
+	members := engine.ProjectGripRecipeMembers(recipe)
 	modifiers, modErr := engine.ResolveProjectGripModifiers(recipe)
 	if modErr != nil {
 		return nil, nil, nil, &designOpeningResolveFailure{code: modErr.Code, message: modErr.Message}

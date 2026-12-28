@@ -65,6 +65,7 @@ export interface OpeningProfileDraft {
   readonly crossSection: OpeningCrossSectionDraft;
   readonly top: boolean;
   readonly between: boolean;
+  /** The wall cabinet's gola (on its floor): never mixed with the others. */
   readonly bottom: boolean;
   readonly datasheetStatus: 'pending' | 'verified';
   /** #1316 — ONE workshop-facing number; prefilled with the legacy pair sum. */
@@ -216,6 +217,12 @@ export function formatMmInput(value: number | null | undefined): string {
   return String(Number(value.toFixed(4)));
 }
 
+/** The wall cabinet's gola. Rows without material predate the v2 positions:
+ * their «bottom» is the retired base-cabinet placement, not this one. */
+export function isWallGolaRow(row: Pick<OpeningProfileRowLike, 'placements' | 'material'>): boolean {
+  return row.material != null && row.placements.length === 1 && row.placements[0] === 'bottom';
+}
+
 /** Edit-draft conversion from a listed profile row. */
 export function toOpeningProfileDraft(row: OpeningProfileRowLike): OpeningProfileDraft {
   const notch = row.bodyModifiers.find((m) => m.notch_at !== undefined || m.notch_height_mm !== undefined);
@@ -230,7 +237,7 @@ export function toOpeningProfileDraft(row: OpeningProfileRowLike): OpeningProfil
     crossSection: (row.crossSection as OpeningCrossSectionDraft) ?? '',
     top: row.placements.includes('top'),
     between: row.placements.includes('between'),
-    bottom: row.placements.includes('bottom'),
+    bottom: isWallGolaRow(row),
     datasheetStatus: row.datasheetStatus === 'verified' ? 'verified' : 'pending',
     // #1316: the ONE workshop number — the declared discount, or the legacy
     // datasheet pair sum so the edit migrates the profile transparently.
@@ -357,11 +364,37 @@ export function datasheetStatusOfDraft(draft: OpeningProfileDraft): 'pending' | 
   const hasDims = Number(draft.profileHeightMm) > 0 && Number(draft.profileDepthMm) > 0;
   const pairPresent =
     Number(draft.frontReductionMm) > 0 && draft.gripClearanceMm !== '' && Number(draft.gripClearanceMm) >= 0;
-  const hasDiscount = (draft.top && Number(draft.frontDiscountTopMm) > 0) || pairPresent;
+  const hasDiscount = (draft.top && Number(draft.frontDiscountTopMm) > 0) || pairPresent ||
+    (draft.bottom && Number(draft.depthReductionMm) > 0);
   const hasOrigin = draft.geometryOrigin.trim() !== '';
   const derived = hasDims && hasDiscount && hasOrigin;
-  if (draft.datasheetStatus === 'verified') return derived || pairPresent ? 'verified' : 'pending';
+  if (draft.datasheetStatus === 'verified') return derived || (pairPresent && !draft.bottom) ? 'verified' : 'pending';
   return derived ? 'verified' : 'pending';
+}
+
+/** Switches the draft to the wall cabinet's gola: one profile that shortens
+ * the floor. What only the base cabinets' gola has (notches, bevel, supports,
+ * strip) is dropped, because the server refuses it here. */
+export function wallGolaDraft(draft: OpeningProfileDraft, suggestedReductionMm: number | null): OpeningProfileDraft {
+  return {
+    ...draft,
+    material: 'aluminum',
+    crossSection: 'L',
+    gripType: 'gola',
+    top: false,
+    between: false,
+    bottom: true,
+    notchEnabled: false,
+    notchDepthSource: '',
+    bevelEnabled: false,
+    depthReductionEnabled: true,
+    depthReductionDerived: false,
+    depthReductionMm:
+      draft.depthReductionMm !== '' || suggestedReductionMm == null
+        ? draft.depthReductionMm
+        : formatMmInput(suggestedReductionMm),
+    members: draft.members.filter((m) => m.key === 'profile'),
+  };
 }
 
 /** The honest workshop-facing list of what keeps the datasheet pending. */
@@ -372,7 +405,10 @@ export function datasheetPendingReasons(draft: OpeningProfileDraft): readonly st
   }
   const pairPresent =
     Number(draft.frontReductionMm) > 0 && draft.gripClearanceMm !== '' && Number(draft.gripClearanceMm) >= 0;
-  if (!draft.top && !draft.between) {
+  if (draft.bottom) {
+    // The wall cabinet's gola discounts no front: only the floor trim counts.
+    if (!(Number(draft.depthReductionMm) > 0)) reasons.push('cuánto se acorta el piso');
+  } else if (!draft.top && !draft.between) {
     // Neither position declared: the profile grips nothing yet (the save is
     // blocked separately; the line must still name what is missing).
     reasons.push('declarar al menos una posición (superior o entre frentes)');

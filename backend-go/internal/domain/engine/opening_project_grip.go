@@ -33,6 +33,10 @@ func ProjectGripFronts(recipe *domain.GripSnapshotRecipe) ([]OpeningResolvedFron
 	grips := &OpeningEdgeGrips{}
 	switch recipe.Mode {
 	case domain.GripModeGola:
+		if recipe.BottomProfile != nil {
+			grips.BottomGola = true
+			break
+		}
 		if recipe.TopProfile == nil || recipe.TopProfile.FrontDiscountTopMm == nil || *recipe.TopProfile.FrontDiscountTopMm <= 0 {
 			return nil, openingFail(OpeningErrLayoutInvalid,
 				"la receta de gola congelada no tiene el descuento del frente de arriba")
@@ -134,6 +138,29 @@ func ProjectGripBetweenHardware(between *domain.FrozenGripProfile) (string, floa
 	return profile.HardwareID, height, depth
 }
 
+// ProjectGripRecipeMembers is the layout's member input of a whole recipe:
+// ONE projection for the authoring resolve and the production release.
+//
+// #1536 r2: the between profile's strips and hardware attach even when the
+// top profile declares no parts (the suggested 8006 L has none).
+func ProjectGripRecipeMembers(recipe *domain.GripSnapshotRecipe) *OpeningMembers {
+	if recipe.BottomProfile != nil {
+		return ProjectGripMembers(recipe.BottomProfile)
+	}
+	strips := ProjectGripBetweenStrips(recipe.BetweenProfile)
+	hardwareID, height, depth := ProjectGripBetweenHardware(recipe.BetweenProfile)
+	members := ProjectGripMembers(recipe.TopProfile)
+	if members == nil && (len(strips) > 0 || hardwareID != "") {
+		members = &OpeningMembers{}
+	}
+	if members != nil {
+		members.BetweenComponentMembers = strips
+		members.BetweenProfileHardwareID, members.BetweenProfileHeightMm, members.BetweenProfileDepthMm =
+			hardwareID, height, depth
+	}
+	return members
+}
+
 // ProjectGripMembers projects the frozen top profile's declared members onto
 // the layout's derived-hardware input — the same projection
 // OpeningMembersFromFrozenPin performs over a pin, from the frozen copy
@@ -212,6 +239,18 @@ func ResolveProjectGripModifiers(recipe *domain.GripSnapshotRecipe) ([]ResolvedO
 		return nil, nil
 	}
 	resolved := []ResolvedOpeningBodyModifier{}
+	if recipe.BottomProfile != nil {
+		bottomData := frozenProfileBodyData(recipe.BottomProfile)
+		for _, modifier := range bottomData.BodyModifiers {
+			effect, resErr := resolveOpeningBodyModifierEffect(modifier, "bottom", 0, nil, "bottom", bottomData)
+			if resErr != nil {
+				return nil, resErr
+			}
+			effect.ProfileID = recipe.BottomProfile.ProfileID
+			effect.Boundary = "bottom"
+			resolved = append(resolved, effect)
+		}
+	}
 	if recipe.TopProfile != nil {
 		topData := frozenProfileBodyData(recipe.TopProfile)
 		for _, modifier := range topData.BodyModifiers {
@@ -307,6 +346,9 @@ type ProjectGripBOMInput struct {
 	Ends                   OpeningBOMEndConditions
 	Top                    *ProjectGripBOMProfile
 	Between                *ProjectGripBOMProfile
+	// Bottom is the wall cabinet's gola: one run between the sides, whatever
+	// the front stack.
+	Bottom *ProjectGripBOMProfile
 	// Placement is the front stack's resolved distribution: TopGrip mounts
 	// the top profile's run once; the between profile runs once per gripped
 	// edge. The zero value mounts nothing.
@@ -343,10 +385,16 @@ func ResolveProjectGripBOM(input ProjectGripBOMInput) ([]OpeningResolvedBOMLine,
 		runs     int
 	}
 	mountedProfiles := []mounted{}
+	if input.Bottom != nil {
+		mountedProfiles = append(mountedProfiles, mounted{input.Bottom, "bottom", 1})
+	}
 	if input.Placement.TopGrip {
 		mountedProfiles = append(mountedProfiles, mounted{input.Top, "top", 1})
 	}
 	betweenRuns := input.Placement.BetweenEdgeCount()
+	if input.Bottom != nil {
+		betweenRuns = 0
+	}
 	if betweenRuns > 0 {
 		if input.Between == nil {
 			return nil, openingFail(OpeningErrBOMInvalid,
@@ -411,7 +459,22 @@ func OpeningFrontStackReport(module domain.Module, catalog domain.Catalog, dims 
 	if err != nil {
 		return nil, err
 	}
+	if resolution != nil && grips.BottomGola && !hasHorizontalFloor(boards) {
+		return nil, errWallGolaNeedsFloor
+	}
 	return resolution, nil
+}
+
+// hasHorizontalFloor reports a floor the wall cabinet's gola can trim: the
+// same placement and constructive role the depth-reduction pass addresses.
+func hasHorizontalFloor(boards []layoutBoard) bool {
+	for i := range boards {
+		if boards[i].placement == string(domain.PlacementBase) &&
+			(boards[i].constructiveRole == "horizontal" || boards[i].constructiveRole == "") {
+			return true
+		}
+	}
+	return false
 }
 
 func derefFrozenFloat(value *float64) float64 {

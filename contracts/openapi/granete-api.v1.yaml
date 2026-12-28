@@ -24923,7 +24923,8 @@
               "type": "string",
               "enum": [
                 "top",
-                "between"
+                "between",
+                "bottom"
               ]
             }
           },
@@ -24988,7 +24989,7 @@
               "string",
               "null"
             ],
-            "description": "gola only (required): an active gola profile usable at the top."
+            "description": "gola of base and tall cabinets (required there): an active gola profile usable at the top."
           },
           "betweenProfileId": {
             "type": [
@@ -24996,6 +24997,13 @@
               "null"
             ],
             "description": "gola only (optional): an active gola profile usable between fronts."
+          },
+          "bottomProfileId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "gola of wall cabinets (required there): an active gola profile fitted to the floor's front edge. The door keeps its full height."
           },
           "overhangMm": {
             "type": [
@@ -25076,7 +25084,8 @@
               "type": "string",
               "enum": [
                 "top",
-                "between"
+                "between",
+                "bottom"
               ]
             }
           },
@@ -25091,6 +25100,13 @@
               "integer",
               "null"
             ]
+          },
+          "floorReductionMm": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "bottom position only: how much the profile shortens the floor."
           }
         }
       },
@@ -25116,6 +25132,7 @@
                   "enum": [
                     "una_puerta",
                     "dos_frentes",
+                    "alacena",
                     "falta"
                   ]
                 },
@@ -25256,6 +25273,9 @@
           "between": {
             "$ref": "#/components/schemas/FrozenGripProfile"
           },
+          "bottom": {
+            "$ref": "#/components/schemas/FrozenGripProfile"
+          },
           "overhangMm": {
             "type": "number",
             "description": "Whole millimetres > 0 (A4)."
@@ -25305,7 +25325,8 @@
               "type": "string",
               "enum": [
                 "top",
-                "between"
+                "between",
+                "bottom"
               ]
             }
           },
@@ -25696,10 +25717,11 @@
               "type": "string",
               "enum": [
                 "top",
-                "between"
+                "between",
+                "bottom"
               ]
             },
-            "description": "#1530 — top | between; a profile may declare both."
+            "description": "#1530 — top | between (a profile may declare both), or bottom alone: the wall cabinet's gola on its floor."
           },
           "front_discount_top_mm": {
             "type": [

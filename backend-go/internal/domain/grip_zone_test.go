@@ -19,6 +19,9 @@ func TestGripStyleCoversOnlyItsZone(t *testing.T) {
 	}{
 		{"sin zona", "", map[string]GripStyleRecipe{"superior": handle}, "necesita su zona"},
 		{"superior con gola", GripZoneUpper, map[string]GripStyleRecipe{"superior": {Mode: GripModeGola, TopProfileID: "p"}}, "no llevan la gola"},
+		{"superior con gola de alacena", GripZoneUpper, map[string]GripStyleRecipe{"superior": {Mode: GripModeGola, BottomProfileID: "p"}}, ""},
+		{"superior con gola sin perfil", GripZoneUpper, map[string]GripStyleRecipe{"superior": {Mode: GripModeGola}}, "necesita el perfil del piso"},
+		{"inferior con gola de alacena", GripZoneLower, map[string]GripStyleRecipe{"inferior": {Mode: GripModeGola, TopProfileID: "p", BottomProfileID: "q"}, "alto": handle}, "no se usa en"},
 		{"superior con muebles bajos", GripZoneUpper, map[string]GripStyleRecipe{"superior": handle, "inferior": handle}, "no lleva agarre de muebles bajos"},
 		{"inferior sin los altos", GripZoneLower, map[string]GripStyleRecipe{"inferior": handle}, "falta el agarre de muebles altos"},
 		{"inferior válido", GripZoneLower, map[string]GripStyleRecipe{"inferior": handle, "alto": handle}, ""},
@@ -37,6 +40,42 @@ func TestGripStyleCoversOnlyItsZone(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+// The upper style freezes its floor profile and nothing else (§17).
+func TestFreezeWallCabinetGola(t *testing.T) {
+	reduction := 20
+	profile := OpeningProfile{
+		ID: "p", Code: "ALACENA", Name: "Gola de alacena", Active: true, Material: GolaMaterialAluminum,
+		CrossSectionShape: "L", Positions: []string{GolaPositionBottom},
+		ProfileHeightMm: floatPtr(38), ProfileDepthMm: floatPtr(22),
+		BodyModifiers: []OpeningBodyModifier{{Role: "horizontal", Effect: "depth_reduction", DepthReductionMm: &reduction}},
+		BOMMembers:    map[string]OpeningBOMMember{},
+	}
+	NormalizeOpeningProfileWrite(&profile, nil)
+	if err := ValidateOpeningProfile(profile); err != nil {
+		t.Fatalf("valid profile rejected: %v", err)
+	}
+	if usage := profile.UsageAt(GolaPositionBottom); !usage.Usable {
+		t.Fatalf("no front discount is needed: %+v", usage)
+	}
+	style := GripStyle{ID: "u", Name: "Gola", Zone: GripZoneUpper, Offered: true,
+		ByFurnitureType: map[string]GripStyleRecipe{"superior": {Mode: GripModeGola, BottomProfileID: "p"}}}
+	snapshot, err := FreezeGripSnapshot(style, func(string) (*OpeningProfile, error) { return &profile, nil }, time.Now())
+	if err != nil {
+		t.Fatalf("freeze: %v", err)
+	}
+	recipe := snapshot.Recipes["superior"]
+	if recipe.BottomProfile == nil || recipe.BottomProfile.Code != "ALACENA" || recipe.TopProfile != nil {
+		t.Fatalf("recipe = %+v", recipe)
+	}
+
+	notch := 30.0
+	profile.BodyModifiers = append(profile.BodyModifiers, OpeningBodyModifier{Role: "lateral", NotchHeightMm: &notch, NotchDepthMm: &notch, NotchAt: "top_front"})
+	NormalizeOpeningProfileWrite(&profile, nil)
+	if err := ValidateOpeningProfile(profile); err == nil || !strings.Contains(err.Error(), "sólo recorta el piso") {
+		t.Fatalf("a notch must be refused, got %v", err)
 	}
 }
 

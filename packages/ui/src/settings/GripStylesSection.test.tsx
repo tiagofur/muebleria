@@ -164,7 +164,7 @@ describe('GripStylesSection — editor round-trip', () => {
     expect(Object.keys(write.byFurnitureType).sort()).toEqual(['alto', 'inferior']);
   });
 
-  it('an upper style offers no gola and sends only the wall recipe', async () => {
+  it('an upper style sends only the wall recipe', async () => {
     const user = userEvent.setup();
     const calls: { method: string; args: unknown[] }[] = [];
     const { api } = apiStub([styleFixture()], calls);
@@ -174,13 +174,39 @@ describe('GripStylesSection — editor round-trip', () => {
     await user.type(screen.getByTestId('grip-style-name'), 'Rebase 25');
     await user.selectOptions(screen.getByTestId('grip-style-zone'), 'upper');
     const mode = screen.getByTestId('grip-style-mode-superior') as HTMLSelectElement;
-    expect(Array.from(mode.options).map((option) => option.value)).toEqual(['handle', 'bottom_overhang']);
+    expect(Array.from(mode.options).map((option) => option.value)).toEqual(['handle', 'gola', 'bottom_overhang']);
     await user.selectOptions(mode, 'bottom_overhang');
     await user.click(screen.getByTestId('grip-style-editor-save'));
     await waitFor(() => expect(calls.some((c) => c.method === 'createGripStyle')).toBe(true));
     expect(calls.find((c) => c.method === 'createGripStyle')!.args[0]).toMatchObject({
       zone: 'upper',
       byFurnitureType: { superior: { mode: 'bottom_overhang', overhangMm: 20 } },
+    });
+  });
+
+  it('an upper gola picks only the profiles that go on the floor', async () => {
+    const user = userEvent.setup();
+    const calls: { method: string; args: unknown[] }[] = [];
+    const { stub, api } = apiStub([styleFixture()], calls);
+    stub.listOpeningProfiles.mockResolvedValue([
+      ...profilesFixture(),
+      { id: 'p-a', code: 'GOLA-ALACENA', name: 'Gola de alacena', usage: { bottom: { usable: true } } },
+    ] as never);
+    render(<GripStylesSection api={api} token={TOKEN} />);
+    await waitFor(() => expect(screen.getByTestId('grip-styles-create')).toBeDefined());
+    await user.click(screen.getByTestId('grip-styles-create'));
+    await user.type(screen.getByTestId('grip-style-name'), 'Gola alacenas');
+    await user.selectOptions(screen.getByTestId('grip-style-zone'), 'upper');
+    await user.selectOptions(screen.getByTestId('grip-style-mode-superior'), 'gola');
+    expect(screen.queryByTestId('grip-style-top-profile-superior')).toBeNull();
+    const profile = screen.getByTestId('grip-style-bottom-profile-superior') as HTMLSelectElement;
+    expect(Array.from(profile.options).map((option) => option.value)).toEqual(['', 'p-a']);
+    await user.selectOptions(profile, 'p-a');
+    await user.click(screen.getByTestId('grip-style-editor-save'));
+    await waitFor(() => expect(calls.some((c) => c.method === 'createGripStyle')).toBe(true));
+    expect(calls.find((c) => c.method === 'createGripStyle')!.args[0]).toMatchObject({
+      zone: 'upper',
+      byFurnitureType: { superior: { mode: 'gola', bottomProfileId: 'p-a' } },
     });
   });
 

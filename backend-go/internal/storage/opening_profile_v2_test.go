@@ -93,7 +93,7 @@ func TestOpeningProfileV2MigrationFreshAndUpgrade(t *testing.T) {
 		for _, bad := range []string{
 			`INSERT INTO opening_profiles (id, organization_id, code, name, grip_type, front_discount_top_mm) VALUES ('x1', $1, 'X1', 'X', 'gola', 0)`,
 			`INSERT INTO opening_profiles (id, organization_id, code, name, grip_type, material) VALUES ('x2', $1, 'X2', 'X', 'gola', 'wood')`,
-			`INSERT INTO opening_profiles (id, organization_id, code, name, grip_type, positions) VALUES ('x3', $1, 'X3', 'X', 'gola', '{bottom}')`,
+			`INSERT INTO opening_profiles (id, organization_id, code, name, grip_type, positions) VALUES ('x3', $1, 'X3', 'X', 'gola', '{side}')`,
 		} {
 			if _, err := pool.Exec(ctx, bad, multiOrgInitialOrgID); err == nil {
 				t.Fatalf("CHECK must reject: %s", bad)
