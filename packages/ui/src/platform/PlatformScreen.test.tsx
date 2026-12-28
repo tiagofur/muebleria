@@ -37,10 +37,10 @@ describe('PlatformScreen audit UX', () => {
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
         if (url.endsWith('/platform/organizations')) return jsonOk([organization]);
-        if (url.endsWith('/audit')) {
+        if (url.includes('/platform/audit')) {
           auditAttempts += 1;
           if (auditShouldFail) throw new TypeError('network unavailable');
-          return jsonOk([]);
+          return jsonOk({ items: [], next_cursor: null });
         }
         return jsonOk([]);
       }),
@@ -50,14 +50,14 @@ describe('PlatformScreen audit UX', () => {
 
     await user.click(await screen.findByRole('tab', { name: /Auditoría de Seguridad/ }));
 
-    expect(await screen.findByText('No se pudo cargar la auditoría')).toBeTruthy();
-    expect(screen.queryByText('No hay eventos de auditoría registrados para esta organización.')).toBeNull();
+    expect(await screen.findByText('No se pudo cargar el historial')).toBeTruthy();
+    expect(screen.queryByText('Todavía no hay eventos')).toBeNull();
 
     auditShouldFail = false;
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
     await waitFor(() => expect(auditAttempts).toBeGreaterThan(1));
-    expect(await screen.findByText('No hay eventos de auditoría registrados para esta organización.')).toBeTruthy();
+    expect(await screen.findByText('Todavía no hay eventos')).toBeTruthy();
   });
 
   it('keeps global account authority in Platform and requires an audited reason', async () => {

@@ -7,6 +7,8 @@ import type {
   ApplyPriceUpdateRequest,
   ApplyPriceUpdateResult,
   ApproveDesignRevisionForProductionRequest,
+  AuditExport,
+  AuditTimeline,
   AuthDeviceDirectory,
   AuthoringResolveRequest,
   AuthoringResolveResponse,
@@ -276,6 +278,10 @@ export abstract class GeneratedGraneteApiClient {
   updateOrganizationEntitlements(token: string, id: string, version: number, body: UpdateOrganizationEntitlementsRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<OrganizationEntitlements> { return this.request("PUT", `/organizations/${encodeURIComponent(id)}/entitlements`, { schema: "OrganizationEntitlements", token, ifMatch: version, bodySchema: "UpdateOrganizationEntitlementsRequest", body, idempotencyKey: key, signal }); }
   listPlatformUsers(token: string, signal?: AbortSignal): Promise<ReadonlyArray<PlatformUser>> { return this.request("GET", "/platform/users", { arrayOf: "PlatformUser", token, signal }); }
   listSecurityAudit(token: string, id: string, signal?: AbortSignal): Promise<ReadonlyArray<SecurityAuditEvent>> { return this.request("GET", `/platform/organizations/${encodeURIComponent(id)}/audit`, { arrayOf: "SecurityAuditEvent", token, signal }); }
+  listPlatformAudit(token: string, signal?: AbortSignal): Promise<AuditTimeline> { return this.request("GET", "/platform/audit", { schema: "AuditTimeline", token, signal }); }
+  exportPlatformAudit(token: string, signal?: AbortSignal): Promise<AuditExport> { return this.request("GET", "/platform/audit/export", { schema: "AuditExport", token, signal }); }
+  listOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditTimeline> { return this.request("GET", "/org/audit", { schema: "AuditTimeline", token, signal }); }
+  exportOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditExport> { return this.request("GET", "/org/audit/export", { schema: "AuditExport", token, signal }); }
   listOrganizationRelationships(token: string, signal?: AbortSignal): Promise<ReadonlyArray<OrganizationRelationship>> { return this.request("GET", "/organization-relationships", { arrayOf: "OrganizationRelationship", token, signal }); }
   getSalesNetwork(token: string, signal?: AbortSignal): Promise<SalesNetworkReadModel> { return this.request("GET", "/sales-network", { schema: "SalesNetworkReadModel", token, signal }); }
   updatePlatformOrganization(token: string, id: string, version: number, body: UpdatePlatformOrganizationRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<PlatformOrganization> { return this.request("PATCH", `/platform/organizations/${encodeURIComponent(id)}`, { schema: "PlatformOrganization", token, ifMatch: version, bodySchema: "UpdatePlatformOrganizationRequest", body, idempotencyKey: key, signal }); }

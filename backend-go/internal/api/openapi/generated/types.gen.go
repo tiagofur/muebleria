@@ -1047,6 +1047,64 @@ type PlatformUser struct {
 	AccountStatus AccountStatus            `json:"account_status"`
 }
 
+type AuditCategory string
+
+const (
+	AuditCategoryAccess       AuditCategory = "access"
+	AuditCategoryTeam         AuditCategory = "team"
+	AuditCategoryOrganization AuditCategory = "organization"
+	AuditCategorySupport      AuditCategory = "support"
+	AuditCategoryDevices      AuditCategory = "devices"
+	AuditCategoryCatalog      AuditCategory = "catalog"
+	AuditCategorySales        AuditCategory = "sales"
+	AuditCategoryProduction   AuditCategory = "production"
+	AuditCategoryOther        AuditCategory = "other"
+)
+
+type AuditActorKind string
+
+const (
+	AuditActorKindPerson   AuditActorKind = "person"
+	AuditActorKindSupport  AuditActorKind = "support"
+	AuditActorKindSystem   AuditActorKind = "system"
+	AuditActorKindExternal AuditActorKind = "external"
+)
+
+type AuditDetail struct {
+	Key    string `json:"key"`
+	Label  string `json:"label"`
+	Value  string `json:"value"`
+	Format string `json:"format"`
+}
+
+type AuditTimelineEvent struct {
+	ID          string         `json:"id"`
+	EventType   string         `json:"event_type"`
+	Category    AuditCategory  `json:"category"`
+	Known       bool           `json:"known"`
+	Attention   bool           `json:"attention"`
+	Restricted  bool           `json:"restricted"`
+	OccurredAt  string         `json:"occurred_at"`
+	ActorKind   AuditActorKind `json:"actor_kind"`
+	ActorName   string         `json:"actor_name"`
+	ActorUserID *string        `json:"actor_user_id,omitempty"`
+	Sentence    string         `json:"sentence"`
+	Details     []AuditDetail  `json:"details"`
+	IP          *string        `json:"ip,omitempty"`
+	RequestID   *string        `json:"request_id,omitempty"`
+}
+
+type AuditTimeline struct {
+	Items      []AuditTimelineEvent `json:"items"`
+	NextCursor *string              `json:"next_cursor"`
+}
+
+type AuditExport struct {
+	FileName string `json:"file_name"`
+	Csv      string `json:"csv"`
+	RowCount int64  `json:"row_count"`
+}
+
 type SecurityAuditEvent struct {
 	ID             string         `json:"id"`
 	EventType      string         `json:"event_type"`

@@ -6,7 +6,9 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
+	"github.com/tiagofur/muebles-backend/internal/audit"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 	"time"
@@ -117,6 +119,9 @@ func (s *stubStore) SetPlatformAdmin(context.Context, string, bool) error {
 }
 
 func (s *stubStore) InsertSecurityAuditEvent(_ context.Context, ev storage.SecurityAuditEvent) error {
+	if _, undeclared, err := audit.Encode(ev.EventType, ev.Details); err != nil || len(undeclared) > 0 {
+		return fmt.Errorf("audit event %s: undeclared %v: %w", ev.EventType, undeclared, err)
+	}
 	s.auditEvents = append(s.auditEvents, ev)
 	return nil
 }
@@ -234,6 +239,10 @@ func (s *stubStore) PreviewInvitation(context.Context, string) (*storage.Invitat
 
 func (s *stubStore) ListSecurityAuditEvents(context.Context, string, int) ([]openapi.SecurityAuditEvent, error) {
 	return nil, nil
+}
+
+func (s *stubStore) ListAuditTimeline(context.Context, storage.AuditTimelineQuery) (*storage.AuditTimelinePage, error) {
+	return &storage.AuditTimelinePage{}, nil
 }
 
 func (s *stubStore) GetUserByEmailAnyState(_ context.Context, email string) (*domain.User, error) {

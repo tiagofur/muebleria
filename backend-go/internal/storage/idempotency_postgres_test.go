@@ -226,7 +226,7 @@ func TestPostgresIdempotencyServerErrorRollsBackFactoryOrganizationProvisioning(
 	calls := 0
 	request := storage.IdempotencyRequest{ScopeKey: scope, Fingerprint: "factory-atomic", AfterRollback: func(txCtx context.Context, _ storage.IdempotencyResponse) error {
 		return one.InsertSecurityAuditEvent(txCtx, storage.SecurityAuditEvent{EventType: failureEvent, ActorUserID: idempotencyPlatformUser, Details: map[string]interface{}{
-			"target_hash": "sanitized-hash", "error_code": "INTERNAL_ERROR", "request_id": "request-atomic-500",
+			"request_id": "request-atomic-500",
 		}})
 	}}
 	execute := func(txCtx context.Context) (storage.IdempotencyResponse, error) {

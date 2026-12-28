@@ -157,7 +157,7 @@ func TestSecurityAuditEnvelopeOrglessRLSAndStrictPersistence(t *testing.T) {
 			EventType:      "strict_envelope_persisted",
 			ActorUserID:    rlsUserB,
 			OrganizationID: rlsOrgB,
-			Details:        map[string]interface{}{"request_id": requestID, "result": "success"},
+			Details:        map[string]interface{}{"request_id": requestID},
 		})
 	}); err != nil {
 		t.Fatal(err)

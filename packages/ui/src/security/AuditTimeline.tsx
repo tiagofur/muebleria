@@ -1,0 +1,278 @@
+/**
+ * AuditTimeline (#461) — el historial de seguridad como lo lee una persona.
+ *
+ * El servidor redacta cada evento y decide qué se puede ver; esta pantalla
+ * muestra esa frase, sus detalles y los filtros. Nunca muestra el código del
+ * evento, un identificador interno ni el contenido sin traducir.
+ */
+
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { AlertTriangle, Download, RefreshCw } from 'lucide-react';
+import {
+  GraneteApiError,
+  type AuditCategory,
+  type AuditExport,
+  type AuditFilters,
+  type AuditTimeline as AuditTimelinePage,
+  type AuditTimelineEvent,
+} from '@granete/storage';
+import { EmptyState, PageLoading } from '../common';
+import './auditTimeline.css';
+
+export type AuditPerson = { readonly id: string; readonly name: string };
+
+export type AuditTimelineProps = {
+  /** Cambia cuando cambia el origen (otro taller, otra sesión): recarga. */
+  readonly scopeKey: string;
+  readonly load: (filters: AuditFilters, cursor: string | null, signal: AbortSignal) => Promise<AuditTimelinePage>;
+  readonly exportCsv: (filters: AuditFilters) => Promise<AuditExport>;
+  /** Personas para filtrar; sin lista no se ofrece el filtro. */
+  readonly people?: readonly AuditPerson[];
+  readonly emptyDescription: string;
+};
+
+const CATEGORY_LABELS: Readonly<Record<AuditCategory, string>> = {
+  access: 'Ingresos y cuentas',
+  team: 'Equipo',
+  organization: 'Taller',
+  support: 'Soporte',
+  devices: 'Dispositivos y SketchUp',
+  catalog: 'Catálogo y precios',
+  sales: 'Ventas',
+  production: 'Diseño y producción',
+  other: 'Otros',
+};
+const CATEGORIES = Object.keys(CATEGORY_LABELS) as readonly AuditCategory[];
+
+type FilterForm = {
+  readonly category: AuditCategory | '';
+  readonly person: string;
+  readonly from: string;
+  readonly to: string;
+};
+const NO_FILTERS: FilterForm = { category: '', person: '', from: '', to: '' };
+
+/** El inicio de un día local; `days` corre la fecha para cerrar el período. */
+function localDayStart(day: string, days = 0): string | undefined {
+  const [year, month, date] = day.split('-').map(Number);
+  if (!year || !month || !date) return undefined;
+  return new Date(year, month - 1, date + days).toISOString();
+}
+
+function toFilters(form: FilterForm): AuditFilters {
+  return {
+    category: form.category || undefined,
+    actorUserId: form.person || undefined,
+    from: localDayStart(form.from),
+    to: localDayStart(form.to, 1),
+  };
+}
+
+function formatMoment(iso: string): string {
+  return new Date(iso).toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function dayLabel(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function groupByDay(events: readonly AuditTimelineEvent[]) {
+  const days: { label: string; events: AuditTimelineEvent[] }[] = [];
+  for (const event of events) {
+    const label = dayLabel(event.occurred_at);
+    const last = days[days.length - 1];
+    if (last?.label === label) last.events.push(event);
+    else days.push({ label, events: [event] });
+  }
+  return days;
+}
+
+function saveCsv(file: AuditExport): void {
+  const url = URL.createObjectURL(new Blob([file.csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.file_name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function AuditTimeline({ scopeKey, load, exportCsv, people, emptyDescription }: AuditTimelineProps): ReactNode {
+  const [form, setForm] = useState<FilterForm>(NO_FILTERS);
+  const [events, setEvents] = useState<readonly AuditTimelineEvent[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [status, setStatus] = useState<'loading' | 'more' | 'ready' | 'failed'>('loading');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const id = useId();
+  // The callbacks may be new on every render of the parent; only the scope and
+  // the filters start a new reading.
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const request = useRef<AbortController | null>(null);
+  const scopeRef = useRef<string | null>(scopeKey);
+  useEffect(() => {
+    scopeRef.current = scopeKey;
+    return () => { scopeRef.current = null; };
+  }, [scopeKey]);
+
+  const read = useCallback(async (filters: FilterForm, after: string | null) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setStatus(after ? 'more' : 'loading');
+    setNotice(null);
+    try {
+      const page = await loadRef.current(toFilters(filters), after, controller.signal);
+      if (controller.signal.aborted) return;
+      setEvents((current) => (after ? [...current, ...page.items] : page.items));
+      setCursor(page.next_cursor);
+      setStatus('ready');
+    } catch {
+      if (controller.signal.aborted) return;
+      if (after) {
+        setNotice('No se pudieron cargar más eventos. Revisá tu conexión y volvé a intentar.');
+        setStatus('ready');
+      } else {
+        setEvents([]);
+        setStatus('failed');
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void read(form, null);
+    return () => request.current?.abort();
+  }, [form, read, scopeKey]);
+
+  const update = (change: Partial<FilterForm>) => setForm((current) => ({ ...current, ...change }));
+  const filtered = form.category !== '' || form.person !== '' || form.from !== '' || form.to !== '';
+
+  const handleExport = async () => {
+    setExporting(true);
+    setNotice(null);
+    try {
+      const file = await exportCsv(toFilters(form));
+      // Another origin is on screen: its reader did not ask for this file.
+      if (scopeRef.current === scopeKey) saveCsv(file);
+    } catch (error) {
+      if (scopeRef.current !== scopeKey) return;
+      setNotice(error instanceof GraneteApiError && error.status === 422
+        ? error.message
+        : 'No se pudo exportar el historial. Revisá tu conexión y volvé a intentar.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  return (
+    <section className="audit-timeline" aria-label="Historial de seguridad">
+      <div className="audit-timeline__toolbar">
+        <label className="audit-timeline__field" htmlFor={`${id}-category`}>
+          Área
+          <select id={`${id}-category`} value={form.category} onChange={(e) => update({ category: e.target.value as FilterForm['category'] })}>
+            <option value="">Todas</option>
+            {CATEGORIES.map((category) => <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>)}
+          </select>
+        </label>
+        {people && (
+          <label className="audit-timeline__field" htmlFor={`${id}-person`}>
+            Persona
+            <select id={`${id}-person`} value={form.person} onChange={(e) => update({ person: e.target.value })}>
+              <option value="">Todas</option>
+              {people.map((person) => <option key={person.id} value={person.id}>{person.name}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="audit-timeline__field" htmlFor={`${id}-from`}>
+          Desde
+          <input id={`${id}-from`} type="date" value={form.from} max={form.to || undefined} onChange={(e) => update({ from: e.target.value })} />
+        </label>
+        <label className="audit-timeline__field" htmlFor={`${id}-to`}>
+          Hasta
+          <input id={`${id}-to`} type="date" value={form.to} min={form.from || undefined} onChange={(e) => update({ to: e.target.value })} />
+        </label>
+        <div className="audit-timeline__actions">
+          <button type="button" className="btn btn--secondary btn--small" onClick={() => void read(form, null)} disabled={status === 'loading'}>
+            <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /> Actualizar historial
+          </button>
+          <button type="button" className="btn btn--secondary btn--small" onClick={() => void handleExport()} disabled={exporting || status !== 'ready' || events.length === 0}>
+            <Download size={14} strokeWidth={1.5} aria-hidden="true" /> {exporting ? 'Exportando…' : 'Exportar CSV'}
+          </button>
+        </div>
+      </div>
+
+      {notice && <p className="audit-timeline__notice" role="alert">{notice}</p>}
+
+      {status === 'loading' ? (
+        <PageLoading label="Cargando el historial de seguridad..." />
+      ) : status === 'failed' ? (
+        <EmptyState
+          title="No se pudo cargar el historial"
+          description="Revisá tu conexión y volvé a intentar."
+          actionLabel="Reintentar"
+          onAction={() => void read(form, null)}
+        />
+      ) : events.length === 0 ? (
+        <EmptyState
+          title={filtered ? 'Ningún evento coincide con los filtros' : 'Todavía no hay eventos'}
+          description={filtered ? 'Probá con otra área o un período más amplio.' : emptyDescription}
+          actionLabel={filtered ? 'Quitar filtros' : undefined}
+          onAction={filtered ? () => setForm(NO_FILTERS) : undefined}
+        />
+      ) : (
+        <>
+          {groupByDay(events).map((day) => (
+            <div key={day.label}>
+              <h3 className="audit-timeline__day">{day.label}</h3>
+              <ol className="audit-timeline__list">
+                {day.events.map((event) => <AuditEntry key={event.id} event={event} />)}
+              </ol>
+            </div>
+          ))}
+          {cursor && (
+            <button type="button" className="btn btn--secondary audit-timeline__more" onClick={() => void read(form, cursor)} disabled={status === 'more'}>
+              {status === 'more' ? 'Cargando…' : 'Ver eventos anteriores'}
+            </button>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+function AuditEntry({ event }: { readonly event: AuditTimelineEvent }): ReactNode {
+  return (
+    <li className="audit-timeline__entry">
+      <time className="audit-timeline__time" dateTime={event.occurred_at} title={formatMoment(event.occurred_at)}>
+        {new Date(event.occurred_at).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' })}
+      </time>
+      <div className="audit-timeline__body">
+        <p className="audit-timeline__sentence">{event.sentence}</p>
+        <div className="audit-timeline__chips">
+          <span className="meta-chip">{CATEGORY_LABELS[event.category]}</span>
+          {event.attention && (
+            <span className="meta-chip audit-timeline__attention">
+              <AlertTriangle size={12} strokeWidth={1.5} aria-hidden="true" /> Para revisar
+            </span>
+          )}
+        </div>
+        {event.details.length > 0 && (
+          <dl className="audit-timeline__details">
+            {event.details.map((detail) => (
+              <div key={detail.key}>
+                <dt>{detail.label}</dt>
+                <dd>{detail.format === 'datetime' ? formatMoment(detail.value) : detail.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {(event.ip || event.request_id) && (
+          <p className="audit-timeline__trace">
+            {event.ip && <span>IP {event.ip}</span>}
+            {event.request_id && <span>Código de seguimiento {event.request_id}</span>}
+          </p>
+        )}
+      </div>
+    </li>
+  );
+}

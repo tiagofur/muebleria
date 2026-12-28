@@ -18,7 +18,7 @@ import {
   Search,
 } from 'lucide-react';
 import { PageHeader, Modal, PageLoading, EmptyState } from '../common';
-import { useStepUp } from '../security';
+import { AuditTimeline, useStepUp } from '../security';
 import { WorkspaceTabs } from '../common/Tabs';
 import { LibraryTypeCards, type LibraryTypeValue } from './LibraryTypeCards';
 import { roleLabelEs } from '@granete/domain';
@@ -29,7 +29,6 @@ import {
   type OrganizationReadiness,
   type OrganizationStatus,
   type PlatformUser,
-  type SecurityAuditEvent,
 } from '@granete/storage';
 import './platform.css';
 import { OrganizationLifecyclePanel } from './OrganizationLifecyclePanel';
@@ -42,7 +41,6 @@ export interface PlatformScreenProps {
 
 export type OrganizationRow = PlatformOrganization;
 export type PlatformUserRow = PlatformUser;
-export type SecurityAuditEventRow = SecurityAuditEvent;
 
 type TabKey = 'organizations' | 'users' | 'audit';
 
@@ -69,10 +67,8 @@ export function PlatformScreen({
   const [organizations, setOrganizations] = useState<OrganizationRow[]>([]);
   const [organizationReadiness, setOrganizationReadiness] = useState<Record<string, OrganizationReadiness | null>>({});
   const [users, setUsers] = useState<PlatformUserRow[]>([]);
-  const [auditEvents, setAuditEvents] = useState<SecurityAuditEventRow[]>([]);
+  /** '' = lo que no pertenece a ningún taller: cuentas, ingresos, dispositivos. */
   const [selectedAuditOrgId, setSelectedAuditOrgId] = useState<string>('');
-  const [auditLoading, setAuditLoading] = useState(false);
-  const [auditLoadError, setAuditLoadError] = useState<string | null>(null);
 
   // Modals
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -118,9 +114,6 @@ export function PlatformScreen({
     try {
       const data = await api.listPlatformOrganizations(token);
         setOrganizations([...data]);
-        if (data.length > 0 && !selectedAuditOrgId) {
-          setSelectedAuditOrgId(data[0]!.id);
-        }
     } catch {
       throw new Error('organizations');
     }
@@ -132,27 +125,6 @@ export function PlatformScreen({
       setUsers([...data]);
     } catch {
       throw new Error('users');
-    }
-  };
-
-  const loadAudit = async (orgId: string) => {
-    if (!orgId) {
-      setAuditEvents([]);
-      setAuditLoadError(null);
-      return;
-    }
-    setAuditLoading(true);
-    setAuditLoadError(null);
-    try {
-      const data = await api.listSecurityAudit(token, orgId);
-      setAuditEvents([...data]);
-    } catch {
-      setAuditEvents([]);
-      setAuditLoadError(
-        'No se pudo cargar la auditoría de este taller. Revisá tu conexión y volvé a intentar.',
-      );
-    } finally {
-      setAuditLoading(false);
     }
   };
 
@@ -189,7 +161,6 @@ export function PlatformScreen({
         await loadUsers();
       } else if (activeTab === 'audit') {
         if (organizations.length === 0) await loadOrganizations();
-        await loadAudit(selectedAuditOrgId || (organizations[0]?.id ?? ''));
       }
     } catch {
       setLoadError(
@@ -203,12 +174,6 @@ export function PlatformScreen({
   useEffect(() => {
     void loadCurrentTab();
   }, [activeTab, baseUrl, token]);
-
-  useEffect(() => {
-    if (activeTab === 'audit' && selectedAuditOrgId) {
-      void loadAudit(selectedAuditOrgId);
-    }
-  }, [selectedAuditOrgId, activeTab]);
 
   // Handle Create Organization
   const handleCreateOrg = async (e: React.FormEvent) => {
@@ -606,13 +571,13 @@ export function PlatformScreen({
           {/* TAB 3: AUDIT LOG */}
           {activeTab === 'audit' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
                 <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', margin: 0 }}>
-                  Registro inmutable de seguridad (ADR-0005 §7): inicios de sesión, cambios de roles, membresías y sesiones de soporte.
+                  Registro que no se puede modificar. El contenido del trabajo de cada taller sólo lo ve el taller.
                 </p>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
                   <label htmlFor="audit-org-select" style={{ fontSize: 'var(--text-sm)', fontWeight: 500 }}>
-                    Taller:
+                    Origen:
                   </label>
                   <select
                     id="audit-org-select"
@@ -621,6 +586,7 @@ export function PlatformScreen({
                     value={selectedAuditOrgId}
                     onChange={(e) => setSelectedAuditOrgId(e.target.value)}
                   >
+                    <option value="">Cuentas y plataforma</option>
                     {organizations.map((org) => (
                       <option key={org.id} value={org.id}>
                         {org.name} ({org.slug})
@@ -630,76 +596,12 @@ export function PlatformScreen({
                 </div>
               </div>
 
-              {auditLoading ? (
-                <PageLoading label="Cargando auditoría de seguridad..." />
-              ) : auditLoadError ? (
-                <EmptyState
-                  title="No se pudo cargar la auditoría"
-                  description={auditLoadError}
-                  actionLabel="Reintentar"
-                  onAction={() => void loadAudit(selectedAuditOrgId)}
-                />
-              ) : (
-              <div className="platform-table-wrap">
-                <table className="platform-table">
-                  <thead>
-                    <tr>
-                      <th>Fecha / Hora</th>
-                      <th>Evento</th>
-                      <th>Actor</th>
-                      <th>Detalles</th>
-                      <th>IP</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {auditEvents.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 'var(--space-6)' }}>
-                          No hay eventos de auditoría registrados para esta organización.
-                        </td>
-                      </tr>
-                    ) : (
-                      auditEvents.map((ev) => (
-                        <tr key={ev.id}>
-                          <td style={{ whiteSpace: 'nowrap', fontSize: 'var(--text-xs)' }}>
-                            {new Date(ev.created_at).toLocaleString()}
-                          </td>
-                          <td>
-                            <span className="platform-chip platform-chip--plan" style={{ fontWeight: 600 }}>
-                              {ev.event_type}
-                            </span>
-                          </td>
-                          <td style={{ fontFamily: 'monospace', fontSize: 'var(--text-xs)' }}>
-                            {ev.actor_user_id || 'Sistema'}
-                          </td>
-                          <td style={{ fontSize: 'var(--text-xs)' }}>
-                            <pre
-                              title={JSON.stringify(ev.details ?? {}, null, 2)}
-                              style={{
-                                margin: 0,
-                                padding: '2px 4px',
-                                background: 'var(--surface-sunken)',
-                                borderRadius: '4px',
-                                maxWidth: '360px',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                                whiteSpace: 'nowrap',
-                                fontSize: 'var(--text-xs)',
-                              }}
-                            >
-                              {JSON.stringify(ev.details ?? {})}
-                            </pre>
-                          </td>
-                          <td style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)' }}>
-                            {ev.ip || '—'}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              )}
+              <AuditTimeline
+                scopeKey={`${token}:${selectedAuditOrgId}`}
+                load={(filters, cursor, signal) => api.listPlatformAuditPage(token, selectedAuditOrgId || null, filters, cursor, signal)}
+                exportCsv={(filters) => api.exportPlatformAuditCsv(token, selectedAuditOrgId || null, filters)}
+                emptyDescription="No hay eventos registrados para este origen."
+              />
             </div>
           )}
         </>
