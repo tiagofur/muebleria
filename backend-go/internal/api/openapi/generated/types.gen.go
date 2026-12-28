@@ -1078,20 +1078,43 @@ type AuditDetail struct {
 }
 
 type AuditTimelineEvent struct {
-	ID          string         `json:"id"`
-	EventType   string         `json:"event_type"`
-	Category    AuditCategory  `json:"category"`
-	Known       bool           `json:"known"`
-	Attention   bool           `json:"attention"`
-	Restricted  bool           `json:"restricted"`
-	OccurredAt  string         `json:"occurred_at"`
-	ActorKind   AuditActorKind `json:"actor_kind"`
-	ActorName   string         `json:"actor_name"`
-	ActorUserID *string        `json:"actor_user_id,omitempty"`
-	Sentence    string         `json:"sentence"`
-	Details     []AuditDetail  `json:"details"`
-	IP          *string        `json:"ip,omitempty"`
-	RequestID   *string        `json:"request_id,omitempty"`
+	ID               string          `json:"id"`
+	EventType        string          `json:"event_type"`
+	Category         AuditCategory   `json:"category"`
+	Known            bool            `json:"known"`
+	Attention        bool            `json:"attention"`
+	Restricted       bool            `json:"restricted"`
+	OccurredAt       string          `json:"occurred_at"`
+	ActorKind        AuditActorKind  `json:"actor_kind"`
+	ActorName        string          `json:"actor_name"`
+	ActorUserID      *string         `json:"actor_user_id,omitempty"`
+	Sentence         string          `json:"sentence"`
+	Details          []AuditDetail   `json:"details"`
+	IP               *string         `json:"ip,omitempty"`
+	RequestID        *string         `json:"request_id,omitempty"`
+	Resources        []AuditResource `json:"resources,omitempty"`
+	RelationshipID   *string         `json:"relationship_id,omitempty"`
+	SupportSessionID *string         `json:"support_session_id,omitempty"`
+}
+
+type AuditResourceType string
+
+const (
+	AuditResourceTypeProject           AuditResourceType = "project"
+	AuditResourceTypePerson            AuditResourceType = "person"
+	AuditResourceTypeInvitation        AuditResourceType = "invitation"
+	AuditResourceTypeDevice            AuditResourceType = "device"
+	AuditResourceTypeDesign            AuditResourceType = "design"
+	AuditResourceTypeQuoteRevision     AuditResourceType = "quote_revision"
+	AuditResourceTypeProductionRelease AuditResourceType = "production_release"
+	AuditResourceTypeHardwareAsset     AuditResourceType = "hardware_asset"
+	AuditResourceTypeGripStyle         AuditResourceType = "grip_style"
+)
+
+type AuditResource struct {
+	Type AuditResourceType `json:"type"`
+	ID   string            `json:"id"`
+	Name *string           `json:"name,omitempty"`
 }
 
 type AuditTimeline struct {
@@ -1100,9 +1123,10 @@ type AuditTimeline struct {
 }
 
 type AuditExport struct {
-	FileName string `json:"file_name"`
-	Csv      string `json:"csv"`
-	RowCount int64  `json:"row_count"`
+	FileName string               `json:"file_name"`
+	Csv      *string              `json:"csv,omitempty"`
+	Events   []AuditTimelineEvent `json:"events,omitempty"`
+	RowCount int64                `json:"row_count"`
 }
 
 type SecurityAuditEvent struct {

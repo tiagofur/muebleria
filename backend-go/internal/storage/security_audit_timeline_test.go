@@ -183,6 +183,170 @@ func TestAuditTimelinePagesAndFilters(t *testing.T) {
 	}
 }
 
+func TestAuditTimelineFiltersByResourceRelationshipAndSupport(t *testing.T) {
+	fx := newRLSFixture(t)
+	const (
+		project      = "40000000-0000-0000-0000-000000000001" // sold by A, manufactured by B
+		device       = "50000000-0000-0000-0000-000000000001"
+		relationship = "60000000-0000-0000-0000-000000000001"
+		session      = "70000000-0000-0000-0000-000000000001"
+	)
+	if _, err := fx.admin.Exec(context.Background(), `
+		INSERT INTO security_audit_events (event_type, schema_version, actor_user_id, target_user_id, organization_id, support_session_id, details, created_at) VALUES
+		('project_deposit_recorded', 1, $1, NULL, $3, NULL, jsonb_build_object('project_id', $5::text, 'amount', 1500), '2026-01-01T10:00:00Z'),
+		('design_created', 1, $1, NULL, $3, $8::uuid, jsonb_build_object('project_id', upper($5::text)), '2026-01-01T11:00:00Z'),
+		('membership_suspended', 1, $1, $1, $3, $8::uuid, '{}', '2026-01-01T12:00:00Z'),
+		('device_revoked', 1, $1, NULL, $3, NULL, jsonb_build_object('device_id', $6::text), '2026-01-01T13:00:00Z'),
+		('organization_renamed', 1, $1, NULL, $3, NULL, jsonb_build_object('relationship_id', $7::text), '2026-01-01T14:00:00Z'),
+		('support_session_started', 1, $1, NULL, $3, NULL, jsonb_build_object('session_id', $8::text), '2026-01-01T09:00:00Z'),
+		('login_success', 1, $1, NULL, $3, NULL, jsonb_build_object('session_id', $8::text, 'project_id', 'not-a-uuid'), '2026-01-01T15:00:00Z'),
+		('project_deposit_recorded', 9, $1, NULL, $3, NULL, jsonb_build_object('project_id', $5::text), '2026-01-01T16:00:00Z'),
+		('project_deposit_recorded', 1, $2, NULL, $4, $8::uuid, jsonb_build_object('project_id', $5::text, 'relationship_id', $7::text), '2026-01-01T10:30:00Z')`,
+		rlsUserA, rlsUserB, rlsOrgA, rlsOrgB, project, device, relationship, session); err != nil {
+		t.Fatal(err)
+	}
+	actorA := storage.TenantActor{OrganizationID: rlsOrgA, UserID: rlsUserA}
+	from := parseAuditInstant(t, "2026-01-01T10:30:00Z")
+	for name, tc := range map[string]struct {
+		query storage.AuditTimelineQuery
+		want  string
+	}{
+		"project":           {storage.AuditTimelineQuery{ResourceType: "project", ResourceID: project}, "design_created project_deposit_recorded"},
+		"project, category": {storage.AuditTimelineQuery{ResourceType: "project", ResourceID: project, Category: "sales"}, "project_deposit_recorded"},
+		"project, from":     {storage.AuditTimelineQuery{ResourceType: "project", ResourceID: project, From: &from}, "design_created"},
+		"project, support":  {storage.AuditTimelineQuery{ResourceType: "project", ResourceID: project, SupportSessionID: session}, "design_created"},
+		"project, actor":    {storage.AuditTimelineQuery{ResourceType: "project", ResourceID: project, ActorUserID: rlsUserB}, ""},
+		"person":            {storage.AuditTimelineQuery{ResourceType: "person", ResourceID: rlsUserA}, "membership_suspended"},
+		"device":            {storage.AuditTimelineQuery{ResourceType: "device", ResourceID: device}, "device_revoked"},
+		"other type":        {storage.AuditTimelineQuery{ResourceType: "design", ResourceID: project}, ""},
+		"relationship":      {storage.AuditTimelineQuery{RelationshipID: relationship}, "organization_renamed"},
+		"support":           {storage.AuditTimelineQuery{SupportSessionID: session}, "membership_suspended design_created support_session_started"},
+	} {
+		tc.query.OrganizationID = rlsOrgA
+		if got := auditTypes(readAuditTimeline(t, fx, actorA, tc.query)); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+
+	// The filter holds from one page to the next.
+	first := readAuditTimeline(t, fx, actorA, storage.AuditTimelineQuery{OrganizationID: rlsOrgA, SupportSessionID: session, Limit: 2})
+	second := readAuditTimeline(t, fx, actorA, storage.AuditTimelineQuery{OrganizationID: rlsOrgA, SupportSessionID: session, Limit: 2, Cursor: first.NextCursor})
+	if auditTypes(first) != "membership_suspended design_created" || auditTypes(second) != "support_session_started" || second.NextCursor != "" {
+		t.Fatalf("pages = %q, %q", auditTypes(first), auditTypes(second))
+	}
+
+	// What the filters need travels with each event.
+	design := first.Entries[1]
+	if design.SupportSessionID != session || len(design.Resources) != 1 ||
+		design.Resources[0] != (audit.Resource{Type: audit.ResourceProject, ID: project, Name: "Shared A-B"}) {
+		t.Fatalf("design = %+v", design)
+	}
+
+	// The same ids give the other workshop only its own events.
+	actorB := storage.TenantActor{OrganizationID: rlsOrgB, UserID: rlsUserB}
+	for name, query := range map[string]storage.AuditTimelineQuery{
+		"project": {ResourceType: "project", ResourceID: project}, "relationship": {RelationshipID: relationship}, "support": {SupportSessionID: session},
+	} {
+		query.OrganizationID = rlsOrgB
+		page := readAuditTimeline(t, fx, actorB, query)
+		if len(page.Entries) != 1 || page.Entries[0].OccurredAt.Minute() != 30 {
+			t.Errorf("B by %s reads %+v", name, page.Entries)
+		}
+	}
+	if foreign := readAuditTimeline(t, fx, actorB, storage.AuditTimelineQuery{OrganizationID: rlsOrgB, ResourceType: "device", ResourceID: device}); len(foreign.Entries) != 0 {
+		t.Fatalf("B reads A's device: %s", auditTypes(foreign))
+	}
+
+	// The platform follows a support session, but does not learn which of the
+	// workshop's events belong to an obra.
+	platform := storage.TenantActor{UserID: rlsUserA}
+	followed := readAuditTimeline(t, fx, platform, storage.AuditTimelineQuery{OrganizationID: rlsOrgA, Reader: audit.ReaderPlatform, SupportSessionID: session})
+	if auditTypes(followed) != "membership_suspended design_created support_session_started" || !followed.Entries[1].Restricted || len(followed.Entries[1].Resources) != 0 {
+		t.Fatalf("platform follows %+v", followed.Entries)
+	}
+	if guessed := readAuditTimeline(t, fx, platform, storage.AuditTimelineQuery{OrganizationID: rlsOrgA, Reader: audit.ReaderPlatform, ResourceType: "project", ResourceID: project}); len(guessed.Entries) != 0 {
+		t.Fatalf("the platform finds the events of an obra: %s", auditTypes(guessed))
+	}
+}
+
+// Support is recorded with its session also when a command narrows the actor
+// inside the request, and never on another workshop's event.
+func TestAuditRecordsTheSupportSession(t *testing.T) {
+	fx := newRLSFixture(t)
+	ctx := context.Background()
+	const session = "70000000-0000-0000-0000-000000000002"
+	support := storage.TenantActor{OrganizationID: rlsOrgA, UserID: rlsUserA, SupportSessionID: session}
+	write := func(ctx context.Context, organizationID, name string) {
+		t.Helper()
+		if err := fx.store.InsertSecurityAuditEvent(ctx, storage.SecurityAuditEvent{
+			EventType: "organization_renamed", ActorUserID: rlsUserA, OrganizationID: organizationID, Details: map[string]any{"name": name},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := fx.store.WithinTenantTx(ctx, support, func(txCtx context.Context) error {
+		write(txCtx, rlsOrgA, "direct")
+		return fx.store.WithinTenantTx(txCtx, storage.TenantActor{OrganizationID: rlsOrgA, UserID: rlsUserA}, func(inner context.Context) error {
+			write(inner, rlsOrgA, "narrowed")
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	outside := storage.WithTenantActorCtx(ctx, support)
+	write(outside, rlsOrgA, "detached")
+	write(outside, rlsOrgB, "other workshop")
+	write(ctx, rlsOrgA, "without support")
+	var got string
+	if err := fx.admin.QueryRow(ctx, `SELECT string_agg(details->>'name', ', ' ORDER BY details->>'name') FROM security_audit_events WHERE support_session_id = $1`,
+		session).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "detached, direct, narrowed" {
+		t.Fatalf("events of the session = %s", got)
+	}
+}
+
+// 000215: rows written before keep reading, new ones take the session of the
+// transaction, and the rollback is clean.
+func TestAuditSupportSessionMigration(t *testing.T) {
+	ctx := context.Background()
+	pool := multiOrgFreshMigrationDB(t)
+	identityApplyThrough(t, pool, 214)
+	const insert = `INSERT INTO security_audit_events (event_type, organization_id) VALUES ('organization_created', $1)`
+	if _, err := pool.Exec(ctx, insert, multiOrgInitialOrgID); err != nil {
+		t.Fatal(err)
+	}
+	applyMigrationFile(t, pool, "000215_audit_support_session.up.sql")
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.support_session_id', '70000000-0000-0000-0000-000000000003', true)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, insert, multiOrgInitialOrgID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, insert, multiOrgInitialOrgID); err != nil {
+		t.Fatal(err)
+	}
+	var with, without int
+	if err := pool.QueryRow(ctx, `SELECT count(support_session_id), count(*) FILTER (WHERE support_session_id IS NULL AND event_type = 'organization_created')
+		FROM security_audit_events`).Scan(&with, &without); err != nil {
+		t.Fatal(err)
+	}
+	if with != 1 || without < 2 {
+		t.Fatalf("with session = %d, without = %d", with, without)
+	}
+	applyMigrationFile(t, pool, "000215_audit_support_session.down.sql")
+	applyMigrationFile(t, pool, "000215_audit_support_session.up.sql")
+}
+
 func parseAuditInstant(t *testing.T, value string) time.Time {
 	t.Helper()
 	at, err := time.Parse(time.RFC3339, value)

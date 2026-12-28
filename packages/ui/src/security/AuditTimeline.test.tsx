@@ -15,9 +15,9 @@ function event(id: string, change: Partial<AuditTimelineEvent> = {}): AuditTimel
 
 const page = (items: AuditTimelineEvent[], next_cursor: string | null = null): Page => ({ items, next_cursor });
 
-function setup(load: AuditTimelineProps['load'], exportCsv: AuditTimelineProps['exportCsv'] = vi.fn()) {
+function setup(load: AuditTimelineProps['load'], exportFile: AuditTimelineProps['exportFile'] = vi.fn()) {
   return render(
-    <AuditTimeline scopeKey="a" load={load} exportCsv={exportCsv} people={[{ id: 'u1', name: 'Ana' }]} emptyDescription="Nada aún." />,
+    <AuditTimeline scopeKey="a" load={load} exportFile={exportFile} people={[{ id: 'u1', name: 'Ana' }]} emptyDescription="Nada aún." />,
   );
 }
 
@@ -77,13 +77,58 @@ describe('AuditTimeline', () => {
     await waitFor(() => expect(load.mock.lastCall![0]).toEqual({}));
   });
 
+  it('filters by what an event is about, without codes, and drops it with another origin', async () => {
+    const load = vi.fn<AuditTimelineProps['load']>().mockResolvedValue(page([event('1', {
+      resources: [{ type: 'project', id: 'obra-1', name: 'Casa Luna' }, { type: 'design', id: 'diseño-1', name: null }],
+      relationship_id: 'relación-1', support_session_id: 'soporte-1',
+    })]));
+    const user = userEvent.setup();
+    const view = setup(load);
+    const entry = (await screen.findByText('Evento 1.')).closest('li')!;
+    expect(entry.textContent).not.toMatch(/obra-1|diseño-1|relación-1|soporte-1/);
+
+    await user.click(screen.getByRole('button', { name: 'Esta obra' }));
+    await waitFor(() => expect(load.mock.lastCall![0]).toEqual({ resourceType: 'project', resourceId: 'obra-1' }));
+    expect(screen.getByText('Obra: Casa Luna')).toBeTruthy();
+    await screen.findByText('Evento 1.');
+    expect(screen.queryByRole('button', { name: 'Esta obra' })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Esta sesión de soporte' }));
+    await user.click(await screen.findByRole('button', { name: 'Esta relación entre talleres' }));
+    // Another resource replaces the first; the rest stays.
+    await user.click(await screen.findByRole('button', { name: 'Este diseño' }));
+    await waitFor(() => expect(load.mock.lastCall![0]).toEqual({
+      resourceType: 'design', resourceId: 'diseño-1', relationshipId: 'relación-1', supportSessionId: 'soporte-1',
+    }));
+    await user.click(screen.getByRole('button', { name: 'Quitar filtro Un diseño' }));
+    await waitFor(() => expect(load.mock.lastCall![0]).toEqual({ relationshipId: 'relación-1', supportSessionId: 'soporte-1' }));
+
+    view.rerender(<AuditTimeline scopeKey="b" load={load} exportFile={vi.fn()} emptyDescription="Nada aún." />);
+    await waitFor(() => expect(load.mock.lastCall![0]).toEqual({}));
+  });
+
+  it('exports JSON with the same filters', async () => {
+    let saved: Blob | undefined;
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (blob: Blob) => { saved = blob; return 'blob:x'; }, revokeObjectURL: vi.fn() }));
+    const exportFile = vi.fn<AuditTimelineProps['exportFile']>().mockResolvedValue({ file_name: 'a.json', events: [event('1')], row_count: 1 });
+    const user = userEvent.setup();
+    setup(async () => page([event('1')]), exportFile);
+    await screen.findByText('Evento 1.');
+    await user.selectOptions(screen.getByLabelText('Área'), 'Equipo');
+    await screen.findByText('Evento 1.');
+    await user.click(screen.getByRole('button', { name: 'Exportar JSON' }));
+    await waitFor(() => expect(saved?.type).toBe('application/json'));
+    expect(exportFile).toHaveBeenCalledWith({ category: 'team' }, 'json');
+    expect(saved!.size).toBeGreaterThan(50);
+  });
+
   it('ignores a slow answer of the previous origin', async () => {
     let answerOld: (value: Page) => void = () => undefined;
     const load = vi.fn<AuditTimelineProps['load']>()
       .mockImplementationOnce(() => new Promise((resolve) => { answerOld = resolve; }))
       .mockResolvedValueOnce(page([event('nuevo')]));
     const view = setup(load);
-    view.rerender(<AuditTimeline scopeKey="b" load={load} exportCsv={vi.fn()} emptyDescription="Nada aún." />);
+    view.rerender(<AuditTimeline scopeKey="b" load={load} exportFile={vi.fn()} emptyDescription="Nada aún." />);
     expect(await screen.findByText('Evento nuevo.')).toBeTruthy();
     answerOld(page([event('viejo')]));
     await Promise.resolve();
@@ -100,7 +145,7 @@ describe('AuditTimeline', () => {
     await screen.findByText('Evento 1.');
     await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
     if (change === 'unmounted') view.unmount();
-    else view.rerender(<AuditTimeline scopeKey="b" load={load} exportCsv={vi.fn()} emptyDescription="Nada aún." />);
+    else view.rerender(<AuditTimeline scopeKey="b" load={load} exportFile={vi.fn()} emptyDescription="Nada aún." />);
     answer({ file_name: 'a.csv', csv: 'x', row_count: 1 });
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(createUrl).not.toHaveBeenCalled();

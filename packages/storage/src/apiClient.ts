@@ -17,6 +17,7 @@ import {
   parseGeneratedArray,
   type AuditCategory,
   type AuditExport,
+  type AuditResourceType,
   type AuditTimeline,
   type HardwareAssetRepresentation,
   type HardwareAssetUploadStaged,
@@ -82,9 +83,16 @@ async function readResponseJSON(response: Response): Promise<unknown> {
 export type AuditFilters = {
   readonly category?: AuditCategory;
   readonly actorUserId?: string;
+  /** Always together. */
+  readonly resourceType?: AuditResourceType;
+  readonly resourceId?: string;
+  readonly relationshipId?: string;
+  readonly supportSessionId?: string;
   readonly from?: string;
   readonly to?: string;
 };
+
+export type AuditExportFormat = 'csv' | 'json';
 
 function auditQuery(filters: AuditFilters, extra: Readonly<Record<string, string | null>> = {}): string {
   const query = new URLSearchParams();
@@ -231,8 +239,8 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     return this.request('GET', `/org/audit${auditQuery(filters, { cursor })}`, { schema: 'AuditTimeline', token, signal });
   }
 
-  exportOrganizationAuditCsv(token: string, filters: AuditFilters): Promise<AuditExport> {
-    return this.request('GET', `/org/audit/export${auditQuery(filters)}`, { schema: 'AuditExport', token });
+  exportOrganizationAuditFile(token: string, filters: AuditFilters, format: AuditExportFormat): Promise<AuditExport> {
+    return this.request('GET', `/org/audit/export${auditQuery(filters, { format })}`, { schema: 'AuditExport', token });
   }
 
   /** Without an organization: the events that belong to no workshop. */
@@ -240,8 +248,8 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     return this.request('GET', `/platform/audit${auditQuery(filters, { organizationId, cursor })}`, { schema: 'AuditTimeline', token, signal });
   }
 
-  exportPlatformAuditCsv(token: string, organizationId: string | null, filters: AuditFilters): Promise<AuditExport> {
-    return this.request('GET', `/platform/audit/export${auditQuery(filters, { organizationId })}`, { schema: 'AuditExport', token });
+  exportPlatformAuditFile(token: string, organizationId: string | null, filters: AuditFilters, format: AuditExportFormat): Promise<AuditExport> {
+    return this.request('GET', `/platform/audit/export${auditQuery(filters, { organizationId, format })}`, { schema: 'AuditExport', token });
   }
 
   /**

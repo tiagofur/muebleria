@@ -26,6 +26,11 @@ type AuditTimelineQuery struct {
 	Reader         audit.Reader
 	Category       string
 	ActorUserID    string
+	// ResourceType and ResourceID go together; the type is one of
+	// audit.ResourceTypes.
+	ResourceType, ResourceID string
+	RelationshipID           string
+	SupportSessionID         string
 	// From is inclusive and To exclusive.
 	From, To *time.Time
 	Cursor   string
@@ -42,6 +47,11 @@ type AuditTimelineEntry struct {
 	ActorUserID string
 	ActorKind   audit.ActorKind
 	ActorName   string
+	// Resources and RelationshipID stay empty when the view leaves the content
+	// out.
+	Resources        []audit.Resource
+	RelationshipID   string
+	SupportSessionID string
 	audit.View
 }
 
@@ -81,6 +91,23 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 	if q.ActorUserID != "" {
 		where = append(where, "e.actor_user_id = "+arg(q.ActorUserID)+"::uuid")
 	}
+	if q.ResourceType != "" || q.ResourceID != "" {
+		key, ok := audit.ResourceKey(q.ResourceType)
+		if !ok {
+			return nil, fmt.Errorf("unknown audit resource %q", q.ResourceType)
+		}
+		where = append(where, auditReferenceSQL(key)+" = "+arg(q.ResourceID)+"::uuid")
+	}
+	if q.RelationshipID != "" {
+		where = append(where, auditReferenceSQL(audit.RelationshipKey)+" = "+arg(q.RelationshipID)+"::uuid")
+	}
+	if q.ResourceType != "" || q.RelationshipID != "" {
+		// Matching is already reading the content.
+		where = append(where, fmt.Sprintf("e.schema_version <= %d AND e.event_type = ANY(", audit.SchemaVersion)+arg(audit.OpenTypes(q.Reader))+")")
+	}
+	if q.SupportSessionID != "" {
+		where = append(where, auditSupportSessionSQL+" = "+arg(q.SupportSessionID)+"::uuid")
+	}
 	if q.From != nil {
 		where = append(where, "e.created_at >= "+arg(*q.From))
 	}
@@ -97,25 +124,34 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 
 	// The page is cut before resolving names, so the joins only touch the rows
 	// that are shown. Ids inside details are cast only when they are UUIDs.
+	resourceColumns := ""
+	for _, resource := range audit.ResourceTypes() {
+		key, _ := audit.ResourceKey(string(resource))
+		resourceColumns += ", COALESCE(" + auditReferenceSQL(key) + "::text, '')"
+	}
 	rows, err := s.db(ctx).Query(ctx, `
 		WITH page AS (
-			SELECT e.* FROM security_audit_events e
+			SELECT e.*, ARRAY[`+strings.TrimPrefix(resourceColumns, ", ")+`] AS resource_ids,
+				COALESCE(`+auditReferenceSQL(audit.RelationshipKey)+`::text, '') AS relationship_ref,
+				COALESCE(`+auditSupportSessionSQL+`::text, '') AS support_session_ref
+			FROM security_audit_events e
 			WHERE `+strings.Join(where, " AND ")+`
 			ORDER BY e.created_at DESC, e.id DESC
 			LIMIT `+arg(q.Limit+1)+`
 		), refs AS (
-			SELECT page.*,
-				COALESCE(target_user_id, `+auditDetailUUID("target_user_id")+`) AS target_id,
+			SELECT e.*,
+				`+auditReferenceSQL("target_user_id")+` AS target_id,
 				`+auditDetailUUID("project_id")+` AS project_id,
 				`+auditDetailUUID("invitation_id")+` AS invitation_id
-			FROM page
+			FROM page e
 		)
 		SELECT r.id, r.event_type, r.schema_version, r.created_at, COALESCE(r.request_id, ''), COALESCE(r.ip, ''), r.details,
 			COALESCE(r.actor_user_id::text, ''),
 			COALESCE(NULLIF(actor.name, ''), actor.email, ''), COALESCE(actor.platform_admin, FALSE),
 			EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = r.actor_user_id AND m.organization_id = r.organization_id),
 			COALESCE(NULLIF(target.name, ''), target.email, ''),
-			COALESCE(project.name, ''), COALESCE(invitation.email, '')
+			COALESCE(project.name, ''), COALESCE(invitation.email, ''),
+			r.resource_ids, r.relationship_ref, r.support_session_ref
 		FROM refs r
 		LEFT JOIN users actor ON actor.id = r.actor_user_id
 		LEFT JOIN users target ON target.id = r.target_id
@@ -131,10 +167,11 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 		var entry AuditTimelineEntry
 		var details []byte
 		var staff, member bool
+		var resourceIDs []string
 		row := audit.Row{}
 		if err := rows.Scan(&entry.ID, &row.EventType, &row.SchemaVersion, &entry.OccurredAt, &entry.RequestID, &entry.IP, &details,
 			&entry.ActorUserID, &entry.ActorName, &staff, &member, &row.TargetName,
-			&row.ProjectName, &row.InviteeEmail); err != nil {
+			&row.ProjectName, &row.InviteeEmail, &resourceIDs, &entry.RelationshipID, &entry.SupportSessionID); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(details, &row.Details); err != nil {
@@ -144,6 +181,11 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 		row.ActorKind, row.ActorName = entry.ActorKind, entry.ActorName
 		entry.EventType = row.EventType
 		entry.View = audit.Render(row, q.Reader)
+		if entry.Known && !entry.Restricted {
+			entry.Resources = auditResources(resourceIDs, row)
+		} else {
+			entry.RelationshipID = ""
+		}
 		page.Entries = append(page.Entries, entry)
 	}
 	if err := rows.Err(); err != nil {
@@ -157,9 +199,39 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 	return page, nil
 }
 
+// auditSupportSessionSQL reads the support session of an event. The ones that
+// open and close it are written by the platform, outside the session, and name
+// it in their details.
+var auditSupportSessionSQL = `COALESCE(e.support_session_id,
+	CASE WHEN e.event_type IN ('support_session_started', 'support_session_ended') THEN ` + auditDetailUUID("session_id") + ` END)`
+
+// auditReferenceSQL reads the id an event keeps under key.
+func auditReferenceSQL(key string) string {
+	if key == "target_user_id" {
+		return "COALESCE(e.target_user_id, " + auditDetailUUID(key) + ")"
+	}
+	return auditDetailUUID(key)
+}
+
+// auditResources pairs the ids of a row with audit.ResourceTypes. A person the
+// reader cannot name is not identified by id either.
+func auditResources(ids []string, row audit.Row) []audit.Resource {
+	names := map[audit.ResourceType]string{
+		audit.ResourceProject: row.ProjectName, audit.ResourcePerson: row.TargetName, audit.ResourceInvitation: row.InviteeEmail,
+	}
+	out := []audit.Resource{}
+	for i, resource := range audit.ResourceTypes() {
+		if ids[i] == "" || (resource == audit.ResourcePerson && names[resource] == "") {
+			continue
+		}
+		out = append(out, audit.Resource{Type: resource, ID: ids[i], Name: names[resource]})
+	}
+	return out
+}
+
 // auditDetailUUID reads an id kept inside details; anything else reads as NULL.
 func auditDetailUUID(key string) string {
-	return "CASE WHEN details->>'" + key + "' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN (details->>'" + key + "')::uuid END"
+	return "CASE WHEN e.details->>'" + key + "' ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN (e.details->>'" + key + "')::uuid END"
 }
 
 // identifyAuditActor names the actor only to who may know the person: a

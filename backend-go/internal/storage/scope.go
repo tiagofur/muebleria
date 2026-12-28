@@ -52,7 +52,25 @@ func WithOrgCtx(ctx context.Context, orgID string) context.Context {
 // legacy organization lookup used by existing repositories.
 func WithTenantActorCtx(ctx context.Context, actor TenantActor) context.Context {
 	ctx = context.WithValue(ctx, actorScopeKey{}, actor)
+	if actor.SupportSessionID != "" {
+		ctx = context.WithValue(ctx, supportScopeKey{}, supportScope{actor.SupportSessionID, actor.OrganizationID})
+	}
 	return WithOrgCtx(ctx, actor.OrganizationID)
+}
+
+// supportScope outlives the narrower actors that a command installs inside the
+// request. It only labels the audit trail; it never grants access.
+type supportScope struct{ sessionID, organizationID string }
+
+type supportScopeKey struct{}
+
+// supportSessionForAudit returns the support session the request runs in, when
+// the event belongs to the organization that session was opened for.
+func supportSessionForAudit(ctx context.Context, organizationID string) string {
+	if scope, ok := ctx.Value(supportScopeKey{}).(supportScope); ok && organizationID != "" && scope.organizationID == organizationID {
+		return scope.sessionID
+	}
+	return ""
 }
 
 // TenantActorFromCtx returns the actor installed for the current transaction.

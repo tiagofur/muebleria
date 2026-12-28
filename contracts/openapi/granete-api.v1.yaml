@@ -780,6 +780,45 @@
             }
           },
           {
+            "name": "resourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditResourceType"
+            },
+            "description": "Together with resourceId: only the events about that resource."
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Together with resourceType."
+          },
+          {
+            "name": "relationshipId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Events of one relationship between workshops (#446)."
+          },
+          {
+            "name": "supportSessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What happened in one support session, from its start to its end."
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -839,7 +878,7 @@
     "/platform/audit/export": {
       "get": {
         "operationId": "exportPlatformAudit",
-        "description": "CSV of the same filters and the same redaction. The export is itself audited. More rows than the limit answers 422 instead of a truncated file.",
+        "description": "CSV or JSON of the same filters and the same redaction. The export is itself audited. More rows than the limit answers 422 instead of a truncated file.",
         "parameters": [
           {
             "name": "organizationId",
@@ -867,6 +906,58 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "resourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditResourceType"
+            },
+            "description": "Together with resourceId: only the events about that resource."
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Together with resourceType."
+          },
+          {
+            "name": "relationshipId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Events of one relationship between workshops (#446)."
+          },
+          {
+            "name": "supportSessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What happened in one support session, from its start to its end."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            },
+            "description": "csv when absent. json answers events instead of csv, with the same reading as the list."
           },
           {
             "name": "from",
@@ -929,6 +1020,45 @@
             }
           },
           {
+            "name": "resourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditResourceType"
+            },
+            "description": "Together with resourceId: only the events about that resource."
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Together with resourceType."
+          },
+          {
+            "name": "relationshipId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Events of one relationship between workshops (#446)."
+          },
+          {
+            "name": "supportSessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What happened in one support session, from its start to its end."
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -988,7 +1118,7 @@
     "/org/audit/export": {
       "get": {
         "operationId": "exportOrganizationAudit",
-        "description": "CSV of the same filters. The export is itself audited. More rows than the limit answers 422 instead of a truncated file.",
+        "description": "CSV or JSON of the same filters. The export is itself audited. More rows than the limit answers 422 instead of a truncated file.",
         "parameters": [
           {
             "name": "category",
@@ -1006,6 +1136,58 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "resourceType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/AuditResourceType"
+            },
+            "description": "Together with resourceId: only the events about that resource."
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Together with resourceType."
+          },
+          {
+            "name": "relationshipId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Events of one relationship between workshops (#446)."
+          },
+          {
+            "name": "supportSessionId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "What happened in one support session, from its start to its end."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "csv",
+                "json"
+              ]
+            },
+            "description": "csv when absent. json answers events instead of csv, with the same reading as the list."
           },
           {
             "name": "from",
@@ -13491,6 +13673,64 @@
               "string",
               "null"
             ]
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditResource"
+            },
+            "description": "What the event is about, to filter by it. Empty when the content was left out."
+          },
+          "relationship_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Relationship between workshops the event belongs to."
+          },
+          "support_session_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Support session the event happened in."
+          }
+        }
+      },
+      "AuditResourceType": {
+        "type": "string",
+        "enum": [
+          "project",
+          "person",
+          "invitation",
+          "device",
+          "design",
+          "quote_revision",
+          "production_release",
+          "hardware_asset",
+          "grip_style"
+        ]
+      },
+      "AuditResource": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "id"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/AuditResourceType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -13521,7 +13761,6 @@
         "additionalProperties": false,
         "required": [
           "file_name",
-          "csv",
           "row_count"
         ],
         "properties": {
@@ -13529,7 +13768,15 @@
             "type": "string"
           },
           "csv": {
-            "type": "string"
+            "type": "string",
+            "description": "Present when the format is csv."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditTimelineEvent"
+            },
+            "description": "Present when the format is json."
           },
           "row_count": {
             "type": "integer"
