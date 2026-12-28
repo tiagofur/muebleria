@@ -134,7 +134,7 @@ This foundation does not absorb existing domain authorities:
 | Installation access | Manufacturer-only routes | Explicit assigned installation organization |
 | API contract | Manual Go/TS DTOs and casts | Versioned OpenAPI, generated types/client, runtime validation |
 | Concurrency | Partial timestamps/BroadcastChannel | ETag/version + If-Match + idempotency commands |
-| Audit | Append-only table, critical writes best-effort | Transactional audit/outbox and human-readable read model |
+| Audit | Append-only table written in the command transaction; readable timeline over a declared vocabulary (#461) | Outbox worker for asynchronous consumers, metrics and alerts |
 | Web state | Zustand + manual fetch/server snapshots | Tenant-keyed server state; Zustand only for session/local UI |
 | Web credential | Bearer JWT persisted client-side | Revocable bounded session with absolute 18-hour lifetime |
 
@@ -928,6 +928,16 @@ unbounded customer payloads.
 
 Human read models render known events as sentences instead of raw UUID/JSON.
 Unknown schema versions use a safe fallback.
+
+`backend-go/internal/audit` is the vocabulary: every event type with its
+category, its sentence and the details it may carry. A detail that is not
+declared is not stored (only its name is, in `undeclared_fields`), and a field
+named like a secret rejects the event and rolls the command back. The server
+renders the sentence, so UI and CSV say the same. A platform administrator
+outside a support session sees that catalog, sales or production activity
+happened, never its content; the selling workshop sees the same about work done
+by another manufacturing organization. New event families (SketchUp, devices,
+pairing, releases) are added by declaring them there.
 
 Required observability:
 

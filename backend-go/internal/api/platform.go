@@ -17,6 +17,7 @@ import (
 
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/application"
+	"github.com/tiagofur/muebles-backend/internal/audit"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -296,13 +297,20 @@ func (s *Server) HandlePlatformUpdateOrganization(w http.ResponseWriter, r *http
 	respondWithJSON(w, http.StatusOK, toPlatformOrgDTO(*org, len(members)))
 }
 
-// GET /api/platform/organizations/{id}/audit?limit=
+// GET /api/platform/organizations/{id}/audit — raw rows, kept for existing
+// clients. The console reads GET /api/platform/audit (#461). The content of
+// the workshop's own work is left out here as well.
 func (s *Server) HandlePlatformOrgAudit(w http.ResponseWriter, r *http.Request) {
 	limit := 100
 	events, err := s.Store.ListSecurityAuditEvents(r.Context(), r.PathValue("id"), limit)
 	if err != nil {
 		respondWithInternalError(w, err, "platform audit")
 		return
+	}
+	for i := range events {
+		if definition, known := audit.Lookup(events[i].EventType); !known || definition.Business() {
+			events[i].Details = map[string]any{}
+		}
 	}
 	respondWithJSON(w, http.StatusOK, events)
 }

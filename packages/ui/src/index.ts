@@ -461,7 +461,6 @@ export {
   type PlatformScreenProps,
   type OrganizationRow,
   type PlatformUserRow,
-  type SecurityAuditEventRow,
 } from './platform';
 
 export {

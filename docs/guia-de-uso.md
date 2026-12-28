@@ -1372,6 +1372,20 @@ almacén no entra a estas herramientas.
   la invitación por correo al colaborador y te lo confirma en pantalla; el
   enlace para copiar por WhatsApp queda igual como respaldo. Sin email
   configurado, copiás y mandás el enlace vos.
+- **Historial de seguridad** (Usuarios → **Historial de seguridad**, solo
+  admin): quién hizo qué en el taller, del más nuevo al más viejo: ingresos,
+  invitaciones, roles, bajas, licencia, sesiones de soporte, precios, pagos,
+  cotizaciones, diseños y liberaciones. Filtrás por área, persona y fechas;
+  **Exportar CSV** baja lo mismo que estás viendo (hasta 10.000 eventos; si hay
+  más, elegí un período más corto) y la exportación también queda anotada.
+  «Para revisar» marca rechazos y acciones delicadas. Si reportás un problema,
+  mandá el **código de seguimiento** del evento. Nadie puede editar ni borrar
+  el historial. Quien entra desde Granete aparece como «Soporte de Granete», y
+  si otro taller fabrica tu obra ves que avanzó, sin sus detalles internos.
+- **Auditoría en Plataforma** (solo administradores de la plataforma): el mismo
+  historial por taller, o «Cuentas y plataforma» para ingresos y dispositivos
+  sin taller. De las ventas, el catálogo y la producción de un taller sólo
+  dice que hubo actividad: para ver el detalle hace falta una sesión de soporte.
 - **Email del servidor (quien instala):** variables `SMTP_*` y
   `APP_PUBLIC_URL`, ver `docs/deployment.md`. Sin ellas el backend avisa al
   arrancar que no envía correos.

@@ -15,6 +15,9 @@ import {
 import {
   parseGenerated,
   parseGeneratedArray,
+  type AuditCategory,
+  type AuditExport,
+  type AuditTimeline,
   type HardwareAssetRepresentation,
   type HardwareAssetUploadStaged,
   type LibraryOverlayDetail,
@@ -73,6 +76,23 @@ async function readResponseJSON(response: Response): Promise<unknown> {
     if (isAbortError(error)) throw error;
     return undefined;
   }
+}
+
+/** Filters of the security trail; `from` is inclusive and `to` exclusive. */
+export type AuditFilters = {
+  readonly category?: AuditCategory;
+  readonly actorUserId?: string;
+  readonly from?: string;
+  readonly to?: string;
+};
+
+function auditQuery(filters: AuditFilters, extra: Readonly<Record<string, string | null>> = {}): string {
+  const query = new URLSearchParams();
+  for (const [name, value] of Object.entries({ ...filters, ...extra })) {
+    if (value) query.set(name, value);
+  }
+  const text = query.toString();
+  return text ? `?${text}` : '';
 }
 
 export class GraneteApiClient extends GeneratedGraneteApiClient {
@@ -201,6 +221,27 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
       throw new GraneteApiError(response.status, payload);
     }
     return parseGenerated<HardwareAssetUploadStaged>('HardwareAssetUploadStaged', value);
+  }
+
+  /**
+   * #461 — the readable security trail. The generated methods cannot carry the
+   * filters, so the query is added here.
+   */
+  listOrganizationAuditPage(token: string, filters: AuditFilters, cursor: string | null, signal?: AbortSignal): Promise<AuditTimeline> {
+    return this.request('GET', `/org/audit${auditQuery(filters, { cursor })}`, { schema: 'AuditTimeline', token, signal });
+  }
+
+  exportOrganizationAuditCsv(token: string, filters: AuditFilters): Promise<AuditExport> {
+    return this.request('GET', `/org/audit/export${auditQuery(filters)}`, { schema: 'AuditExport', token });
+  }
+
+  /** Without an organization: the events that belong to no workshop. */
+  listPlatformAuditPage(token: string, organizationId: string | null, filters: AuditFilters, cursor: string | null, signal?: AbortSignal): Promise<AuditTimeline> {
+    return this.request('GET', `/platform/audit${auditQuery(filters, { organizationId, cursor })}`, { schema: 'AuditTimeline', token, signal });
+  }
+
+  exportPlatformAuditCsv(token: string, organizationId: string | null, filters: AuditFilters): Promise<AuditExport> {
+    return this.request('GET', `/platform/audit/export${auditQuery(filters, { organizationId })}`, { schema: 'AuditExport', token });
   }
 
   /**

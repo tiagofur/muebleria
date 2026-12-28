@@ -18,6 +18,8 @@ func registerPlatformRoutes(server *Server, mux *http.ServeMux, authMW func(http
 	mux.Handle("GET /api/platform/organizations", platformMW(http.HandlerFunc(server.HandlePlatformListOrganizations)))
 	mux.Handle("PATCH /api/platform/organizations/{id}", platformMW(server.RequireStepUp(domain.StepUpScopePlatformAdmin, server.RequireIdempotency("platform.update-organization", http.HandlerFunc(server.HandlePlatformUpdateOrganization)))))
 	mux.Handle("GET /api/platform/organizations/{id}/audit", platformMW(http.HandlerFunc(server.HandlePlatformOrgAudit)))
+	mux.Handle("GET /api/platform/audit", noStoreMiddleware(platformMW(http.HandlerFunc(server.HandlePlatformAudit))))
+	mux.Handle("GET /api/platform/audit/export", noStoreMiddleware(platformMW(http.HandlerFunc(server.HandlePlatformAuditExport))))
 	mux.Handle("GET /api/platform/users", platformMW(http.HandlerFunc(server.HandlePlatformUsers)))
 	mux.Handle("GET /api/platform/users/{userId}/sessions", noStoreMiddleware(rejectSessionQueryToken(platformMW(http.HandlerFunc(server.HandleListPlatformUserSessions)))))
 	mux.Handle("POST /api/platform/users/{userId}/sessions/{sessionId}/revoke", noStoreMiddleware(rejectSessionQueryToken(platformMW(server.RequireIdempotency("platform.revoke-user-session", http.HandlerFunc(server.HandleRevokePlatformUserSession))))))

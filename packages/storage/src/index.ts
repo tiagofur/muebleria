@@ -24,7 +24,7 @@ export {
   type GuestImportServerState,
 } from './guestImport';
 export { migrateLegacyStorageKeys } from './legacyStorageKeys';
-export { GraneteApiClient, newIdempotencyKey } from './apiClient';
+export { GraneteApiClient, newIdempotencyKey, type AuditFilters } from './apiClient';
 export { GeneratedGraneteApiClient } from './openapi/generated/client';
 export { CatalogEntityDeletedError, GraneteApiError, GraneteNetworkError, ModuleVersionUnknownError, ProjectRevisionConflictError, parseApiError } from './apiErrors';
 export type * from './openapi/generated/types';

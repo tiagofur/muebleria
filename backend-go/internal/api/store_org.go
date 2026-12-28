@@ -56,5 +56,6 @@ type OrgStore interface {
 	IssuePasswordResetToken(ctx context.Context, userID, issuedVia string, issuedBy *string, ttl time.Duration, ip, requestID string) (*storage.PasswordResetIssuance, error)
 	ConfirmPasswordReset(ctx context.Context, cmd storage.ConfirmPasswordResetCommand) (int, error)
 	ListSecurityAuditEvents(ctx context.Context, organizationID string, limit int) ([]openapi.SecurityAuditEvent, error)
+	ListAuditTimeline(ctx context.Context, q storage.AuditTimelineQuery) (*storage.AuditTimelinePage, error)
 	GetUserByEmailAnyState(ctx context.Context, email string) (*domain.User, error)
 }

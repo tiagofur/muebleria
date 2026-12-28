@@ -21,6 +21,7 @@ import {
   Users,
   Mail,
   UserPlus,
+  History,
   Copy,
   Check,
   XCircle,
@@ -49,12 +50,13 @@ import {
   type Invitation,
   type PasswordResetIssuanceResponse,
 } from '@granete/storage';
-import { useStepUp } from '../security';
+import { AuditTimeline, useStepUp } from '../security';
 
 export type UserRow = TeamMember;
 export type OrgInvitationRow = Invitation;
 
 export type UserFilter = 'all' | 'active' | 'suspended' | 'left' | 'invitations';
+type UsersView = 'team' | 'audit';
 
 export interface UsersScreenProps {
   readonly baseUrl: string;
@@ -149,6 +151,7 @@ function canInviteRoleSet(
 // type — this screen keeps no local copy to drift out of sync.
 export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenProps): ReactNode {
   const [filter, setFilter] = useState<UserFilter>('active');
+  const [view, setView] = useState<UsersView>('team');
   const [actionId, setActionId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -243,6 +246,9 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
   );
   const canInvite = invitationRoles.length > 0;
   const canRevokeSessions = hasCapability(capabilities, 'team:revoke_sessions');
+  // Sólo quien administra todo el equipo lee el historial del taller (#461);
+  // el servidor vuelve a comprobarlo.
+  const canReadAudit = hasCapability(capabilities, 'team:manage:all');
   const canTransferAdmin = hasCapability(capabilities, 'team:transfer_admin');
   const invitationsQuery = useQuery({
     queryKey: queryKeys.invitations,
@@ -631,8 +637,15 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
           </button>
           ) : null
         }
-        secondaryActions={
-          <button
+        secondaryActions={<>
+          {canReadAudit && (
+            <button type="button" className="btn btn--secondary btn--small" aria-pressed={view === 'audit'} onClick={() => setView(view === 'audit' ? 'team' : 'audit')}>
+              {view === 'audit'
+                ? <><Users size={14} strokeWidth={1.5} aria-hidden="true" /> Volver al equipo</>
+                : <><History size={14} strokeWidth={1.5} aria-hidden="true" /> Historial de seguridad</>}
+            </button>
+          )}
+          {view === 'team' && <button
             type="button"
             className="btn btn--secondary btn--small"
             aria-label="Recargar usuarios"
@@ -640,8 +653,8 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
             disabled={teamQuery.isFetching || invitationsQuery.isFetching}
           >
             <RefreshCw size={14} strokeWidth={1.5} aria-hidden="true" /> Actualizar
-          </button>
-        }
+          </button>}
+        </>}
       />
 
       {actionError && (
@@ -654,6 +667,15 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
         </div>
       )}
 
+      {view === 'audit' && canReadAudit ? (
+        <AuditTimeline
+          scopeKey={token}
+          load={(filters, cursor, signal) => api.listOrganizationAuditPage(token, filters, cursor, signal)}
+          exportCsv={(filters) => api.exportOrganizationAuditCsv(token, filters)}
+          people={users.map((member) => ({ id: member.user_id, name: member.name || member.email }))}
+          emptyDescription="Acá vas a ver quién hizo qué en el taller."
+        />
+      ) : <>
       <div className="users-team-summary" aria-label="Resumen del equipo">
         <span>{activeCount} activos</span>
         <span>{suspendedCount} suspendidos</span>
@@ -904,6 +926,7 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
           </table>
         </div>
       )}
+      </>}
 
       {/* MULTI-ROLE EDIT MODAL */}
       <Modal

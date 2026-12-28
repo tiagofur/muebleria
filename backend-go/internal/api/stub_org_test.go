@@ -236,6 +236,10 @@ func (s *stubStore) ListSecurityAuditEvents(context.Context, string, int) ([]ope
 	return nil, nil
 }
 
+func (s *stubStore) ListAuditTimeline(context.Context, storage.AuditTimelineQuery) (*storage.AuditTimelinePage, error) {
+	return &storage.AuditTimelinePage{}, nil
+}
+
 func (s *stubStore) GetUserByEmailAnyState(_ context.Context, email string) (*domain.User, error) {
 	if s.getUserByEmail != nil && s.getUserByEmail.Email == email {
 		return s.getUserByEmail, nil

@@ -405,6 +405,24 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - **NOT_RUN:** impresión en una térmica real y escaneo con cámara o lector
   físico.
 
+### Historial de seguridad legible (#461, primera entrega)
+
+- `backend-go/internal/audit`: vocabulario único de eventos y detalles
+  permitidos. `source_guard_test.go` lee los escritores (Go y funciones SQL) y
+  falla ante un evento o detalle sin declarar; `audit_test.go` cubre secretos
+  por nombre y dentro de un texto, eventos o versiones desconocidos y lo que se
+  oculta a la plataforma y al taller que no fabrica.
+- `internal/storage/security_audit_timeline_test.go` (PostgreSQL, rol real):
+  aislamiento entre talleres, actor de soporte sin nombre ni IP, obra fabricada
+  por otro taller, cursor estable con el mismo instante y filtros.
+- `tests/pilotreadiness/audit_timeline_http_test.go` (HTTP + PostgreSQL): roles,
+  filtros inválidos, plataforma sin contenido comercial, exportación auditada y
+  sin fórmulas, y siete fallos inyectados: si no se puede escribir la
+  evidencia, el comando de equipo o la exportación no ocurre.
+- `tests/organization/audit-timeline.spec.ts` (navegador + API reales).
+- **Pendiente de #461:** worker de outbox con reintentos, live/ready, métricas y
+  alertas, denegaciones de RLS observables y gates de seguridad en CI.
+
 ---
 
 ## 8. Verificación producción pieza→mueble

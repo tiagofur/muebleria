@@ -5,7 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
-	"strings"
+	"github.com/tiagofur/muebles-backend/internal/audit"
+	"log/slog"
 	"time"
 )
 
@@ -17,9 +18,13 @@ func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev Securit
 			return s.InsertSecurityAuditEvent(txCtx, ev)
 		})
 	}
-	details, err := marshalDetails(ev.Details)
+	details, undeclared, err := audit.Encode(ev.EventType, ev.Details)
 	if err != nil {
 		return fmt.Errorf("encode security audit details: %w", err)
+	}
+	if len(undeclared) > 0 {
+		slog.Error("security audit details left out: declare them in internal/audit",
+			"event_type", ev.EventType, "fields", undeclared)
 	}
 	schemaVersion := ev.SchemaVersion
 	if schemaVersion == 0 {
@@ -43,54 +48,6 @@ func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev Securit
 		ev.EventType, schemaVersion, requestID, ev.ActorUserID,
 		ev.TargetUserID, ev.OrganizationID, ev.IP, details)
 	return err
-}
-
-func marshalDetails(d map[string]interface{}) (string, error) {
-	if len(d) == 0 {
-		return "{}", nil
-	}
-	buf, err := json.Marshal(d)
-	if err != nil {
-		return "", err
-	}
-	var normalized interface{}
-	if err := json.Unmarshal(buf, &normalized); err != nil {
-		return "", err
-	}
-	if key := forbiddenAuditDetailKey(normalized); key != "" {
-		return "", fmt.Errorf("security audit details contain forbidden secret field %q", key)
-	}
-	return string(buf), nil
-}
-
-func forbiddenAuditDetailKey(value interface{}) string {
-	forbidden := map[string]struct{}{
-		"authorization": {}, "cookie": {}, "password": {}, "password_hash": {},
-		"access_token": {}, "refresh_token": {}, "token": {}, "secret": {},
-		"totp_secret": {}, "recovery_code": {}, "pairing_code": {},
-	}
-	var visit func(interface{}) string
-	visit = func(current interface{}) string {
-		switch typed := current.(type) {
-		case map[string]interface{}:
-			for key, nested := range typed {
-				if _, blocked := forbidden[strings.ToLower(key)]; blocked {
-					return key
-				}
-				if found := visit(nested); found != "" {
-					return found
-				}
-			}
-		case []interface{}:
-			for _, nested := range typed {
-				if found := visit(nested); found != "" {
-					return found
-				}
-			}
-		}
-		return ""
-	}
-	return visit(value)
 }
 
 // ListSecurityAuditEvents returns the newest events, optionally filtered by
@@ -131,5 +88,3 @@ func (s *PostgresStore) ListSecurityAuditEvents(ctx context.Context, organizatio
 	}
 	return out, rows.Err()
 }
-
-// --- Support sessions (ADR-0005 §5 / #326) ---

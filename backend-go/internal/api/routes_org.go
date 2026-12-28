@@ -38,6 +38,8 @@ func registerOrgRoutes(server *Server, mux *http.ServeMux, authRL, authMW func(h
 		"change-sectors":       authMW(server.RequireIdempotency("org.change-membership-sectors", http.HandlerFunc(server.HandleChangeMembershipSectors))),
 		"offboard":             authMW(server.RequireStepUp(domain.StepUpScopeOrganizationAdmin, server.RequireIdempotency("org.offboard-membership", http.HandlerFunc(server.HandleOffboardMembership)))),
 	}))
+	mux.Handle("GET /api/org/audit", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleOrganizationAudit))))
+	mux.Handle("GET /api/org/audit/export", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleOrganizationAuditExport))))
 	mux.Handle("GET /api/org/invitations", authMW(http.HandlerFunc(server.HandleOrgListInvitations)))
 	mux.Handle("POST /api/org/invitations", noStoreMiddleware(authMW(server.RequireIdempotency("org.create-invitation", http.HandlerFunc(server.HandleOrgCreateInvitation)))))
 	mux.Handle("POST /api/org/invitations/{invitationCommand...}", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleOrgInvitationCommand))))
