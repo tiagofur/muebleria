@@ -115,7 +115,7 @@ test.describe.serial('Hardware 3D Asset Administration (#667 M2) browser E2E', (
     await expect(page.getByRole('heading', { name: 'Nuevo herraje' })).toBeVisible();
 
     await page.getByLabel('Código').fill('HW-3D-01');
-    await page.getByLabel('Nombre').fill('Tirador Tubular 128mm');
+    await page.getByRole('textbox', { name: 'Nombre' }).fill('Tirador Tubular 128mm');
     await page.getByLabel('Costo unitario').fill('15.50');
 
     // Open 3D model section
@@ -199,7 +199,7 @@ test.describe.serial('Hardware 3D Asset Administration (#667 M2) browser E2E', (
     await expect(page.getByTestId('hardware-bound-card')).toContainText('Rev. 1');
 
     // Change only the name
-    await page.getByLabel('Nombre').fill('Tirador Tubular Renombrado');
+    await page.getByRole('textbox', { name: 'Nombre' }).fill('Tirador Tubular Renombrado');
     await page.getByRole('button', { name: 'Guardar' }).click();
     await expect(page.getByRole('heading', { name: 'Editar herraje' })).not.toBeVisible();
 
@@ -317,7 +317,7 @@ test.describe.serial('Hardware 3D Asset Administration (#667 M2) browser E2E', (
     await page.getByTestId('hardware-new-typed').evaluate((el) => (el as HTMLElement).click());
     await page.getByTestId('hardware-type-pick-piece').evaluate((el) => (el as HTMLElement).click());
     await page.getByLabel('Código').fill('HW-3D-02');
-    await page.getByLabel('Nombre').fill('Tirador Secundario');
+    await page.getByRole('textbox', { name: 'Nombre' }).fill('Tirador Secundario');
     await page.getByLabel('Costo unitario').fill('18.00');
 
     await page.getByTestId('hardware-3d-section-toggle').click();
