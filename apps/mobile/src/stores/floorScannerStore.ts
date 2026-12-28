@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import * as Haptics from 'expo-haptics';
 import {
+  DomainError,
   parsePieceLabelScan,
   type ParsedPieceLabelScan,
   type ItemFloorStatus,
@@ -182,8 +183,34 @@ async function haptic(kind: 'success' | 'error' | 'warning') {
   }
 }
 
+/** Read-only answer about one printed label (#682): never moves work. */
+interface LabelScanApiResponse {
+  label_id: string;
+  kind: 'pieces' | 'modules';
+  execution_status?: string | null;
+  /** Why the label must not advance work; empty when it may. */
+  notice?: string | null;
+}
+
+/** #682 — a QR of an exact release: the server says whether it still governs. */
+export function isReleaseLabel(parsed: ParsedPieceLabelScan): boolean {
+  return parsed.kind !== 'plainCode' && parsed.version === 3;
+}
+
+/** A release label is usable only once the server confirmed it is current. */
+export function labelAllowsManualStatus(record: ScannedPieceRecord): boolean {
+  return !isReleaseLabel(record.parsed) || (record.physical !== undefined && !record.error);
+}
+
 function isNetworkError(err: unknown): boolean {
   return err instanceof Error && err.message.includes('Error de red');
+}
+
+/** The server did not decide about the scan: it stays queued for later. */
+function isTemporaryError(err: unknown): boolean {
+  if (isNetworkError(err)) return true;
+  const status = err instanceof DomainError ? err.context?.status : undefined;
+  return typeof status === 'number' && (status === 401 || status >= 500);
 }
 
 function recordId(): string {
@@ -258,6 +285,41 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
         activeScan: record,
       }));
       await haptic('warning');
+      return record;
+    }
+
+    // #682: without auto-advance a release label is only consulted. An
+    // identity of a replaced or stopped release answers with its notice.
+    if (!advance && (target.kind === 'part' || target.kind === 'unit') && isReleaseLabel(parsed)) {
+      const labelId = target.kind === 'part' ? target.partId : target.unitId;
+      try {
+        const scan = await apiClient.get<LabelScanApiResponse>(
+          `/projects/${encodeURIComponent(target.projectId)}/label-scan/${encodeURIComponent(labelId)}`,
+        );
+        if (scan.notice) {
+          record.error = scan.notice;
+        } else {
+          record.physical = {
+            kind: target.kind,
+            projectId: target.projectId,
+            id: scan.label_id,
+            partCode: parsed.kind === 'payload' ? parsed.fields.workshopId : undefined,
+            status: scan.execution_status ?? '',
+          };
+        }
+        await haptic(scan.notice ? 'warning' : 'success');
+      } catch (err) {
+        record.error = isNetworkError(err)
+          ? 'Sin conexión: no se pudo consultar si la etiqueta está vigente. No se registró ningún avance.'
+          : err instanceof Error
+            ? err.message
+            : 'No se pudo consultar la etiqueta.';
+        await haptic('error');
+      }
+      set((s) => ({
+        history: s.history.map((r) => (r.id === record.id ? { ...record } : r)),
+        activeScan: s.activeScan?.id === record.id ? { ...record } : s.activeScan,
+      }));
       return record;
     }
 
@@ -503,12 +565,19 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
     const { pendingScans, syncing } = get();
     if (syncing || pendingScans.length === 0) return;
     set({ syncing: true });
-    const remaining: PendingScan[] = [];
+    // Each scan leaves the queue as soon as it is resolved, so whatever is
+    // scanned while this runs (even the same label again) is kept.
+    const settle = (done: PendingScan) => {
+      const pendingScans = get().pendingScans.filter((scan) => scan !== done);
+      savePendingScans(pendingScans);
+      set({ pendingScans });
+    };
     for (const pending of pendingScans) {
       const parsed = parsePieceLabelScan(pending.rawText);
       const target = parsed ? scanTargetFor(parsed, get().activeProjectId) : null;
       if (!target) {
-        continue; // unresolvable offline scan — drop silently
+        settle(pending); // unresolvable offline scan — drop silently
+        continue;
       }
       try {
         if (target.kind === 'part') {
@@ -534,11 +603,28 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
               : {}),
           });
         }
+        settle(pending);
       } catch (err) {
-        if (isNetworkError(err)) remaining.push(pending);
+        if (isTemporaryError(err)) continue;
+        settle(pending);
+        // #682: the server refused it (for example, the label belongs to a
+        // replaced release). It leaves the queue, but never in silence.
+        const reason = err instanceof Error ? err.message : 'el servidor lo rechazó';
+        const refused: ScannedPieceRecord = {
+          id: recordId(),
+          rawText: pending.rawText,
+          parsed: parsed as ParsedPieceLabelScan,
+          scannedAt: pending.at,
+          currentStatus: 'pending',
+          error: `El escaneo guardado sin conexión no se registró: ${reason}`,
+        };
+        set((s) => ({
+          history: [refused, ...s.history.filter((r) => r.rawText !== pending.rawText || !r.error)].slice(0, 50),
+          activeScan: refused,
+        }));
+        await haptic('error');
       }
     }
-    savePendingScans(remaining);
-    set({ pendingScans: remaining, syncing: false });
+    set({ syncing: false });
   },
 }));

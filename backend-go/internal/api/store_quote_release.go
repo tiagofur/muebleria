@@ -68,6 +68,11 @@ type QuoteReleaseStore interface {
 	// append-only decision command (suspend, resume, cancel).
 	GetReleaseWork(ctx context.Context, projectID, releaseID string) (*storage.ReleaseWorkView, error)
 	DecideReleaseWork(ctx context.Context, cmd storage.DecideReleaseWorkCommand) (*storage.ReleaseWorkView, error)
+	// #682: labels of the exact release, their durable print receipts and
+	// what a scanned identity resolves to.
+	GetReleaseLabels(ctx context.Context, projectID, releaseID string) (*storage.ReleaseLabelsView, error)
+	RecordReleaseLabelPrint(ctx context.Context, cmd storage.RecordReleaseLabelPrintCommand) (*storage.ReleaseLabelPrint, error)
+	ResolveReleaseLabel(ctx context.Context, projectID, labelID string) (*storage.ReleaseLabelScan, error)
 	// GetLatestProjectProductionRelease resolves the ONE release authority:
 	// the newest canonical release of the project (nil when none exists).
 	GetLatestProjectProductionRelease(ctx context.Context, projectID string) (*domain.ProductionRelease, error)

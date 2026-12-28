@@ -7,7 +7,15 @@
  * the workshop registers a domain for universal/app links). Both forms parse
  * forever: plain JSON stays the default for printed labels (smaller QR), and
  * pre-F091 QRs never require reprinting — never change the JSON shape.
+ *
+ * #682 — v3 is the label of an exact release: the identity (`pId`/`uId`) names
+ * the physical piece or unit and `rel` its release number. It drops what the
+ * server already knows (sides, band, quantity) so the QR stays scannable next
+ * to the longer identity. It is a reference: scanning it authorizes nothing.
  */
+
+import { pieceLabelEdgeSides } from './pieceLabelEdges';
+import type { ModuleLabel, PieceLabel } from './types';
 
 export type PieceLabelQrFields = {
   readonly projectId: string;
@@ -26,6 +34,8 @@ export type PieceLabelQrFields = {
   readonly widthMm: number;
   /** Unique physical piece instance identifier (OC-030). */
   readonly partInstanceId?: string;
+  /** Quote line of the piece's unit (v3). */
+  readonly itemId?: string;
   /** Unit index (1..N) within the module item (OC-030). */
   readonly unitIndex?: number;
   /** Piece quantity (v2) — how many identical pieces share this label. */
@@ -36,6 +46,8 @@ export type PieceLabelQrFields = {
   readonly edgeCode?: string;
   /** Production order revision, e.g. "2" (v2) — regenerations differ. */
   readonly revision?: string;
+  /** Exact release number (v3): its presence selects the v3 payload. */
+  readonly releaseNumber?: number;
 };
 
 export type ModuleLabelQrFields = {
@@ -54,10 +66,73 @@ export type ModuleLabelQrFields = {
   readonly heightMm?: number | null;
   readonly depthMm?: number | null;
   readonly revision?: string;
+  /** Exact release number (v3): its presence selects the v3 payload. */
+  readonly releaseNumber?: number;
 };
+
+/** QR content of a piece label: the same for the preview, the PDF and ZPL. */
+export function pieceLabelQrFields(
+  label: PieceLabel,
+  projectId: string,
+  revision?: string,
+): PieceLabelQrFields {
+  return {
+    projectId,
+    moduleCode: label.moduleCode,
+    partCode: label.partCode,
+    workshopId: label.workshopId,
+    description: label.description,
+    materialCode: label.materialCode,
+    lengthMm: label.lengthMm,
+    widthMm: label.widthMm,
+    quantity: label.quantity,
+    edgeSides: pieceLabelEdgeSides(label),
+    edgeCode: label.edgeBandCode,
+    revision,
+    partInstanceId: label.partInstanceId,
+    itemId: label.itemId,
+    releaseNumber: label.release?.releaseNumber,
+  };
+}
+
+/** QR content of a module/package label. */
+export function moduleLabelQrFields(label: ModuleLabel, revision?: string): ModuleLabelQrFields {
+  return {
+    projectId: label.projectId,
+    itemId: label.itemId,
+    factoryCode: label.factoryCode,
+    moduleCode: label.moduleCode,
+    moduleName: label.moduleName,
+    moduleUnitId: label.moduleUnitId,
+    packageIndex: label.packageIndex,
+    totalPackages: label.totalPackages,
+    unitIndex: label.unitIndex,
+    unitQuantity: label.unitQuantity,
+    widthMm: label.widthMm,
+    heightMm: label.heightMm,
+    depthMm: label.depthMm,
+    revision: revision ?? label.revision,
+    releaseNumber: label.release?.releaseNumber,
+  };
+}
 
 /** Versioned payload string for piece QR encoding. */
 export function pieceLabelQrPayload(fields: PieceLabelQrFields): string {
+  if (fields.releaseNumber && fields.partInstanceId) {
+    return JSON.stringify({
+      v: 3,
+      projectId: fields.projectId,
+      module: fields.moduleCode,
+      piece: fields.workshopId ?? '',
+      rel: fields.releaseNumber,
+      desc: fields.description.slice(0, 30),
+      material: fields.materialCode,
+      L: fields.lengthMm,
+      W: fields.widthMm,
+      pId: fields.partInstanceId,
+      ...(fields.itemId ? { item: fields.itemId } : {}),
+    });
+  }
   return JSON.stringify({
     v: 2,
     projectId: fields.projectId,
@@ -79,6 +154,24 @@ export function pieceLabelQrPayload(fields: PieceLabelQrFields): string {
 
 /** Versioned payload string for module/package QR encoding. */
 export function moduleLabelQrPayload(fields: ModuleLabelQrFields): string {
+  if (fields.releaseNumber && fields.moduleUnitId) {
+    return JSON.stringify({
+      v: 3,
+      k: 'mod',
+      projectId: fields.projectId,
+      itemId: fields.itemId,
+      uId: fields.moduleUnitId,
+      fc: fields.factoryCode,
+      mod: fields.moduleCode,
+      name: fields.moduleName.slice(0, 30),
+      bulto: fields.packageIndex ?? 1,
+      tot: fields.totalPackages ?? 1,
+      uIdx: fields.unitIndex ?? 1,
+      uQty: fields.unitQuantity ?? 1,
+      dims: [fields.widthMm ?? 0, fields.heightMm ?? 0, fields.depthMm ?? 0],
+      rel: fields.releaseNumber,
+    });
+  }
   return JSON.stringify({
     v: 2,
     k: 'mod',
@@ -148,13 +241,13 @@ export function unwrapPieceLabelQrUrl(text: string): string | null {
 
 /**
  * Parsed scan input for the shop floor (F089 / #240 + Module Scanning).
- * - `payload`: structured piece label QR (v2 current, v1 legacy).
+ * - `payload`: structured piece label QR (v3 exact release, v2, v1 legacy).
  * - `modulePayload`: structured module / package label QR.
  * - `plainCode`: raw text — factory code (`GAB-01-L2`), module code, or piece ref.
  */
 export type ParsedPieceLabelScan =
-  | { readonly kind: 'payload'; readonly version: 1 | 2; readonly fields: PieceLabelQrFields; readonly target?: 'piece' }
-  | { readonly kind: 'modulePayload'; readonly version: 2; readonly fields: ModuleLabelQrFields; readonly target: 'module' | 'package' }
+  | { readonly kind: 'payload'; readonly version: 1 | 2 | 3; readonly fields: PieceLabelQrFields; readonly target?: 'piece' }
+  | { readonly kind: 'modulePayload'; readonly version: 2 | 3; readonly fields: ModuleLabelQrFields; readonly target: 'module' | 'package' }
   | { readonly kind: 'plainCode'; readonly code: string };
 
 function scanString(raw: unknown): string {
@@ -208,7 +301,7 @@ export function parsePieceLabelScan(text: string): ParsedPieceLabelScan | null {
     const isPackage = (totalPackages ?? 1) > 1 || (packageIndex ?? 1) > 1;
     return {
       kind: 'modulePayload',
-      version: 2,
+      version: parsed.v === 3 ? 3 : 2,
       target: isPackage ? 'package' : 'module',
       fields: {
         projectId: scanString(parsed.projectId || parsed.proj),
@@ -225,6 +318,7 @@ export function parsePieceLabelScan(text: string): ParsedPieceLabelScan | null {
         heightMm: dims[1] ? scanNumber(dims[1]) : null,
         depthMm: dims[2] ? scanNumber(dims[2]) : null,
         revision: scanString(parsed.rev) || undefined,
+        releaseNumber: scanNumber(parsed.rel) || undefined,
       },
     };
   }
@@ -232,7 +326,7 @@ export function parsePieceLabelScan(text: string): ParsedPieceLabelScan | null {
   // 2. Check for Piece Label QR
   const moduleCode = scanString(parsed.module);
   if (!moduleCode) return null;
-  const version = parsed.v === 2 ? 2 : 1;
+  const version = parsed.v === 3 ? 3 : parsed.v === 2 ? 2 : 1;
   return {
     kind: 'payload',
     version,
@@ -247,11 +341,13 @@ export function parsePieceLabelScan(text: string): ParsedPieceLabelScan | null {
       lengthMm: scanNumber(parsed.L),
       widthMm: scanNumber(parsed.W),
       partInstanceId: scanString(parsed.pId) || undefined,
+      itemId: version === 3 ? scanString(parsed.item) || undefined : undefined,
       unitIndex: scanNumber(parsed.uIdx) || undefined,
-      quantity: version === 2 ? Math.max(1, scanNumber(parsed.qty) || 1) : undefined,
+      quantity: version === 1 ? undefined : Math.max(1, scanNumber(parsed.qty) || 1),
       edgeSides: version === 2 ? scanString(parsed.edges) || undefined : undefined,
       edgeCode: version === 2 ? scanString(parsed.edge) || undefined : undefined,
       revision: version === 2 ? scanString(parsed.rev) || undefined : undefined,
+      releaseNumber: version === 3 ? scanNumber(parsed.rel) || undefined : undefined,
     },
   };
 }

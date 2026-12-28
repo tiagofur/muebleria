@@ -68,7 +68,7 @@ function mapPiece(raw: GeneratedReleaseCuttingDemand['units'][number]['pieces'][
   };
 }
 
-function mapDemand(raw: GeneratedReleaseCuttingDemand): ReleaseCuttingDemandView {
+export function releaseCuttingDemandFromApi(raw: GeneratedReleaseCuttingDemand): ReleaseCuttingDemandView {
   const units: ReleaseCuttingDemandUnitView[] = raw.units.map((unit) => ({
     furnitureInstanceId: unit.furniture_instance_id,
     furnitureDefinitionId: unit.furniture_definition_id,
@@ -108,7 +108,7 @@ export async function fetchEngineeringCuttingDemand(args: {
   if (raw.release_id !== args.releaseId) {
     throw new Error('El despiece no corresponde a la liberación solicitada');
   }
-  return mapDemand(raw);
+  return releaseCuttingDemandFromApi(raw);
 }
 
 export function useEngineeringCuttingDemand(args: {

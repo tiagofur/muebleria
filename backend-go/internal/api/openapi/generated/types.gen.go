@@ -1771,6 +1771,76 @@ type DecideReleaseWorkRequest struct {
 	AcknowledgeCommitments *bool   `json:"acknowledge_commitments,omitempty"`
 }
 
+type ReleaseLabels struct {
+	LabelSchemaVersion   int64                `json:"label_schema_version"`
+	ContentSha256        string               `json:"content_sha256"`
+	State                string               `json:"state"`
+	CurrentReleaseNumber int64                `json:"current_release_number"`
+	WorkStatus           string               `json:"work_status"`
+	Demand               ReleaseCuttingDemand `json:"demand"`
+	Units                []ReleaseLabelUnit   `json:"units"`
+	Releases             []ReleaseLabelRef    `json:"releases"`
+	Prints               []ReleaseLabelPrint  `json:"prints"`
+	ProjectName          *string              `json:"project_name,omitempty"`
+	CustomerName         *string              `json:"customer_name,omitempty"`
+}
+
+type ReleaseLabelRef struct {
+	ReleaseID     string `json:"release_id"`
+	ReleaseNumber int64  `json:"release_number"`
+}
+
+type ReleaseLabelUnit struct {
+	FurnitureInstanceID string              `json:"furniture_instance_id"`
+	UnitID              string              `json:"unit_id"`
+	HardwareCount       float64             `json:"hardware_count"`
+	Pieces              []ReleaseLabelPiece `json:"pieces"`
+	ProjectItemID       *string             `json:"project_item_id,omitempty"`
+	SpaceName           *string             `json:"space_name,omitempty"`
+	WallName            *string             `json:"wall_name,omitempty"`
+}
+
+type ReleaseLabelPiece struct {
+	PartID              string   `json:"part_id"`
+	PartInstanceIds     []string `json:"part_instance_ids"`
+	CncRequired         bool     `json:"cnc_required"`
+	MaterialName        *string  `json:"material_name,omitempty"`
+	EdgeBandName        *string  `json:"edge_band_name,omitempty"`
+	EdgeBandThicknessMm *float64 `json:"edge_band_thickness_mm,omitempty"`
+}
+
+type ReleaseLabelPrint struct {
+	PrintNumber    int64  `json:"print_number"`
+	Kind           string `json:"kind"`
+	Format         string `json:"format"`
+	LabelCount     int64  `json:"label_count"`
+	ReprintedCount int64  `json:"reprinted_count"`
+	ContentSha256  string `json:"content_sha256"`
+	State          string `json:"state"`
+	PrintedByName  string `json:"printed_by_name"`
+	PrintedAt      string `json:"printed_at"`
+}
+
+type RecordReleaseLabelPrintRequest struct {
+	Kind     string   `json:"kind"`
+	Format   string   `json:"format"`
+	LabelIds []string `json:"label_ids"`
+}
+
+type ReleaseLabelScan struct {
+	LabelID              string  `json:"label_id"`
+	Kind                 string  `json:"kind"`
+	ReleaseID            string  `json:"release_id"`
+	ReleaseNumber        int64   `json:"release_number"`
+	DesignRevisionNumber int64   `json:"design_revision_number"`
+	State                string  `json:"state"`
+	CurrentReleaseNumber int64   `json:"current_release_number"`
+	WorkStatus           string  `json:"work_status"`
+	Description          string  `json:"description"`
+	ExecutionStatus      *string `json:"execution_status,omitempty"`
+	Notice               *string `json:"notice,omitempty"`
+}
+
 type ReleaseWork struct {
 	ReleaseID     string                  `json:"release_id"`
 	ReleaseNumber int64                   `json:"release_number"`

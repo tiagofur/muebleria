@@ -341,6 +341,18 @@ func (s *stubStore) DecideReleaseWork(_ context.Context, _ storage.DecideRelease
 	return nil, domain.ErrReleaseNotFound
 }
 
+func (s *stubStore) GetReleaseLabels(_ context.Context, _, _ string) (*storage.ReleaseLabelsView, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
+func (s *stubStore) RecordReleaseLabelPrint(_ context.Context, _ storage.RecordReleaseLabelPrintCommand) (*storage.ReleaseLabelPrint, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
+func (s *stubStore) ResolveReleaseLabel(_ context.Context, _, _ string) (*storage.ReleaseLabelScan, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
 func (s *stubStore) StartReleaseEngineering(_ context.Context, _ storage.StartReleaseEngineeringCommand) (*storage.ReleaseEngineeringOutcome, error) {
 	if s.engineeringStartErr != nil {
 		return nil, s.engineeringStartErr

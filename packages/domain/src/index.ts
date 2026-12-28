@@ -733,6 +733,20 @@ export {
 } from './dataTruth';
 
 export {
+  labelLineage,
+  labelNameWithCode,
+  labelSetOrigin,
+  releaseLabelItemId,
+  releaseLabelRefusal,
+  releaseModuleLabels,
+  releasePieceLabels,
+  type ReleaseLabelPieceView,
+  type ReleaseLabelsContentView,
+  type ReleaseLabelsScope,
+  type ReleaseLabelUnitView,
+} from './releaseLabels';
+
+export {
   releaseCutRowsFromDemand,
   releaseBaseFromDemand,
   planMatchesReleaseBase,
@@ -778,6 +792,9 @@ export {
   projectAllowsProductionAccess,
   releaseAuthorityLabel,
   releaseWorkContinuityOf,
+  labelAuthorityOf,
+  manufacturesProject,
+  type LabelAuthority,
   type ProductionReleaseAuthority,
   type ProductionReleaseAuthoritySource,
   type ReleaseWorkContinuity,
@@ -860,6 +877,8 @@ export {
   parsePieceLabelScan,
   pieceLabelQrPayload,
   pieceLabelQrPayloadUrl,
+  pieceLabelQrFields,
+  moduleLabelQrFields,
   moduleLabelQrPayload,
   moduleLabelQrPayloadUrl,
   unwrapPieceLabelQrUrl,
@@ -1072,12 +1091,12 @@ export {
 } from './projectVersioning';
 
 // --- ZPL Thermal Labels (F071) ---
+export { pieceLabelEdgeSides } from './pieceLabelEdges';
 export {
   pieceToZpl,
   pieceBatchToZpl,
   moduleToZpl,
   moduleBatchToZpl,
-  pieceLabelEdgeSides,
   sanitizeZplText,
   dotsPerMm,
   ZPL_SIZE_PRESETS,

@@ -53,6 +53,11 @@ func registerReleaseRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// open for stopped and historic work.
 	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/work", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseWork))))
 	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/work/decisions", noStoreMiddleware(authMW(server.RequireIdempotency("release-work.decide", http.HandlerFunc(server.HandleProjectProductionReleaseWorkDecide)))))
+	// #682: labels of the exact release, print receipts and the read-only
+	// resolution of a scanned label.
+	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/labels", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseLabels))))
+	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/labels/prints", noStoreMiddleware(authMW(server.RequireIdempotency("release-labels.print", http.HandlerFunc(server.HandleProjectProductionReleaseLabelPrint)))))
+	mux.Handle("GET /api/projects/{projectId}/label-scan/{labelId}", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectLabelScan))))
 }
 
 // Contrato: planta — floor scan (F089/F092), ejecución física (OC-030..034),

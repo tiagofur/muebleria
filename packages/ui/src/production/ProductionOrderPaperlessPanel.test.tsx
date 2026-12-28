@@ -5,7 +5,13 @@ import { describe, expect, it, vi, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Module, Project } from '@granete/domain';
-import { ITEM_FLOOR_STATUSES, pieceLabelQrPayload } from '@granete/domain';
+import {
+  ITEM_FLOOR_STATUSES,
+  pieceLabelQrFields,
+  pieceLabelQrPayload,
+  releasePieceLabels,
+} from '@granete/domain';
+import { releaseLabelsFixture } from '@granete/domain/fixtures';
 import {
   matchModuleFromScan,
   ProductionOrderPaperlessPanel,
@@ -123,6 +129,26 @@ describe('ProductionOrderPaperlessPanel scan-to-advance (F089)', () => {
     expect(screen.getByTestId('prod-piso-scan-advanced').textContent).toContain(
       'Cortado',
     );
+  });
+
+  it('#682: una etiqueta de una liberación reemplazada no avanza nada', async () => {
+    const onSetFloorStatus = vi.fn();
+    render(
+      <ProductionOrderPaperlessPanel
+        project={project({
+          resolvedProductionRelease: { source: 'canonical', releaseId: 'r2', releaseNumber: 2 },
+        })}
+        modules={modules}
+        onSetFloorStatus={onSetFloorStatus}
+        canSetFloorStatus
+      />,
+    );
+    const [label] = releasePieceLabels(releaseLabelsFixture());
+    fireHidScan(pieceLabelQrPayload(pieceLabelQrFields(label!, 'p1')));
+    expect((await screen.findByTestId('prod-piso-scan-refused')).textContent).toContain(
+      'reemplazada por la liberación #2',
+    );
+    expect(onSetFloorStatus).not.toHaveBeenCalled();
   });
 
   it('debounces a double Enter from the scanner (one transition only)', () => {

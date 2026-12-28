@@ -19,6 +19,8 @@ import {
   ITEM_FLOOR_STATUS_LABELS_ES,
   nextItemFloorStatus,
   parsePieceLabelScan,
+  releaseLabelItemId,
+  releaseLabelRefusal,
 } from '@granete/domain';
 import { Camera, ScanLine } from 'lucide-react';
 import { EmptyState } from '../common';
@@ -54,6 +56,11 @@ export function matchModuleFromScan(
 ): ProductionModuleRow | null {
   const parsed = parsePieceLabelScan(scan);
   if (!parsed) return null;
+  // #682: a release label names its exact line; never match it by similarity.
+  const releaseItemId = releaseLabelItemId(parsed, rows);
+  if (releaseItemId !== undefined) {
+    return rows.find((r) => r.itemId === releaseItemId) ?? null;
+  }
   if (parsed.kind === 'modulePayload' && parsed.fields.itemId) {
     const directMatch = rows.find((r) => r.itemId === parsed.fields.itemId);
     if (directMatch) return directMatch;
@@ -90,6 +97,8 @@ export function ProductionOrderPaperlessPanel({
   const [scan, setScan] = useState('');
   const [scanMatchId, setScanMatchId] = useState<string | null>(null);
   const [scanMiss, setScanMiss] = useState(false);
+  /** #682 — why a release label was refused; replaces the generic miss. */
+  const [scanRefusal, setScanRefusal] = useState<string | null>(null);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [lastAdvanceLabel, setLastAdvanceLabel] = useState<string | null>(
@@ -105,6 +114,15 @@ export function ProductionOrderPaperlessPanel({
 
   const handleScanText = useCallback(
     (text: string) => {
+      const refusal = releaseLabelRefusal(parsePieceLabelScan(text), project);
+      setScanRefusal(refusal);
+      if (refusal) {
+        setScanMatchId(null);
+        setLastAdvanceLabel(null);
+        setScanMiss(false);
+        playScanFeedback('miss');
+        return;
+      }
       const currentRows = rowsRef.current;
       const match = matchModuleFromScan(text, currentRows);
       if (match) {
@@ -135,7 +153,7 @@ export function ProductionOrderPaperlessPanel({
         playScanFeedback('miss');
       }
     },
-    [autoAdvance, canSetFloorStatus, onSetFloorStatus, scanDebounceMs],
+    [autoAdvance, canSetFloorStatus, onSetFloorStatus, project, scanDebounceMs],
   );
 
   useHidScanner({ onScan: handleScanText, enabled: !cameraOpen });
@@ -189,6 +207,7 @@ export function ProductionOrderPaperlessPanel({
           onChange={(e) => {
             setScan(e.target.value);
             setScanMiss(false);
+            setScanRefusal(null);
           }}
           placeholder="MOD-03, MOD-03-L2 o el código del QR…"
           data-testid="prod-piso-scan-input"
@@ -258,6 +277,14 @@ export function ProductionOrderPaperlessPanel({
             </button>
           ) : null}
         </div>
+      ) : scanRefusal ? (
+        <p
+          className="catalog-form__error"
+          role="alert"
+          data-testid="prod-piso-scan-refused"
+        >
+          {scanRefusal}
+        </p>
       ) : scanMiss ? (
         <p
           className="catalog-form__error"

@@ -21,6 +21,7 @@ import {
   generatePieceLabels,
   generateModuleLabels,
   getProductionStaleInfo,
+  labelAuthorityOf,
   listProductionSpaceOptions,
   PRODUCTION_SCOPE_ALL,
   projectScopedToProductionSpace,
@@ -34,6 +35,7 @@ import {
   ProductionOrderHub,
   type EngineeringReleaseStateEvidence,
 } from './ProductionOrderHub';
+import type { ReleaseLabelsSource } from './ReleaseLabelsPanel';
 import type { ReleaseWorkControls } from './ReleaseWorkControl';
 import type { FabricActiveClaim } from './fabricProjectCards';
 import type { Module3DCatalogInput } from '../modules/module3dPreview';
@@ -135,6 +137,8 @@ export type ProductionWorkspaceProps = {
     projectId: string,
     releaseId: string,
   ) => ReleaseWorkControls | undefined;
+  /** #682 — frozen labels of the releases of an obra. */
+  readonly releaseLabelsFor?: (projectId: string) => ReleaseLabelsSource | undefined;
 };
 
 export function ProductionWorkspace({
@@ -178,6 +182,7 @@ export function ProductionWorkspace({
   onOpenEngineering,
   orderEngineeringState,
   releaseWorkControlsFor,
+  releaseLabelsFor,
 }: ProductionWorkspaceProps): ReactNode {
   const [productionScopeId, setProductionScopeId] =
     useState<string>(PRODUCTION_SCOPE_ALL);
@@ -186,6 +191,18 @@ export function ProductionWorkspace({
     if (!orderProjectId) return null;
     return projects.find((p) => p.id === orderProjectId) ?? null;
   }, [orderProjectId, projects]);
+
+  const labelItemIds = useMemo(
+    () =>
+      orderProject && productionScopeId !== PRODUCTION_SCOPE_ALL
+        ? new Set(
+            projectScopedToProductionSpace(orderProject, productionScopeId).items.map(
+              (item) => item.id,
+            ),
+          )
+        : null,
+    [orderProject, productionScopeId],
+  );
 
   // #1151 P1: deep links a tabs técnicas (modulos/despiece/vistas/
   // optimizacion) son rutas válidas pero el hub sólo pinta HUB_TABS —
@@ -321,13 +338,13 @@ export function ProductionWorkspace({
         };
       }
     }
-    // Piece labels resolve with the same domain engine the PDF uses — one
-    // data source for office PDF and plant ZPL (Etiquetas tab).
+    // #682 — an obra with a release prints its frozen labels; only the obras
+    // from before the releases resolve them from the live data.
     let pieceLabels: readonly PieceLabel[] | null = null;
     let pieceLabelsError: string | null = null;
     let moduleLabels: readonly ModuleLabel[] | null = null;
     let moduleLabelsError: string | null = null;
-    if (catalog) {
+    if (catalog && labelAuthorityOf(orderProject).kind === 'live') {
       try {
         pieceLabels = generatePieceLabels(scopedProject, catalog);
       } catch (err) {
@@ -400,6 +417,8 @@ export function ProductionWorkspace({
         pieceLabelsError={pieceLabelsError}
         moduleLabels={moduleLabels}
         moduleLabelsError={moduleLabelsError}
+        releaseLabels={releaseLabelsFor?.(orderProject.id)}
+        labelItemIds={labelItemIds}
         onExportPieceLabels={
           onExportPieceLabels
             ? (labels, options) =>

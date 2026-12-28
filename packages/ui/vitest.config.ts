@@ -8,6 +8,10 @@ export default defineConfig({
   },
   resolve: {
     alias: {
+      '@granete/domain/fixtures': new URL(
+        '../domain/src/__fixtures__/plantillaDemo.ts',
+        import.meta.url,
+      ).pathname,
       '@granete/domain': new URL('../domain/src/index.ts', import.meta.url)
         .pathname,
       // CSS imports from catalog screens are no-ops in unit tests

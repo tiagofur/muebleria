@@ -21,6 +21,9 @@ import {
 import QRCode from 'qrcode';
 import type { ModuleLabel } from '@granete/domain';
 import {
+  labelLineage,
+  labelSetOrigin,
+  moduleLabelQrFields,
   moduleLabelQrPayload,
   moduleLabelQrPayloadUrl,
   ValidationError,
@@ -157,7 +160,7 @@ function drawModuleCard(
   });
 
   // Layout sizing
-  const qrSize = qrImage ? Math.min(88, height - headerH - pad * 2) : 0;
+  const qrSize = qrImage ? Math.min(label.release ? 104 : 88, height - headerH - pad * 2) : 0;
   const qrX = x + width - pad - qrSize;
   const maxTextW = width - pad * 2 - (qrSize > 0 ? qrSize + 16 : 0);
 
@@ -182,7 +185,13 @@ function drawModuleCard(
   // Customer line
   if (label.customerName) {
     const custText = `Cliente: ${label.customerName}`;
-    drawText(page, custText, x + pad, cursorY, font, 8.5, maxTextW, rgb(0.4, 0.45, 0.5));
+    cursorY -= drawText(page, custText, x + pad, cursorY, font, 8.5, maxTextW, rgb(0.4, 0.45, 0.5));
+  }
+
+  // #682 — exact release the unit belongs to
+  const lineage = labelLineage(label);
+  if (lineage) {
+    drawText(page, lineage, x + pad, cursorY, font, 8.5, maxTextW);
   }
 
   // Draw QR Image on the right
@@ -233,9 +242,7 @@ export async function moduleLabelsPdfExport(
   for (const chunk of chunks) {
     const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
     const headerY = PAGE_HEIGHT - MARGIN + 4;
-    const headerTitle = input.revision
-      ? `Etiquetas de Muebles / Bultos — ${input.projectName} · OP rev. ${input.revision}`
-      : `Etiquetas de Muebles / Bultos — ${input.projectName}`;
+    const headerTitle = `Etiquetas de Muebles / Bultos — ${input.projectName}${labelSetOrigin(input.labels, input.revision)}`;
 
     page.drawText(headerTitle, {
       x: MARGIN,
@@ -258,21 +265,7 @@ export async function moduleLabelsPdfExport(
     let currentYTop = PAGE_HEIGHT - MARGIN - 10;
 
     for (const label of chunk) {
-      const qrFields = {
-        projectId: label.projectId,
-        itemId: label.itemId,
-        factoryCode: label.factoryCode,
-        moduleCode: label.moduleCode,
-        moduleName: label.moduleName,
-        packageIndex: label.packageIndex,
-        totalPackages: label.totalPackages,
-        unitIndex: label.unitIndex,
-        unitQuantity: label.unitQuantity,
-        widthMm: label.widthMm,
-        heightMm: label.heightMm,
-        depthMm: label.depthMm,
-        revision: input.revision ?? label.revision,
-      };
+      const qrFields = moduleLabelQrFields(label, input.revision);
 
       const payload =
         input.qrFormat === 'url'

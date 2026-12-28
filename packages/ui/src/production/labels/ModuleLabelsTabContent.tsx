@@ -7,7 +7,9 @@ import QRCode from 'qrcode';
 import { FileDown, Printer, Search, Tags } from 'lucide-react';
 import type { ModuleLabel, Project } from '@granete/domain';
 import {
+  labelLineage,
   moduleBatchToZpl,
+  moduleLabelQrFields,
   moduleLabelQrPayload,
   moduleLabelQrPayloadUrl,
   ZPL_SIZE_PRESETS,
@@ -29,6 +31,11 @@ export interface ModuleLabelsTabContentProps {
     labels: readonly ModuleLabel[],
   ) => void | Promise<void>;
   readonly onDownloadZpl?: (content: string, filename: string) => void;
+  /** #682 — receipt taken before the labels leave; a rejection stops the print. */
+  readonly beforePrint?: (
+    format: 'zpl' | 'thermal',
+    labels: readonly ModuleLabel[],
+  ) => Promise<void>;
 }
 
 function slugify(name: string): string {
@@ -50,6 +57,7 @@ export function ModuleLabelsTabContent({
   exportBusy,
   onExportModulePdf,
   onDownloadZpl,
+  beforePrint,
 }: ModuleLabelsTabContentProps): ReactNode {
   const [query, setQuery] = useState('');
   const [activeModIdx, setActiveModIdx] = useState(0);
@@ -92,21 +100,7 @@ export function ModuleLabelsTabContent({
       return;
     }
     let cancelled = false;
-    const qrFields = {
-      projectId: activeMod.projectId,
-      itemId: activeMod.itemId,
-      factoryCode: activeMod.factoryCode,
-      moduleCode: activeMod.moduleCode,
-      moduleName: activeMod.moduleName,
-      packageIndex: activeMod.packageIndex,
-      totalPackages: activeMod.totalPackages,
-      unitIndex: activeMod.unitIndex,
-      unitQuantity: activeMod.unitQuantity,
-      widthMm: activeMod.widthMm,
-      heightMm: activeMod.heightMm,
-      depthMm: activeMod.depthMm,
-      revision: revision ?? activeMod.revision,
-    };
+    const qrFields = moduleLabelQrFields(activeMod, revision);
     const payload = (
       printer.qrFormat === 'url'
         ? moduleLabelQrPayloadUrl
@@ -129,8 +123,9 @@ export function ModuleLabelsTabContent({
     };
   }, [activeMod, revision, printer.qrFormat, printer.qrHost]);
 
-  const handleDownloadZpl = () => {
+  const handleDownloadZpl = async () => {
     if (filteredModuleLabels.length === 0) return;
+    setPrintFeedback(null);
     const content = moduleBatchToZpl(filteredModuleLabels, printer.preset, {
       dpi: printer.dpi,
       includeBorder: printer.includeBorder,
@@ -140,6 +135,15 @@ export function ModuleLabelsTabContent({
       qrHost: printer.qrHost,
     });
     const filename = `etiquetas_muebles_${slugify(project.name)}_${printer.preset}.zpl`;
+    try {
+      await beforePrint?.('zpl', filteredModuleLabels);
+    } catch (err) {
+      setPrintFeedback({
+        ok: false,
+        message: err instanceof Error ? err.message : 'No se pudo registrar la impresión.',
+      });
+      return;
+    }
     if (onDownloadZpl) {
       onDownloadZpl(content, filename);
       return;
@@ -180,6 +184,7 @@ export function ModuleLabelsTabContent({
         qrFormat: printer.qrFormat,
         qrHost: printer.qrHost,
       });
+      await beforePrint?.('thermal', filteredModuleLabels);
       const res = await printRaw(targetName, zpl);
       if (res.ok) {
         setPrintFeedback({
@@ -296,6 +301,15 @@ export function ModuleLabelsTabContent({
                     {activeMod.boardPartCount} piezas ·{' '}
                     {activeMod.hardwareCount} herrajes
                   </p>
+                  {labelLineage(activeMod) ? (
+                    <p
+                      className="prod-labels__card-line"
+                      style={{ margin: 0 }}
+                      data-testid="prod-module-labels-lineage"
+                    >
+                      {labelLineage(activeMod)}
+                    </p>
+                  ) : null}
                 </div>
                 <div className="prod-labels__card-qr">
                   {modQrDataUrl ? (
@@ -360,7 +374,9 @@ export function ModuleLabelsTabContent({
               type="button"
               className="btn btn--primary"
               disabled={exportBusy || filteredModuleLabels.length === 0}
-              onClick={handleDownloadZpl}
+              onClick={() => {
+                void handleDownloadZpl();
+              }}
               data-testid="prod-module-labels-download-zpl"
             >
               <Tags size={16} strokeWidth={1.5} aria-hidden />
@@ -434,7 +450,7 @@ export function ModuleLabelsTabContent({
                       </td>
                       <td>
                         <span className="prod-modulos__status-badge">
-                          {m.floorStatus || 'pending'}
+                          {m.release ? '—' : m.floorStatus || 'pending'}
                         </span>
                       </td>
                     </tr>

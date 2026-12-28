@@ -45,6 +45,7 @@ import type {
 } from '@granete/domain';
 import type { ProjectManufacturingSnapshot } from '@granete/storage';
 import type { ManufacturingLabelProjection } from '@granete/domain';
+import type { PackLabelKind, PackLabels } from './releaseLabels';
 import {
   CuttingOutputUnavailableError,
   runWithCuttingOutputAuthority,
@@ -63,6 +64,8 @@ export type ExportProductionPackResult =
        * is not field-validated (manifest validationStatus !== 'VALIDATED').
        */
       readonly includesMachineCandidate: boolean;
+      /** #682 — kinds of labels the pack carries. */
+      readonly includedLabels: readonly PackLabelKind[];
     }
   | { readonly ok: false; readonly issues: readonly ExportIssue[] };
 
@@ -392,6 +395,9 @@ export async function buildProductionPackExport(
   frozen?: FrozenDrillingSource,
   /** #1673: the release-pinned plan PDF (plano + elevaciones), or why it is missing. */
   plan?: ProductionPackPlanPdf,
+  /** #682: frozen labels of the canonical release, or why they are missing.
+   * Absent ⇒ obra from before the releases: labels from its live data. */
+  packLabels?: PackLabels,
 ): Promise<ExportProductionPackResult> {
   const issues = collectExportIssues(project, catalog);
   if (issues.length > 0) {
@@ -410,13 +416,34 @@ export async function buildProductionPackExport(
     const hardwareBuffer = await hardwareListExport(hwRows);
 
     // 3. Piece Labels PDF
-    const labels = generatePieceLabels(project, catalog);
-    const labelsBuffer = await pieceLabelsPdfExport({
-      projectId: project.id,
-      projectName: project.name,
-      customerName,
-      labels,
-    });
+    const omissions: string[] = [];
+    if (packLabels?.kind === 'omitted') omissions.push(packLabels.reason);
+    const unregistered = packLabels?.kind === 'release' ? (packLabels.unregistered ?? []) : [];
+    if (unregistered.includes('pieces')) {
+      omissions.push('etiquetas de piezas (no se pudo registrar su impresión)');
+    }
+    if (unregistered.includes('modules')) {
+      omissions.push('etiquetas de muebles (no se pudo registrar su impresión)');
+    }
+    const labels =
+      packLabels === undefined
+        ? generatePieceLabels(project, catalog)
+        : packLabels.kind === 'release' && !unregistered.includes('pieces')
+          ? packLabels.pieces
+          : [];
+    const labelProjectName =
+      (packLabels?.kind === 'release' ? packLabels.projectName : undefined) ?? project.name;
+    const labelCustomerName =
+      packLabels?.kind === 'release' ? packLabels.customerName : customerName;
+    const labelsBuffer =
+      packLabels !== undefined && labels.length === 0
+        ? null
+        : await pieceLabelsPdfExport({
+            projectId: project.id,
+            projectName: labelProjectName,
+            customerName: labelCustomerName,
+            labels,
+          });
 
     // 4. Material Summary & Board Sheet Estimate PDF
     const summaryBuffer = await materialSummaryPdfExport({
@@ -452,7 +479,6 @@ export async function buildProductionPackExport(
     // 7. Plan + elevations PDF (#1673): the canonical release's plan, built
     // by the caller from the release-pinned scene. Absent or failed → listed
     // as omitted, never redrawn from the live project.
-    const omissions: string[] = [];
     let includesMachineCandidate = false;
     let elevationsBuffer: Uint8Array | null = null;
     if (plan && 'bytes' in plan) {
@@ -465,7 +491,7 @@ export async function buildProductionPackExport(
     zip.file(`caratula_${baseName}.pdf`, toUint8Array(coverBuffer));
     zip.file(`optimizer_${baseName}.xlsx`, toUint8Array(optimizerBuffer));
     zip.file(`herrajes_${baseName}.xlsx`, toUint8Array(hardwareBuffer));
-    zip.file(`etiquetas_${baseName}.pdf`, toUint8Array(labelsBuffer));
+    if (labelsBuffer) zip.file(`etiquetas_${baseName}.pdf`, toUint8Array(labelsBuffer));
     zip.file(`resumen_materiales_${baseName}.pdf`, toUint8Array(summaryBuffer));
     zip.file(`despiece_${baseName}.pdf`, toUint8Array(despieceBuffer));
     // F130: perforaciones por pieza desde la fuente real (motor F128 + reglas
@@ -537,32 +563,43 @@ export async function buildProductionPackExport(
     // The Etiquetas tab lets the shop customize preset/DPI for direct
     // downloads; the pack always carries the standard 100x50 @ 203 dpi.
     try {
-      const zplContent = pieceBatchToZpl(labels, '100x50', {
-        dpi: 203,
-        includeBorder: true,
-        projectId: project.id,
-        revision: project.production?.revision?.toString(),
-      });
-      zip.file(`etiquetas_zpl_${baseName}.zpl`, zplContent);
+      if (packLabels === undefined || labels.length > 0) {
+        const zplContent = pieceBatchToZpl(labels, '100x50', {
+          dpi: 203,
+          includeBorder: true,
+          projectId: project.id,
+          revision: project.production?.revision?.toString(),
+        });
+        zip.file(`etiquetas_zpl_${baseName}.zpl`, zplContent);
+      }
     } catch {
       omissions.push('etiquetas ZPL');
     }
 
+    // #682: kinds of labels that travel in this pack, to register their print.
+    const includedLabels: PackLabelKind[] = labels.length > 0 ? ['pieces'] : [];
+
     // 11. Module / Package Labels PDF & ZPL (F092)
     try {
-      const modLabels = generateModuleLabels(project, catalog, {
-        customerName,
-        revision: project.production?.revision?.toString(),
-      });
+      const modLabels =
+        packLabels === undefined
+          ? generateModuleLabels(project, catalog, {
+              customerName,
+              revision: project.production?.revision?.toString(),
+            })
+          : packLabels.kind === 'release' && !unregistered.includes('modules')
+            ? packLabels.modules
+            : [];
       if (modLabels.length > 0) {
         const modLabelsBuffer = await moduleLabelsPdfExport({
           projectId: project.id,
-          projectName: project.name,
-          customerName,
+          projectName: labelProjectName,
+          customerName: labelCustomerName,
           labels: modLabels,
           revision: project.production?.revision?.toString(),
         });
         zip.file(`etiquetas_muebles_${baseName}.pdf`, toUint8Array(modLabelsBuffer));
+        includedLabels.push('modules');
 
         try {
           const modZpl = moduleBatchToZpl(modLabels, '100x150', {
@@ -658,6 +695,7 @@ export async function buildProductionPackExport(
       bytes: zipContent,
       omissions,
       includesMachineCandidate,
+      includedLabels,
     };
   } catch (error) {
     if (error instanceof DomainError) {

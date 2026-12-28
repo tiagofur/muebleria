@@ -2270,6 +2270,20 @@ export interface PieceLabel {
    * and its machine files.
    */
   readonly workshopId?: string;
+  /** #682 — physical identity of this exact piece; only on release labels. */
+  readonly partInstanceId?: string;
+  /** #682 — quote line of the piece's unit; only on release labels. */
+  readonly itemId?: string;
+  /** #682 — the piece goes through the machining center (frozen routing). */
+  readonly cncRequired?: boolean;
+  /** #682 — exact release the label belongs to; absent on older flows. */
+  readonly release?: LabelReleaseRef;
+}
+
+/** #682 — the exact release printed on a label. */
+export interface LabelReleaseRef {
+  readonly releaseNumber: number;
+  readonly designRevisionNumber: number;
 }
 
 /**
@@ -2277,6 +2291,8 @@ export interface PieceLabel {
  */
 export interface ModuleLabel {
   readonly itemId: string;
+  /** #682 — physical identity of this exact unit; only on release labels. */
+  readonly moduleUnitId?: string;
   /** Unique factory code within the project, e.g. "GAB-01" or "GAB-01-L2" */
   readonly factoryCode: string;
   readonly moduleCode: string;
@@ -2299,13 +2315,15 @@ export interface ModuleLabel {
   /** Associated space / room / wall if placed in layout */
   readonly spaceName?: string;
   readonly wallName?: string;
-  /** Floor status at the time of resolution */
-  readonly floorStatus: string;
+  /** Floor status at the time of resolution; a release label does not carry it. */
+  readonly floorStatus?: string;
   /** Count of board parts and hardware items inside this module */
   readonly boardPartCount: number;
   readonly hardwareCount: number;
   /** Order revision when generated */
   readonly revision?: string;
+  /** #682 — exact release the label belongs to; absent on older flows. */
+  readonly release?: LabelReleaseRef;
 }
 
 /** Aggregated board material usage for a project (F047 / #97). */

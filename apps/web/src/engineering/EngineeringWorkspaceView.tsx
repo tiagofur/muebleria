@@ -71,6 +71,7 @@ export function EngineeringWorkspaceView({
     optionGroups,
     projectActions,
     projects,
+    releaseLabelsFor,
     resolveCuttingOutputTarget,
     resolveMediaUrl,
     routeEngineeringProjectId,
@@ -351,6 +352,8 @@ export function EngineeringWorkspaceView({
             labelsError={engLabelsError}
             moduleLabels={engModuleLabels}
             moduleLabelsError={engModuleLabelsError}
+            pinnedReleaseId={routeEngineeringReleaseId}
+            releaseLabels={releaseLabelsFor(engProject.id)}
             hardwareRows={engHardwareRows}
             hardwareError={engHardwareError}
             customerLabel={resolveCustomerName(engProject.customerId, customers)}

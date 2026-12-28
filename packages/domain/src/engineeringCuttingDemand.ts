@@ -115,17 +115,20 @@ export interface ReleaseDemandRowContext {
   readonly partIdx: number;
 }
 
-/**
- * Shared frozen iteration behind the optimizer rows AND the #793 neutral
- * manufacturing label projection: units in FROZEN workshop occurrence order,
- * pieces in canonical partId order, module/line suffixes and clean labelRefs
- * assigned by the same #781 rule. Both consumers must derive their identities
- * from this single walk or their codes could diverge.
- */
-export function* iterateReleaseDemandPieces(
+/** One frozen unit with the module identity its workshop codes hang from. */
+export interface ReleaseDemandUnitContext {
+  readonly unit: ReleaseCuttingDemandUnitView;
+  readonly moduleCode: string;
+  readonly module: Catalog['modules'][number] | undefined;
+  /** `Ln` for the n-th unit with the same module code; absent on the first. */
+  readonly lineSuffix: string | undefined;
+}
+
+/** The one unit walk (#781): frozen occurrence order and `-Ln` suffixes. */
+export function* iterateReleaseDemandUnits(
   demand: ReleaseCuttingDemandView,
   modulesById: ReadonlyMap<string, Catalog['modules'][number]>,
-): Generator<ReleaseDemandRowContext> {
+): Generator<ReleaseDemandUnitContext> {
   const units = canonicalWorkshopOccurrences(
     demand.units.map((unit) => ({ ...unit, id: unit.furnitureInstanceId })),
   );
@@ -137,7 +140,22 @@ export function* iterateReleaseDemandPieces(
     const moduleCode = unit.frozenModuleCode?.trim() || module?.code || unit.furnitureDefinitionId;
     const seenMod = (moduleCounts.get(moduleCode) ?? 0) + 1;
     moduleCounts.set(moduleCode, seenMod);
-    const lineSuffix = seenMod === 1 ? undefined : `L${seenMod}`;
+    yield { unit, moduleCode, module, lineSuffix: seenMod === 1 ? undefined : `L${seenMod}` };
+  }
+}
+
+/**
+ * Shared frozen iteration behind the optimizer rows AND the #793 neutral
+ * manufacturing label projection: units in FROZEN workshop occurrence order,
+ * pieces in canonical partId order, module/line suffixes and clean labelRefs
+ * assigned by the same #781 rule. Both consumers must derive their identities
+ * from this single walk or their codes could diverge.
+ */
+export function* iterateReleaseDemandPieces(
+  demand: ReleaseCuttingDemandView,
+  modulesById: ReadonlyMap<string, Catalog['modules'][number]>,
+): Generator<ReleaseDemandRowContext> {
+  for (const { unit, moduleCode, module, lineSuffix } of iterateReleaseDemandUnits(demand, modulesById)) {
     let partIdx = 0;
     for (const piece of [...unit.pieces].sort((a, b) => a.partId.localeCompare(b.partId))) {
       partIdx++;

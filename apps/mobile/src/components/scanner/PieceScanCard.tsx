@@ -15,12 +15,15 @@ import { useFloorScannerStore } from '../../stores/floorScannerStore';
 
 export interface PieceScanCardProps {
   parsedScan: ParsedPieceLabelScan;
+  /** #682 — false while a release label is not confirmed as current. */
+  canUpdateStatus?: boolean;
   onStatusUpdated?: () => void;
   onDismiss?: () => void;
 }
 
 export function PieceScanCard({
   parsedScan,
+  canUpdateStatus = true,
   onStatusUpdated,
   onDismiss,
 }: PieceScanCardProps) {
@@ -104,6 +107,12 @@ export function PieceScanCard({
             </View>
           ) : null}
 
+          {fields.releaseNumber ? (
+            <View style={styles.metricBadge}>
+              <Text style={styles.metricLabel}>Liberación</Text>
+              <Text style={styles.metricValue}>#{fields.releaseNumber}</Text>
+            </View>
+          ) : null}
           {fields.revision ? (
             <View style={styles.metricBadge}>
               <Text style={styles.metricLabel}>Revisión OP</Text>
@@ -119,7 +128,7 @@ export function PieceScanCard({
                 ✓ Cargado en Transporte
               </Text>
             </View>
-          ) : (
+          ) : !canUpdateStatus ? null : (
             <View style={styles.actionRow}>
               <Pressable
                 style={styles.loadButton}
@@ -178,7 +187,10 @@ export function PieceScanCard({
       <View style={styles.header}>
         <View style={styles.titleColumn}>
           <Text style={styles.moduleCode}>{fields.moduleCode}</Text>
-          <Text style={styles.partCode}>{fields.partCode || 'Pieza Principal'}</Text>
+          <Text style={styles.partCode}>
+            {fields.partCode || fields.workshopId || 'Pieza Principal'}
+            {fields.releaseNumber ? ` · Lib. #${fields.releaseNumber}` : ''}
+          </Text>
         </View>
         <Badge
           label={ITEM_FLOOR_STATUS_LABELS_ES[currentStatus]}

@@ -5417,6 +5417,126 @@
         }
       }
     },
+    "/projects/{projectId}/production-releases/{releaseId}/labels": {
+      "get": {
+        "operationId": "getProjectProductionReleaseLabels",
+        "summary": "Piece and unit labels of the exact release (#682)",
+        "description": "Everything a label prints, projected only from the frozen release: later changes to the catalog, project or design never alter it. Available for replaced and stopped releases; state tells whether the release still governs.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels of the exact release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseLabels"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/production-releases/{releaseId}/labels/prints": {
+      "post": {
+        "operationId": "recordProjectProductionReleaseLabelPrint",
+        "summary": "Record one print of labels of the exact release (#682)",
+        "description": "Appends a durable receipt over existing piece or unit identities. A reprint creates no business identity and never changes the release or its work.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordReleaseLabelPrintRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The print receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseLabelPrint"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/projects/{projectId}/label-scan/{labelId}": {
+      "get": {
+        "operationId": "getProjectLabelScan",
+        "summary": "Resolve one scanned label (#682)",
+        "description": "Which release, piece or unit a printed identity belongs to and whether it is still current. Read-only: a QR never authorizes production.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "labelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the label identifies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseLabelScan"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/designs/{designId}": {
       "get": {
         "operationId": "getDesign",
@@ -15445,6 +15565,372 @@
           "acknowledge_commitments": {
             "type": "boolean",
             "description": "Confirms that the open commitments stay open after cancelling."
+          }
+        }
+      },
+      "ReleaseLabels": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label_schema_version",
+          "content_sha256",
+          "state",
+          "current_release_number",
+          "work_status",
+          "demand",
+          "units",
+          "releases",
+          "prints"
+        ],
+        "properties": {
+          "label_schema_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "content_sha256": {
+            "type": "string",
+            "description": "Fingerprint of the frozen label content; equal values print the same facts."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "superseded"
+            ],
+            "description": "Whether the release still governs the obra."
+          },
+          "current_release_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "work_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "cancelled"
+            ]
+          },
+          "demand": {
+            "$ref": "#/components/schemas/ReleaseCuttingDemand"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseLabelUnit"
+            },
+            "description": "Same order as demand.units."
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseLabelRef"
+            },
+            "description": "Every release of the obra, newest first."
+          },
+          "prints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseLabelPrint"
+            },
+            "description": "Latest print receipts, newest first."
+          },
+          "project_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Frozen with the release; null when it was not."
+          },
+          "customer_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReleaseLabelRef": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "release_id",
+          "release_number"
+        ],
+        "properties": {
+          "release_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "release_number": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ReleaseLabelUnit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furniture_instance_id",
+          "unit_id",
+          "hardware_count",
+          "pieces"
+        ],
+        "properties": {
+          "furniture_instance_id": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "string",
+            "description": "Physical unit identity printed in the QR."
+          },
+          "hardware_count": {
+            "type": "number",
+            "minimum": 0
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseLabelPiece"
+            },
+            "description": "Same order as the demand pieces."
+          },
+          "project_item_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "space_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "wall_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReleaseLabelPiece": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "part_id",
+          "part_instance_ids",
+          "cnc_required"
+        ],
+        "properties": {
+          "part_id": {
+            "type": "string"
+          },
+          "part_instance_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One physical identity per copy, printed in the QR."
+          },
+          "cnc_required": {
+            "type": "boolean"
+          },
+          "material_name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Frozen name; null when the release did not freeze it."
+          },
+          "edge_band_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "edge_band_thickness_mm": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        }
+      },
+      "ReleaseLabelPrint": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "print_number",
+          "kind",
+          "format",
+          "label_count",
+          "reprinted_count",
+          "content_sha256",
+          "state",
+          "printed_by_name",
+          "printed_at"
+        ],
+        "properties": {
+          "print_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pieces",
+              "modules"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "zpl",
+              "thermal",
+              "pack"
+            ]
+          },
+          "label_count": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "reprinted_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many of these labels had been printed before."
+          },
+          "content_sha256": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "superseded"
+            ],
+            "description": "Whether the release still governs the obra."
+          },
+          "printed_by_name": {
+            "type": "string"
+          },
+          "printed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "RecordReleaseLabelPrintRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "format",
+          "label_ids"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pieces",
+              "modules"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "zpl",
+              "thermal",
+              "pack"
+            ]
+          },
+          "label_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20000,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ReleaseLabelScan": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label_id",
+          "kind",
+          "release_id",
+          "release_number",
+          "design_revision_number",
+          "state",
+          "current_release_number",
+          "work_status",
+          "description"
+        ],
+        "properties": {
+          "label_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "pieces",
+              "modules"
+            ]
+          },
+          "release_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "release_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "design_revision_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "current",
+              "superseded"
+            ],
+            "description": "Whether the release still governs the obra."
+          },
+          "current_release_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "work_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "suspended",
+              "cancelled"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "execution_status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Workshop status of the piece or unit; null while it has no execution."
+          },
+          "notice": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why this label must not advance work; null when nothing stands in the way."
           }
         }
       },

@@ -11,7 +11,10 @@ import {
   pieceLabelQrPayloadUrl,
   moduleLabelQrPayload,
   moduleLabelQrPayloadUrl,
+  moduleLabelQrFields,
+  pieceLabelQrFields,
 } from './pieceLabelQr';
+import { labelLineage, labelNameWithCode } from './releaseLabels';
 import type { PieceLabel, ModuleLabel } from './types';
 import { ValidationError } from './errors';
 
@@ -59,17 +62,6 @@ export function dotsPerMm(dpi: ZplDpi): number {
   return dpi === 300 ? 11.81 : 8.0;
 }
 
-/** "L1+W2" shorthand for the edge-banded sides of a label. */
-export function pieceLabelEdgeSides(label: PieceLabel): string {
-  const sides = [
-    label.L1 ? 'L1' : null,
-    label.L2 ? 'L2' : null,
-    label.W1 ? 'W1' : null,
-    label.W2 ? 'W2' : null,
-  ].filter(Boolean);
-  return sides.length > 0 ? sides.join('+') : '';
-}
-
 /**
  * Generate ZPL II format string for a single piece label.
  */
@@ -91,23 +83,12 @@ export function pieceToZpl(
   const dimsStr = sanitizeZplText(
     `Medida: ${label.lengthMm}x${label.widthMm} mm | Cant: ${label.quantity}`,
   );
-  const matStr = sanitizeZplText(`Material: ${label.materialName} (${label.materialCode})`);
+  const matStr = sanitizeZplText(`Material: ${labelNameWithCode(label.materialName, label.materialCode)}`);
   const edgeStr = sanitizeZplText(`Encintado: ${label.edgeBandingInstruction}`);
+  // #682 — lineage of the exact release; labels without one keep their bytes.
+  const lineage = sanitizeZplText(labelLineage(label, ' | '));
 
-  const labelQrFields = {
-    projectId: options.projectId ?? 'PROJ',
-    moduleCode: label.moduleCode,
-    partCode: label.partCode,
-    workshopId: label.workshopId,
-    description: label.description,
-    materialCode: label.materialCode,
-    lengthMm: label.lengthMm,
-    widthMm: label.widthMm,
-    quantity: label.quantity,
-    edgeSides: pieceLabelEdgeSides(label),
-    edgeCode: label.edgeBandCode,
-    revision: options.revision,
-  };
+  const labelQrFields = pieceLabelQrFields(label, options.projectId ?? 'PROJ', options.revision);
   const qrPayload = options.qrFormat === 'url'
     ? pieceLabelQrPayloadUrl(labelQrFields, { host: options.qrHost })
     : pieceLabelQrPayload(labelQrFields);
@@ -159,6 +140,9 @@ export function pieceToZpl(
     lines.push(`^FO${marginX},${Math.round(8 * dpmm)}^A0N,${fBody},${fBody}^FD${dimsStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(12 * dpmm)}^A0N,${fBody},${fBody}^FD${matStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(16 * dpmm)}^A0N,${fBody},${fBody}^FD${edgeStr}^FS`);
+    if (lineage) {
+      lines.push(`^FO${marginX},${Math.round(20 * dpmm)}^A0N,${Math.round(2.4 * dpmm)},${Math.round(2.4 * dpmm)}^FD${lineage}^FS`);
+    }
 
     const qrX = widthDots - marginX - qrSize;
     lines.push(`^FO${qrX},${Math.round(4 * dpmm)}^BQN,2,${qrMag}^FDMM,A${qrPayload}^FS`);
@@ -248,6 +232,9 @@ export function pieceToZpl(
     lines.push(`^FO${scanHintX},${y + Math.round(4 * dpmm)}^A0N,${Math.round(4 * dpmm)},${Math.round(4 * dpmm)}^FDESCANEO CNC / PISO^FS`);
     lines.push(`^FO${scanHintX},${y + Math.round(12 * dpmm)}^A0N,${Math.round(3.2 * dpmm)},${Math.round(3.2 * dpmm)}^FD${sanitizeZplText(label.partCode || '')}^FS`);
     lines.push(`^FO${scanHintX},${y + Math.round(18 * dpmm)}^A0N,${Math.round(2.8 * dpmm)},${Math.round(2.8 * dpmm)}^FD${sanitizeZplText(label.moduleCode)}^FS`);
+    if (lineage) {
+      lines.push(`^FO${scanHintX},${y + Math.round(23 * dpmm)}^A0N,${Math.round(2.8 * dpmm)},${Math.round(2.8 * dpmm)}^FD${lineage}^FS`);
+    }
   } else {
     // Standard 100x50 mm label
     const fTitle = Math.round(5 * dpmm);
@@ -261,6 +248,9 @@ export function pieceToZpl(
     lines.push(`^FO${marginX},${Math.round(18 * dpmm)}^A0N,${fBody},${fBody}^FD${dimsStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(24 * dpmm)}^A0N,${fBody},${fBody}^FD${matStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(30 * dpmm)}^A0N,${fBody},${fBody}^FD${edgeStr}^FS`);
+    if (lineage) {
+      lines.push(`^FO${marginX},${Math.round(36 * dpmm)}^A0N,${Math.round(3 * dpmm)},${Math.round(3 * dpmm)}^FD${lineage}^FS`);
+    }
 
     const qrSize = Math.round(30 * dpmm);
     const qrX = widthDots - marginX - qrSize;
@@ -301,21 +291,7 @@ export function moduleToZpl(
   const widthDots = Math.round(dims.widthMm * dpmm);
   const heightDots = Math.round(dims.heightMm * dpmm);
 
-  const qrFields = {
-    projectId: label.projectId,
-    itemId: label.itemId,
-    factoryCode: label.factoryCode,
-    moduleCode: label.moduleCode,
-    moduleName: label.moduleName,
-    packageIndex: label.packageIndex,
-    totalPackages: label.totalPackages,
-    unitIndex: label.unitIndex,
-    unitQuantity: label.unitQuantity,
-    widthMm: label.widthMm,
-    heightMm: label.heightMm,
-    depthMm: label.depthMm,
-    revision: options.revision ?? label.revision,
-  };
+  const qrFields = moduleLabelQrFields(label, options.revision);
   const qrPayload =
     options.qrFormat === 'url'
       ? moduleLabelQrPayloadUrl(qrFields, { host: options.qrHost })
@@ -347,6 +323,8 @@ export function moduleToZpl(
     `Unidad: ${label.unitIndex}/${label.unitQuantity} | ${label.boardPartCount} piezas | ${label.hardwareCount} herrajes`,
   );
 
+  const lineage = sanitizeZplText(labelLineage(label, ' | '));
+
   const qrMag = dpi === 300 ? 5 : 4;
 
   if (preset === '100x150') {
@@ -367,6 +345,9 @@ export function moduleToZpl(
     lines.push(`^FO${marginX},${Math.round(60 * dpmm)}^A0N,${Math.round(5 * dpmm)},${Math.round(5 * dpmm)}^FD${dimsStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(68 * dpmm)}^A0N,${Math.round(4.5 * dpmm)},${Math.round(4.5 * dpmm)}^FD${locStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(76 * dpmm)}^A0N,${Math.round(4 * dpmm)},${Math.round(4 * dpmm)}^FD${summaryStr}^FS`);
+    if (lineage) {
+      lines.push(`^FO${marginX},${Math.round(82 * dpmm)}^A0N,${Math.round(3.5 * dpmm)},${Math.round(3.5 * dpmm)}^FD${lineage}^FS`);
+    }
 
     const qrSize = Math.round(45 * dpmm);
     const qrX = Math.round((widthDots - qrSize) / 2);
@@ -385,6 +366,9 @@ export function moduleToZpl(
     lines.push(`^FO${marginX},${Math.round(24 * dpmm)}^A0N,${fBody},${fBody}^FD${dimsStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(30 * dpmm)}^A0N,${fBody},${fBody}^FD${locStr}^FS`);
     lines.push(`^FO${marginX},${Math.round(36 * dpmm)}^A0N,${fBody},${fBody}^FD${summaryStr}^FS`);
+    if (lineage) {
+      lines.push(`^FO${marginX},${Math.round(42 * dpmm)}^A0N,${Math.round(3 * dpmm)},${Math.round(3 * dpmm)}^FD${lineage}^FS`);
+    }
 
     const qrSize = Math.round(32 * dpmm);
     const qrX = widthDots - marginX - qrSize;

@@ -24,6 +24,8 @@ import {
   generateModuleLabels,
   ITEM_FLOOR_STATUS_LABELS_ES,
   parsePieceLabelScan,
+  releaseLabelItemId,
+  releaseLabelRefusal,
 } from '@granete/domain';
 import {
   AlertTriangle,
@@ -79,6 +81,8 @@ export function ProductionOrderDispatchPanel({
     null,
   );
   const [scanMiss, setScanMiss] = useState(false);
+  /** #682 — why a release label was refused; replaces the generic miss. */
+  const [scanRefusal, setScanRefusal] = useState<string | null>(null);
   const lastScanAtRef = useRef<{ itemId: string; at: number } | null>(null);
 
   // Compute live loading progress
@@ -109,10 +113,32 @@ export function ProductionOrderDispatchPanel({
       if (!text) return;
 
       const parsed = parsePieceLabelScan(text);
+      const refusal = releaseLabelRefusal(parsed, project);
+      setScanRefusal(refusal);
+      if (refusal) {
+        setScanMiss(false);
+        setLastScannedMessage(null);
+        playScanFeedback('miss');
+        return;
+      }
       let targetItemId: string | null = null;
       let matchedLabel: ModuleLabel | undefined;
 
-      if (parsed?.kind === 'modulePayload' && parsed.fields.itemId) {
+      // #682: a release label names its exact line; never match it by similarity.
+      // The lines come from the obra: the live labels may not resolve anymore.
+      const releaseItemId = releaseLabelItemId(
+        parsed,
+        project.items.map((item) => ({
+          itemId: item.id,
+          moduleCode: labels.find((l) => l.itemId === item.id)?.moduleCode ?? '',
+        })),
+      );
+      if (releaseItemId !== undefined) {
+        targetItemId = releaseItemId;
+        const unitIndex = parsed?.kind === 'modulePayload' ? parsed.fields.unitIndex : undefined;
+        const ofItem = labels.filter((l) => l.itemId === releaseItemId);
+        matchedLabel = ofItem.find((l) => l.unitIndex === unitIndex) ?? ofItem[0];
+      } else if (parsed?.kind === 'modulePayload' && parsed.fields.itemId) {
         targetItemId = parsed.fields.itemId;
         matchedLabel = labels.find((l) => l.itemId === targetItemId);
       } else {
@@ -166,7 +192,7 @@ export function ProductionOrderDispatchPanel({
         playScanFeedback('miss');
       }
     },
-    [labels, onSetFloorStatus, canSetFloorStatus, autoMarkLoaded, scanDebounceMs],
+    [labels, onSetFloorStatus, canSetFloorStatus, autoMarkLoaded, project, scanDebounceMs],
   );
 
   useHidScanner({ onScan: handleScanText, enabled: !cameraOpen });
@@ -347,6 +373,7 @@ export function ProductionOrderDispatchPanel({
             onChange={(e) => {
               setScanInput(e.target.value);
               setScanMiss(false);
+              setScanRefusal(null);
             }}
             placeholder="Escanear QR de bulto o escribir código (ej. GAB-01)…"
             data-testid="prod-dispatch-scan-input"
@@ -386,6 +413,16 @@ export function ProductionOrderDispatchPanel({
             data-testid="prod-dispatch-scan-feedback"
           >
             <CheckCircle2 size={16} /> {lastScannedMessage}
+          </div>
+        ) : null}
+
+        {scanRefusal ? (
+          <div
+            role="alert"
+            className="prod-paperless__scan-result prod-paperless__scan-result--miss"
+            data-testid="prod-dispatch-scan-refused"
+          >
+            {scanRefusal}
           </div>
         ) : null}
 

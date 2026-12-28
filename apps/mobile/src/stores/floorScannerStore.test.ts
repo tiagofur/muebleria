@@ -1,6 +1,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { useFloorScannerStore } from './floorScannerStore';
-import { pieceLabelQrPayload } from '@granete/domain';
+import { labelAllowsManualStatus, useFloorScannerStore } from './floorScannerStore';
+import {
+  DomainError,
+  moduleLabelQrFields,
+  moduleLabelQrPayload,
+  pieceLabelQrFields,
+  pieceLabelQrPayload,
+  releaseModuleLabels,
+  releasePieceLabels,
+} from '@granete/domain';
+import { releaseLabelsFixture } from '@granete/domain/fixtures';
 
 // Mock expo-haptics (non-native test env)
 vi.mock('expo-haptics', () => ({
@@ -12,10 +21,11 @@ vi.mock('expo-haptics', () => ({
 
 const postMock = vi.fn();
 const patchMock = vi.fn();
+const getMock = vi.fn();
 vi.mock('../services/apiClient', () => ({
   apiClient: {
     post: (...args: unknown[]) => postMock(...args),
-    get: vi.fn(),
+    get: (...args: unknown[]) => getMock(...args),
     put: vi.fn(),
     patch: (...args: unknown[]) => patchMock(...args),
     delete: vi.fn(),
@@ -274,7 +284,6 @@ describe('floorScannerStore offline persistence (F091 item 2)', () => {
 
 // --- #301: physical routing (pieza → part endpoint, unidad/bulto → unit endpoint) ---
 
-import { moduleLabelQrPayload } from '@granete/domain';
 
 const partQr = pieceLabelQrPayload({
   projectId: 'p1',
@@ -402,5 +411,116 @@ describe('floorScannerStore physical routing (#301)', () => {
       module: 'GAB-01',
       advance: true,
     });
+  });
+});
+
+describe('etiquetas de una liberación exacta (#682)', () => {
+  const content = releaseLabelsFixture();
+  const piece = releasePieceLabels(content)[1]!;
+  const unit = releaseModuleLabels(content, 'p1')[0]!;
+  const releasePieceQr = pieceLabelQrPayload(pieceLabelQrFields(piece, 'p1'));
+  const releaseUnitQr = moduleLabelQrPayload(moduleLabelQrFields(unit));
+  const notice = 'Etiqueta de la liberación #1, reemplazada por la liberación #2.';
+
+  beforeEach(() => {
+    useFloorScannerStore.setState({
+      history: [],
+      activeScan: null,
+      itemStatuses: {},
+      pendingScans: [],
+      activeProjectId: null,
+      autoAdvance: false,
+      syncing: false,
+      lastScanTime: 0,
+      lastScannedText: null,
+    });
+    postMock.mockReset();
+    getMock.mockReset();
+  });
+
+  it('sin avance automático solo consulta: la vigente se puede usar', async () => {
+    getMock.mockResolvedValueOnce({
+      label_id: piece.partInstanceId,
+      kind: 'pieces',
+      execution_status: 'pending',
+      notice: null,
+    });
+    const record = await useFloorScannerStore.getState().processScan(releasePieceQr);
+    expect(getMock).toHaveBeenCalledWith(
+      `/projects/p1/label-scan/${encodeURIComponent(piece.partInstanceId!)}`,
+    );
+    expect(postMock).not.toHaveBeenCalled();
+    expect(record?.physical).toMatchObject({ kind: 'part', id: piece.partInstanceId, partCode: '1-P01-C2' });
+    expect(labelAllowsManualStatus(record!)).toBe(true);
+  });
+
+  it('la reemplazada, o la que no se pudo consultar, no se puede usar', async () => {
+    getMock.mockResolvedValueOnce({ label_id: unit.moduleUnitId, kind: 'modules', notice });
+    const replaced = await useFloorScannerStore.getState().processScan(releaseUnitQr);
+    expect(replaced?.error).toBe(notice);
+    expect(labelAllowsManualStatus(replaced!)).toBe(false);
+
+    getMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    const offline = await useFloorScannerStore.getState().processScan(releasePieceQr);
+    expect(offline?.error).toContain('Sin conexión');
+    expect(labelAllowsManualStatus(offline!)).toBe(false);
+    expect(useFloorScannerStore.getState().pendingScans).toEqual([]);
+  });
+
+  it('un escaneo guardado sin conexión que ya no vale sale de la cola con su aviso', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    postMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    await useFloorScannerStore.getState().processScan(releasePieceQr);
+    expect(useFloorScannerStore.getState().pendingScans).toHaveLength(1);
+
+    postMock.mockRejectedValueOnce(new Error(notice));
+    await useFloorScannerStore.getState().syncPending();
+    const { pendingScans, history, activeScan } = useFloorScannerStore.getState();
+    expect(pendingScans).toEqual([]);
+    expect(history[0]?.error).toBe(`El escaneo guardado sin conexión no se registró: ${notice}`);
+    expect(activeScan?.id).toBe(history[0]?.id);
+  });
+
+  it('si el servidor falla o la sesión venció, el escaneo sigue en la cola', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    postMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    await useFloorScannerStore.getState().processScan(releasePieceQr);
+    for (const status of [401, 503]) {
+      postMock.mockRejectedValueOnce(new DomainError('no disponible', { status }));
+      await useFloorScannerStore.getState().syncPending();
+      expect(useFloorScannerStore.getState().pendingScans).toHaveLength(1);
+    }
+  });
+
+  it('lo que se escanea durante la sincronización no se pierde', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    postMock.mockRejectedValueOnce(new Error('Error de red: sin conexión'));
+    await useFloorScannerStore.getState().processScan(releasePieceQr);
+    const later = { rawText: releaseUnitQr, advance: true, at: '2026-12-28T00:00:00Z' };
+    postMock.mockImplementationOnce(async () => {
+      useFloorScannerStore.setState((s) => ({ pendingScans: [...s.pendingScans, later as never] }));
+      return {};
+    });
+    await useFloorScannerStore.getState().syncPending();
+    expect(useFloorScannerStore.getState().pendingScans).toEqual([later]);
+  });
+
+  it('reescanear una pieza ya sincronizada mientras sigue la cola tampoco se pierde', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    const offline = new Error('Error de red: sin conexión');
+    const store = () => useFloorScannerStore.getState();
+    for (const qr of [releasePieceQr, releaseUnitQr]) {
+      postMock.mockRejectedValueOnce(offline);
+      await store().processScan(qr);
+    }
+    useFloorScannerStore.setState({ lastScanTime: 0, lastScannedText: null });
+    postMock.mockResolvedValueOnce({}); // the piece syncs
+    postMock.mockImplementationOnce(async () => {
+      postMock.mockRejectedValueOnce(offline);
+      await store().processScan(releasePieceQr);
+      return {};
+    });
+    await store().syncPending();
+    expect(store().pendingScans.map((scan) => scan.rawText)).toEqual([releasePieceQr]);
   });
 });

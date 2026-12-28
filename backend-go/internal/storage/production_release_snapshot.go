@@ -43,6 +43,9 @@ type ReleaseManufacturingSnapshot struct {
 	// historical schema-v1 rows — which is exactly why those releases keep
 	// failing closed for physical execution.
 	Routing *engine.ReleaseRoutingProgram `json:"routing,omitempty"`
+	// Labels (#682) freezes the names a label prints. Additive optional
+	// section of schema v2, absent on older rows.
+	Labels *ReleaseLabelContext `json:"labels,omitempty"`
 }
 
 func (s *PostgresStore) insertReleaseManufacturingSnapshot(ctx context.Context, release domain.ProductionRelease, items []domain.DesignRevisionItem, collection *engine.ResolvedReleaseCollection, catalog domain.Catalog) error {
@@ -54,7 +57,11 @@ func (s *PostgresStore) insertReleaseManufacturingSnapshot(ctx context.Context, 
 	if routing == nil {
 		return fmt.Errorf("%w: %v", ErrReleaseSnapshotResolution, "routing program is missing")
 	}
-	snapshot := ReleaseManufacturingSnapshot{SchemaVersion: 2, Release: release, Requirements: collection.Requirements, Routing: routing}
+	labels, err := s.freezeReleaseLabelContext(ctx, release.ProjectID, collection.Units, catalog)
+	if err != nil {
+		return err
+	}
+	snapshot := ReleaseManufacturingSnapshot{SchemaVersion: 2, Release: release, Requirements: collection.Requirements, Routing: routing, Labels: labels}
 	for i, unit := range collection.Units {
 		frozen := ReleaseManufacturingUnit{Resolved: unit,
 			Parameters: items[i].Parameters, MaterialChoices: items[i].MaterialChoices, DefinitionVersion: items[i].DefinitionVersion}
@@ -63,7 +70,7 @@ func (s *PostgresStore) insertReleaseManufacturingSnapshot(ctx context.Context, 
 		}
 		snapshot.Units = append(snapshot.Units, frozen)
 	}
-	_, err := s.db(ctx).Exec(ctx, `INSERT INTO production_release_manufacturing_snapshots
+	_, err = s.db(ctx).Exec(ctx, `INSERT INTO production_release_manufacturing_snapshots
   (release_id, project_id, organization_id, schema_version, payload) VALUES ($1,$2,$3,2,$4)`,
 		release.ID, release.ProjectID, release.OrganizationID, jsonbStructArg(snapshot))
 	return err
@@ -78,15 +85,21 @@ func (s *PostgresStore) GetProductionReleaseManufacturingSnapshot(ctx context.Co
 	if !isValidUUID(projectID) || !isValidUUID(releaseID) {
 		return nil, ErrReleaseSnapshotUnavailable
 	}
+	return readReleaseManufacturingSnapshot(projectID, releaseID, s.db(ctx).QueryRow(ctx, `SELECT ms.schema_version, ms.payload,
+  pr.design_revision_id::text, COALESCE(pr.quote_revision_id::text,''), pr.manufacturing_fingerprint, pr.release_number, pr.status
+  FROM production_release_manufacturing_snapshots ms JOIN production_releases pr ON pr.id=ms.release_id
+  WHERE ms.release_id=$1 AND ms.project_id=$2 AND ms.organization_id=$3`,
+		releaseID, projectID, OrgFromCtx(ctx)))
+}
+
+// readReleaseManufacturingSnapshot validates the frozen payload against the
+// release row it was read with.
+func readReleaseManufacturingSnapshot(projectID, releaseID string, row pgx.Row) (*ReleaseManufacturingSnapshot, error) {
 	var snapshot ReleaseManufacturingSnapshot
 	var version int
 	var revision, quote, fingerprint, status string
 	var number int
-	err := s.db(ctx).QueryRow(ctx, `SELECT ms.schema_version, ms.payload,
-  pr.design_revision_id::text, COALESCE(pr.quote_revision_id::text,''), pr.manufacturing_fingerprint, pr.release_number, pr.status
-  FROM production_release_manufacturing_snapshots ms JOIN production_releases pr ON pr.id=ms.release_id
-  WHERE ms.release_id=$1 AND ms.project_id=$2 AND ms.organization_id=$3`,
-		releaseID, projectID, OrgFromCtx(ctx)).Scan(&version, &snapshot, &revision, &quote, &fingerprint, &number, &status)
+	err := row.Scan(&version, &snapshot, &revision, &quote, &fingerprint, &number, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrReleaseSnapshotUnavailable
 	}
@@ -284,6 +297,12 @@ func (s *PostgresStore) GetProjectProductionReleaseCuttingDemand(ctx context.Con
 	if err != nil {
 		return nil, err
 	}
+	return releaseCuttingDemand(snapshot), nil
+}
+
+// releaseCuttingDemand is the one projection of the frozen board demand; the
+// labels of the release (#682) read the same one.
+func releaseCuttingDemand(snapshot *ReleaseManufacturingSnapshot) *ReleaseCuttingDemandView {
 	view := &ReleaseCuttingDemandView{
 		ReleaseID:                snapshot.Release.ID,
 		ReleaseNumber:            snapshot.Release.ReleaseNumber,
@@ -345,5 +364,5 @@ func (s *PostgresStore) GetProjectProductionReleaseCuttingDemand(ctx context.Con
 		}
 		view.Units = append(view.Units, unitView)
 	}
-	return view, nil
+	return view
 }

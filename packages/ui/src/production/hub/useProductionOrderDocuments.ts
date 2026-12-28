@@ -15,6 +15,8 @@ export interface UseProductionOrderDocumentsOptions {
   readonly readiness: ProductionOrderReadiness;
   readonly cutRows?: readonly ProductionCutRow[] | null;
   readonly pieceLabels?: readonly PieceLabel[] | null;
+  /** #682 — the labels of a release are chosen and recorded in their tab. */
+  readonly labelsInTab?: boolean;
   readonly elevationsAvailable?: boolean;
   readonly onExportProductionPack?: () => void | Promise<void>;
   readonly onExportOptimizer: () => void | Promise<void>;
@@ -36,6 +38,7 @@ export function useProductionOrderDocuments({
   readiness,
   cutRows,
   pieceLabels,
+  labelsInTab = false,
   elevationsAvailable = false,
   onExportProductionPack,
   onExportOptimizer,
@@ -121,17 +124,20 @@ export function useProductionOrderDocuments({
         label: 'Etiquetas de pieza (PDF)',
         hint: 'A4 con encintado y QR — imprimir y cortar en oficina',
         available:
-          Boolean(onExportPieceLabels) && (pieceLabels?.length ?? 0) > 0,
+          labelsInTab || (Boolean(onExportPieceLabels) && (pieceLabels?.length ?? 0) > 0),
         reason: 'Requiere piezas de tablero',
-        onDownload: onExportPieceLabels
-          ? () => onExportPieceLabels(pieceLabels ?? [], { perUnit: false })
-          : undefined,
+        actionLabel: labelsInTab ? 'Ver tab' : undefined,
+        onDownload: labelsInTab
+          ? () => onNavigateToTab('etiquetas')
+          : onExportPieceLabels
+            ? () => onExportPieceLabels(pieceLabels ?? [], { perUnit: false })
+            : undefined,
       },
       {
         id: 'labels-zpl',
         label: 'Etiquetas térmicas (ZPL)',
         hint: 'Impresora Zebra — configurar tamaño/DPI y descargar .zpl',
-        available: (pieceLabels?.length ?? 0) > 0,
+        available: labelsInTab || (pieceLabels?.length ?? 0) > 0,
         reason: 'Requiere piezas de tablero',
         actionLabel: 'Configurar',
         onDownload: () => onNavigateToTab('etiquetas'),
@@ -174,6 +180,7 @@ export function useProductionOrderDocuments({
       readiness,
       cutRows,
       pieceLabels,
+      labelsInTab,
       elevationsAvailable,
       onExportProductionPack,
       onExportOptimizer,

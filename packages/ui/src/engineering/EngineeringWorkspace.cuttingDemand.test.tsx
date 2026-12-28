@@ -253,9 +253,13 @@ describe('EngineeringWorkspace — #739 demanda congelada', () => {
         releaseCuttingDemand={{ status: 'ready', rows: [frozenRow], base: demandBase }}
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Etiquetas' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Módulos' }));
     expect(screen.getByTestId('eng-live-view-notice')).toBeDefined();
     expect(screen.queryByTestId('eng-release-prep-notice')).toBeNull();
+    // #682: Etiquetas prints the pinned release, so it is not a live view.
+    fireEvent.click(screen.getByRole('tab', { name: 'Etiquetas' }));
+    expect(screen.queryByTestId('eng-live-view-notice')).toBeNull();
+    expect(screen.getByTestId('release-labels-unavailable')).toBeDefined();
   });
 
   it('sin demanda resuelta aún (verificando liberación) las pestañas congeladas mantienen la vista de trabajo #738', () => {

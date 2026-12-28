@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Module, ModuleLabel, Project } from '@granete/domain';
-import { moduleLabelQrPayload } from '@granete/domain';
+import { moduleLabelQrFields, moduleLabelQrPayload, releaseModuleLabels } from '@granete/domain';
+import { releaseLabelsFixture } from '@granete/domain/fixtures';
 import { ProductionOrderDispatchPanel } from './ProductionOrderDispatchPanel';
 
 function projectFixture(): Project {
@@ -205,5 +206,76 @@ describe('ProductionOrderDispatchPanel', () => {
     expect(onSetFloorStatus).toHaveBeenCalledWith('item-1', 'loaded');
     expect(screen.getByTestId('prod-dispatch-scan-feedback').textContent).toContain('GAB-01');
     expect(screen.getByTestId('prod-dispatch-scan-feedback').textContent).toContain('CARGADO');
+  });
+
+  it('#682: la etiqueta vigente se carga aunque el catálogo actual ya no resuelva la obra', async () => {
+    const user = userEvent.setup();
+    const onSetFloorStatus = vi.fn();
+    const content = releaseLabelsFixture();
+    const base = projectFixture();
+    render(
+      <ProductionOrderDispatchPanel
+        project={{
+          ...base,
+          resolvedProductionRelease: { source: 'canonical', releaseId: content.demand.releaseId, releaseNumber: 1 },
+        }}
+        modules={[]}
+        moduleLabels={[]}
+        onSetFloorStatus={onSetFloorStatus}
+      />,
+    );
+    const [label] = releaseModuleLabels(content, base.id);
+    fireEvent.change(screen.getByTestId('prod-dispatch-scan-input'), {
+      target: { value: moduleLabelQrPayload(moduleLabelQrFields(label!)) },
+    });
+    await user.click(screen.getByTestId('prod-dispatch-scan-submit'));
+    expect(onSetFloorStatus).toHaveBeenCalledWith('item-1', 'loaded');
+  });
+
+  it('#682: con el trabajo suspendido la etiqueta vigente no se marca como cargada', async () => {
+    const user = userEvent.setup();
+    const onSetFloorStatus = vi.fn();
+    const content = releaseLabelsFixture();
+    const releaseId = content.demand.releaseId;
+    const base = projectFixture();
+    render(
+      <ProductionOrderDispatchPanel
+        project={{
+          ...base,
+          resolvedProductionRelease: { source: 'canonical', releaseId, releaseNumber: 1 },
+          releaseWork: { releaseId, status: 'suspended', version: 2 } as unknown as Project['releaseWork'],
+        }}
+        modules={MODULES}
+        moduleLabels={MODULE_LABELS}
+        onSetFloorStatus={onSetFloorStatus}
+      />,
+    );
+    const [label] = releaseModuleLabels(content, base.id);
+    fireEvent.change(screen.getByTestId('prod-dispatch-scan-input'), {
+      target: { value: moduleLabelQrPayload(moduleLabelQrFields(label!)) },
+    });
+    await user.click(screen.getByTestId('prod-dispatch-scan-submit'));
+    expect(screen.getByTestId('prod-dispatch-scan-refused').textContent).toContain('Trabajo suspendido');
+    expect(onSetFloorStatus).not.toHaveBeenCalled();
+  });
+
+  it('#682: la etiqueta de un mueble de otra obra no se carga', async () => {
+    const user = userEvent.setup();
+    const onSetFloorStatus = vi.fn();
+    render(
+      <ProductionOrderDispatchPanel
+        project={projectFixture()}
+        modules={MODULES}
+        moduleLabels={MODULE_LABELS}
+        onSetFloorStatus={onSetFloorStatus}
+      />,
+    );
+    const [label] = releaseModuleLabels(releaseLabelsFixture(), 'otra-obra');
+    fireEvent.change(screen.getByTestId('prod-dispatch-scan-input'), {
+      target: { value: moduleLabelQrPayload(moduleLabelQrFields(label!)) },
+    });
+    await user.click(screen.getByTestId('prod-dispatch-scan-submit'));
+    expect(screen.getByTestId('prod-dispatch-scan-refused').textContent).toContain('otra obra');
+    expect(onSetFloorStatus).not.toHaveBeenCalled();
   });
 });
