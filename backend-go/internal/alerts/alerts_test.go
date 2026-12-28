@@ -157,13 +157,14 @@ func TestDefaultRulesReadTheServerCounters(t *testing.T) {
 		"errores-del-servidor": func() { metrics.HTTPRequests.Inc("GET /api/projects", "500") },
 		"sesion-reutilizada":   func() { metrics.AuditEvents.Inc("refresh_reuse_detected") },
 		"ingresos-rechazados":  func() { metrics.HTTPRequests.Inc("POST /api/auth/login", "429") },
-		"taller-sin-crear":     func() { metrics.AuditEvents.Inc("organization_provisioning_failed") },
+		"taller-sin-crear":     func() { metrics.HTTPRequests.Inc("POST /api/organizations", "500") },
 	}
 	quiet := []func(){
 		func() { metrics.Emails.Inc("invitation", metrics.EmailRetrying) },
 		func() { metrics.HTTPRequests.Inc("GET /api/health/ready", "503") },
 		func() { metrics.HTTPRequests.Inc("GET /api/projects", "404") },
 		func() { metrics.AuditEvents.Inc("login_success") },
+		func() { metrics.HTTPRequests.Inc("POST /api/organizations", "409") },
 	}
 	for _, rule := range DefaultRules() {
 		event := events[rule.Name]

@@ -58,3 +58,22 @@ func TestQueryTracerCountsWhatPostgresRefuses(t *testing.T) {
 		t.Errorf("slow query not reported: %s", logs.String())
 	}
 }
+
+// #461: closing the page does not erase a rejected login, nor looks like a
+// broken audit.
+func TestAuditSurvivesAClientThatHangsUp(t *testing.T) {
+	fx := newRLSFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	failures, events := metrics.AuditFailures.Sum(nil), metrics.AuditEvents.Sum(nil)
+	if err := fx.store.InsertSecurityAuditEvent(ctx, storage.SecurityAuditEvent{EventType: "login_failed", RequestID: "hung-up-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	var stored int
+	if err := fx.admin.QueryRow(context.Background(), `SELECT count(*) FROM security_audit_events WHERE request_id = 'hung-up-0001'`).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored != 1 || metrics.AuditFailures.Sum(nil) != failures || metrics.AuditEvents.Sum(nil) != events+1 {
+		t.Errorf("stored %d, failures +%d, events +%d", stored, metrics.AuditFailures.Sum(nil)-failures, metrics.AuditEvents.Sum(nil)-events)
+	}
+}

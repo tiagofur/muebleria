@@ -564,15 +564,15 @@ Cada aviso trae uno de estos nombres:
 | --- | --- | --- |
 | `salud-database`, `salud-migrations`, `salud-access`, `salud-media`, `salud-email` | El componente falla dos veces seguidas. Avisa otra vez cada 24 horas y cuando se resuelve | Ver «Salud del servidor». La causa está en el log, en `health component failed`. Para `salud-access`, ver también «Permisos de la base» |
 | `correo-perdido` | Un correo agotó sus intentos o fue rechazado | Buscá `email delivery failed permanently` en el log. Volvé a enviar la invitación, la cotización o el enlace |
-| `auditoria-fallida` | No se pudo escribir un evento de auditoría | Los cambios que exigen auditoría no se hacen. Revisá el espacio en disco y el log de `postgres` |
-| `accesos-denegados` | La base rechazó 5 o más accesos en 10 minutos | Buscá `postgres authorization denied`. Su `request_id` lleva a la petición y a la persona. Si empezó con una versión nueva, volvé a la anterior (§5.4) |
+| `auditoria-fallida` | No se pudo escribir un evento de auditoría | Los cambios que exigen auditoría no se hacen; un ingreso puede quedar sin registro. Revisá el espacio en disco y el log de `postgres` |
+| `accesos-denegados` | La base rechazó 5 o más accesos en 10 minutos. Cuenta también a un administrador que insiste en restablecer la contraseña o el dispositivo de alguien fuera de su alcance | Buscá `postgres authorization denied`. Su `request_id` lleva a la petición y a la persona. Si empezó con una versión nueva, volvé a la anterior (§5.4) |
 | `errores-del-servidor` | 10 o más respuestas 5xx en 10 minutos | Buscá `internal server error` en el log |
-| `sesion-reutilizada` | Una credencial de sesión ya usada se presentó otra vez | Granete ya cerró esa sesión. Confirmá con la persona; si no fue ella, cambiá su contraseña |
+| `sesion-reutilizada` | Una credencial de sesión ya usada se presentó otra vez | Granete ya cerró esa sesión. Una vez suelta puede ser una página recargada en mal momento. Si se repite, confirmá con la persona; si no fue ella, cambiá su contraseña |
 | `ingresos-rechazados` | 30 o más ingresos rechazados o frenados en 10 minutos | Revisá el Historial de seguridad. Si viene de una sola dirección, bloqueala en el firewall |
-| `taller-sin-crear` | Falló crear o activar un taller | Abrí Plataforma, revisá en qué paso quedó y reintentá |
+| `taller-sin-crear` | Un error del servidor (5xx) al crear, activar o cerrar un taller desde Plataforma. Un dato inválido o un nombre repetido no avisa: se ve en la pantalla | Abrí Plataforma, revisá en qué estado quedó y reintentá |
 
-El mismo aviso no se repite antes de una hora; el siguiente dice cuántas veces
-pasó mientras tanto. Los contadores empiezan de cero al reiniciar el backend. Si
+El mismo aviso no se repite antes de una hora. Al cumplirse, se cuenta todo lo que
+pasó en esa hora: si llega otra vez al límite, avisa de nuevo y dice cuántas veces. Los contadores empiezan de cero al reiniciar el backend. Si
 no se puede enviar el correo, espera y vuelve a intentar; el aviso queda siempre
 en el log, en `"msg":"alert"`.
 
@@ -594,6 +594,7 @@ docker compose -f docker-compose.prod.yml exec backend wget -qO- http://localhos
 Cada petición deja en el log una línea `http request` con `request_id`, ruta,
 resultado, duración, persona y taller. Ese mismo `request_id` está en la respuesta
 (`X-Request-ID`), en el Historial de seguridad y en los avisos de la base. La
-línea no trae la dirección completa, el cuerpo ni credenciales.
+línea no trae la dirección completa, el cuerpo ni credenciales. Docker guarda hasta
+200 MB de log por contenedor y descarta lo más viejo.
 
 - **Admin CLI**: Contraseña sin eco en terminal, no se imprime en logs.

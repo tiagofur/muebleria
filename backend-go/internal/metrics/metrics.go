@@ -4,7 +4,7 @@
 package metrics
 
 import (
-	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -209,9 +209,9 @@ func (g Gauge) write(w io.Writer) {
 // authentication: serve it only on an address the internet cannot reach.
 func Handler(gauges ...Gauge) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		out := bufio.NewWriter(w)
-		defer out.Flush()
+		// In memory first: the metrics are locked while they are written, and
+		// a client that stops reading must not stop the requests that count.
+		out := &bytes.Buffer{}
 		registryMu.Lock()
 		all := append([]metric{}, registry...)
 		registryMu.Unlock()
@@ -221,6 +221,8 @@ func Handler(gauges ...Gauge) http.Handler {
 		for _, g := range gauges {
 			g.write(out)
 		}
+		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+		_, _ = w.Write(out.Bytes())
 	})
 }
 

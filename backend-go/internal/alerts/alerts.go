@@ -80,7 +80,7 @@ func DefaultRules() []Rule {
 		},
 		{
 			Name: "sesion-reutilizada", Title: "Se usó dos veces la misma credencial de sesión", Threshold: 1,
-			Action: "Puede ser una sesión robada. Granete ya la cerró: confirmá con la persona si fue ella.",
+			Action: "Granete ya cerró la sesión. Puede ser una página recargada en mal momento o una sesión robada: si se repite, confirmá con la persona.",
 			Count:  auditEvents("refresh_reuse_detected"),
 		},
 		{
@@ -92,9 +92,15 @@ func DefaultRules() []Rule {
 			},
 		},
 		{
-			Name: "taller-sin-crear", Title: "No se pudo crear o activar un taller", Threshold: 1,
-			Action: "Abrí Plataforma, revisá en qué paso quedó y reintentá.",
-			Count:  auditEvents("organization_provisioning_failed", "organization_readiness_failed"),
+			// 5xx only: a repeated name or a missing field is answered on
+			// the screen of whoever is creating it.
+			Name: "taller-sin-crear", Title: "Falló crear, activar o cerrar un taller", Threshold: 1,
+			Action: "Abrí Plataforma, revisá en qué estado quedó y reintentá.",
+			Count: func() uint64 {
+				return metrics.HTTPRequests.Sum(func(l []string) bool {
+					return strings.HasPrefix(l[1], "5") && strings.HasPrefix(l[0], "POST /api/organizations")
+				})
+			},
 		},
 	}
 }
@@ -178,8 +184,9 @@ func (w *Watcher) Check(ctx context.Context) {
 			return c.Name == "database" && c.Status != health.StatusOK
 		})
 		for _, component := range components {
-			// Without the database these fail too: one cause, one alert.
-			if databaseDown && (component.Name == "migrations" || component.Name == "access" || component.Name == "email") {
+			// Without the database the rest fails too, or runs out of time to
+			// answer: one cause, one alert.
+			if databaseDown && component.Name != "database" {
 				continue
 			}
 			w.checkComponent(component, now)

@@ -83,6 +83,22 @@ else
   fail "Dockerfile healthcheck does NOT reference /api/health"
 fi
 
+# The backend must reach the SMTP server; PostgreSQL must not reach anything.
+if command -v python3 &>/dev/null && python3 - "$PROJECT_DIR/docker-compose.prod.yml" <<'PY'
+import re, sys
+text = open(sys.argv[1]).read()
+def networks(service):
+    block = re.search(rf"^  {service}:\n(.*?)(?=^  \S|^\S)", text, re.M | re.S).group(1)
+    return set(re.findall(r"^      - (\w+_net)$", block, re.M))
+internal = set(re.findall(r"^  (\w+_net):\n    internal: true$", text, re.M))
+sys.exit(0 if networks("backend") - internal and not networks("postgres") - internal else 1)
+PY
+then
+  pass "backend can reach the SMTP server and postgres stays isolated"
+else
+  fail "backend has no way out for email, or postgres is not isolated"
+fi
+
 # ---------- 5. Admin CLI in docs uses correct flags ----------
 echo ""
 echo "[5] Admin CLI documentation uses valid commands"

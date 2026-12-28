@@ -103,8 +103,8 @@ func observeRequest(w *requestIDWriter, r *http.Request, identity *requestIdenti
 	switch {
 	case !finished: // the handler panicked
 		status = http.StatusInternalServerError
-	case status == 0 && requestCanceledByClient(r):
-		status = 499
+	case (status == 0 || status >= http.StatusInternalServerError) && requestCanceledByClient(r):
+		status = 499 // nobody read the answer, and leaving is what broke it
 	case status == 0:
 		status = http.StatusOK
 	}

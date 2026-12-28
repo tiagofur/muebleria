@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -51,4 +52,35 @@ func TestHandlerWritesPrometheusText(t *testing.T) {
 	if counter.Sum(nil) != 51 || empty.Sum(nil) != 0 {
 		t.Error("Sum(nil) must add every series")
 	}
+}
+
+type stalledWriter struct {
+	http.ResponseWriter
+	reached, release chan struct{}
+}
+
+func (w stalledWriter) Write(body []byte) (int, error) {
+	close(w.reached)
+	<-w.release
+	return len(body), nil
+}
+
+func TestStalledReaderDoesNotStopTheCounters(t *testing.T) {
+	counter := NewCounter("test_stalled_total", "Counted meanwhile.")
+	w := stalledWriter{httptest.NewRecorder(), make(chan struct{}), make(chan struct{})}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+	}()
+	<-w.reached
+	counted := make(chan struct{})
+	go func() { counter.Inc(); close(counted) }()
+	select {
+	case <-counted:
+	case <-time.After(5 * time.Second):
+		t.Error("a client that does not read /metrics stops the server")
+	}
+	close(w.release)
+	<-done
 }

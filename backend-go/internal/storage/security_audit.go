@@ -14,9 +14,18 @@ import (
 // Contrato: eventos de auditoría de seguridad (ADR-0004) — inserción,
 // sanitización de detalles y listado por org.
 func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev SecurityAuditEvent) error {
+	if transactionFromContext(ctx) == nil {
+		// On its own, not part of a change: a client that hangs up must not
+		// erase the evidence of what it tried.
+		detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		ctx = detached
+	}
 	err := s.insertSecurityAuditEvent(ctx, ev)
 	if err != nil {
-		metrics.AuditFailures.Inc()
+		if ctx.Err() == nil { // else the request was abandoned, with its change
+			metrics.AuditFailures.Inc()
+		}
 		return err
 	}
 	metrics.AuditEvents.Inc(ev.EventType)
