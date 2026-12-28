@@ -326,6 +326,8 @@ func TestReleaseLabels_BelongToTheOrganizationThatManufactures(t *testing.T) {
 	p1 := gs.p1.Release.ID
 	own := gs.mustLabels(t, p1)
 	ids := labelPieceIDs(own)
+	// Receipts are private to who printed them, and so is their numbering.
+	gs.mustPrint(t, p1, "pieces", ids, "labels-shared-key-0008")
 	multiOrgExec(t, gs.fx.admin, `ALTER TABLE projects DISABLE TRIGGER protect_project_organization_ownership;
 	 UPDATE projects SET manufacturing_organization_id='`+rlsOrgB+`' WHERE id='`+gs.fx.projectID+`';
 	 ALTER TABLE projects ENABLE TRIGGER protect_project_organization_ownership;`)

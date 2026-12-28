@@ -125,7 +125,14 @@ export function ProductionOrderDispatchPanel({
       let matchedLabel: ModuleLabel | undefined;
 
       // #682: a release label names its exact line; never match it by similarity.
-      const releaseItemId = releaseLabelItemId(parsed, labels);
+      // The lines come from the obra: the live labels may not resolve anymore.
+      const releaseItemId = releaseLabelItemId(
+        parsed,
+        project.items.map((item) => ({
+          itemId: item.id,
+          moduleCode: labels.find((l) => l.itemId === item.id)?.moduleCode ?? '',
+        })),
+      );
       if (releaseItemId !== undefined) {
         targetItemId = releaseItemId;
         const unitIndex = parsed?.kind === 'modulePayload' ? parsed.fields.unitIndex : undefined;

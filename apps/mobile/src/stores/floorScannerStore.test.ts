@@ -504,4 +504,23 @@ describe('etiquetas de una liberación exacta (#682)', () => {
     await useFloorScannerStore.getState().syncPending();
     expect(useFloorScannerStore.getState().pendingScans).toEqual([later]);
   });
+
+  it('reescanear una pieza ya sincronizada mientras sigue la cola tampoco se pierde', async () => {
+    useFloorScannerStore.setState({ autoAdvance: true });
+    const offline = new Error('Error de red: sin conexión');
+    const store = () => useFloorScannerStore.getState();
+    for (const qr of [releasePieceQr, releaseUnitQr]) {
+      postMock.mockRejectedValueOnce(offline);
+      await store().processScan(qr);
+    }
+    useFloorScannerStore.setState({ lastScanTime: 0, lastScannedText: null });
+    postMock.mockResolvedValueOnce({}); // the piece syncs
+    postMock.mockImplementationOnce(async () => {
+      postMock.mockRejectedValueOnce(offline);
+      await store().processScan(releasePieceQr);
+      return {};
+    });
+    await store().syncPending();
+    expect(store().pendingScans.map((scan) => scan.rawText)).toEqual([releasePieceQr]);
+  });
 });

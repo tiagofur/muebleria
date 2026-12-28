@@ -61,7 +61,7 @@ CREATE TABLE production_release_label_prints (
     printed_by UUID NOT NULL REFERENCES users(id),
     printed_by_name TEXT NOT NULL DEFAULT '',
     printed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (release_id, print_number)
+    PRIMARY KEY (release_id, organization_id, print_number)
 );
 CREATE INDEX idx_release_label_prints_org_project
     ON production_release_label_prints(organization_id, project_id);

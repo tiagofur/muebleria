@@ -208,6 +208,30 @@ describe('ProductionOrderDispatchPanel', () => {
     expect(screen.getByTestId('prod-dispatch-scan-feedback').textContent).toContain('CARGADO');
   });
 
+  it('#682: la etiqueta vigente se carga aunque el catálogo actual ya no resuelva la obra', async () => {
+    const user = userEvent.setup();
+    const onSetFloorStatus = vi.fn();
+    const content = releaseLabelsFixture();
+    const base = projectFixture();
+    render(
+      <ProductionOrderDispatchPanel
+        project={{
+          ...base,
+          resolvedProductionRelease: { source: 'canonical', releaseId: content.demand.releaseId, releaseNumber: 1 },
+        }}
+        modules={[]}
+        moduleLabels={[]}
+        onSetFloorStatus={onSetFloorStatus}
+      />,
+    );
+    const [label] = releaseModuleLabels(content, base.id);
+    fireEvent.change(screen.getByTestId('prod-dispatch-scan-input'), {
+      target: { value: moduleLabelQrPayload(moduleLabelQrFields(label!)) },
+    });
+    await user.click(screen.getByTestId('prod-dispatch-scan-submit'));
+    expect(onSetFloorStatus).toHaveBeenCalledWith('item-1', 'loaded');
+  });
+
   it('#682: con el trabajo suspendido la etiqueta vigente no se marca como cargada', async () => {
     const user = userEvent.setup();
     const onSetFloorStatus = vi.fn();

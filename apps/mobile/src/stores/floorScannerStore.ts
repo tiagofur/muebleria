@@ -565,12 +565,19 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
     const { pendingScans, syncing } = get();
     if (syncing || pendingScans.length === 0) return;
     set({ syncing: true });
-    const remaining: PendingScan[] = [];
+    // Each scan leaves the queue as soon as it is resolved, so whatever is
+    // scanned while this runs (even the same label again) is kept.
+    const settle = (done: PendingScan) => {
+      const pendingScans = get().pendingScans.filter((scan) => scan !== done);
+      savePendingScans(pendingScans);
+      set({ pendingScans });
+    };
     for (const pending of pendingScans) {
       const parsed = parsePieceLabelScan(pending.rawText);
       const target = parsed ? scanTargetFor(parsed, get().activeProjectId) : null;
       if (!target) {
-        continue; // unresolvable offline scan — drop silently
+        settle(pending); // unresolvable offline scan — drop silently
+        continue;
       }
       try {
         if (target.kind === 'part') {
@@ -596,11 +603,10 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
               : {}),
           });
         }
+        settle(pending);
       } catch (err) {
-        if (isTemporaryError(err)) {
-          remaining.push(pending);
-          continue;
-        }
+        if (isTemporaryError(err)) continue;
+        settle(pending);
         // #682: the server refused it (for example, the label belongs to a
         // replaced release). It leaves the queue, but never in silence.
         const reason = err instanceof Error ? err.message : 'el servidor lo rechazó';
@@ -619,9 +625,6 @@ export const useFloorScannerStore = create<FloorScannerState>((set, get) => ({
         await haptic('error');
       }
     }
-    // Scans queued while this ran stay in the queue.
-    const queued = get().pendingScans.filter((scan) => !pendingScans.includes(scan));
-    savePendingScans([...remaining, ...queued]);
-    set({ pendingScans: [...remaining, ...queued], syncing: false });
+    set({ syncing: false });
   },
 }));
