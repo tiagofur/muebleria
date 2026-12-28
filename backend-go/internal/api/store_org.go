@@ -35,6 +35,10 @@ type OrgStore interface {
 	// (suspension path, ADR-0005 §5).
 	EndOpenSupportSessionsByOrg(ctx context.Context, organizationID, via string) (int64, error)
 
+	// Relationships between organizations (#453): only those of the active one.
+	GetOrganizationRelationship(ctx context.Context, id string) (*domain.OrganizationRelationship, error)
+	ListOrganizationRelationships(ctx context.Context, q storage.RelationshipQuery) (*storage.RelationshipPage, error)
+
 	// Org team & invitations (#326)
 	ListOrgTeam(ctx context.Context, organizationID, actorID string) ([]storage.OrgTeamMember, error)
 	GetOrgTeamSummary(ctx context.Context, organizationID, actorID string) (*storage.OrgTeamSummary, error)
