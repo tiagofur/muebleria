@@ -190,4 +190,40 @@ test.describe.serial('Herrajes — agrupación kit↔partes (#1422 slice 1)', ()
     await page.getByTestId('hardware-form-submit-btn').click();
     await expect(modal).toBeHidden({ timeout: 20_000 });
   });
+
+  // #1435: cambiar el modelo de una parte sin recrear el juego.
+  test('editor del juego: cambiar el modelo de una parte conserva el juego y la posición', async ({ page }) => {
+    test.setTimeout(120_000);
+    const token = await loginOwner(page);
+    const modelCode = 'AUT-MODELO-1435';
+    const stale = await readHardwareByCode(token, modelCode);
+    if (stale) expect((await api(token, 'DELETE', `/catalog/hardware/${stale.id as string}`)).status).toBe(200);
+    const created = await api(token, 'POST', '/catalog/hardware', {
+      code: modelCode, name: 'Corredera modelo nuevo', unit: 'piece', cost_per_unit: 75, active: true,
+      preview_shape: 'slide', preview_size_mm: 450, brand: 'Marca nueva',
+    });
+    expect(created.status).toBe(201);
+    const partCode = `${KIT_CODE}-MOV-I`;
+    const before = await readHardwareByCode(token, partCode);
+
+    await page.goto('/hardware');
+    await page.getByLabel('Buscar herrajes').fill(KIT_CODE);
+    await page.getByRole('button', { name: `Editar ${KIT_CODE}` }).first().click({ force: true });
+    await page.getByTestId('hardware-form-modal').waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: `Cambiar modelo de ${partCode}` }).click();
+    await page
+      .getByLabel(`Modelo nuevo para ${partCode}`)
+      .selectOption({ label: `${modelCode} — Corredera modelo nuevo (sin diseño 3D)` });
+    await page.getByRole('button', { name: 'Usar este modelo' }).click();
+    await expect(page.getByText(`Ahora usa el modelo ${modelCode}.`)).toBeVisible({ timeout: 20_000 });
+
+    const after = await readHardwareByCode(token, partCode);
+    expect(after).toMatchObject({
+      id: before?.id, name: before?.name, kit_hardware_id: KIT_ID, cost_per_unit: 0,
+      preview_shape: 'slide', preview_size_mm: 450, brand: 'Marca nueva',
+    });
+    expect(after?.design_parts).toEqual(before?.design_parts);
+    // El modelo sigue siendo un herraje suelto: no quedó atado al juego.
+    expect((await readHardwareByCode(token, modelCode))?.kit_hardware_id ?? null).toBeNull();
+  });
 });

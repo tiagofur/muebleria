@@ -36,6 +36,7 @@ import type { HardwareAssetService } from '@granete/storage';
 import { CatalogImage, Modal } from '../../common';
 import { Hardware3DSection } from './Hardware3DSection';
 import { HardwareKitAccessoriesSection } from './HardwareKitAccessoriesSection';
+import { KitPartModelSwap } from './KitPartModelSwap';
 import { HardwarePiecesSection } from './HardwarePiecesSection';
 import { HardwareHingeDemandSection } from './HardwareHingeDemandSection';
 import { HardwareMachiningSection } from './HardwareMachiningSection';
@@ -125,6 +126,8 @@ export interface HardwareFormModalProps {
   readonly onAddKitPart?: () => void;
   /** Vincula un herraje existente del catálogo como parte de este juego (#1435 / #1437). */
   readonly onLinkExistingPart?: (hardwareId: string) => void;
+  /** Cambia el modelo de una parte por el de otro herraje del catálogo (#1435). */
+  readonly onChangeKitPartModel?: (part: Hardware, model: Hardware) => Promise<void>;
   /** Actualiza la apertura y posición de una parte directamente desde el modal del kit. */
   readonly onUpdateKitPartConfig?: (part: Hardware, next: KitPartPlacementConfig) => void;
   /** #1507: árbol de subgrupos de herrajes para el select de categoría. */
@@ -170,6 +173,7 @@ export function HardwareFormModal({
   onRemoveKitPart,
   onAddKitPart,
   onLinkExistingPart,
+  onChangeKitPartModel,
   onUpdateKitPartConfig,
   hardwareCategories = [],
   optionGroups,
@@ -674,6 +678,14 @@ export function HardwareFormModal({
                         />
                       </label>
                     </div>
+                  ) : null}
+                  {onChangeKitPartModel && availableHardware ? (
+                    <KitPartModelSwap
+                      part={part}
+                      hardware={availableHardware}
+                      optionGroups={optionGroups}
+                      onChangeModel={onChangeKitPartModel}
+                    />
                   ) : null}
                   {onUpdateKitPartConfig && positionHint ? (
                     <p className="catalog-form__hint" data-testid={`hardware-form-kit-part-position-hint-${part.code}`}>

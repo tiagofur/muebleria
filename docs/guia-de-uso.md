@@ -671,6 +671,17 @@ abre con la puerta), su **lado** y sus **offsets** — editable desde la
 misma tarjeta, sin salir del juego. **Crear parte nueva** y **Vincular
 herraje existente** suman partes; **Quitar** las desvincula sin borrarlas.
 
+**Cambiar el modelo de una parte:** en la tarjeta de la parte, **Cambiar
+modelo** → elegí otro herraje del catálogo → **Usar este modelo**. Primero
+aparecen los de tus grupos de opciones (por ejemplo, Bisagras). La parte toma
+el diseño 3D, las medidas, los acabados y la perforación del herraje elegido, y
+conserva su código, su posición y su lugar en el juego. El herraje elegido se
+sigue pudiendo comprar suelto. Se guarda en el momento y vale para todos los
+muebles que usan el juego; lo ya liberado no cambia. La compra sigue siendo el
+juego entero: si el modelo nuevo cuesta distinto, corregí también el precio y
+el código del juego. Si después editás el herraje elegido, la parte no se
+actualiza sola: volvé a elegirlo.
+
 **Lado de una parte de bisagra (piezas en puerta):** además de Izquierda,
 Derecha y Centro, el **Lado (Eje X)** ofrece **Lado de la bisagra
 (puerta)**. Esa opción pone la pieza fija (la base o copa) en el costado

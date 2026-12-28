@@ -1443,6 +1443,10 @@ legend.catalog-form__section-title {
   flex: 2 1 13rem;
 }
 
+.catalog-hw-part__model {
+  margin-top: var(--space-3);
+}
+
 .catalog-hw-part__config .catalog-form__field > span {
   font-size: var(--text-sm);
   color: var(--text-secondary);
