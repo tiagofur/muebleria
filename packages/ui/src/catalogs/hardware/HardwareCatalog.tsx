@@ -78,6 +78,7 @@ import { HardwareKitWizardModal } from './HardwareKitWizardModal';
 import { HardwareKitSystemWizardModal } from './HardwareKitSystemWizardModal';
 import { uploadHardwareAssetBinding } from '@granete/storage';
 import { KitTemplateEditorModal } from './KitTemplateEditorModal';
+import { kitPartDraftWithModel } from './kitPartModel';
 import {
   UNIT_LABELS,
   type HardwareDraft,
@@ -551,6 +552,9 @@ export function HardwareCatalog({
     if (!currentParts.some((p) => p.id === targetPart.id)) {
       syncKitAgregado(kit.id, [...currentParts, { ...targetPart, kitHardwareId: kit.id }]);
     }
+  };
+  const changeKitPartModel = async (part: Hardware, model: Hardware) => {
+    await onUpdate(part.id, kitPartDraftWithModel(part, model));
   };
   const addKitPart = (kit: Hardware) => {
     const existing = new Set(hardware.map((h) => h.code));
@@ -1384,6 +1388,7 @@ export function HardwareCatalog({
             ? (partId) => linkExistingPartToKit(editingHardware, partId)
             : undefined
         }
+        onChangeKitPartModel={canMutate ? changeKitPartModel : undefined}
         onUpdateKitPartConfig={canMutate ? updateKitPartConfig : undefined}
         onAddInserto={
           canMutate && editingHardware
