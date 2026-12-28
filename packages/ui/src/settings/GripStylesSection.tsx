@@ -468,13 +468,13 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
 
   return (
     <div data-testid="grip-styles-section">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+      <div className="grip-styles__intro">
         <p className="settings-lead settings-lead--inline">
           El agarre inferior y el superior se eligen por separado. Los proyectos nuevos toman el predeterminado de cada
           uno; un cambio aquí nunca altera un proyecto existente hasta que lo actualices.
         </p>
         <button type="button" className="btn btn--primary" data-testid="grip-styles-create" onClick={() => openEditor(null)}>
-          <Plus size={14} aria-hidden style={{ marginRight: 6 }} />
+          <Plus size={14} aria-hidden />
           Nuevo estilo
         </button>
       </div>
@@ -491,27 +491,26 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
         <div data-testid="grip-styles-list">
         {ZONES.map((zone) => (
         <section key={zone} data-testid={`grip-styles-zone-${zone}`} aria-label={ZONE_LABELS[zone]}>
-        <h4 style={{ margin: '16px 0 8px' }}>{ZONE_LABELS[zone]}</h4>
-        <ul className="catalog-list" style={{ listStyle: 'none', padding: 0 }}>
+        <h4 className="grip-styles__zone-title">{ZONE_LABELS[zone]}</h4>
+        <ul className="grip-styles__list">
           {styles.filter((style) => style.zone === zone).map((style) => (
             <li
               key={style.id}
-              className="catalog-card"
+              className="grip-style-card"
               data-testid={`grip-style-card-${style.id}`}
-              style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '12px 16px', marginBottom: 12 }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <strong>{style.name}</strong>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="grip-style-card__header">
+                <strong className="grip-style-card__name">{style.name}</strong>
+                <div className="grip-style-card__controls">
                   {style.isDefault ? (
-                    <span className="catalog-badge" data-testid={`grip-style-default-${style.id}`} style={{ fontWeight: 600 }}>
-                      <Star size={12} aria-hidden style={{ marginRight: 4, verticalAlign: '-2px' }} />
+                    <span className="grip-style-card__default" data-testid={`grip-style-default-${style.id}`}>
+                      <Star size={12} aria-hidden />
                       Predeterminado
                     </span>
                   ) : (
                     <button
                       type="button"
-                      className="btn btn--sm"
+                      className="btn btn--small"
                       data-testid={`grip-style-make-default-${style.id}`}
                       disabled={saving}
                       onClick={() => void markDefault(style)}
@@ -520,7 +519,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                     </button>
                   )}
                   <label
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                    className="grip-style-card__offered"
                     title={style.isDefault ? 'El estilo predeterminado siempre está ofrecido' : undefined}
                   >
                     <input
@@ -536,33 +535,35 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                     Ofrecer en SketchUp
                   </label>
                 </div>
-                <p className="settings-lead settings-lead--inline" style={{ margin: '4px 0 0' }}>
+              </div>
+              {style.offered ? null : (
+                <p className="settings-hint grip-style-card__hint">
                   Ocultar sólo quita el estilo de las elecciones nuevas.
                 </p>
-              </div>
-              <ul style={{ margin: '8px 0 0', padding: 0, listStyle: 'none' }} data-testid={`grip-style-summary-${style.id}`}>
+              )}
+              <ul className="grip-style-card__summary" data-testid={`grip-style-summary-${style.id}`}>
                 {gripStyleSummaryLines(style, profileCodeById).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-              <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+              <div className="grip-style-card__actions">
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--small"
                   data-testid={`grip-style-edit-${style.id}`}
                   onClick={() => openEditor(style)}
                 >
-                  <Pencil size={12} aria-hidden style={{ marginRight: 4, verticalAlign: '-2px' }} />
+                  <Pencil size={12} aria-hidden />
                   Editar
                 </button>
                 {!style.isDefault ? (
                   <button
                     type="button"
-                    className="btn btn--sm"
+                    className="btn btn--small"
                     data-testid={`grip-style-delete-${style.id}`}
                     onClick={() => setConfirmDelete(style)}
                   >
-                    <Trash2 size={12} aria-hidden style={{ marginRight: 4, verticalAlign: '-2px' }} />
+                    <Trash2 size={12} aria-hidden />
                     Eliminar
                   </button>
                 ) : null}
@@ -594,7 +595,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                 <p style={{ margin: '0 0 8px' }}>Alguien más cambió este estilo. Recargá y volvé a aplicar tus cambios.</p>
                 <button
                   type="button"
-                  className="btn btn--sm"
+                  className="btn btn--small"
                   data-testid="grip-style-conflict-reload"
                   onClick={async () => {
                     // C2 (r2): the modal draft is CONSERVED and the If-Match
@@ -794,7 +795,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
             ) : null}
             <button
               type="button"
-              className="btn btn--sm"
+              className="btn btn--small"
               data-testid="grip-style-preview-refresh"
               disabled={previewLoading || saving}
               onClick={() => void refreshPreview(editor)}
