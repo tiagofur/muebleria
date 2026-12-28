@@ -68,6 +68,8 @@ func main() {
 		runCleanMedia(os.Args[2:])
 	case "clean-demo-data":
 		runCleanDemoData(os.Args[2:])
+	case "test-alert":
+		runTestAlert(os.Args[2:])
 	case "repair-permissions":
 		runRepairPermissions(os.Args[2:])
 	case "-h", "--help", "help":
@@ -92,6 +94,7 @@ func usage() {
   admin clean-media [--apply]
   admin clean-demo-data [--apply] [--org <slug>]   (borra el catálogo demo del seed)
   admin repair-permissions [--apply]   (permisos del rol de la aplicación; dry-run por defecto)
+  admin test-alert   (envía una alerta de prueba a ALERT_EMAILS)
   admin migrate-opening-grips --org <uuid> [--mapping <archivo>] [--apply] [--report <archivo>]
                    (migra jaladera-gola-* al modelo de grip; dry-run por defecto)
   admin migrate-hardware-kit-links --org <uuid> [--apply] [--report <archivo>]

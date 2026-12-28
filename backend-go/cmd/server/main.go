@@ -170,6 +170,7 @@ func main() {
 	}
 	checks = append(checks, health.WritableDir(cfg.MediaDir))
 	serverAPI.Health = &health.Checker{Checks: checks}
+	startOperations(workerCtx, cfg, store, serverAPI.Health, sender)
 	handler := api.RegisterRoutes(serverAPI)
 	if os.Getenv("ORGANIZATION_TEST_ISOLATED") == "1" {
 		handler = browserGateDatabaseIdentityHandler(handler,

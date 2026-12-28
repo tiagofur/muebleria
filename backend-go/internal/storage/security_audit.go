@@ -6,6 +6,7 @@ import (
 	"fmt"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/audit"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"log/slog"
 	"time"
 )
@@ -13,9 +14,19 @@ import (
 // Contrato: eventos de auditoría de seguridad (ADR-0004) — inserción,
 // sanitización de detalles y listado por org.
 func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev SecurityAuditEvent) error {
+	err := s.insertSecurityAuditEvent(ctx, ev)
+	if err != nil {
+		metrics.AuditFailures.Inc()
+		return err
+	}
+	metrics.AuditEvents.Inc(ev.EventType)
+	return nil
+}
+
+func (s *PostgresStore) insertSecurityAuditEvent(ctx context.Context, ev SecurityAuditEvent) error {
 	if transactionFromContext(ctx) == nil {
 		return s.WithinTenantTx(ctx, TenantActor{OrganizationID: ev.OrganizationID, UserID: ev.ActorUserID}, func(txCtx context.Context) error {
-			return s.InsertSecurityAuditEvent(txCtx, ev)
+			return s.insertSecurityAuditEvent(txCtx, ev)
 		})
 	}
 	details, undeclared, err := audit.Encode(ev.EventType, ev.Details)

@@ -37,8 +37,9 @@ func respondWithJSON(w http.ResponseWriter, code int, payload interface{}) {
 // but returns a generic message to the client. Internal error strings (DB driver text,
 // constraint names, etc.) must never reach the client (#5).
 func respondWithInternalError(w http.ResponseWriter, err error, op string) {
-	if total, denied := storage.RecordRLSDenial(err); denied {
-		slog.Warn("postgres authorization denied", "op", op, "sqlstate", "42501", "rls_denial_total", total, "request_id", requestIDFromWriter(w))
+	if storage.IsAuthorizationDenied(err) {
+		// Counted by the storage tracer, together with the ones answered as 404.
+		slog.Warn("request refused by postgres authorization", "op", op, "sqlstate", "42501", "request_id", requestIDFromWriter(w))
 		respondWithError(w, http.StatusInternalServerError, "error interno del servidor")
 		return
 	}

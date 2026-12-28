@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/mail"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
@@ -120,6 +121,7 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 				w.Logger.Warn("email sent after its lease lapsed; another worker owns the row", "outbox_id", msg.ID, "kind", msg.Kind)
 			}
 			res.Sent++
+			metrics.Emails.Inc(msg.Kind, metrics.EmailSent)
 			w.Logger.Info("email sent", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts)
 			continue
 		}
@@ -140,9 +142,11 @@ func (w *Worker) RunOnce(ctx context.Context) (Result, error) {
 		}
 		if final {
 			res.Failed++
+			metrics.Emails.Inc(msg.Kind, metrics.EmailFailed)
 			w.Logger.Error("email delivery failed permanently", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "reason", summary)
 		} else {
 			res.Retrying++
+			metrics.Emails.Inc(msg.Kind, metrics.EmailRetrying)
 			w.Logger.Warn("email delivery failed; will retry", "outbox_id", msg.ID, "kind", msg.Kind, "to", mail.MaskAddress(msg.Message.To), "attempt", msg.Attempts, "retry_at", retryAt.UTC().Format(time.RFC3339), "reason", summary)
 		}
 	}

@@ -17,8 +17,11 @@
   defecto daban a `granete_app` acceso a tokens y auditoría.
   `admin repair-permissions` los compara con los que dejan las migraciones;
   `restore.sh` lo corre siempre y `ready` detecta los casos más graves.
-- **Falta:** métricas y alertas, denegaciones RLS observables,
-  correlación hasta el outbox y gates de seguridad en CI. Hoy las
+- **Métricas y alertas:** `/metrics` en un puerto interno, sin dependencias
+  nuevas; un trazador en el pool cuenta los accesos que la base rechaza aunque
+  la API responda 404. Las alertas van por correo (decisión de Tiago) y sin
+  pasar por el outbox, porque la base caída es una de ellas.
+- **Falta:** correlación hasta el outbox y gates de seguridad en CI. Hoy las
   decisiones sobre una liberación sólo las escribe la organización dueña de la
   obra, así que el taller que la fabrica no las ve en su propio historial.
 - **Evidencia:** `docs/verification.md` › «Historial de seguridad legible».
