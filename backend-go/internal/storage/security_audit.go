@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"encoding/json"
 	"fmt"
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
@@ -23,7 +24,7 @@ func (s *PostgresStore) InsertSecurityAuditEvent(ctx context.Context, ev Securit
 	}
 	err := s.insertSecurityAuditEvent(ctx, ev)
 	if err != nil {
-		if ctx.Err() == nil { // else the request was abandoned, with its change
+		if !errors.Is(ctx.Err(), context.Canceled) { // else the request was abandoned, with its change
 			metrics.AuditFailures.Inc()
 		}
 		return err

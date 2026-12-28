@@ -119,7 +119,7 @@ func TestDatabaseDownIsOneAlert(t *testing.T) {
 	email := health.StatusDegraded
 	f.watcher.Report = func() health.Report {
 		return health.Report{Components: []health.Component{
-			{Name: "database", Status: f.status}, {Name: "access", Status: f.status}, {Name: "email", Status: email},
+			{Name: "database", Status: f.status}, {Name: "access", Status: f.status}, {Name: "media", Status: f.status}, {Name: "email", Status: email},
 		}}
 	}
 	f.status = health.StatusUnavailable

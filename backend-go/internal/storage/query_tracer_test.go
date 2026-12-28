@@ -77,3 +77,23 @@ func TestAuditSurvivesAClientThatHangsUp(t *testing.T) {
 		t.Errorf("stored %d, failures +%d, events +%d", stored, metrics.AuditFailures.Sum(nil)-failures, metrics.AuditEvents.Sum(nil)-events)
 	}
 }
+
+// An audit that cannot be written in time is lost evidence: it has to count.
+func TestAuditThatTimesOutCountsAsAFailure(t *testing.T) {
+	fx := newRLSFixture(t)
+	lock, err := fx.admin.Begin(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback(context.Background()) }()
+	if _, err := lock.Exec(context.Background(), `LOCK TABLE security_audit_events IN ACCESS EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	failures := metrics.AuditFailures.Sum(nil)
+	if err := fx.store.InsertSecurityAuditEvent(context.Background(), storage.SecurityAuditEvent{EventType: "login_failed"}); err == nil {
+		t.Fatal("the event was written through the lock")
+	}
+	if got := metrics.AuditFailures.Sum(nil) - failures; got != 1 {
+		t.Errorf("failures +%d, want 1", got)
+	}
+}
