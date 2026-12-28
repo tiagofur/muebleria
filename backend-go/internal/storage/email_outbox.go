@@ -76,6 +76,7 @@ func (s *PostgresStore) EnqueueEmail(ctx context.Context, email OutboundEmail) (
 	if !email.ExpiresAt.After(time.Now()) {
 		return "", errors.New("email outbox: message already expired")
 	}
+	email.Message.RequestID = RequestIDFromContext(ctx)
 	sealed, err := s.EmailCipher.Seal(email.Message)
 	if err != nil {
 		return "", fmt.Errorf("email outbox: seal: %w", err)

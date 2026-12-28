@@ -27,6 +27,11 @@ func TestRequestIsCountedAndLoggedByItsRoute(t *testing.T) {
 		switch r.PathValue("id") {
 		case "panic":
 			panic(http.ErrAbortHandler)
+		case "rejected":
+			// As AuthMiddleware does: buffered, then written in one piece.
+			buffer := &captureWriter{header: make(http.Header)}
+			respondWithAPIError(buffer, http.StatusConflict, "VERSION_CONFLICT", "secret-message", nil)
+			flushCapturedResponse(w, buffer)
 		case "silent":
 		default:
 			w.WriteHeader(http.StatusTeapot)
@@ -56,6 +61,12 @@ func TestRequestIsCountedAndLoggedByItsRoute(t *testing.T) {
 	}
 	if strings.Contains(line, "secret") || strings.Contains(line, "support_session_id") {
 		t.Errorf("the log has more than it should: %s", line)
+	}
+	if strings.Contains(line, "error_code") {
+		t.Errorf("an answer without a code logs one: %s", line)
+	}
+	if line := get("/api/test-things/rejected"); !strings.Contains(line, `"error_code":"VERSION_CONFLICT"`) || strings.Contains(line, "secret") {
+		t.Errorf("rejected request: %s", line)
 	}
 	get("/api/test-things/silent")
 	get("/api/test-things/panic")

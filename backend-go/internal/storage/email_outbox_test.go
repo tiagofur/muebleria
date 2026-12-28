@@ -6,7 +6,10 @@ package storage_test
 // and the message is stored only as an AEAD-sealed payload.
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -16,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/emailoutbox"
 	"github.com/tiagofur/muebles-backend/internal/mail"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
@@ -382,5 +386,58 @@ func TestEmailOutboxMigrationDownAndUp(t *testing.T) {
 	applyMigrationFile(t, migrationPool, "000192_email_outbox.up.sql")
 	if _, err := store.EnqueueEmail(ctx, invitationEmail("up@example.com", "inv-up")); err != nil {
 		t.Fatalf("re-applied up must work under the runtime role: %v", err)
+	}
+}
+
+type recordingSender struct{ sent []mail.Message }
+
+func (*recordingSender) Name() string { return "recording" }
+func (s *recordingSender) Send(_ context.Context, msg mail.Message) error {
+	s.sent = append(s.sent, msg)
+	return nil
+}
+
+// unrecordedQueue loses the database right after the provider accepts.
+type unrecordedQueue struct{ *storage.PostgresStore }
+
+func (unrecordedQueue) MarkEmailSent(context.Context, string, string) (bool, error) {
+	return false, errors.New("connection lost")
+}
+
+// #461: the delivery is traced to the request that asked for it, and the only
+// possible repetition (accepted but not recorded) is the same message.
+func TestEmailOutboxFollowsTheRequestAndRepeatsTheSameMessage(t *testing.T) {
+	migrationPool, store := emailOutboxDB(t)
+	id, err := store.EnqueueEmail(storage.WithRequestID(context.Background(), "request-0461"), invitationEmail("ana@example.com", "inv-461"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	sender := &recordingSender{}
+	run := func(queue emailoutbox.Queue) {
+		t.Helper()
+		worker := &emailoutbox.Worker{Queue: queue, Sender: sender, Logger: slog.New(slog.NewTextHandler(&logs, nil))}
+		if _, err := worker.RunOnce(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(unrecordedQueue{store})
+	run(store) // still leased: nobody sends it again
+	if len(sender.sent) != 1 {
+		t.Fatalf("sent %d times during the lease", len(sender.sent))
+	}
+	if _, err := migrationPool.Exec(context.Background(), `UPDATE email_outbox SET next_attempt_at = NOW() - interval '1 second'`); err != nil {
+		t.Fatal(err)
+	}
+	run(store)
+	run(store) // recorded: over
+	if len(sender.sent) != 2 || sender.sent[0].ID != id || sender.sent[1].ID != id {
+		t.Fatalf("want the same message twice, got %+v", sender.sent)
+	}
+	if n := outboxCount(t, migrationPool, `WHERE status = 'sent' AND attempts = 2 AND payload IS NULL`); n != 1 {
+		t.Fatalf("recorded rows = %d", n)
+	}
+	if strings.Count(logs.String(), "request_id=request-0461") != 2 || strings.Contains(logs.String(), "ana@example.com") {
+		t.Fatalf("logs:\n%s", logs.String())
 	}
 }

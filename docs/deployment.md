@@ -592,8 +592,9 @@ docker compose -f docker-compose.prod.yml exec backend wget -qO- http://localhos
 ```
 
 Cada petición deja en el log una línea `http request` con `request_id`, ruta,
-resultado, duración, persona y taller. Ese mismo `request_id` está en la respuesta
-(`X-Request-ID`), en el Historial de seguridad y en los avisos de la base. La
+resultado, código de error, duración, persona y taller. Ese mismo `request_id`
+está en la respuesta (`X-Request-ID`), en el Historial de seguridad, en los avisos
+de la base y en cada intento de enviar el correo que la petición pidió. La
 línea no trae la dirección completa, el cuerpo ni credenciales. Docker guarda hasta
 200 MB de log por contenedor y descarta lo más viejo.
 

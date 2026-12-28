@@ -112,6 +112,7 @@ func TestSMTPSenderDeliversMultipartSpanishMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	msg := PasswordResetMessage("ana@taller.test", "https://app.granete.test/reset-password?token=abc123", time.Date(2026, 11, 21, 18, 0, 0, 0, time.UTC), time.UTC)
+	msg.ID, msg.RequestID = "outbox-1", "request-0001"
 	if err := sender.Send(context.Background(), msg); err != nil {
 		t.Fatalf("send: %v", err)
 	}
@@ -129,6 +130,9 @@ func TestSMTPSenderDeliversMultipartSpanishMessage(t *testing.T) {
 	}
 	if subject != "Restablecer tu contraseña de Granete" {
 		t.Fatalf("subject = %q", subject)
+	}
+	if !strings.Contains(srv.data, "\r\nMessage-ID: <outbox-1@granete.test>\r\n") || strings.Contains(srv.data, "request-0001") {
+		t.Fatalf("headers:\n%s", srv.data)
 	}
 	body, _ := io.ReadAll(quotedprintable.NewReader(strings.NewReader(srv.data)))
 	if !strings.Contains(string(body), "https://app.granete.test/reset-password?token=abc123") || !strings.Contains(string(body), "multipart/alternative") {

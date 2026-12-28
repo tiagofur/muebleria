@@ -21,9 +21,11 @@
   nuevas; un trazador en el pool cuenta los accesos que la base rechaza aunque
   la API responda 404. Las alertas van por correo (decisión de Tiago) y sin
   pasar por el outbox, porque la base caída es una de ellas.
-- **Falta:** correlación hasta el outbox, `trace_id` y `error_code` en el log,
-  alertas de soporte y de respaldo, métricas de producto y gates de seguridad
-  en CI. Hoy las
+- **De la petición al correo:** el `request_id` hace de `trace_id` y viaja en el
+  mensaje sellado, sin migración. No se añadió OpenTelemetry: hay un solo
+  servicio y nadie que reciba las trazas.
+- **Falta:** alertas de soporte y de respaldo, métricas de producto y gates de
+  seguridad en CI. Hoy las
   decisiones sobre una liberación sólo las escribe la organización dueña de la
   obra, así que el taller que la fabrica no las ve en su propio historial.
 - **Evidencia:** `docs/verification.md` › «Historial de seguridad legible».

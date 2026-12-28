@@ -174,6 +174,13 @@ func buildMIME(from string, msg Message) ([]byte, error) {
 	header("To", msg.To)
 	header("Subject", mime.QEncoding.Encode("utf-8", msg.Subject))
 	header("Date", time.Now().UTC().Format(time.RFC1123Z))
+	if msg.ID != "" {
+		sender, err := parseAddress(from)
+		if err != nil {
+			return nil, err
+		}
+		header("Message-ID", "<"+msg.ID+sender[strings.LastIndex(sender, "@"):]+">")
+	}
 	header("MIME-Version", "1.0")
 	header("Auto-Submitted", "auto-generated")
 	textPart := func(contentType, content string) error {

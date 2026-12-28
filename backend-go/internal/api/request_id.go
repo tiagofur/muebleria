@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -20,6 +21,7 @@ const requestIDHeader = "X-Request-ID"
 type requestIDWriter struct {
 	http.ResponseWriter
 	requestID string
+	errorCode string // the "code" of a rejected request
 	status    int
 }
 
@@ -34,13 +36,30 @@ func (w *requestIDWriter) Write(body []byte) (int, error) {
 	if w.status == 0 {
 		w.status = http.StatusOK
 	}
+	w.noteErrorCode(body)
 	return w.ResponseWriter.Write(body)
+}
+
+// noteErrorCode reads the code from the answer itself: most handlers write to
+// the buffer of their transaction, which reaches this writer in one piece.
+func (w *requestIDWriter) noteErrorCode(body []byte) {
+	if w.status < http.StatusBadRequest || w.errorCode != "" || len(body) > maxJSONBodyBytes {
+		return
+	}
+	var answer struct {
+		Code string `json:"code"`
+	}
+	if json.Unmarshal(body, &answer) == nil && validErrorCode.MatchString(answer.Code) {
+		w.errorCode = answer.Code
+	}
 }
 
 // Unwrap lets http.ResponseController reach the connection (deadlines, flush).
 func (w *requestIDWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`)
+
+var validErrorCode = regexp.MustCompile(`^[A-Z][A-Z0-9_]{0,63}$`)
 
 func newRequestID() string {
 	var b [16]byte
@@ -115,7 +134,7 @@ func observeRequest(w *requestIDWriter, r *http.Request, identity *requestIdenti
 	}
 	attrs := []any{"request_id", w.requestID, "method", r.Method, "route", route, "status", status, "duration_ms", elapsed.Milliseconds()}
 	for _, field := range [][2]string{
-		{"user_id", identity.userID}, {"membership_id", identity.membershipID},
+		{"error_code", w.errorCode}, {"user_id", identity.userID}, {"membership_id", identity.membershipID},
 		{"organization_id", identity.organizationID}, {"support_session_id", identity.supportSessionID},
 	} {
 		if field[1] != "" {
