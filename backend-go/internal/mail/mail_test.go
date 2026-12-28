@@ -301,3 +301,16 @@ func TestValidateRejectsBadAttachments(t *testing.T) {
 		}
 	}
 }
+
+// A sender without a domain has to stop the boot, not the first email.
+func TestSMTPSenderRefusesAnInvalidFrom(t *testing.T) {
+	for from, valid := range map[string]bool{
+		"Granete <no-reply>": false, "no-reply": false, "Granete <>": false, "Granete <@granete.test>": false, "Granete <a@b.test": false,
+		"no-reply@granete.test": true, " no-reply@granete.test ": true, "Muebles José, S.A. <no-reply@granete.test>": true, "Granete < no-reply@granete.test > ": true,
+	} {
+		_, err := NewSMTPSender(SMTPConfig{Host: "h", Port: 25, From: from, TLS: TLSNone})
+		if (err == nil) != valid {
+			t.Errorf("From %q: %v", from, err)
+		}
+	}
+}

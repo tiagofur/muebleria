@@ -144,13 +144,14 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) error {
 }
 
 func parseAddress(from string) (string, error) {
-	if i := strings.LastIndex(from, "<"); i >= 0 && strings.HasSuffix(strings.TrimSpace(from), ">") {
-		return strings.TrimSuffix(strings.TrimSpace(from[i+1:]), ">"), nil
+	address := strings.TrimSpace(from)
+	if i := strings.LastIndex(address, "<"); i >= 0 && strings.HasSuffix(address, ">") {
+		address = strings.TrimSpace(address[i+1 : len(address)-1])
 	}
-	if strings.Contains(from, "@") {
-		return strings.TrimSpace(from), nil
+	if !ValidAddress(address) {
+		return "", errors.New("smtp: invalid from address")
 	}
-	return "", errors.New("smtp: invalid from address")
+	return address, nil
 }
 
 // buildMIME renders a multipart/alternative message (text + optional HTML),
