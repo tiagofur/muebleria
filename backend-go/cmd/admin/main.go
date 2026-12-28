@@ -68,6 +68,8 @@ func main() {
 		runCleanMedia(os.Args[2:])
 	case "clean-demo-data":
 		runCleanDemoData(os.Args[2:])
+	case "repair-permissions":
+		runRepairPermissions(os.Args[2:])
 	case "-h", "--help", "help":
 		usage()
 	default:
@@ -89,6 +91,7 @@ func usage() {
   admin seed [--org <slug>]
   admin clean-media [--apply]
   admin clean-demo-data [--apply] [--org <slug>]   (borra el catálogo demo del seed)
+  admin repair-permissions [--apply]   (permisos del rol de la aplicación; dry-run por defecto)
   admin migrate-opening-grips --org <uuid> [--mapping <archivo>] [--apply] [--report <archivo>]
                    (migra jaladera-gola-* al modelo de grip; dry-run por defecto)
   admin migrate-hardware-kit-links --org <uuid> [--apply] [--report <archivo>]
@@ -105,6 +108,11 @@ clean-media scans material_boards.image_url, material_boards.preview_texture_url
 hardwares.image_url and modules.image_url, and reports any URL whose file is
 missing from its organization's partition, MEDIA_DIR/<organizationId>/<file>. Pass --apply to set those columns to '' so the catalog shows
 "Sin foto" instead of a broken <img>. Default is dry-run (no DB changes).
+
+repair-permissions compares the database permissions of the application role
+(granete_app) with the ones the migrations leave, and prints the difference. A
+restored backup loses them; scripts/restore.sh runs it. It creates and drops a
+temporary database. Pass --apply to run pending migrations and correct them.
 
 clean-demo-data removes the demo/plantilla rows planted by 'admin seed'
 (catalogo TAB-*/HER-*/MOD-*/COM-*/CAN-*/EST-*, option groups, clientes

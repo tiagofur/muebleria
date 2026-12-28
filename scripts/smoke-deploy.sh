@@ -128,6 +128,11 @@ if [[ -f "$RESTORE_SCRIPT" ]]; then
   else
     fail "restore.sh is missing DB or media restore"
   fi
+  if grep -q 'repair-permissions --apply' "$RESTORE_SCRIPT"; then
+    pass "restore.sh puts back the database permissions"
+  else
+    fail "restore.sh does not put back the database permissions"
+  fi
 else
   fail "scripts/restore.sh not found"
 fi

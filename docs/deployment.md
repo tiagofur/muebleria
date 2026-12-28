@@ -346,14 +346,43 @@ scripts/restore.sh /var/backups/granete/granete_YYYY-MM-DD_HHMMSS.sql.gz
 ```
 
 El script `restore.sh` ejecuta automáticamente:
-1. Backup de seguridad de la DB actual (por si acaso).
-2. Detiene el backend para evitar escrituras concurrentes.
-3. Restaura PostgreSQL con `pg_restore`.
-4. Restaura archivos media al volumen Docker.
-5. Corrige permisos de ownership (appuser:appgroup).
-6. Reinicia el backend.
-7. Verifica que el healthcheck responda.
+1. Comprueba el archivo y la imagen del backend antes de cambiar nada.
+2. Backup de seguridad de la DB actual (por si acaso).
+3. Detiene el backend para evitar escrituras concurrentes.
+4. Reemplaza la base completa en una sola transacción. Si el backup falla a la
+   mitad, la base queda como estaba y el backend vuelve a arrancar.
+5. Aplica las migraciones que le falten al backup y repone los permisos de la
+   base. Si no puede, el backend **queda detenido** y el script dice cómo seguir.
+6. Restaura archivos media al volumen Docker y corrige su dueño.
+7. Reinicia el backend y espera a `/api/health/ready`.
 8. Reporta conteo de tablas y archivos media vs URLs en DB (para detectar huérfanos).
+
+#### Permisos de la base
+
+Un backup no guarda los permisos del rol de la aplicación (`granete_app`). Antes
+de #461, `restore.sh` no los reponía: la aplicación funcionaba, pero su rol podía
+leer los tokens de cambio de contraseña y modificar la auditoría. **Si alguna
+vez restauraste con una versión anterior del script, o con `pg_restore` a mano**,
+revisalo y corregilo. No hace falta detener nada:
+
+```bash
+# Sólo muestra lo que está mal
+docker compose -f docker-compose.prod.yml exec backend /app/admin repair-permissions
+# Lo corrige
+docker compose -f docker-compose.prod.yml exec backend /app/admin repair-permissions --apply
+```
+
+El comando compara la base con otra temporal, creada sólo con las migraciones y
+borrada al terminar. Corrige lo que tienen de más o de menos `granete_app` y
+`PUBLIC`; los permisos que hayas dado a otros roles no se tocan, pero un backup
+tampoco los guarda.
+
+Esa versión anterior también podía dejar las fotos sin permiso de escritura. Si
+`/api/health/ready` muestra `media` en `degraded`:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -u root backend chown -R appuser:appgroup /data/media
+```
 
 ### 6.2 Verificación post-restore
 
@@ -374,7 +403,7 @@ Después de restaurar, verificar manualmente:
 
 | Componente | Cubierto | Notas |
 |-----------|----------|-------|
-| PostgreSQL (todos los datos) | ✅ | `pg_restore --clean --if-exists` |
+| PostgreSQL (todos los datos) | ✅ | Reemplazo completo en una transacción, con sus permisos |
 | Archivos media (catálogo, fotos) | ✅ | Volumen `granete_media_data` |
 | Caddy certificates | ❌ | Caddy los regenera automáticamente via ACME |
 | Docker images | ❌ | Re-build con `--build` en el compose |
@@ -497,7 +526,7 @@ Cada secreto es independiente: nunca reutilizar el mismo valor en dos variables.
 | --- | --- | --- |
 | `database` | PostgreSQL responde | 503 `unavailable` |
 | `migrations` | La base tiene todas las migraciones de esta versión | 503 `unavailable` |
-| `access` | El rol de la aplicación y las políticas que separan a los talleres | 503 `unavailable` |
+| `access` | El rol de la aplicación, las políticas que separan a los talleres y que no pueda leer ni cambiar lo que no debe | 503 `unavailable` |
 | `media` | Se pueden guardar fotos y archivos | 200 `degraded` |
 | `email` | Ningún correo espera más de 5 minutos (sólo si el correo está configurado) | 200 `degraded` |
 

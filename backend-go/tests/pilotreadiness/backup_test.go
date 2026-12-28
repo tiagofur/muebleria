@@ -24,6 +24,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
 const restoreTestDBName = "muebles_pilot_readiness_restore"
@@ -68,6 +70,23 @@ func TestPilotReadiness_BackupRestore(t *testing.T) {
 		pool.Close()
 		_, _ = fx.adminPool.Exec(ctx, `DROP DATABASE IF EXISTS `+restoreTestDBName+` WITH (FORCE)`)
 	}()
+
+	// The backup does not keep the permissions, so the default ones open tables
+	// the migrations closed. restore.sh runs this repair (#461).
+	restored := &storage.PostgresStore{Pool: pool}
+	if report, err := restored.RepairPermissions(ctx, true); err != nil || report.Clean() {
+		t.Fatalf("repair the restored permissions: clean=%t, %v", report.Clean(), err)
+	}
+	if report, err := restored.RepairPermissions(ctx, false); err != nil || !report.Clean() || len(report.UnknownObjects)+len(report.MissingObjects) != 0 {
+		t.Fatalf("restored permissions differ from the migrations: %+v, %v", report, err)
+	}
+	var readsTokens bool
+	if err := pool.QueryRow(ctx, `SELECT has_table_privilege('granete_app', 'password_reset_tokens', 'SELECT')`).Scan(&readsTokens); err != nil {
+		t.Fatalf("read permissions: %v", err)
+	}
+	if readsTokens {
+		t.Fatal("the application role reads password reset tokens after a restore")
+	}
 
 	// --- 3. Ownership and integrity assertions on the restored copy --------
 	q := func(sql string, args ...any) map[string]any {

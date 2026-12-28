@@ -12,13 +12,14 @@ import (
 )
 
 type fakeStore struct {
-	ping, schema, rls error
-	lag               time.Duration
+	ping, schema, rls, privileges error
+	lag                           time.Duration
 }
 
-func (f *fakeStore) Ping(context.Context) error                { return f.ping }
-func (f *fakeStore) VerifySchemaVersion(context.Context) error { return f.schema }
-func (f *fakeStore) VerifyRLSReadiness(context.Context) error  { return f.rls }
+func (f *fakeStore) Ping(context.Context) error                    { return f.ping }
+func (f *fakeStore) VerifySchemaVersion(context.Context) error     { return f.schema }
+func (f *fakeStore) VerifyRLSReadiness(context.Context) error      { return f.rls }
+func (f *fakeStore) VerifyRuntimePrivileges(context.Context) error { return f.privileges }
 func (f *fakeStore) EmailOutboxLag(context.Context) (time.Duration, error) {
 	return f.lag, f.ping
 }
@@ -41,6 +42,7 @@ func TestReport(t *testing.T) {
 		"database":   {fakeStore{ping: down}, "unavailable: database=unavailable migrations=ok access=ok email=degraded"},
 		"migrations": {fakeStore{schema: down}, "unavailable: database=ok migrations=unavailable access=ok email=ok"},
 		"rls":        {fakeStore{rls: down}, "unavailable: database=ok migrations=ok access=unavailable email=ok"},
+		"privileges": {fakeStore{privileges: down}, "unavailable: database=ok migrations=ok access=unavailable email=ok"},
 		"email lag":  {fakeStore{lag: 6 * time.Minute}, "degraded: database=ok migrations=ok access=ok email=degraded"},
 		"email wait": {fakeStore{lag: 4 * time.Minute}, "ok: database=ok migrations=ok access=ok email=ok"},
 	} {
