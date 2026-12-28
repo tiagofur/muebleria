@@ -4,6 +4,7 @@ package api
 // administrador los propone, acepta, suspende, reactiva o termina.
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -33,10 +34,13 @@ func registerRelationshipRoutes(server *Server, mux *http.ServeMux, authMW func(
 	mux.Handle("GET /api/manufacturers", authMW(http.HandlerFunc(server.HandleListManufacturers)))
 	mux.Handle("POST /api/organization-relationships", command("relationships.propose", server.HandleProposeOrganizationRelationship))
 	mux.Handle("POST /api/organization-relationships/{relationshipCommand}", relationshipCommandRouter(map[string]http.Handler{
-		"accept":     command("relationships.accept", server.HandleAcceptOrganizationRelationship),
-		"suspend":    command("relationships.suspend", server.HandleSuspendOrganizationRelationship),
-		"reactivate": command("relationships.reactivate", server.HandleReactivateOrganizationRelationship),
-		"terminate":  command("relationships.terminate", server.HandleTerminateOrganizationRelationship),
+		"accept":        command("relationships.accept", server.HandleAcceptOrganizationRelationship),
+		"suspend":       command("relationships.suspend", server.HandleSuspendOrganizationRelationship),
+		"reactivate":    command("relationships.reactivate", server.HandleReactivateOrganizationRelationship),
+		"terminate":     command("relationships.terminate", server.HandleTerminateOrganizationRelationship),
+		"update-terms":  command("relationships.update_terms", server.HandleUpdateOrganizationRelationshipTerms),
+		"accept-terms":  command("relationships.accept_terms", server.HandleAcceptOrganizationRelationshipTerms),
+		"decline-terms": command("relationships.decline_terms", server.HandleDeclineOrganizationRelationshipTerms),
 	}))
 }
 
@@ -67,6 +71,20 @@ func toRelationshipDTO(value domain.OrganizationRelationship, organizationID str
 	}
 	for _, capability := range value.Capabilities {
 		out.Capabilities = append(out.Capabilities, openapi.OrganizationRelationshipCapability(capability))
+	}
+	if pending := value.PendingTerms; pending != nil {
+		terms := openapi.OrganizationRelationshipPendingTerms{
+			TermsVersion: int64(value.TermsVersion + 1), ProposedByOrganizationID: pending.ByOrganizationID,
+			ProposedAt: pending.At.UTC().Format(time.RFC3339Nano), Capabilities: []openapi.OrganizationRelationshipCapability{},
+		}
+		for _, capability := range pending.Capabilities {
+			terms.Capabilities = append(terms.Capabilities, openapi.OrganizationRelationshipCapability(capability))
+		}
+		if pending.ValidTo != nil {
+			until := pending.ValidTo.UTC().Format(time.RFC3339Nano)
+			terms.ValidTo = &until
+		}
+		out.PendingTerms = &terms
 	}
 	for _, action := range value.ActionsFor(organizationID) {
 		out.Actions = append(out.Actions, openapi.OrganizationRelationshipAction(action))
@@ -275,6 +293,58 @@ func (s *Server) HandleTerminateOrganizationRelationship(w http.ResponseWriter, 
 		}
 		cmd.Reason, cmd.OpenWorkCount = body.Reason, body.OpenWorkCount
 		value, err := service.TerminateRelationship(r.Context(), cmd)
+		return value, true, err
+	})
+}
+
+func (s *Server) HandleUpdateOrganizationRelationshipTerms(w http.ResponseWriter, r *http.Request) {
+	s.relationshipCommand(w, r, func(service *application.RelationshipService, cmd application.RelationshipCommand) (*domain.OrganizationRelationship, bool, error) {
+		// An omitted valid_to is not the same as an explicit "no end".
+		var body struct {
+			openapi.UpdateOrganizationRelationshipTermsRequest
+			ValidTo json.RawMessage `json:"valid_to"`
+		}
+		if !decodeGeneratedJSONBody(w, r, &body) {
+			return nil, false, nil
+		}
+		var validTo *string
+		if body.ValidTo == nil || json.Unmarshal(body.ValidTo, &validTo) != nil {
+			respondWithError(w, http.StatusBadRequest, "valid_to inválido")
+			return nil, false, nil
+		}
+		for _, capability := range body.Capabilities {
+			cmd.Terms.Capabilities = append(cmd.Terms.Capabilities, domain.RelationshipCapability(capability))
+		}
+		if validTo != nil {
+			until, err := time.Parse(time.RFC3339, *validTo)
+			if err != nil {
+				respondWithError(w, http.StatusBadRequest, "valid_to inválido")
+				return nil, false, nil
+			}
+			// The precision the database keeps, so equal terms compare equal.
+			until = until.Truncate(time.Microsecond)
+			cmd.Terms.ValidTo = &until
+		}
+		value, err := service.UpdateRelationshipTerms(r.Context(), cmd)
+		return value, true, err
+	})
+}
+
+func (s *Server) HandleAcceptOrganizationRelationshipTerms(w http.ResponseWriter, r *http.Request) {
+	s.relationshipCommand(w, r, func(service *application.RelationshipService, cmd application.RelationshipCommand) (*domain.OrganizationRelationship, bool, error) {
+		var body openapi.AcceptOrganizationRelationshipRequest
+		if !decodeGeneratedJSONBody(w, r, &body) {
+			return nil, false, nil
+		}
+		cmd.TermsVersion = int(body.TermsVersion)
+		value, err := service.AcceptRelationshipTerms(r.Context(), cmd)
+		return value, true, err
+	})
+}
+
+func (s *Server) HandleDeclineOrganizationRelationshipTerms(w http.ResponseWriter, r *http.Request) {
+	s.relationshipCommand(w, r, func(service *application.RelationshipService, cmd application.RelationshipCommand) (*domain.OrganizationRelationship, bool, error) {
+		value, err := service.DeclineRelationshipTerms(r.Context(), cmd)
 		return value, true, err
 	})
 }

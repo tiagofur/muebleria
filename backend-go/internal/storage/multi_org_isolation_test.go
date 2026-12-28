@@ -245,9 +245,9 @@ func TestIsolation_UserDirectoryByOrganization(t *testing.T) {
 	}
 }
 
-// #326: connected sales organizations — the parent link round-trips and
-// ListConnectedOrganizations returns exactly the factory's network.
-func TestConnectedOrganizations_ParentAndListing(t *testing.T) {
+// #326: who created a connected sales organization round-trips. The network
+// itself comes from the relationships (#453).
+func TestConnectedOrganizations_ParentRoundTrips(t *testing.T) {
 	fixture := runtimeIsolationSetup(t)
 	store := fixture.store
 
@@ -268,14 +268,6 @@ func TestConnectedOrganizations_ParentAndListing(t *testing.T) {
 		t.Fatalf("create store: %v", err)
 	}
 
-	independent := &domain.Organization{
-		Name: "Taller Independiente", Slug: "taller-independiente",
-		Type: domain.OrganizationTypeFactory, Status: domain.OrganizationStatusProvisioning,
-	}
-	if err := isolationRuntimeError(fixture, fixture.platformActor, func(txCtx context.Context) error { return store.CreateOrganization(txCtx, independent) }); err != nil {
-		t.Fatalf("create independent: %v", err)
-	}
-
 	got := isolationRuntimeValue(t, fixture, fixture.platformActor, func(txCtx context.Context) (*domain.Organization, error) {
 		return store.GetOrganizationByID(txCtx, tienda.ID)
 	})
@@ -286,15 +278,6 @@ func TestConnectedOrganizations_ParentAndListing(t *testing.T) {
 		t.Fatalf("parent round-trip = %v, want %s", got.ParentOrganizationID, factory.ID)
 	}
 
-	list := isolationRuntimeValue(t, fixture, fixture.platformActor, func(txCtx context.Context) ([]domain.Organization, error) {
-		return store.ListConnectedOrganizations(txCtx, factory.ID)
-	})
-	if len(list) != 1 || list[0].ID != tienda.ID {
-		t.Fatalf("connected list must contain only the store, got %+v", list)
-	}
-	if list[0].ParentOrganizationID == nil || *list[0].ParentOrganizationID != factory.ID {
-		t.Fatalf("connected listing lost the parent link")
-	}
 }
 
 // B1 regression: UpdateOrganization's RETURNING scan must match

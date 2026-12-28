@@ -157,6 +157,20 @@ type RelationshipOrganization struct {
 	Operational bool
 }
 
+// RelationshipTerms is what two workshops agree and may change later.
+type RelationshipTerms struct {
+	Capabilities []RelationshipCapability
+	// ValidTo is nil when the relationship has no end.
+	ValidTo *time.Time
+}
+
+// RelationshipTermsProposal rules nothing until the other party accepts it.
+type RelationshipTermsProposal struct {
+	RelationshipTerms
+	ByOrganizationID string
+	At               time.Time
+}
+
 type OrganizationRelationship struct {
 	ID                        string
 	Source                    RelationshipOrganization
@@ -168,6 +182,7 @@ type OrganizationRelationship struct {
 	ValidFrom                 time.Time
 	ValidTo                   *time.Time
 	TermsVersion              int
+	PendingTerms              *RelationshipTermsProposal
 	StatusReason              string
 	SuspendedByOrganizationID string
 	CreatedAt                 time.Time
@@ -176,6 +191,28 @@ type OrganizationRelationship struct {
 	// OpenWorkCount is the unfinished work that one party sells and the other
 	// manufactures.
 	OpenWorkCount int64
+}
+
+// Terms returns the terms in force.
+func (r OrganizationRelationship) Terms() RelationshipTerms {
+	return RelationshipTerms{Capabilities: r.Capabilities, ValidTo: r.ValidTo}
+}
+
+// Equal compares both terms; the capabilities are in their stable order.
+func (t RelationshipTerms) Equal(other RelationshipTerms) bool {
+	return slices.Equal(t.Capabilities, other.Capabilities) &&
+		(t.ValidTo == nil) == (other.ValidTo == nil) && (t.ValidTo == nil || t.ValidTo.Equal(*other.ValidTo))
+}
+
+// Within reports whether t grants nothing, in capabilities or time, that other
+// does not already grant. Either party may move to such terms on its own.
+func (t RelationshipTerms) Within(other RelationshipTerms) bool {
+	for _, capability := range t.Capabilities {
+		if !slices.Contains(other.Capabilities, capability) {
+			return false
+		}
+	}
+	return other.ValidTo == nil || (t.ValidTo != nil && !t.ValidTo.After(*other.ValidTo))
 }
 
 // Has reports whether the organization is one of the two parties.
@@ -239,6 +276,10 @@ const (
 	RelationshipActionSuspend    RelationshipAction = "suspend"
 	RelationshipActionReactivate RelationshipAction = "reactivate"
 	RelationshipActionTerminate  RelationshipAction = "terminate"
+	// The terms in force of an active relationship.
+	RelationshipActionUpdateTerms  RelationshipAction = "update_terms"
+	RelationshipActionAcceptTerms  RelationshipAction = "accept_terms"
+	RelationshipActionDeclineTerms RelationshipAction = "decline_terms"
 )
 
 // ActionsFor returns what this party can do with the relationship now.
@@ -252,6 +293,16 @@ func (r OrganizationRelationship) ActionsFor(organizationID string) []Relationsh
 		out = append(out, RelationshipActionAccept)
 	case r.Status == RelationshipStatusActive:
 		out = append(out, RelationshipActionSuspend)
+		// A proposal of the other party is answered before changing anything;
+		// its author may replace it or withdraw it.
+		if r.PendingTerms == nil || r.PendingTerms.ByOrganizationID == organizationID {
+			out = append(out, RelationshipActionUpdateTerms)
+		} else {
+			out = append(out, RelationshipActionAcceptTerms)
+		}
+		if r.PendingTerms != nil {
+			out = append(out, RelationshipActionDeclineTerms)
+		}
 	case r.Status == RelationshipStatusSuspended && organizationID == r.SuspendedByOrganizationID:
 		out = append(out, RelationshipActionReactivate)
 	}

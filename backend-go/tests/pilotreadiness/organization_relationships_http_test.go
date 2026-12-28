@@ -24,8 +24,12 @@ type relationshipDTO struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"target"`
-	Capabilities  []string `json:"capabilities"`
-	TermsVersion  int      `json:"terms_version"`
+	Capabilities []string `json:"capabilities"`
+	TermsVersion int      `json:"terms_version"`
+	PendingTerms *struct {
+		Capabilities     []string `json:"capabilities"`
+		ByOrganizationID string   `json:"proposed_by_organization_id"`
+	} `json:"pending_terms"`
 	Usable        bool     `json:"usable"`
 	OpenWorkCount int      `json:"open_work_count"`
 	Actions       []string `json:"actions"`
@@ -133,9 +137,38 @@ func TestOrganizationRelationshipHTTPProposalLifecycle(t *testing.T) {
 		t.Fatalf("suspended = %+v", suspended)
 	}
 	relationshipRequest(t, other.token, path+":reactivate", nil, 3, "relationship-reactivate-0001", http.StatusOK)
-	_, _, raw = relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 7}, 4, "relationship-terminate-0001", http.StatusConflict)
+
+	// Giving up a permission is immediate; asking for it back waits for the other.
+	fewer := map[string]any{"capabilities": []string{"installation_order:assign"}, "valid_to": nil}
+	full := map[string]any{"capabilities": proposal["capabilities"], "valid_to": nil}
+	relationshipRequest(t, other.token, path+":update-terms", fewer, 0, "relationship-terms-0001", http.StatusPreconditionRequired)
+	relationshipRequest(t, other.token, path+":update-terms", map[string]any{"capabilities": []string{"quote:submit"}, "valid_to": nil}, 4, "relationship-terms-0002", http.StatusBadRequest)
+	relationshipRequest(t, other.token, path+":update-terms", map[string]any{"capabilities": []string{"installation_order:assign"}}, 4, "relationship-terms-0003", http.StatusBadRequest)
+	changed, _, _ := relationshipRequest(t, other.token, path+":update-terms", fewer, 4, "relationship-terms-0004", http.StatusOK)
+	if changed.TermsVersion != 2 || len(changed.Capabilities) != 1 || changed.PendingTerms != nil || changed.Version != 5 {
+		t.Fatalf("fewer permissions = %+v", changed)
+	}
+	replayed, response, _ = relationshipRequest(t, other.token, path+":update-terms", fewer, 4, "relationship-terms-0004", http.StatusOK)
+	if replayed.Version != 5 || response.Header.Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("replay = %+v", replayed)
+	}
+	waiting, _, _ := relationshipRequest(t, other.token, path+":update-terms", full, 5, "relationship-terms-0005", http.StatusOK)
+	if waiting.TermsVersion != 2 || len(waiting.Capabilities) != 1 || waiting.PendingTerms == nil || waiting.PendingTerms.ByOrganizationID != fx.b.id ||
+		len(waiting.PendingTerms.Capabilities) != 2 || slices.Contains(waiting.Actions, "accept_terms") {
+		t.Fatalf("more permissions = %+v", waiting)
+	}
+	_, _, raw = relationshipRequest(t, other.token, path+":accept-terms", map[string]any{"terms_version": 3}, 6, "relationship-terms-0006", http.StatusConflict)
+	wantErrorCode(t, raw, "RELATIONSHIP_STATUS_CONFLICT")
+	relationshipRequest(t, fx.a.admin.token, path+":decline-terms", nil, 6, "relationship-terms-0007", http.StatusOK)
+	relationshipRequest(t, fx.a.admin.token, path+":update-terms", full, 7, "relationship-terms-0008", http.StatusOK)
+	accepted, _, _ := relationshipRequest(t, other.token, path+":accept-terms", map[string]any{"terms_version": 3}, 8, "relationship-terms-0009", http.StatusOK)
+	if accepted.TermsVersion != 3 || len(accepted.Capabilities) != 2 || accepted.PendingTerms != nil || accepted.Version != 9 {
+		t.Fatalf("accepted = %+v", accepted)
+	}
+
+	_, _, raw = relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 7}, 9, "relationship-terminate-0001", http.StatusConflict)
 	wantErrorCode(t, raw, "RELATIONSHIP_OPEN_WORK")
-	terminated, _, _ := relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 0}, 4, "relationship-terminate-0002", http.StatusOK)
+	terminated, _, _ := relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 0}, 9, "relationship-terminate-0002", http.StatusOK)
 	if terminated.Status != "terminated" || len(terminated.Actions) != 0 {
 		t.Fatalf("terminated = %+v", terminated)
 	}
@@ -162,7 +195,7 @@ func TestOrganizationRelationshipHTTPProposalLifecycle(t *testing.T) {
 		if err := json.Unmarshal(generic["items"], &trail.Items); err != nil {
 			t.Fatalf("%v: %s", err, body)
 		}
-		if len(trail.Items) != 5 || trail.Items[0].EventType != "relationship_terminated" {
+		if len(trail.Items) != 10 || trail.Items[0].EventType != "relationship_terminated" {
 			t.Fatalf("trail = %s", body)
 		}
 		if token == other.token && (trail.Items[0].ActorName != "Una persona de otro taller" || strings.Contains(string(body), fx.a.admin.email)) {

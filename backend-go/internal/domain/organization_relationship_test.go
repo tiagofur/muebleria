@@ -100,7 +100,7 @@ func TestRelationshipActionsFollowTheParty(t *testing.T) {
 		source, target []RelationshipAction
 	}{
 		{RelationshipStatusInvited, []RelationshipAction{RelationshipActionTerminate}, []RelationshipAction{RelationshipActionAccept, RelationshipActionTerminate}},
-		{RelationshipStatusActive, []RelationshipAction{RelationshipActionSuspend, RelationshipActionTerminate}, []RelationshipAction{RelationshipActionSuspend, RelationshipActionTerminate}},
+		{RelationshipStatusActive, []RelationshipAction{RelationshipActionSuspend, RelationshipActionUpdateTerms, RelationshipActionTerminate}, []RelationshipAction{RelationshipActionSuspend, RelationshipActionUpdateTerms, RelationshipActionTerminate}},
 		{RelationshipStatusSuspended, []RelationshipAction{RelationshipActionReactivate, RelationshipActionTerminate}, []RelationshipAction{RelationshipActionTerminate}},
 		{RelationshipStatusTerminated, []RelationshipAction{}, []RelationshipAction{}},
 	} {
@@ -114,6 +114,42 @@ func TestRelationshipActionsFollowTheParty(t *testing.T) {
 		}
 		if got := relationship.ActionsFor("stranger"); len(got) != 0 {
 			t.Errorf("%s stranger = %v", test.status, got)
+		}
+	}
+}
+
+// Whoever proposed replaces or withdraws; the other party answers first.
+func TestRelationshipActionsWithPendingTerms(t *testing.T) {
+	relationship := testRelationship(RelationshipTypeSalesChannel)
+	relationship.PendingTerms = &RelationshipTermsProposal{ByOrganizationID: "source"}
+	if got := relationship.ActionsFor("source"); !slices.Contains(got, RelationshipActionUpdateTerms) || !slices.Contains(got, RelationshipActionDeclineTerms) || slices.Contains(got, RelationshipActionAcceptTerms) {
+		t.Errorf("author = %v", got)
+	}
+	if got := relationship.ActionsFor("target"); slices.Contains(got, RelationshipActionUpdateTerms) || !slices.Contains(got, RelationshipActionDeclineTerms) || !slices.Contains(got, RelationshipActionAcceptTerms) {
+		t.Errorf("other party = %v", got)
+	}
+}
+
+func TestRelationshipTermsWithin(t *testing.T) {
+	early, late := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC)
+	both := []RelationshipCapability{RelationshipQuoteSubmit, RelationshipQuoteView}
+	one := both[:1]
+	for _, test := range []struct {
+		name          string
+		next, current RelationshipTerms
+		within, equal bool
+	}{
+		{"same", RelationshipTerms{both, &early}, RelationshipTerms{both, &early}, true, true},
+		{"fewer", RelationshipTerms{one, nil}, RelationshipTerms{both, nil}, true, false},
+		{"more", RelationshipTerms{both, nil}, RelationshipTerms{one, nil}, false, false},
+		{"sooner", RelationshipTerms{both, &early}, RelationshipTerms{both, &late}, true, false},
+		{"later", RelationshipTerms{both, &late}, RelationshipTerms{both, &early}, false, false},
+		{"gains an end", RelationshipTerms{both, &late}, RelationshipTerms{both, nil}, true, false},
+		{"loses its end", RelationshipTerms{both, nil}, RelationshipTerms{both, &late}, false, false},
+		{"fewer but later", RelationshipTerms{one, &late}, RelationshipTerms{both, &early}, false, false},
+	} {
+		if within, equal := test.next.Within(test.current), test.next.Equal(test.current); within != test.within || equal != test.equal {
+			t.Errorf("%s: within=%v equal=%v", test.name, within, equal)
 		}
 	}
 }

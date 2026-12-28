@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/tiagofur/muebles-backend/internal/application"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -79,6 +80,8 @@ type relationshipStubStore struct {
 	relationships []domain.OrganizationRelationship
 }
 
+var _ application.RelationshipStore = (*relationshipStubStore)(nil)
+
 func (s *relationshipStubStore) WithinTenantTx(ctx context.Context, _ storage.TenantActor, run func(context.Context) error) error {
 	return run(ctx)
 }
@@ -108,6 +111,14 @@ func (s *relationshipStubStore) TransitionOrganizationRelationship(context.Conte
 
 func (s *relationshipStubStore) GetOrganizationEntitlements(context.Context, string) (*domain.OrganizationEntitlements, error) {
 	return &domain.OrganizationEntitlements{}, nil
+}
+
+func (s *relationshipStubStore) ApplyRelationshipTerms(context.Context, string, domain.RelationshipTerms, int64) (*domain.OrganizationRelationship, error) {
+	return nil, storage.ErrRelationshipNotFound
+}
+
+func (s *relationshipStubStore) SetRelationshipTermsProposal(context.Context, string, *domain.RelationshipTerms, int64) (*domain.OrganizationRelationship, error) {
+	return nil, storage.ErrRelationshipNotFound
 }
 
 func (s *relationshipStubStore) LockSalesPartnerCount(context.Context) (int64, error) {

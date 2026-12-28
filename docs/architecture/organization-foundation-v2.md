@@ -419,9 +419,23 @@ Implemented by #453 (`organization_relationships`, migration 000216):
   ones to whoever creates projects. The project keeps the relationship in
   `manufacturing_relationship_id`, a trigger repeats the rule for the runtime
   role, and ending the relationship does not change existing projects.
-- **Pending.** Changing the agreed capabilities or terms, `catalogPolicyId`,
-  `pricePolicyId` and `territoryId` (with #454 and #455), the screens to manage
-  relationships (#459), and the remaining readers of `parent_organization_id`.
+- **Changing the terms** (migration 000218). Terms are the capabilities and the
+  end of the period, changed only while the relationship is active. Giving
+  something up (fewer capabilities, an earlier end) takes effect at once for
+  either party and increases `terms_version`. Anything wider stays in
+  `pending_*` and grants nothing until the other party accepts that exact
+  version; the other party can decline it and its author can replace or withdraw
+  it. A period that ended is extended the same way. The table's trigger repeats
+  these rules, and existing projects do not change. The events
+  `relationship_terms_proposed`, `relationship_policy_updated` and
+  `relationship_terms_declined` carry the terms before and after.
+- **`parent_organization_id`** is deprecated. It records who created an
+  organization and activates that child during its provisioning. The network of
+  a factory and the stores that keep it from closing come from the relationships
+  of the stores it created; an independent workshop connected by proposal does
+  not appear there.
+- **Pending.** `catalogPolicyId`, `pricePolicyId` and `territoryId` (with #454
+  and #455) and the screens to manage relationships (#459).
 
 ### 5.8 CatalogPublication and subscription
 

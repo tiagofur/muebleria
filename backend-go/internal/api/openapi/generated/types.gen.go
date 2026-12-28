@@ -1199,10 +1199,13 @@ const (
 type OrganizationRelationshipAction string
 
 const (
-	OrganizationRelationshipActionAccept     OrganizationRelationshipAction = "accept"
-	OrganizationRelationshipActionSuspend    OrganizationRelationshipAction = "suspend"
-	OrganizationRelationshipActionReactivate OrganizationRelationshipAction = "reactivate"
-	OrganizationRelationshipActionTerminate  OrganizationRelationshipAction = "terminate"
+	OrganizationRelationshipActionAccept       OrganizationRelationshipAction = "accept"
+	OrganizationRelationshipActionSuspend      OrganizationRelationshipAction = "suspend"
+	OrganizationRelationshipActionReactivate   OrganizationRelationshipAction = "reactivate"
+	OrganizationRelationshipActionTerminate    OrganizationRelationshipAction = "terminate"
+	OrganizationRelationshipActionUpdateTerms  OrganizationRelationshipAction = "update_terms"
+	OrganizationRelationshipActionAcceptTerms  OrganizationRelationshipAction = "accept_terms"
+	OrganizationRelationshipActionDeclineTerms OrganizationRelationshipAction = "decline_terms"
 )
 
 type Manufacturer struct {
@@ -1217,23 +1220,37 @@ type OrganizationRelationshipParty struct {
 	Type OrganizationType `json:"type"`
 }
 
+type OrganizationRelationshipPendingTerms struct {
+	TermsVersion             int64                                `json:"terms_version"`
+	ProposedByOrganizationID string                               `json:"proposed_by_organization_id"`
+	ProposedAt               string                               `json:"proposed_at"`
+	Capabilities             []OrganizationRelationshipCapability `json:"capabilities"`
+	ValidTo                  *string                              `json:"valid_to"`
+}
+
+type UpdateOrganizationRelationshipTermsRequest struct {
+	Capabilities []OrganizationRelationshipCapability `json:"capabilities"`
+	ValidTo      *string                              `json:"valid_to"`
+}
+
 type OrganizationRelationship struct {
-	ID            string                               `json:"id"`
-	Type          OrganizationRelationshipType         `json:"type"`
-	Status        OrganizationRelationshipStatus       `json:"status"`
-	Source        OrganizationRelationshipParty        `json:"source"`
-	Target        OrganizationRelationshipParty        `json:"target"`
-	Capabilities  []OrganizationRelationshipCapability `json:"capabilities"`
-	TermsVersion  int64                                `json:"terms_version"`
-	ValidFrom     string                               `json:"valid_from"`
-	ValidTo       *string                              `json:"valid_to"`
-	StatusReason  *string                              `json:"status_reason"`
-	Usable        bool                                 `json:"usable"`
-	OpenWorkCount int64                                `json:"open_work_count"`
-	Actions       []OrganizationRelationshipAction     `json:"actions"`
-	CreatedAt     string                               `json:"created_at"`
-	UpdatedAt     string                               `json:"updated_at"`
-	Version       int64                                `json:"version"`
+	ID            string                                `json:"id"`
+	Type          OrganizationRelationshipType          `json:"type"`
+	Status        OrganizationRelationshipStatus        `json:"status"`
+	Source        OrganizationRelationshipParty         `json:"source"`
+	Target        OrganizationRelationshipParty         `json:"target"`
+	Capabilities  []OrganizationRelationshipCapability  `json:"capabilities"`
+	TermsVersion  int64                                 `json:"terms_version"`
+	PendingTerms  *OrganizationRelationshipPendingTerms `json:"pending_terms"`
+	ValidFrom     string                                `json:"valid_from"`
+	ValidTo       *string                               `json:"valid_to"`
+	StatusReason  *string                               `json:"status_reason"`
+	Usable        bool                                  `json:"usable"`
+	OpenWorkCount int64                                 `json:"open_work_count"`
+	Actions       []OrganizationRelationshipAction      `json:"actions"`
+	CreatedAt     string                                `json:"created_at"`
+	UpdatedAt     string                                `json:"updated_at"`
+	Version       int64                                 `json:"version"`
 }
 
 type OrganizationRelationshipPage struct {

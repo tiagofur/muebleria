@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -525,6 +526,291 @@ func TestAuthorizeRelationshipAction(t *testing.T) {
 	}
 	if _, err := fx.service.AuthorizeRelationshipAction(fx.ctx, seller()); !errors.Is(err, application.ErrRelationshipNotActive) {
 		t.Fatalf("terminated relationship: %v", err)
+	}
+}
+
+// Giving something up is immediate; anything wider waits for the other party and
+// rules nothing meanwhile. What was created under earlier terms stays.
+func TestRelationshipTerms(t *testing.T) {
+	fx := newRelationshipFixture(t)
+	relationship := fx.activate(t)
+	full := relationship.Capabilities
+	fewer := []domain.RelationshipCapability{domain.RelationshipQuoteSubmit, domain.RelationshipQuoteView}
+	command := func(organizationID string, capabilities []domain.RelationshipCapability, validTo *time.Time) application.RelationshipCommand {
+		cmd := fx.command(organizationID, relationship)
+		cmd.Terms = domain.RelationshipTerms{Capabilities: capabilities, ValidTo: validTo}
+		return cmd
+	}
+	must := func(got *domain.OrganizationRelationship, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Version != relationship.Version+1 {
+			t.Fatalf("version = %d after %d", got.Version, relationship.Version)
+		}
+		relationship = got
+	}
+	refused := func(want error) func(*domain.OrganizationRelationship, error) {
+		return func(got *domain.OrganizationRelationship, err error) {
+			t.Helper()
+			if !errors.Is(err, want) || got != nil {
+				t.Fatalf("got %+v, %v; want %v", got, err, want)
+			}
+		}
+	}
+	canManufacture := func() error {
+		_, err := fx.service.AuthorizeRelationshipAction(fx.ctx, application.RelationshipAction{RelationshipActor: fx.actor(rlsOrgB),
+			RelationshipID: relationship.ID, Capability: domain.RelationshipManufacturingCreate})
+		return err
+	}
+	past, soon := time.Now().Add(-time.Minute), time.Now().Add(time.Hour).Truncate(time.Microsecond)
+
+	refused(application.ErrInvalidRelationshipCommand)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, nil)))
+	refused(application.ErrInvalidRelationshipCommand)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, nil, nil)))
+	refused(application.ErrInvalidRelationshipCommand)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, &past)))
+	refused(application.ErrInvalidRelationshipCommand)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, []domain.RelationshipCapability{domain.RelationshipInstallationAssign}, nil)))
+	refused(storage.ErrRelationshipNotFound)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgC, fewer, nil)))
+	refused(application.ErrRelationshipStatusConflict)(fx.service.AcceptRelationshipTerms(fx.ctx, fx.command(rlsOrgB, relationship)))
+	refused(application.ErrRelationshipStatusConflict)(fx.service.DeclineRelationshipTerms(fx.ctx, fx.command(rlsOrgB, relationship)))
+
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, fewer, &soon)))
+	if relationship.TermsVersion != 2 || !slices.Equal(relationship.Capabilities, fewer) || relationship.ValidTo == nil || !relationship.ValidTo.Equal(soon) || relationship.PendingTerms != nil {
+		t.Fatalf("narrower terms = %+v", relationship)
+	}
+	if err := canManufacture(); !errors.Is(err, application.ErrRelationshipCapabilityDenied) {
+		t.Fatalf("a removed permission still works: %v", err)
+	}
+
+	// B asks for everything back, without an end.
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, nil)))
+	if pending := relationship.PendingTerms; relationship.TermsVersion != 2 || !slices.Equal(relationship.Capabilities, fewer) ||
+		pending == nil || pending.ByOrganizationID != rlsOrgB || !slices.Equal(pending.Capabilities, full) || pending.ValidTo != nil {
+		t.Fatalf("wider terms = %+v", relationship)
+	}
+	if err := canManufacture(); !errors.Is(err, application.ErrRelationshipCapabilityDenied) {
+		t.Fatalf("a proposed permission works before the answer: %v", err)
+	}
+	accept := func(organizationID string, terms int) application.RelationshipCommand {
+		cmd := fx.command(organizationID, relationship)
+		cmd.TermsVersion = terms
+		return cmd
+	}
+	refused(application.ErrRelationshipStatusConflict)(fx.service.AcceptRelationshipTerms(fx.ctx, accept(rlsOrgB, 3)))
+	refused(storage.ErrVersionConflict)(fx.service.AcceptRelationshipTerms(fx.ctx, accept(rlsOrgA, 2)))
+	refused(application.ErrRelationshipStatusConflict)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, fewer[:1], nil)))
+
+	// The runtime role cannot do by hand what the commands refuse.
+	set := func(assignments string) string {
+		return `UPDATE organization_relationships SET version=version+1, ` + assignments + ` WHERE id='` + relationship.ID + `'`
+	}
+	const all = `capabilities='{catalog:consume,quote:submit,quote:view,manufacturing_order:create}'`
+	for _, test := range []struct{ name, organizationID, sql string }{
+		{"accept its own proposal", rlsOrgB, set(`capabilities=pending_capabilities, valid_to=pending_valid_to, terms_version=terms_version+1`)},
+		{"accept something else", rlsOrgA, set(all + `, valid_to=NULL, terms_version=terms_version+1`)},
+		{"replace the other proposal", rlsOrgA, set(`pending_capabilities='{quote:submit}'`)},
+		{"skip the terms version", rlsOrgA, set(`capabilities=pending_capabilities, valid_to=pending_valid_to`)},
+		{"terms and state together", rlsOrgA, set(`status='suspended', status_reason='x', pending_capabilities=NULL`)},
+		{"extend the period", rlsOrgB, set(`valid_to=NULL, terms_version=terms_version+1`)},
+		{"pretend the other proposed", rlsOrgB, set(`pending_by_organization_id='` + rlsOrgA + `'`)},
+		{"an unknown permission", rlsOrgB, set(`pending_capabilities='{admin_all_other_org}'`)},
+		{"nothing at all", rlsOrgB, set(`status=status`)},
+	} {
+		withRLSActor(t, fx.app, test.organizationID, fx.actor(test.organizationID).UserID, func(tx pgx.Tx) {
+			var pgErr *pgconn.PgError
+			if _, err := tx.Exec(fx.ctx, test.sql); !errors.As(err, &pgErr) || (pgErr.Code != "42501" && pgErr.Code != "23514") {
+				t.Fatalf("%s: %v", test.name, err)
+			}
+		})
+	}
+
+	must(fx.service.DeclineRelationshipTerms(fx.ctx, fx.command(rlsOrgA, relationship)))
+	if relationship.PendingTerms != nil || relationship.TermsVersion != 2 {
+		t.Fatalf("declined = %+v", relationship)
+	}
+	// Its author replaces a proposal and withdraws it.
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, full, &soon)))
+	refused(application.ErrInvalidRelationshipCommand)(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, full, &soon)))
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, full, nil)))
+	must(fx.service.DeclineRelationshipTerms(fx.ctx, fx.command(rlsOrgA, relationship)))
+
+	// It survives a suspension and rules once accepted, exactly once.
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, nil)))
+	must(fx.service.SuspendRelationship(fx.ctx, fx.command(rlsOrgA, relationship)))
+	refused(application.ErrRelationshipStatusConflict)(fx.service.AcceptRelationshipTerms(fx.ctx, accept(rlsOrgA, 3)))
+	must(fx.service.ReactivateRelationship(fx.ctx, fx.command(rlsOrgA, relationship)))
+	answers := make(chan error, 3)
+	accepting, declining := accept(rlsOrgA, 3), fx.command(rlsOrgA, relationship)
+	for _, answer := range []func() error{
+		func() error { _, err := fx.service.AcceptRelationshipTerms(fx.ctx, accepting); return err },
+		func() error { _, err := fx.service.AcceptRelationshipTerms(fx.ctx, accepting); return err },
+		func() error { _, err := fx.service.DeclineRelationshipTerms(fx.ctx, declining); return err },
+	} {
+		go func() { answers <- answer() }()
+	}
+	won := 0
+	for range 3 {
+		if err := <-answers; err == nil {
+			won++
+		} else if !errors.Is(err, storage.ErrVersionConflict) {
+			t.Fatal(err)
+		}
+	}
+	if won != 1 {
+		t.Fatalf("%d answers won", won)
+	}
+	read := func() {
+		fx.in(t, rlsOrgB, func(ctx context.Context) {
+			got, err := fx.store.GetOrganizationRelationship(ctx, relationship.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			relationship = got
+		})
+	}
+	read()
+	if relationship.TermsVersion == 2 { // the refusal arrived first
+		must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, nil)))
+		must(fx.service.AcceptRelationshipTerms(fx.ctx, accept(rlsOrgA, 3)))
+	}
+	if relationship.TermsVersion != 3 || !slices.Equal(relationship.Capabilities, full) || relationship.ValidTo != nil || relationship.PendingTerms != nil {
+		t.Fatalf("accepted = %+v", relationship)
+	}
+	if err := canManufacture(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Both workshops read what changed.
+	var previous, current string
+	for _, organizationID := range []string{rlsOrgA, rlsOrgB} {
+		if err := fx.admin.QueryRow(fx.ctx, `SELECT details->>'previous_capabilities', details->>'capabilities' FROM security_audit_events
+			WHERE organization_id=$1 AND event_type='relationship_policy_updated' AND details->>'terms_version'='2'`, organizationID).Scan(&previous, &current); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(previous, "manufacturing_order:create") || strings.Contains(current, "manufacturing_order:create") {
+			t.Fatalf("audit %s -> %s", previous, current)
+		}
+	}
+
+	// A period that ended is extended by both; terminating drops the proposal.
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgA, full, &soon)))
+	fx.exec(t, `ALTER TABLE organization_relationships DISABLE TRIGGER guard_organization_relationship`)
+	fx.exec(t, `UPDATE organization_relationships SET valid_from=NOW()-interval '2 days', valid_to=NOW()-interval '1 day'`)
+	fx.exec(t, `ALTER TABLE organization_relationships ENABLE TRIGGER guard_organization_relationship`)
+	read()
+	if err := canManufacture(); !errors.Is(err, application.ErrRelationshipNotActive) {
+		t.Fatalf("an ended period works: %v", err)
+	}
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, full, nil)))
+	must(fx.service.AcceptRelationshipTerms(fx.ctx, accept(rlsOrgA, relationship.TermsVersion+1)))
+	if err := canManufacture(); err != nil {
+		t.Fatal(err)
+	}
+	must(fx.service.UpdateRelationshipTerms(fx.ctx, command(rlsOrgB, domain.CapabilitiesForRelationship(relationship.Type), nil)))
+	must(fx.service.TerminateRelationship(fx.ctx, fx.command(rlsOrgB, relationship)))
+	if relationship.PendingTerms != nil || len(relationship.ActionsFor(rlsOrgA)) != 0 {
+		t.Fatalf("terminated = %+v", relationship)
+	}
+}
+
+// The network of a factory and what keeps it from closing come from the
+// relationship, not from the parent link.
+func TestFactoryNetworkComesFromTheRelationship(t *testing.T) {
+	fx := newRelationshipFixture(t)
+	connected := func() (names []string) {
+		fx.in(t, rlsOrgA, func(ctx context.Context) {
+			list, err := fx.store.ListConnectedOrganizations(ctx, rlsOrgA)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, organization := range list {
+				names = append(names, organization.ID)
+			}
+		})
+		return names
+	}
+	blocking := func() int {
+		preview, err := (&storage.PostgresStore{Pool: fx.admin}).GetOrganizationOffboardingPreview(fx.ctx, rlsOrgA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return preview.ActiveChildOrganizationCount
+	}
+	fx.exec(t, `UPDATE organizations SET parent_organization_id=$1 WHERE id=$2`, rlsOrgA, rlsOrgB)
+	if len(connected()) != 0 || blocking() != 0 {
+		t.Fatalf("the parent link alone connects: %v %d", connected(), blocking())
+	}
+	// An independent workshop does not open its data nor keep the factory open.
+	independent := fx.activate(t)
+	if len(connected()) != 0 || blocking() != 0 {
+		t.Fatalf("independent: %v %d", connected(), blocking())
+	}
+	if _, err := fx.service.TerminateRelationship(fx.ctx, fx.command(rlsOrgA, independent)); err != nil {
+		t.Fatal(err)
+	}
+	fx.exec(t, `INSERT INTO organization_relationships (source_organization_id, target_organization_id, type, status, capabilities, origin)
+		VALUES ($1, $2, 'sales_channel', 'active', '{quote:submit}', 'provisioning')`, rlsOrgA, rlsOrgB)
+	if got := connected(); !slices.Equal(got, []string{rlsOrgB}) || blocking() != 1 {
+		t.Fatalf("created store: %v %d", got, blocking())
+	}
+	fx.exec(t, `UPDATE organization_relationships SET status='terminated', status_reason='x', version=version+1 WHERE status='active'`)
+	if len(connected()) != 0 || blocking() != 0 {
+		t.Fatalf("after the end: %v %d", connected(), blocking())
+	}
+}
+
+func TestRelationshipTermsMigration(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	ctx := context.Background()
+	identityApplyThrough(t, pool, 217)
+	exec := func(sql string, args ...any) error {
+		_, err := pool.Exec(ctx, sql, args...)
+		return err
+	}
+	const factory, store = "a0000000-0000-0000-0000-000000000001", "a0000000-0000-0000-0000-000000000002"
+	for _, sql := range []string{
+		`INSERT INTO organizations (id, name, slug, type, status) VALUES ('` + factory + `', 'F', 'f', 'factory', 'provisioning'), ('` + store + `', 'S', 's', 'store', 'provisioning')`,
+		`INSERT INTO organization_relationships (source_organization_id, target_organization_id, type, status, capabilities, origin) VALUES ('` + factory + `', '` + store + `', 'sales_channel', 'invited', '{quote:submit}', 'proposal')`,
+	} {
+		if err := exec(sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (out string) {
+		if err := pool.QueryRow(ctx, `SELECT concat_ws('|', status, capabilities, terms_version, version) FROM organization_relationships`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	definitions := func() (out string) {
+		if err := pool.QueryRow(ctx, `SELECT string_agg(pg_get_functiondef(oid), '' ORDER BY proname) FROM pg_proc WHERE proname IN ('guard_organization_relationship', 'command_lock_child_organizations')`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	up, down := "000218_relationship_terms.up.sql", "000218_relationship_terms.down.sql"
+	before, functions := read(), definitions()
+	applyMigrationFile(t, pool, up)
+	applyMigrationFile(t, pool, down)
+	if read() != before || definitions() != functions {
+		t.Fatalf("the way back changed something: %s, was %s\n%s", read(), before, definitions())
+	}
+	applyMigrationFile(t, pool, up)
+	if read() != before {
+		t.Fatalf("the relationship changed: %s, was %s", read(), before)
+	}
+	if err := exec(`ALTER TABLE organization_relationships DISABLE TRIGGER guard_organization_relationship`); err != nil {
+		t.Fatal(err)
+	}
+	if err := exec(`UPDATE organization_relationships SET terms_version=2`); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile("../../db/migration/" + down)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exec(string(raw)); err == nil || !strings.Contains(err.Error(), "cannot roll back 000218") {
+		t.Fatalf("rolled back over facts: %v", err)
 	}
 }
 

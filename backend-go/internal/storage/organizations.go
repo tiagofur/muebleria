@@ -137,12 +137,16 @@ func (s *PostgresStore) CreateOrganization(ctx context.Context, o *domain.Organi
 	return nil
 }
 
-// ListConnectedOrganizations returns the sales network of a factory: the
-// organizations whose parent is the given factory (#326).
-func (s *PostgresStore) ListConnectedOrganizations(ctx context.Context, parentOrganizationID string) ([]domain.Organization, error) {
+// ListConnectedOrganizations returns the stores that the active factory created
+// and still sells through (#326). The relationship decides (#453); one agreed
+// with an independent workshop is not here, because it does not open its data.
+func (s *PostgresStore) ListConnectedOrganizations(ctx context.Context, factoryID string) ([]domain.Organization, error) {
 	rows, err := s.db(ctx).Query(ctx,
-		`SELECT `+organizationColumns+` FROM organizations WHERE parent_organization_id = $1 ORDER BY created_at`,
-		parentOrganizationID)
+		`SELECT `+organizationColumns+` FROM organizations WHERE id IN (
+			SELECT target_organization_id FROM organization_relationships
+			 WHERE source_organization_id = $1 AND type = 'sales_channel' AND origin <> 'proposal' AND status <> 'terminated'
+		) ORDER BY created_at`,
+		factoryID)
 	if err != nil {
 		return nil, err
 	}
