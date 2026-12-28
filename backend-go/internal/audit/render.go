@@ -30,8 +30,6 @@ type Row struct {
 	ProjectName   string
 	InviteeEmail  string
 	Details       map[string]any
-	// ForeignFactory says another organization manufactures the obra.
-	ForeignFactory bool
 }
 
 // Reader says from where the trail is read.
@@ -59,8 +57,8 @@ type View struct {
 	Category  Category
 	Known     bool
 	Attention bool
-	// Restricted says the content was left out because it is another
-	// organization's work.
+	// Restricted says the content was left out because it is the workshop's
+	// own business.
 	Restricted bool
 	Sentence   string
 	Details    []Detail
@@ -75,7 +73,6 @@ const (
 
 	unknownSentence    = "Se registró un evento que esta versión todavía no sabe describir."
 	restrictedSentence = "Hubo actividad de {area}. El detalle lo ve el taller."
-	foreignSentence    = "El taller que fabrica avanzó el trabajo de {project}. El detalle lo ve ese taller."
 )
 
 var categoryAreas = map[Category]string{
@@ -92,11 +89,6 @@ func Render(row Row, reader Reader) View {
 	if reader == ReaderPlatform && definition.Business() {
 		view.Restricted = true
 		view.Sentence = strings.Replace(restrictedSentence, "{area}", categoryAreas[definition.Category], 1)
-		return view
-	}
-	if definition.Factory && row.ForeignFactory {
-		view.Restricted = true
-		view.Sentence = strings.Replace(foreignSentence, "{project}", projectWording(row.ProjectName), 1)
 		return view
 	}
 	view.Sentence = sentence(definition.Sentence, row)
@@ -157,8 +149,10 @@ func fallback(value, neutral string) string {
 func (f Field) render(value any) string {
 	switch f.Kind {
 	case kindText:
+		// Cleaned again when read: SQL functions and rows written before the
+		// catalog did not go through Encode.
 		text, _ := value.(string)
-		return text
+		return cleanText(text)
 	case kindNumber:
 		return formatNumber(value)
 	case kindBool:

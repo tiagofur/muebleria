@@ -935,8 +935,10 @@ declared is not stored (only its name is, in `undeclared_fields`), and a field
 named like a secret rejects the event and rolls the command back. The server
 renders the sentence, so UI and CSV say the same. A platform administrator
 outside a support session sees that catalog, sales or production activity
-happened, never its content; the selling workshop sees the same about work done
-by another manufacturing organization. New event families (SketchUp, devices,
+happened, never its content. An event belongs to the organization that wrote
+it: when an obra is delegated, the manufacturing organization does not read the
+owner's trail nor the other way around. Text is cleaned of credentials again
+when read, because SQL functions write some reasons directly. New event families (SketchUp, devices,
 pairing, releases) are added by declaring them there.
 
 Required observability:

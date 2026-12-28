@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -16,11 +17,22 @@ const UndeclaredKey = "undeclared_fields"
 // typed by a person.
 const maxTextLength = 1000
 
-var forbiddenKeys = map[string]struct{}{
-	"authorization": {}, "cookie": {}, "password": {}, "password_hash": {},
-	"access_token": {}, "refresh_token": {}, "token": {}, "secret": {},
-	"totp_secret": {}, "recovery_code": {}, "pairing_code": {},
-	"invitation_token": {}, "device_secret": {}, "signed_url": {}, "code_verifier": {},
+// secretEndings are the endings of a field name that carries a credential, once
+// the name is in lower case and without separators: session_token, clientSecret
+// and recovery-codes all match.
+var secretEndings = []string{
+	"token", "secret", "password", "passwordhash", "passphrase", "cookie", "authorization",
+	"credential", "recoverycode", "pairingcode", "codeverifier", "signedurl", "apikey", "privatekey",
+}
+
+func secretName(key string) bool {
+	name := strings.TrimSuffix(strings.NewReplacer("_", "", "-", "").Replace(strings.ToLower(key)), "s")
+	for _, ending := range secretEndings {
+		if strings.HasSuffix(name, ending) {
+			return true
+		}
+	}
+	return false
 }
 
 // credentialValue matches credentials that travel inside an otherwise allowed
@@ -29,7 +41,7 @@ var forbiddenKeys = map[string]struct{}{
 var credentialValue = regexp.MustCompile(
 	`eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}(\.[A-Za-z0-9_-]*)?` +
 		`|(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}` +
-		`|(?i)[?&#](token|secret|code|signature|x-amz-[a-z-]+)=[^\s&#]+`)
+		`|(?i)[?&#]([\w.-]*(token|secret|password|code|signature|credential|key)|x-amz-[a-z-]+)=[^\s&#]+`)
 
 const redacted = "[credencial omitida]"
 
@@ -57,11 +69,14 @@ func Encode(eventType string, details map[string]any) (encoded string, undeclare
 	}
 	definition, _ := Lookup(eventType)
 	for key, value := range normalized {
-		if _, declared := definition.field(key); !declared && key != "request_id" {
+		field, declared := definition.field(key)
+		if !declared && key != "request_id" {
 			undeclared = append(undeclared, key)
 			delete(normalized, key)
 			continue
 		}
+		dropped := dropUndeclaredMembers(key, value, field.Members)
+		undeclared = append(undeclared, dropped...)
 		normalized[key] = cleanValue(value)
 	}
 	if len(undeclared) > 0 {
@@ -72,11 +87,38 @@ func Encode(eventType string, details map[string]any) (encoded string, undeclare
 	return string(out), undeclared, err
 }
 
+// dropUndeclaredMembers removes from an object, or from the objects of a list,
+// every key that the field does not declare.
+func dropUndeclaredMembers(path string, value any, members []string) []string {
+	dropped := []string{}
+	switch typed := value.(type) {
+	case map[string]any:
+		for name, nested := range typed {
+			_, isObject := nested.(map[string]any)
+			if isObject || !slices.Contains(members, name) {
+				dropped = append(dropped, path+"."+name)
+				delete(typed, name)
+				continue
+			}
+			dropped = append(dropped, dropUndeclaredMembers(path+"."+name, nested, nil)...)
+		}
+	case []any:
+		for _, item := range typed {
+			for _, name := range dropUndeclaredMembers(path, item, members) {
+				if !slices.Contains(dropped, name) {
+					dropped = append(dropped, name)
+				}
+			}
+		}
+	}
+	return dropped
+}
+
 func forbiddenKey(value any) string {
 	switch typed := value.(type) {
 	case map[string]any:
 		for key, nested := range typed {
-			if _, blocked := forbiddenKeys[strings.ToLower(key)]; blocked {
+			if secretName(key) {
 				return key
 			}
 			if found := forbiddenKey(nested); found != "" {
@@ -93,14 +135,24 @@ func forbiddenKey(value any) string {
 	return ""
 }
 
+// Clean redacts the credentials inside the text of already stored details.
+func Clean(details map[string]any) map[string]any {
+	cleanValue(details)
+	return details
+}
+
+func cleanText(value string) string {
+	clean := credentialValue.ReplaceAllString(value, redacted)
+	if runes := []rune(clean); len(runes) > maxTextLength {
+		clean = string(runes[:maxTextLength]) + "…"
+	}
+	return clean
+}
+
 func cleanValue(value any) any {
 	switch typed := value.(type) {
 	case string:
-		clean := credentialValue.ReplaceAllString(typed, redacted)
-		if runes := []rune(clean); len(runes) > maxTextLength {
-			clean = string(runes[:maxTextLength]) + "…"
-		}
-		return clean
+		return cleanText(typed)
 	case map[string]any:
 		for key, nested := range typed {
 			typed[key] = cleanValue(nested)

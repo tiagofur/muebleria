@@ -90,6 +90,21 @@ describe('AuditTimeline', () => {
     expect(screen.queryByText('Evento viejo.')).toBeNull();
   });
 
+  it('does not download an export asked for the previous origin', async () => {
+    let answer: (file: { file_name: string; csv: string; row_count: number }) => void = () => undefined;
+    const createUrl = vi.fn(() => 'blob:x');
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
+    const load = async () => page([event('1')]);
+    const user = userEvent.setup();
+    const view = setup(load, () => new Promise((resolve) => { answer = resolve; }));
+    await screen.findByText('Evento 1.');
+    await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    view.rerender(<AuditTimeline scopeKey="b" load={load} exportCsv={vi.fn()} emptyDescription="Nada aún." />);
+    answer({ file_name: 'a.csv', csv: 'x', row_count: 1 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar CSV' })).toHaveProperty('disabled', false));
+    expect(createUrl).not.toHaveBeenCalled();
+  });
+
   it('explains why an export was refused', async () => {
     const refused = new GraneteApiError(422, {
       code: 'BAD_REQUEST', message: 'Hay más de 10000 eventos. Elegí un período más corto para exportar.',

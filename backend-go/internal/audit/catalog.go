@@ -59,6 +59,8 @@ type Field struct {
 	Label   string
 	Kind    Kind
 	Options map[string]string
+	// Members are the only keys allowed when the value is an object.
+	Members []string
 }
 
 // Definition declares one event type.
@@ -71,10 +73,9 @@ type Definition struct {
 	Sentence string
 	// Attention marks refusals and risk signals worth a second look.
 	Attention bool
-	// Factory marks work done by the manufacturing organization. The trail
-	// row belongs to the organization that owns the obra, which may be a
-	// different one: it learns that the work moved, not how.
-	Factory bool
+	// Routine marks what a client does on its own, many times a day. It is
+	// listed only when its category is asked for, so it does not bury the rest.
+	Routine bool
 	Fields  []Field
 }
 
@@ -128,6 +129,17 @@ func KnownTypes() []string {
 	return out
 }
 
+// RoutineTypes returns the event types left out of an unfiltered reading.
+func RoutineTypes() []string {
+	out := []string{}
+	for _, d := range Definitions() {
+		if d.Routine {
+			out = append(out, d.Type)
+		}
+	}
+	return out
+}
+
 // ValidCategory reports whether a filter value is a known category.
 func ValidCategory(value string) bool {
 	return Category(value) == CategoryOther || len(TypesIn(Category(value))) > 0
@@ -141,12 +153,19 @@ func hidden(keys ...string) []Field {
 	return out
 }
 
+// hiddenObject declares a structured detail with its members.
+func hiddenObject(key string, members ...string) Field {
+	return Field{Key: key, Kind: kindHidden, Members: members}
+}
+
 func text(key, label string) Field     { return Field{Key: key, Label: label, Kind: kindText} }
 func number(key, label string) Field   { return Field{Key: key, Label: label, Kind: kindNumber} }
 func boolean(key, label string) Field  { return Field{Key: key, Label: label, Kind: kindBool} }
 func date(key, label string) Field     { return Field{Key: key, Label: label, Kind: kindDate} }
 func dateTime(key, label string) Field { return Field{Key: key, Label: label, Kind: kindDateTime} }
-func state(key, label string) Field    { return Field{Key: key, Label: label, Kind: kindState} }
+func state(key, label string) Field {
+	return Field{Key: key, Label: label, Kind: kindState, Members: []string{"status", "roles", "version"}}
+}
 func enum(key, label string, options map[string]string) Field {
 	return Field{Key: key, Label: label, Kind: kindEnum, Options: options}
 }

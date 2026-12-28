@@ -64,7 +64,7 @@ func TestAuditTimelineHTTPScopeAndRoles(t *testing.T) {
 		t.Fatal("organization B reads organization A's trail")
 	}
 
-	for _, filter := range []string{"category=nope", "actorUserId=1", "from=ayer", "to=2026-01-01", "limit=0", "limit=101", "cursor=nope"} {
+	for _, filter := range []string{"category=nope", "actorUserId=1", "actorUserId=urn:uuid:40000000-0000-0000-0000-000000000001", "from=ayer", "to=2026-01-01", "limit=0", "limit=101", "cursor=nope"} {
 		fx.want(t, http.MethodGet, "/api/org/audit?"+filter, fx.a.admin.token, nil, http.StatusBadRequest)
 	}
 	fx.want(t, http.MethodGet, "/api/platform/audit?organizationId=nope", fx.platform.token, nil, http.StatusBadRequest)

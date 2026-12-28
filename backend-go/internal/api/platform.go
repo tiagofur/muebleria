@@ -311,6 +311,7 @@ func (s *Server) HandlePlatformOrgAudit(w http.ResponseWriter, r *http.Request) 
 		if definition, known := audit.Lookup(events[i].EventType); !known || definition.Business() {
 			events[i].Details = map[string]any{}
 		}
+		events[i].Details = audit.Clean(events[i].Details)
 	}
 	respondWithJSON(w, http.StatusOK, events)
 }

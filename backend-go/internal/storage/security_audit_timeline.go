@@ -75,6 +75,8 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 		} else {
 			where = append(where, known+arg(audit.TypesIn(audit.Category(q.Category)))+")")
 		}
+	} else {
+		where = append(where, "e.event_type <> ALL("+arg(audit.RoutineTypes())+")")
 	}
 	if q.ActorUserID != "" {
 		where = append(where, "e.actor_user_id = "+arg(q.ActorUserID)+"::uuid")
@@ -113,9 +115,7 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 			COALESCE(NULLIF(actor.name, ''), actor.email, ''), COALESCE(actor.platform_admin, FALSE),
 			EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = r.actor_user_id AND m.organization_id = r.organization_id),
 			COALESCE(NULLIF(target.name, ''), target.email, ''),
-			COALESCE(project.name, ''), project.id IS NULL
-				OR COALESCE(project.manufacturing_organization_id, project.organization_id) <> r.organization_id,
-			COALESCE(invitation.email, '')
+			COALESCE(project.name, ''), COALESCE(invitation.email, '')
 		FROM refs r
 		LEFT JOIN users actor ON actor.id = r.actor_user_id
 		LEFT JOIN users target ON target.id = r.target_id
@@ -134,7 +134,7 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 		row := audit.Row{}
 		if err := rows.Scan(&entry.ID, &row.EventType, &row.SchemaVersion, &entry.OccurredAt, &entry.RequestID, &entry.IP, &details,
 			&entry.ActorUserID, &entry.ActorName, &staff, &member, &row.TargetName,
-			&row.ProjectName, &row.ForeignFactory, &row.InviteeEmail); err != nil {
+			&row.ProjectName, &row.InviteeEmail); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal(details, &row.Details); err != nil {
@@ -144,9 +144,6 @@ func (s *PostgresStore) ListAuditTimeline(ctx context.Context, q AuditTimelineQu
 		row.ActorKind, row.ActorName = entry.ActorKind, entry.ActorName
 		entry.EventType = row.EventType
 		entry.View = audit.Render(row, q.Reader)
-		if entry.Restricted && q.Reader == audit.ReaderWorkshop {
-			entry.ActorKind, entry.ActorName, entry.ActorUserID, entry.IP = audit.ActorExternal, audit.ExternalName, "", ""
-		}
 		page.Entries = append(page.Entries, entry)
 	}
 	if err := rows.Err(); err != nil {
@@ -198,7 +195,7 @@ func decodeAuditCursor(cursor string) (time.Time, string, error) {
 	if !found || err != nil {
 		return time.Time{}, "", ErrAuditCursorInvalid
 	}
-	if _, err := uuid.Parse(id); err != nil {
+	if len(id) != 36 || uuid.Validate(id) != nil {
 		return time.Time{}, "", ErrAuditCursorInvalid
 	}
 	return at, id, nil

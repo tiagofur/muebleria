@@ -109,6 +109,8 @@ export function AuditTimeline({ scopeKey, load, exportCsv, people, emptyDescript
   const loadRef = useRef(load);
   loadRef.current = load;
   const request = useRef<AbortController | null>(null);
+  const scopeRef = useRef(scopeKey);
+  scopeRef.current = scopeKey;
 
   const read = useCallback(async (filters: FilterForm, after: string | null) => {
     request.current?.abort();
@@ -146,8 +148,11 @@ export function AuditTimeline({ scopeKey, load, exportCsv, people, emptyDescript
     setExporting(true);
     setNotice(null);
     try {
-      saveCsv(await exportCsv(toFilters(form)));
+      const file = await exportCsv(toFilters(form));
+      // Another origin is on screen: its reader did not ask for this file.
+      if (scopeRef.current === scopeKey) saveCsv(file);
     } catch (error) {
+      if (scopeRef.current !== scopeKey) return;
       setNotice(error instanceof GraneteApiError && error.status === 422
         ? error.message
         : 'No se pudo exportar el historial. Revisá tu conexión y volvé a intentar.');

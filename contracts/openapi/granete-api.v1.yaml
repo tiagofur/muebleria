@@ -909,7 +909,7 @@
     "/org/audit": {
       "get": {
         "operationId": "listOrganizationAudit",
-        "description": "Readable security trail of the active organization (#461). Administrators only; a support session reads it too.",
+        "description": "Readable security trail of the active organization (#461). Administrators only; a support session reads it too. Automatic session renewals are listed only with category=access.",
         "parameters": [
           {
             "name": "category",

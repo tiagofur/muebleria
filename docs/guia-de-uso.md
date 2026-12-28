@@ -1380,8 +1380,10 @@ almacén no entra a estas herramientas.
   más, elegí un período más corto) y la exportación también queda anotada.
   «Para revisar» marca rechazos y acciones delicadas. Si reportás un problema,
   mandá el **código de seguimiento** del evento. Nadie puede editar ni borrar
-  el historial. Quien entra desde Granete aparece como «Soporte de Granete», y
-  si otro taller fabrica tu obra ves que avanzó, sin sus detalles internos.
+  el historial. Quien entra desde Granete aparece como «Soporte de Granete».
+  La renovación automática de sesiones sólo se lista al filtrar por «Ingresos y
+  cuentas». Si otro taller fabrica tu obra, acá quedan tus decisiones sobre
+  ella; las que toma el otro taller no aparecen.
 - **Auditoría en Plataforma** (solo administradores de la plataforma): el mismo
   historial por taller, o «Cuentas y plataforma» para ingresos y dispositivos
   sin taller. De las ventas, el catálogo y la producción de un taller sólo

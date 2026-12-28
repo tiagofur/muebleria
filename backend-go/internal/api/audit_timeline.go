@@ -119,8 +119,10 @@ func respondInvalidAuditFilter(w http.ResponseWriter, name string) {
 	respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "filtro inválido: "+name, nil)
 }
 
+// optionalUUID accepts only the canonical form: PostgreSQL rejects others that
+// the parser allows, such as urn:uuid:….
 func optionalUUID(value string) bool {
-	return value == "" || uuid.Validate(value) == nil
+	return value == "" || (len(value) == 36 && uuid.Validate(value) == nil)
 }
 
 func optionalInstant(values url.Values, name string) (*time.Time, bool) {

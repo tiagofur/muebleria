@@ -411,10 +411,10 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
   permitidos. `source_guard_test.go` lee los escritores (Go y funciones SQL) y
   falla ante un evento o detalle sin declarar; `audit_test.go` cubre secretos
   por nombre y dentro de un texto, eventos o versiones desconocidos y lo que se
-  oculta a la plataforma y al taller que no fabrica.
+  oculta a la plataforma.
 - `internal/storage/security_audit_timeline_test.go` (PostgreSQL, rol real):
-  aislamiento entre talleres, actor de soporte sin nombre ni IP, obra fabricada
-  por otro taller, cursor estable con el mismo instante y filtros.
+  aislamiento entre talleres, actor de soporte sin nombre ni IP, decisión
+  sobre una obra delegada con su autor y su motivo, cursor estable con el mismo instante y filtros.
 - `tests/pilotreadiness/audit_timeline_http_test.go` (HTTP + PostgreSQL): roles,
   filtros inválidos, plataforma sin contenido comercial, exportación auditada y
   sin fórmulas, y siete fallos inyectados: si no se puede escribir la

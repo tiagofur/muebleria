@@ -22,6 +22,9 @@ func TestEncodeRejectsSecretFields(t *testing.T) {
 		{"Password": "x"},
 		{"before": map[string]any{"refresh_token": "x"}},
 		{"inventory": []any{map[string]any{"pairing_code": "x"}}},
+		{"before": map[string]any{"session_token": "x"}},
+		{"clientSecret": "x"},
+		{"recovery-codes": []any{"x"}},
 	} {
 		if encoded, _, err := Encode("membership_offboarded", details); err == nil {
 			t.Fatalf("Encode(%v) = %s, want an error", details, encoded)
@@ -47,6 +50,13 @@ func TestEncodeKeepsOnlyDeclaredDetails(t *testing.T) {
 		t.Fatalf("an undeclared value was stored: %s", encoded)
 	}
 
+	encoded, undeclared, err = Encode("membership_suspended", map[string]any{
+		"before": map[string]any{"status": "active", "customer_phone": "555-0100"},
+	})
+	if err != nil || !reflect.DeepEqual(undeclared, []string{"before.customer_phone"}) || strings.Contains(encoded, "555-0100") || !strings.Contains(encoded, "active") {
+		t.Fatalf("nested detail stored %s, undeclared %v, err %v", encoded, undeclared, err)
+	}
+
 	encoded, undeclared, err = Encode("event_of_the_future", map[string]any{"anything": "value-1"})
 	if err != nil || len(undeclared) != 1 || strings.Contains(encoded, "value-1") {
 		t.Fatalf("unknown event stored %s, undeclared %v, err %v", encoded, undeclared, err)
@@ -59,6 +69,7 @@ func TestEncodeRedactsCredentialsInsideText(t *testing.T) {
 		"Bearer abcdefghijklmnop1234",
 		"https://granete.test/accept-invitation?token=abc123def",
 		"https://bucket.test/file?X-Amz-Signature=deadbeef",
+		"https://granete.test/x?access_token=abc123def",
 	} {
 		encoded, _, err := Encode("membership_suspended", map[string]any{"reason": "mirá esto " + secret})
 		if err != nil {
@@ -116,7 +127,7 @@ func TestRenderUnknownEventNeverShowsItsContent(t *testing.T) {
 	}
 }
 
-func TestRenderRestrictsAnotherOrganizationsWork(t *testing.T) {
+func TestRenderHidesTheWorkshopsBusinessFromThePlatform(t *testing.T) {
 	payment := Row{
 		EventType: "project_deposit_recorded", SchemaVersion: 1, ActorKind: ActorPerson, ActorName: "Ana", ProjectName: "Casa Robles",
 		Details: map[string]any{"amount": 15000.0, "currency": "MXN"},
@@ -129,18 +140,25 @@ func TestRenderRestrictsAnotherOrganizationsWork(t *testing.T) {
 		t.Fatalf("the workshop lost its own detail: %+v", own)
 	}
 
-	suspended := Row{
-		EventType: "release_work_suspended", SchemaVersion: 1, ActorKind: ActorExternal, ActorName: "Pedro", ProjectName: "Casa Robles",
-		ForeignFactory: true, Details: map[string]any{"reason": "Falta de pago del proveedor", "release_number": 2.0},
-	}
-	view = Render(suspended, ReaderWorkshop)
-	if !view.Restricted || len(view.Details) != 0 || strings.Contains(view.Sentence, "Pedro") || !strings.Contains(view.Sentence, "Casa Robles") {
-		t.Fatalf("the selling workshop sees the factory's reason: %+v", view)
+}
+
+// SQL functions and older rows did not go through Encode.
+func TestRenderCleansStoredText(t *testing.T) {
+	view := Render(Row{EventType: "session_revoked_by_organization_admin", SchemaVersion: 1, Details: map[string]any{
+		"reason": "usó https://granete.test/reset-password?token=abc123def",
+	}}, ReaderWorkshop)
+	if len(view.Details) != 1 || strings.Contains(view.Details[0].Value, "abc123def") || !strings.Contains(view.Details[0].Value, "usó") {
+		t.Fatalf("details = %+v", view.Details)
 	}
 }
 
 func TestDefinitionsAreReadable(t *testing.T) {
 	for _, d := range Definitions() {
+		for _, f := range d.Fields {
+			if secretName(f.Key) {
+				t.Errorf("%s declares %q, which Encode rejects", d.Type, f.Key)
+			}
+		}
 		if !strings.HasSuffix(d.Sentence, ".") || strings.Contains(d.Sentence, "_") {
 			t.Errorf("%s: %q is not a sentence", d.Type, d.Sentence)
 		}
@@ -152,9 +170,6 @@ func TestDefinitionsAreReadable(t *testing.T) {
 			seen[f.Key] = true
 			if (f.Kind == kindHidden) != (f.Label == "") {
 				t.Errorf("%s.%s: a shown detail needs a label and a hidden one has none", d.Type, f.Key)
-			}
-			if _, secret := forbiddenKeys[f.Key]; secret {
-				t.Errorf("%s declares the secret field %s", d.Type, f.Key)
 			}
 		}
 	}

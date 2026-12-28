@@ -10,7 +10,7 @@
   `orgteam.go`. El outbox espera un consumidor asíncrono real: hoy sólo existe
   el de correo (#1646).
 - **Falta:** live/ready, métricas y alertas, denegaciones RLS observables,
-  correlación hasta el outbox y gates de seguridad en CI. El evento de una obra
-  delegada sigue guardado en la organización dueña de la obra, así que el
-  fabricante no lo ve en su propio historial.
+  correlación hasta el outbox y gates de seguridad en CI. Hoy las
+  decisiones sobre una liberación sólo las escribe la organización dueña de la
+  obra, así que el taller que la fabrica no las ve en su propio historial.
 - **Evidencia:** `docs/verification.md` › «Historial de seguridad legible».
