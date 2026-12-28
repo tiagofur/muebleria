@@ -261,3 +261,19 @@ func (s *stubStore) MarkProjectDevMode(_ context.Context, projectID, actorUserID
 	s.devModeMarks = append(s.devModeMarks, projectID+":"+actorUserID)
 	return true, nil
 }
+
+func (s *stubStore) GetOrganizationRelationship(context.Context, string) (*domain.OrganizationRelationship, error) {
+	return nil, storage.ErrRelationshipNotFound
+}
+
+func (s *stubStore) ListOrganizationRelationships(context.Context, storage.RelationshipQuery) (*storage.RelationshipPage, error) {
+	return &storage.RelationshipPage{}, nil
+}
+
+func (s *stubStore) CreateOrganizationRelationship(_ context.Context, value domain.OrganizationRelationship) (*domain.OrganizationRelationship, error) {
+	return &value, nil
+}
+
+func (s *stubStore) InsertRelationshipAuditEvent(ctx context.Context, _ string, ev storage.SecurityAuditEvent) error {
+	return s.InsertSecurityAuditEvent(ctx, ev)
+}

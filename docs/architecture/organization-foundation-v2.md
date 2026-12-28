@@ -129,7 +129,7 @@ This foundation does not absorb existing domain authorities:
 | Tenant enforcement | Middleware + scoped Go queries + tests | Same defenses plus tenant transactions and FORCE RLS |
 | Organization lifecycle | `active` boolean | provisioning/active/suspended/offboarding/terminated/failed |
 | Organization creation | Create + clone + membership as separate steps | Idempotent provisioning with readiness and compensation |
-| Sales network | `parent_organization_id` and cloned catalog | `OrganizationRelationship`, publication, subscription, policies |
+| Sales network | `OrganizationRelationship` (#453, not yet used to pick the factory of a project) and cloned catalog | `OrganizationRelationship`, publication, subscription, policies |
 | Store→factory | Generic Project ownership fields | Immutable quote submission → factory-owned ManufacturingOrder |
 | Installation access | Manufacturer-only routes | Explicit assigned installation organization |
 | API contract | Manual Go/TS DTOs and casts | Versioned OpenAPI, generated types/client, runtime validation |
@@ -376,6 +376,43 @@ interface OrganizationRelationship {
 
 `parent_organization_id` is a migration aid only after #453. It cannot remain
 the authorization source.
+
+Implemented by #453 (`organization_relationships`, migration 000216):
+
+- **Direction.** `type` says what the target is for the source. The source
+  proposes and the target accepts. `sales_channel` (factory to store or dealer)
+  and `manufacturer` (any workshop to a factory) are the same commercial link
+  seen from each side, so a pair has at most one of them open.
+- **Capabilities.** Each one belongs to one party; the other does not gain it:
+
+  | Party | Capabilities |
+  | --- | --- |
+  | The one that sells | `catalog:consume`, `catalog:receive_updates`, `quote:submit`, `manufacturing_order:create`, `manufacturing_order:view_status`, `commercial_status:share` |
+  | The one that manufactures | `quote:view`, `manufacturing_order:review` |
+  | Source of `installation_partner` | `installation_order:assign` |
+  | Target of `installation_partner` | `installation_order:execute` |
+
+  `service_partner` has none yet.
+- **Who does what.** Either party suspends or terminates, with a reason the
+  other one reads; only the party that suspended reactivates. Terminating asks
+  to confirm the exact number of open projects and changes none of them. The
+  table's trigger enforces these rules for any statement of the runtime role.
+- **Use.** `AuthorizeRelationshipAction` is the only way to act on the other
+  organization. It requires an active membership in the acting one, an active
+  relationship within its period, both organizations active without an expired
+  license, the exact capability on the acting side and a resource bound to the
+  two parties. An organization without a license plan passes: it is how a factory
+  creates its stores.
+- **Limits.** `sales_network_enabled` and `max_sales_partners` apply to proposals
+  only when the platform set them on purpose (`platform_override`).
+- **Creation.** A store that a factory creates is born connected, in the same
+  transaction. Existing valid parent links became active relationships; the
+  migration reports the others as warnings and leaves them unconnected.
+- **Audit.** Each change leaves an event in both organizations. The copy of the
+  other one does not carry the address of the person.
+- **Pending.** Changing the agreed capabilities or terms, `catalogPolicyId`,
+  `pricePolicyId` and `territoryId` (with #454 and #455), and making the
+  relationship the authority when a store picks its factory.
 
 ### 5.8 CatalogPublication and subscription
 

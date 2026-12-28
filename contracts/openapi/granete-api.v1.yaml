@@ -1230,18 +1230,329 @@
     "/organization-relationships": {
       "get": {
         "operationId": "listOrganizationRelationships",
-        "x-future-owner": "#453",
+        "description": "Relationships of the active organization, newest first (#453).",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrganizationRelationshipStatus"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OrganizationRelationshipType"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Authorized relationships",
+            "description": "Relationships",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/OrganizationRelationship"
-                  }
+                  "$ref": "#/components/schemas/OrganizationRelationshipPage"
                 }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "proposeOrganizationRelationship",
+        "description": "The active organization proposes and waits for the other one. An organization that does not exist, is not active or cannot have this relationship answers the same NOT_FOUND.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeOrganizationRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Proposed relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}": {
+      "get": {
+        "operationId": "getOrganizationRelationship",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:accept": {
+      "post": {
+        "operationId": "acceptOrganizationRelationship",
+        "description": "The target accepts the terms it read and the relationship becomes active.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOrganizationRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:suspend": {
+      "post": {
+        "operationId": "suspendOrganizationRelationship",
+        "description": "Either party blocks new operations. Existing work is untouched.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuspendOrganizationRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:reactivate": {
+      "post": {
+        "operationId": "reactivateOrganizationRelationship",
+        "description": "Only the party that suspended.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:terminate": {
+      "post": {
+        "operationId": "terminateOrganizationRelationship",
+        "description": "Final. Either party; it also withdraws or declines a proposal. Existing work keeps its organizations.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TerminateOrganizationRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
               }
             }
           },
@@ -11876,6 +12187,10 @@
           "INVITATION_ALREADY_USED",
           "ORGANIZATION_PROVISIONING",
           "RELATIONSHIP_NOT_ACTIVE",
+          "RELATIONSHIP_ALREADY_EXISTS",
+          "RELATIONSHIP_STATUS_CONFLICT",
+          "RELATIONSHIP_OPEN_WORK",
+          "SALES_NETWORK_NOT_ALLOWED",
           "FACTORY_NOT_AUTHORIZED",
           "CATALOG_VERSION_UNAVAILABLE",
           "IDEMPOTENCY_CONFLICT",
@@ -13896,39 +14211,277 @@
           }
         }
       },
-      "OrganizationRelationship": {
+      "OrganizationRelationshipType": {
+        "type": "string",
+        "enum": [
+          "sales_channel",
+          "manufacturer",
+          "installation_partner",
+          "service_partner"
+        ],
+        "description": "What the target organization is for the source one."
+      },
+      "OrganizationRelationshipStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "invited",
+          "active",
+          "suspended",
+          "terminated"
+        ]
+      },
+      "OrganizationRelationshipCapability": {
+        "type": "string",
+        "enum": [
+          "catalog:consume",
+          "catalog:receive_updates",
+          "quote:submit",
+          "quote:view",
+          "manufacturing_order:create",
+          "manufacturing_order:view_status",
+          "manufacturing_order:review",
+          "commercial_status:share",
+          "installation_order:assign",
+          "installation_order:execute"
+        ]
+      },
+      "OrganizationRelationshipAction": {
+        "type": "string",
+        "enum": [
+          "accept",
+          "suspend",
+          "reactivate",
+          "terminate"
+        ]
+      },
+      "OrganizationRelationshipParty": {
         "type": "object",
         "additionalProperties": false,
         "required": [
           "id",
-          "from_organization_id",
-          "to_organization_id",
+          "name",
+          "slug",
+          "type"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/OrganizationType"
+          }
+        }
+      },
+      "OrganizationRelationship": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Relationship between two organizations (#453), read by one of its parties. It names capabilities; it never opens the data of the other organization.",
+        "required": [
+          "id",
+          "type",
           "status",
+          "source",
+          "target",
           "capabilities",
+          "terms_version",
+          "valid_from",
+          "valid_to",
+          "status_reason",
+          "usable",
+          "open_work_count",
+          "actions",
+          "created_at",
+          "updated_at",
           "version"
         ],
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "format": "uuid"
           },
-          "from_organization_id": {
-            "type": "string"
-          },
-          "to_organization_id": {
-            "type": "string"
+          "type": {
+            "$ref": "#/components/schemas/OrganizationRelationshipType"
           },
           "status": {
-            "type": "string"
+            "$ref": "#/components/schemas/OrganizationRelationshipStatus"
+          },
+          "source": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "target": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
           },
           "capabilities": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/OrganizationRelationshipCapability"
             }
+          },
+          "terms_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "status_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "usable": {
+            "type": "boolean",
+            "description": "True when it can start new operations now: active, within its period and with both organizations operational."
+          },
+          "open_work_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Unfinished projects that one party sells and the other manufactures."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRelationshipAction"
+            },
+            "description": "Commands the active organization may run now. The person still needs to administer it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "version": {
             "type": "integer",
+            "format": "int64",
             "minimum": 1
+          }
+        }
+      },
+      "OrganizationRelationshipPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRelationship"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ProposeOrganizationRelationshipRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "type",
+          "counterparty_slug",
+          "capabilities"
+        ],
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/OrganizationRelationshipType"
+          },
+          "counterparty_slug": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 64,
+            "description": "Exact slug of the other organization, which becomes the target."
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRelationshipCapability"
+            }
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AcceptOrganizationRelationshipRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "terms_version"
+        ],
+        "properties": {
+          "terms_version": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The terms the person read."
+          }
+        }
+      },
+      "SuspendOrganizationRelationshipRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The other organization reads it."
+          }
+        }
+      },
+      "TerminateOrganizationRelationshipRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "open_work_count"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "The other organization reads it."
+          },
+          "open_work_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The open work the person saw. Another number answers RELATIONSHIP_OPEN_WORK."
           }
         }
       },

@@ -134,6 +134,8 @@ type OrganizationStore interface {
 	GetOpenSupportSession(context.Context, string) (*domain.SupportSession, error)
 	EndSupportSession(context.Context, string, string, string) (bool, error)
 	EndOpenSupportSessionsByOrg(context.Context, string, string) (int64, error)
+	CreateOrganizationRelationship(context.Context, domain.OrganizationRelationship) (*domain.OrganizationRelationship, error)
+	InsertRelationshipAuditEvent(context.Context, string, storage.SecurityAuditEvent) error
 }
 
 type OrganizationService struct {
@@ -272,6 +274,11 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		}); err != nil {
 			return fmt.Errorf("audit provisioning completion: %w", err)
 		}
+		if cmd.ParentOrganizationID != nil {
+			if err := s.connectProvisionedStore(txCtx, cmd, *active); err != nil {
+				return fmt.Errorf("connect the new organization: %w", err)
+			}
+		}
 		result = ProvisionOrganizationResult{Organization: *active, Readiness: readiness}
 		return nil
 	})
@@ -279,6 +286,24 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		return nil, err
 	}
 	return &result, nil
+}
+
+// connectProvisionedStore links the store to the factory that creates it, in
+// the same transaction: neither exists without the other (#453).
+func (s *OrganizationService) connectProvisionedStore(ctx context.Context, cmd ProvisionOrganizationCommand, store domain.Organization) error {
+	relationship, err := s.store.CreateOrganizationRelationship(ctx, domain.OrganizationRelationship{
+		Source: domain.RelationshipOrganization{ID: *cmd.ParentOrganizationID}, Target: domain.RelationshipOrganization{ID: store.ID},
+		Type: domain.RelationshipTypeSalesChannel, Status: domain.RelationshipStatusActive,
+		Capabilities: domain.ConnectedStoreCapabilities(), Origin: "provisioning",
+	})
+	if err != nil {
+		return err
+	}
+	actor := RelationshipActor{UserID: cmd.ActorUserID, OrganizationID: *cmd.ParentOrganizationID}
+	return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{
+		EventType: "relationship_activated", ActorUserID: cmd.ActorUserID, OrganizationID: *cmd.ParentOrganizationID,
+		IP: cmd.IP, RequestID: cmd.RequestID, Details: relationshipAuditDetails(actor, "", *relationship),
+	})
 }
 
 func catalogStrategy(cmd ProvisionOrganizationCommand) string {

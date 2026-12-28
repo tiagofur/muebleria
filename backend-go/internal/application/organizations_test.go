@@ -27,6 +27,8 @@ type organizationStoreFake struct {
 	supportCuts       int
 	supportSession    *domain.SupportSession
 	organizationLocks int
+	relationships     []domain.OrganizationRelationship
+	relationshipErr   error
 }
 
 func (f *organizationStoreFake) WithinTenantTx(ctx context.Context, _ storage.TenantActor, execute func(context.Context) error) error {
@@ -137,6 +139,17 @@ func (f *organizationStoreFake) TransitionOrganizationStatus(_ context.Context, 
 	copy := *f.organization
 	return &copy, nil
 }
+func (f *organizationStoreFake) CreateOrganizationRelationship(_ context.Context, value domain.OrganizationRelationship) (*domain.OrganizationRelationship, error) {
+	if f.relationshipErr != nil {
+		return nil, f.relationshipErr
+	}
+	value.ID, value.Version = "relationship", 1
+	f.relationships = append(f.relationships, value)
+	return &value, nil
+}
+func (f *organizationStoreFake) InsertRelationshipAuditEvent(ctx context.Context, _ string, event storage.SecurityAuditEvent) error {
+	return f.InsertSecurityAuditEvent(ctx, event)
+}
 func (f *organizationStoreFake) InsertSecurityAuditEvent(_ context.Context, event storage.SecurityAuditEvent) error {
 	if f.auditErrEvent == event.EventType {
 		return errors.New("injected audit failure")
@@ -225,6 +238,36 @@ func TestProvisionOrganizationActivatesOnlyAfterReadiness(t *testing.T) {
 	}
 	if store.audits[0].Details["request_id"] != "request-provision-1" || store.audits[1].Details["request_id"] != "request-provision-1" {
 		t.Fatalf("provisioning audit lineage = %+v", store.audits)
+	}
+}
+
+func TestProvisionOrganizationConnectsTheStoreToItsFactory(t *testing.T) {
+	user := &domain.User{ID: "00000000-0000-0000-0000-000000000222", AccountStatus: domain.AccountStatusActive}
+	factory := "00000000-0000-0000-0000-00000000000a"
+	command := ProvisionOrganizationCommand{
+		ActorUserID: user.ID, BootstrapAdminUserID: user.ID, ParentOrganizationID: &factory, CloneCatalogFrom: factory,
+		Name: "Tienda", Slug: "tienda", Type: domain.OrganizationTypeStore, LicensePlan: domain.LicensePlanNone,
+	}
+	store := &organizationStoreFake{user: user}
+	result, err := NewOrganizationService(store).ProvisionOrganization(context.Background(), command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.relationships) != 1 {
+		t.Fatalf("relationships = %+v", store.relationships)
+	}
+	got := store.relationships[0]
+	if got.Source.ID != factory || got.Target.ID != result.Organization.ID || got.Status != domain.RelationshipStatusActive ||
+		got.Type != domain.RelationshipTypeSalesChannel || !got.Grants(got.Target.ID, domain.RelationshipManufacturingCreate) {
+		t.Fatalf("relationship = %+v", got)
+	}
+	if last := store.audits[len(store.audits)-1]; last.EventType != "relationship_activated" {
+		t.Fatalf("last audit = %+v", last)
+	}
+
+	failing := &organizationStoreFake{user: user, relationshipErr: errors.New("injected relationship failure")}
+	if _, err := NewOrganizationService(failing).ProvisionOrganization(context.Background(), command); err == nil || failing.organization != nil {
+		t.Fatalf("a store without its relationship survived: err=%v org=%+v", err, failing.organization)
 	}
 }
 

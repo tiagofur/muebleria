@@ -59,6 +59,22 @@ var reasonNames = map[string]string{
 	"device_revoked":            "Dispositivo desconectado", "self_revocation": "Cerrada por la propia persona",
 }
 
+var relationshipStatusNames = map[string]string{
+	"draft": "Borrador", "invited": "Esperando respuesta", "active": "Activo", "suspended": "Suspendido", "terminated": "Terminado",
+}
+
+var relationshipTypeNames = map[string]string{
+	"sales_channel": "Canal de venta", "manufacturer": "Fabricante", "installation_partner": "Instalador", "service_partner": "Servicio",
+}
+
+var relationshipCapabilityNames = map[string]string{
+	"catalog:consume": "Usar el catálogo", "catalog:receive_updates": "Recibir actualizaciones del catálogo",
+	"quote:submit": "Enviar cotizaciones", "quote:view": "Ver cotizaciones enviadas",
+	"manufacturing_order:create": "Pedir fabricación", "manufacturing_order:view_status": "Ver el avance de la fabricación",
+	"manufacturing_order:review": "Revisar pedidos de fabricación", "installation_order:assign": "Encargar instalaciones",
+	"installation_order:execute": "Realizar instalaciones", "commercial_status:share": "Compartir el estado comercial",
+}
+
 func reason() Field { return text("reason", "Motivo") }
 
 // codedReason is a server-authored code: an unknown one is not shown raw.
@@ -70,6 +86,18 @@ var organizationTransition = fields(
 	reason(),
 	number("support_sessions_ended", "Sesiones de soporte cerradas"),
 	hidden("from_version", "to_version", "credential_version", "impact_version"),
+)
+
+// The two workshops of a relationship read the same event, so the sentence does
+// not say "the workshop".
+var relationshipFields = fields(
+	text("acting_organization", "Taller que lo hizo"),
+	text("source_organization", "Taller que propuso"), text("target_organization", "Taller invitado"),
+	enum("relationship_type", "Tipo", relationshipTypeNames),
+	enum("from_status", "Estado anterior", relationshipStatusNames), enum("to_status", "Estado nuevo", relationshipStatusNames),
+	reason(), enumList("capabilities", "Permisos", relationshipCapabilityNames),
+	number("open_work_count", "Obras abiertas"),
+	hidden(RelationshipKey, "acting_organization_id", "source_organization_id", "target_organization_id", "terms_version", "to_version", "origin"),
 )
 
 var releaseIdentity = fields(
@@ -220,6 +248,14 @@ var definitions = []Definition{
 	{Type: "organization_reactivated", Category: CategoryOrganization, Sentence: "{actor} reactivó el taller.", Fields: organizationTransition},
 	{Type: "organization_offboarding_started", Category: CategoryOrganization, Attention: true, Sentence: "{actor} inició el cierre del taller.", Fields: organizationTransition},
 	{Type: "organization_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} cerró el taller.", Fields: organizationTransition},
+
+	// --- Red de talleres ---
+	{Type: "relationship_proposed", Category: CategoryOrganization, Attention: true, Sentence: "{actor} propuso un vínculo entre dos talleres.", Fields: relationshipFields},
+	{Type: "relationship_accepted", Category: CategoryOrganization, Attention: true, Sentence: "{actor} aceptó el vínculo entre los talleres.", Fields: relationshipFields},
+	{Type: "relationship_activated", Category: CategoryOrganization, Sentence: "Quedó activo el vínculo entre la fábrica y su tienda.", Fields: relationshipFields},
+	{Type: "relationship_suspended", Category: CategoryOrganization, Attention: true, Sentence: "{actor} suspendió el vínculo entre los talleres.", Fields: relationshipFields},
+	{Type: "relationship_reactivated", Category: CategoryOrganization, Sentence: "{actor} reactivó el vínculo entre los talleres.", Fields: relationshipFields},
+	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---
 	{Type: "support_session_started", Category: CategorySupport, Attention: true, Sentence: "{actor} abrió una sesión de soporte en el taller.",

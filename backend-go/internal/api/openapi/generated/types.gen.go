@@ -578,6 +578,10 @@ const (
 	ApiErrorCodeInvitationAlreadyUsed            ApiErrorCode = "INVITATION_ALREADY_USED"
 	ApiErrorCodeOrganizationProvisioning         ApiErrorCode = "ORGANIZATION_PROVISIONING"
 	ApiErrorCodeRelationshipNotActive            ApiErrorCode = "RELATIONSHIP_NOT_ACTIVE"
+	ApiErrorCodeRelationshipAlreadyExists        ApiErrorCode = "RELATIONSHIP_ALREADY_EXISTS"
+	ApiErrorCodeRelationshipStatusConflict       ApiErrorCode = "RELATIONSHIP_STATUS_CONFLICT"
+	ApiErrorCodeRelationshipOpenWork             ApiErrorCode = "RELATIONSHIP_OPEN_WORK"
+	ApiErrorCodeSalesNetworkNotAllowed           ApiErrorCode = "SALES_NETWORK_NOT_ALLOWED"
 	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
 	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
 	ApiErrorCodeIdempotencyConflict              ApiErrorCode = "IDEMPOTENCY_CONFLICT"
@@ -1157,13 +1161,99 @@ type SupportSessionResponse struct {
 	Support      bool                `json:"support"`
 }
 
+type OrganizationRelationshipType string
+
+const (
+	OrganizationRelationshipTypeSalesChannel        OrganizationRelationshipType = "sales_channel"
+	OrganizationRelationshipTypeManufacturer        OrganizationRelationshipType = "manufacturer"
+	OrganizationRelationshipTypeInstallationPartner OrganizationRelationshipType = "installation_partner"
+	OrganizationRelationshipTypeServicePartner      OrganizationRelationshipType = "service_partner"
+)
+
+type OrganizationRelationshipStatus string
+
+const (
+	OrganizationRelationshipStatusDraft      OrganizationRelationshipStatus = "draft"
+	OrganizationRelationshipStatusInvited    OrganizationRelationshipStatus = "invited"
+	OrganizationRelationshipStatusActive     OrganizationRelationshipStatus = "active"
+	OrganizationRelationshipStatusSuspended  OrganizationRelationshipStatus = "suspended"
+	OrganizationRelationshipStatusTerminated OrganizationRelationshipStatus = "terminated"
+)
+
+type OrganizationRelationshipCapability string
+
+const (
+	OrganizationRelationshipCapabilityCatalogConsume               OrganizationRelationshipCapability = "catalog:consume"
+	OrganizationRelationshipCapabilityCatalogReceiveUpdates        OrganizationRelationshipCapability = "catalog:receive_updates"
+	OrganizationRelationshipCapabilityQuoteSubmit                  OrganizationRelationshipCapability = "quote:submit"
+	OrganizationRelationshipCapabilityQuoteView                    OrganizationRelationshipCapability = "quote:view"
+	OrganizationRelationshipCapabilityManufacturingOrderCreate     OrganizationRelationshipCapability = "manufacturing_order:create"
+	OrganizationRelationshipCapabilityManufacturingOrderViewStatus OrganizationRelationshipCapability = "manufacturing_order:view_status"
+	OrganizationRelationshipCapabilityManufacturingOrderReview     OrganizationRelationshipCapability = "manufacturing_order:review"
+	OrganizationRelationshipCapabilityCommercialStatusShare        OrganizationRelationshipCapability = "commercial_status:share"
+	OrganizationRelationshipCapabilityInstallationOrderAssign      OrganizationRelationshipCapability = "installation_order:assign"
+	OrganizationRelationshipCapabilityInstallationOrderExecute     OrganizationRelationshipCapability = "installation_order:execute"
+)
+
+type OrganizationRelationshipAction string
+
+const (
+	OrganizationRelationshipActionAccept     OrganizationRelationshipAction = "accept"
+	OrganizationRelationshipActionSuspend    OrganizationRelationshipAction = "suspend"
+	OrganizationRelationshipActionReactivate OrganizationRelationshipAction = "reactivate"
+	OrganizationRelationshipActionTerminate  OrganizationRelationshipAction = "terminate"
+)
+
+type OrganizationRelationshipParty struct {
+	ID   string           `json:"id"`
+	Name string           `json:"name"`
+	Slug string           `json:"slug"`
+	Type OrganizationType `json:"type"`
+}
+
 type OrganizationRelationship struct {
-	ID                 string   `json:"id"`
-	FromOrganizationID string   `json:"from_organization_id"`
-	ToOrganizationID   string   `json:"to_organization_id"`
-	Status             string   `json:"status"`
-	Capabilities       []string `json:"capabilities"`
-	Version            int64    `json:"version"`
+	ID            string                               `json:"id"`
+	Type          OrganizationRelationshipType         `json:"type"`
+	Status        OrganizationRelationshipStatus       `json:"status"`
+	Source        OrganizationRelationshipParty        `json:"source"`
+	Target        OrganizationRelationshipParty        `json:"target"`
+	Capabilities  []OrganizationRelationshipCapability `json:"capabilities"`
+	TermsVersion  int64                                `json:"terms_version"`
+	ValidFrom     string                               `json:"valid_from"`
+	ValidTo       *string                              `json:"valid_to"`
+	StatusReason  *string                              `json:"status_reason"`
+	Usable        bool                                 `json:"usable"`
+	OpenWorkCount int64                                `json:"open_work_count"`
+	Actions       []OrganizationRelationshipAction     `json:"actions"`
+	CreatedAt     string                               `json:"created_at"`
+	UpdatedAt     string                               `json:"updated_at"`
+	Version       int64                                `json:"version"`
+}
+
+type OrganizationRelationshipPage struct {
+	Items      []OrganizationRelationship `json:"items"`
+	NextCursor *string                    `json:"next_cursor"`
+}
+
+type ProposeOrganizationRelationshipRequest struct {
+	Type             OrganizationRelationshipType         `json:"type"`
+	CounterpartySlug string                               `json:"counterparty_slug"`
+	Capabilities     []OrganizationRelationshipCapability `json:"capabilities"`
+	ValidFrom        *string                              `json:"valid_from,omitempty"`
+	ValidTo          *string                              `json:"valid_to,omitempty"`
+}
+
+type AcceptOrganizationRelationshipRequest struct {
+	TermsVersion int64 `json:"terms_version"`
+}
+
+type SuspendOrganizationRelationshipRequest struct {
+	Reason string `json:"reason"`
+}
+
+type TerminateOrganizationRelationshipRequest struct {
+	Reason        string `json:"reason"`
+	OpenWorkCount int64  `json:"open_work_count"`
 }
 
 type SalesNetworkReadModel struct {

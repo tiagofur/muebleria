@@ -1,0 +1,206 @@
+// Relationships between workshops over HTTP (#453): a factory connects a store
+// when it creates it, and two existing workshops connect by proposal and
+// acceptance. People never join the other workshop's team.
+
+package pilotreadiness
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+)
+
+type relationshipDTO struct {
+	ID     string `json:"id"`
+	Type   string `json:"type"`
+	Status string `json:"status"`
+	Source struct {
+		ID string `json:"id"`
+	} `json:"source"`
+	Target struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"target"`
+	Capabilities  []string `json:"capabilities"`
+	TermsVersion  int      `json:"terms_version"`
+	Usable        bool     `json:"usable"`
+	OpenWorkCount int      `json:"open_work_count"`
+	Actions       []string `json:"actions"`
+	StatusReason  *string  `json:"status_reason"`
+	Version       int64    `json:"version"`
+}
+
+func relationshipRequest(t *testing.T, token, path string, body any, version int64, key string, want int) (relationshipDTO, *http.Response, []byte) {
+	t.Helper()
+	headers := map[string]string{"Idempotency-Key": key}
+	if version > 0 {
+		headers["If-Match"] = fmt.Sprintf(`"v%d"`, version)
+	}
+	status, raw, response := fx.doWithHeaders(t, http.MethodPost, "/api/organization-relationships"+path, token, body, headers)
+	if status != want {
+		t.Fatalf("POST %s = %d want %d: %s", path, status, want, raw)
+	}
+	var out relationshipDTO
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out, response, raw
+}
+
+func wantErrorCode(t *testing.T, raw []byte, code string) {
+	t.Helper()
+	var body struct {
+		Code string `json:"code"`
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.Code != code {
+		t.Fatalf("error = %s want %s", raw, code)
+	}
+}
+
+func listRelationships(t *testing.T, token, query string) []relationshipDTO {
+	t.Helper()
+	var page struct {
+		Items []relationshipDTO `json:"items"`
+	}
+	fx.decode(t, http.MethodGet, "/api/organization-relationships"+query, token, nil, http.StatusOK, &page)
+	return page.Items
+}
+
+func TestOrganizationRelationshipHTTPProposalLifecycle(t *testing.T) {
+	proposal := map[string]any{"type": "installation_partner", "counterparty_slug": fx.b.slug,
+		"capabilities": []string{"installation_order:execute", "installation_order:assign"}}
+
+	// The command needs a fresh confirmation of the person's identity.
+	fx.inviteAndAccept(t, fx.a.admin.token, "relationship-seller@pilot-readiness.test", "vendedor")
+	sellerToken := fx.scopedToken(t, "relationship-seller@pilot-readiness.test", fx.a.slug)
+	if status, raw := fx.do(t, http.MethodPost, "/api/organization-relationships", sellerToken, proposal); status != http.StatusForbidden {
+		t.Fatalf("a seller proposed: %d %s", status, raw)
+	}
+	fx.want(t, http.MethodGet, "/api/organization-relationships", sellerToken, nil, http.StatusForbidden)
+	fx.want(t, http.MethodGet, "/api/organization-relationships", fx.platform.token, nil, http.StatusForbidden)
+
+	fx.pilotStepUp(t, fx.a.admin, fx.mfaFor(t, fx.a.admin), "organization_admin")
+	// Another administrator of B: later tests rely on its owner not being
+	// confirmed.
+	joined := fx.inviteAndAccept(t, fx.b.admin.token, "relationship-admin@pilot-readiness.test", "admin")
+	other := pilotUser{id: joined.User.ID, email: joined.User.Email, token: fx.scopedToken(t, "relationship-admin@pilot-readiness.test", fx.b.slug)}
+	fx.pilotStepUp(t, other, fx.mfaFor(t, other), "organization_admin")
+
+	missing := map[string]any{"type": "installation_partner", "counterparty_slug": "no-existe-este-taller", "capabilities": []string{"installation_order:assign"}}
+	_, _, raw := relationshipRequest(t, fx.a.admin.token, "", missing, 0, "relationship-missing-0001", http.StatusNotFound)
+	wantErrorCode(t, raw, "NOT_FOUND")
+	foreign := map[string]any{"type": "installation_partner", "counterparty_slug": fx.b.slug, "capabilities": []string{"quote:submit"}}
+	relationshipRequest(t, fx.a.admin.token, "", foreign, 0, "relationship-foreign-0001", http.StatusBadRequest)
+
+	invited, response, _ := relationshipRequest(t, fx.a.admin.token, "", proposal, 0, "relationship-propose-0001", http.StatusCreated)
+	if invited.Status != "invited" || invited.Usable || invited.Source.ID != fx.a.id || invited.Target.ID != fx.b.id ||
+		!slices.Equal(invited.Capabilities, []string{"installation_order:assign", "installation_order:execute"}) ||
+		!slices.Equal(invited.Actions, []string{"terminate"}) || response.Header.Get("ETag") != `"v1"` {
+		t.Fatalf("invited = %+v etag=%s", invited, response.Header.Get("ETag"))
+	}
+	replayed, response, _ := relationshipRequest(t, fx.a.admin.token, "", proposal, 0, "relationship-propose-0001", http.StatusCreated)
+	if replayed.ID != invited.ID || response.Header.Get("Idempotency-Replayed") != "true" {
+		t.Fatalf("replay = %+v", replayed)
+	}
+	_, _, raw = relationshipRequest(t, fx.a.admin.token, "", proposal, 0, "relationship-propose-0002", http.StatusConflict)
+	wantErrorCode(t, raw, "RELATIONSHIP_ALREADY_EXISTS")
+
+	path := "/" + invited.ID
+	terms := map[string]any{"terms_version": invited.TermsVersion}
+	relationshipRequest(t, other.token, path+":accept", terms, 0, "relationship-accept-0001", http.StatusPreconditionRequired)
+	_, _, raw = relationshipRequest(t, fx.a.admin.token, path+":accept", terms, 1, "relationship-accept-0002", http.StatusConflict)
+	wantErrorCode(t, raw, "RELATIONSHIP_STATUS_CONFLICT")
+	active, _, _ := relationshipRequest(t, other.token, path+":accept", terms, 1, "relationship-accept-0003", http.StatusOK)
+	if active.Status != "active" || !active.Usable || active.Version != 2 {
+		t.Fatalf("active = %+v", active)
+	}
+	_, _, raw = relationshipRequest(t, other.token, path+":suspend", map[string]any{"reason": "vacaciones"}, 1, "relationship-suspend-0001", http.StatusConflict)
+	wantErrorCode(t, raw, "VERSION_CONFLICT")
+
+	// Support reads and does not commit the workshop.
+	support, sessionID := fx.startSupportSession(t, fx.b.id, "revisar un vínculo")
+	fx.want(t, http.MethodGet, "/api/organization-relationships"+path, support, nil, http.StatusOK)
+	if status, raw := fx.do(t, http.MethodPost, "/api/organization-relationships"+path+":terminate", support, map[string]any{"reason": "x", "open_work_count": 0}); status != http.StatusForbidden {
+		t.Fatalf("support terminated a relationship: %d %s", status, raw)
+	}
+	fx.endSupportSession(t, sessionID)
+
+	suspended, _, _ := relationshipRequest(t, other.token, path+":suspend", map[string]any{"reason": "vacaciones"}, 2, "relationship-suspend-0002", http.StatusOK)
+	if suspended.Usable || suspended.StatusReason == nil || *suspended.StatusReason != "vacaciones" || !slices.Contains(suspended.Actions, "reactivate") {
+		t.Fatalf("suspended = %+v", suspended)
+	}
+	relationshipRequest(t, other.token, path+":reactivate", nil, 3, "relationship-reactivate-0001", http.StatusOK)
+	_, _, raw = relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 7}, 4, "relationship-terminate-0001", http.StatusConflict)
+	wantErrorCode(t, raw, "RELATIONSHIP_OPEN_WORK")
+	terminated, _, _ := relationshipRequest(t, fx.a.admin.token, path+":terminate", map[string]any{"reason": "fin", "open_work_count": 0}, 4, "relationship-terminate-0002", http.StatusOK)
+	if terminated.Status != "terminated" || len(terminated.Actions) != 0 {
+		t.Fatalf("terminated = %+v", terminated)
+	}
+	for _, token := range []string{fx.a.admin.token, other.token} {
+		if items := listRelationships(t, token, "?status=terminated&type=installation_partner"); len(items) != 1 || items[0].ID != invited.ID {
+			t.Fatalf("history = %+v", items)
+		}
+		// The trail of each workshop answers for this relationship (#1917).
+		var trail struct {
+			Items []struct {
+				EventType string `json:"event_type"`
+				ActorName string `json:"actor_name"`
+				Sentence  string `json:"sentence"`
+			} `json:"items"`
+		}
+		body := fx.want(t, http.MethodGet, "/api/org/audit?relationshipId="+invited.ID, token, nil, http.StatusOK)
+		var generic map[string]json.RawMessage
+		if err := json.Unmarshal(body, &generic); err != nil {
+			t.Fatal(err)
+		}
+		if raw, ok := generic["events"]; ok {
+			generic["items"] = raw
+		}
+		if err := json.Unmarshal(generic["items"], &trail.Items); err != nil {
+			t.Fatalf("%v: %s", err, body)
+		}
+		if len(trail.Items) != 5 || trail.Items[0].EventType != "relationship_terminated" {
+			t.Fatalf("trail = %s", body)
+		}
+		if token == other.token && (trail.Items[0].ActorName != "Una persona de otro taller" || strings.Contains(string(body), fx.a.admin.email)) {
+			t.Fatalf("the trail names a person of the other workshop: %s", body)
+		}
+	}
+	for _, query := range []string{"?status=nope", "?type=nope", "?limit=0", "?cursor=nope"} {
+		fx.want(t, http.MethodGet, "/api/organization-relationships"+query, fx.a.admin.token, nil, http.StatusBadRequest)
+	}
+	fx.want(t, http.MethodGet, "/api/organization-relationships/nope", fx.a.admin.token, nil, http.StatusNotFound)
+}
+
+func TestOrganizationRelationshipHTTPProvisionedStoreIsConnected(t *testing.T) {
+	var created struct {
+		Organization struct {
+			ID   string `json:"id"`
+			Slug string `json:"slug"`
+		} `json:"organization"`
+	}
+	fx.decode(t, http.MethodPost, "/api/organizations", fx.a.admin.token, map[string]any{
+		"name": "Tienda Vinculada", "slug": "tienda-vinculada", "type": "store", "license_plan": "none",
+	}, http.StatusCreated, &created)
+
+	matching := func(items []relationshipDTO) []relationshipDTO {
+		return slices.DeleteFunc(items, func(item relationshipDTO) bool { return item.Target.ID != created.Organization.ID })
+	}
+	items := matching(listRelationships(t, fx.a.admin.token, "?type=sales_channel"))
+	if len(items) != 1 || items[0].Status != "active" || !items[0].Usable || items[0].Source.ID != fx.a.id ||
+		!slices.Contains(items[0].Capabilities, "manufacturing_order:create") {
+		t.Fatalf("the factory sees %+v", items)
+	}
+	storeToken := fx.scopedToken(t, fx.a.admin.email, created.Organization.Slug)
+	if seen := listRelationships(t, storeToken, ""); len(seen) != 1 || seen[0].ID != items[0].ID {
+		t.Fatalf("the store sees %+v", seen)
+	}
+	// Another factory does not learn that the store exists.
+	if others := matching(listRelationships(t, fx.b.admin.token, "")); len(others) != 0 {
+		t.Fatalf("a stranger sees %+v", others)
+	}
+	fx.want(t, http.MethodGet, "/api/organization-relationships/"+items[0].ID, fx.b.admin.token, nil, http.StatusNotFound)
+}
