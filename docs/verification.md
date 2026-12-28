@@ -461,7 +461,7 @@ si la rama `main` exige esos controles en su configuración, y hoy no exige ning
 | Control | Qué bloquea | Qué sólo informa |
 |---------|-------------|------------------|
 | `govulncheck` | Una falla conocida en código que el servidor llega a ejecutar, incluida la versión de Go | Las de módulos que no se ejecutan |
-| Librerías web (`scripts/web_bundle_vulnerabilities.py`, OSV) | Una falla alta o crítica, ya corregida en otra versión, en lo que llega al navegador | Las menores y las que no tienen corrección |
+| Librerías web (`scripts/web_bundle_vulnerabilities.py`, OSV) | Una falla alta o crítica, ya corregida en otra versión, en lo que llega al navegador. Una versión maliciosa, siempre | Las menores y las que no tienen corrección |
 | CodeQL (Go, TypeScript, Ruby y los workflows) | En un PR, un hallazgo nuevo alto o crítico (control «Code scanning results») | El resto, en la pestaña Security |
 | Imagen de producción (`scripts/scan-image.sh`) | Un paquete instalado que Alpine ya corrigió | Lo que todavía no tiene corrección. La lista de contenidos (SBOM) queda como artefacto |
 | Secretos | GitGuardian revisa cada PR | — |

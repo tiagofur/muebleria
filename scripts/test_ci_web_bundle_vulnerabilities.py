@@ -32,6 +32,9 @@ class WebBundleVulnerabilitiesTest(unittest.TestCase):
         found = vulnerable(report, {("fflate", "0.6.10"), ("three", "1.0.0"), ("jszip", "3.0.0")})
         self.assertEqual([(blocks, score) for blocks, score, _ in found],
                          [(True, 7.5), (True, 7.0), (False, 9.1), (False, 5.3)])
+        hijacked = entry("jszip", "3.0.0", "3.1", fix=None)
+        hijacked["groups"][0]["ids"] = ["MAL-2026-1"]
+        self.assertTrue(vulnerable({"results": [{"packages": [hijacked]}]}, {("jszip", "3.0.0")})[0][0])
         self.assertEqual(vulnerable({"results": None}, {("fflate", "0.6.10")}), [])
 
 

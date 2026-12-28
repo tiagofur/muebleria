@@ -42,7 +42,8 @@ def vulnerable(report: dict, packages: set[tuple[str, str]]) -> list[tuple[bool,
     """(blocks, score, text) of every advisory about the packages.
 
     One without a score counts as high. One without a fix only informs: it would
-    stop every change while nobody can act on it."""
+    stop every change while nobody can act on it. Malware (MAL-) always blocks:
+    its advisory names the poisoned versions, and the way out is another one."""
     found = []
     for result in report.get("results") or []:
         for entry in result["packages"]:
@@ -53,7 +54,8 @@ def vulnerable(report: dict, packages: set[tuple[str, str]]) -> list[tuple[bool,
             for group in entry["groups"]:
                 score = float(group.get("max_severity") or BLOCKING)
                 fixable = not fixed.isdisjoint(group["ids"])
-                found.append((fixable and score >= BLOCKING, score,
+                malware = any(advisory.startswith("MAL-") for advisory in group["ids"])
+                found.append((malware or (fixable and score >= BLOCKING), score,
                               f'{package["name"]} {package["version"]}: {", ".join(group["ids"])} ({score})'
                               + ("" if fixable else ", no fix published")))
     return sorted(set(found), reverse=True)
