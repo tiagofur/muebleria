@@ -88,4 +88,20 @@ class TextureCacheTest < Minitest::Test
 
     assert_equal target, @cache.resolve_texture(target)
   end
+
+  def test_failed_texture_is_not_requested_again_for_every_board
+    attempts = 0
+    now = 0.0
+    @cache.define_singleton_method(:download_texture) { |_url, _path| (attempts += 1) && nil }
+    @cache.define_singleton_method(:monotonic_now) { now }
+
+    5.times { assert_nil @cache.resolve_texture('/api/media/missing.jpg') }
+    assert_equal 1, attempts
+    @cache.resolve_texture('/api/media/other.jpg')
+    assert_equal 2, attempts
+
+    now = Granete::SketchUpExtension::Assets::TextureCache::RETRY_AFTER_SECONDS + 1
+    @cache.resolve_texture('/api/media/missing.jpg')
+    assert_equal 3, attempts
+  end
 end

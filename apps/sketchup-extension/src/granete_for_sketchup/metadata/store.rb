@@ -60,7 +60,9 @@ module Granete
           raw = target.get_attribute(DICTIONARY, ATTRIBUTE_KEY)
           return nil if raw.nil?
 
-          validate(JSON.parse(raw))
+          # Just parsed, so already JSON-safe: selecting or scanning a model
+          # reads every furniture, and a second round trip here adds up.
+          validate_normalized(JSON.parse(raw))
         rescue JSON::ParserError => e
           raise InvalidMetadataError, "Stored metadata is not valid JSON: #{e.message}"
         end
@@ -68,14 +70,17 @@ module Granete
         private
 
         def validate(payload)
-          normalized = JSON.parse(JSON.generate(payload))
+          validate_normalized(JSON.parse(JSON.generate(payload)))
+        rescue JSON::GeneratorError, TypeError => e
+          raise InvalidMetadataError, "Metadata is not JSON-safe: #{e.message}"
+        end
+
+        def validate_normalized(normalized)
           validate_envelope(normalized)
           validate_identity(normalized['identity']) if normalized.key?('identity')
           validate_intent(normalized['intent']) if normalized.key?('intent')
           validate_provenance(normalized['provenance']) if normalized.key?('provenance')
           normalized
-        rescue JSON::GeneratorError, TypeError => e
-          raise InvalidMetadataError, "Metadata is not JSON-safe: #{e.message}"
         end
 
         def validate_envelope(normalized)

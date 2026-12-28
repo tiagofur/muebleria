@@ -381,6 +381,29 @@ class FurnitureBuilderTest < Minitest::Test
     FileUtils.rm_f(fake_texture_file)
   end
 
+  def test_boards_sharing_a_material_load_its_texture_once
+    Dir.mktmpdir do |dir|
+      oak = File.join(dir, 'oak.jpg')
+      pine = File.join(dir, 'pine.jpg')
+      [oak, pine].each { |path| File.write(path, 'fake-image-data') }
+      applier = Granete::SketchUpExtension::Model::MaterialApplier
+      paint = lambda do |path, tile|
+        board = Struct.new(:material).new
+        applier.apply(@model, board, 'Roble', '#c08040', texture_path: path, tile_width_mm: tile, tile_length_mm: 1200)
+        board.material
+      end
+
+      materials = Array.new(3) { paint.call(oak, 600) }
+      assert_equal 1, materials.uniq.length
+      assert_equal 1, materials.first.texture_loads
+      assert_equal oak, materials.first.texture.filename
+
+      # A changed photo or tile size does repaint.
+      assert_equal pine, paint.call(pine, 600).texture.filename
+      assert_in_delta 800 / 25.4, paint.call(pine, 800).texture.size[0], 0.001
+    end
+  end
+
   # --- #558 relationship persistence tri-state --------------------------------
   #
   # nil preserves the stored relationship state verbatim (caller supplied no
@@ -694,6 +717,27 @@ class FurnitureBuilderTest < Minitest::Test
       ring.size == 4 && ring.all? { |p| (p[2] - 668.0).abs < 0.01 }
     end
     assert seam_free, 'no debe existir cara interna en el plano de la banda (costura)'
+  end
+
+  # #1729: under the italian gola the upper front of a two-drawer cabinet
+  # loses its top edge (top strip) and its bottom edge (between strip).
+  def test_build_local_box_bevels_both_edges_of_the_upper_front
+    definition = @model.definitions.add('test-double-bevel')
+    top = { 'startMm' => [0.0, 0.0, 311.0], 'sizeMm' => [597.0, 13.0, 13.0], 'angleDeg' => 45.0, 'edge' => 'top_front' }
+    bottom = top.merge('startMm' => [0.0, 0.0, 0.0], 'edge' => 'bottom_front')
+    build = lambda do |bevels|
+      Granete::SketchUpExtension::Model::LocalGeometry.build_local_box(
+        definition, 597, 18, 324, bevels: bevels, basis: IDENTITY_BASIS
+      )
+    end
+
+    build.call([top, bottom])
+
+    assert_equal 8, definition.entities.faces.size, 'one prism: 2 six-point sections + 6 sides'
+    section = definition.entities.faces.find { |f| f.points.size == 6 }
+    points = section.points.map { |p| [(p.y / MM).round(3), (p.z / MM).round(3)] }
+    assert_equal [[0.0, 13.0], [0.0, 311.0], [13.0, 0.0], [13.0, 324.0], [18.0, 0.0], [18.0, 324.0]], points.sort
+    assert_raises(ArgumentError) { build.call([top, top]) }
   end
 
   def test_build_local_box_bevel_follows_mirrored_basis

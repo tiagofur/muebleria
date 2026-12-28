@@ -18,6 +18,9 @@ module Granete
       # Certificate verification stays ON; redirects are not followed.
       class HttpAdapter < Adapter
         DEFAULT_TIMEOUT_SECONDS = 15
+        # Idle time an open connection is reused for. Well below the server's
+        # own idle limit; past it Net::HTTP reconnects before sending.
+        KEEP_ALIVE_SECONDS = 10
 
         attr_reader :base_url
 
@@ -49,7 +52,7 @@ module Granete
           raise NotConfiguredError, 'Transport is not configured' unless configured?
 
           uri = build_uri(payload.fetch('path'))
-          http = build_http(uri)
+          http = session_for(uri)
           request = build_request(uri, payload, authorization_header)
 
           response = perform(http, request)
@@ -61,6 +64,7 @@ module Granete
         rescue NotConfiguredError
           raise
         rescue StandardError => e
+          close_session
           @logger&.error('transport_request_failed', error: e)
           raise RequestError, "No se pudo conectar con el servidor de Granete: #{e.message}"
         end
@@ -74,7 +78,7 @@ module Granete
           raise NotConfiguredError, 'Transport is not configured' unless configured?
 
           uri = build_uri(payload.fetch('path'))
-          http = build_http(uri)
+          http = session_for(uri)
           request = build_request(uri, payload, authorization_header)
 
           response = perform(http, request)
@@ -82,6 +86,7 @@ module Granete
         rescue NotConfiguredError
           raise
         rescue StandardError => e
+          close_session
           @logger&.error('transport_request_raw_failed', error: e)
           raise RequestError, "No se pudo conectar con el servidor de Granete: #{e.message}"
         end
@@ -132,6 +137,8 @@ module Granete
         rescue StandardError => e
           @logger&.error('transport_upload_failed', error: e)
           raise RequestError, "No se pudo subir el archivo a Granete: #{e.message}"
+        ensure
+          http.finish if http&.started?
         end
 
         LOCAL_HOSTS = %w[localhost 127.0.0.1 ::1].freeze
@@ -170,6 +177,27 @@ module Granete
           URI.parse("#{@base_url}#{joined}")
         end
 
+        # One connection serves the requests of a gesture (catalog, resolve,
+        # register): a new one costs a TLS handshake each time.
+        def session_for(uri)
+          key = [uri.scheme, uri.host, uri.port]
+          return @session if @session && @session_key == key
+
+          close_session
+          @session_key = key
+          @session = build_http(uri)
+          @session.keep_alive_timeout = KEEP_ALIVE_SECONDS
+          @session
+        end
+
+        def close_session
+          session = @session
+          @session = @session_key = nil
+          session.finish if session&.started?
+        rescue IOError
+          nil
+        end
+
         def build_http(uri)
           http = Net::HTTP.new(uri.host, uri.port)
           http.use_ssl = uri.is_a?(URI::HTTPS)
@@ -206,6 +234,7 @@ module Granete
         end
 
         def perform(http, request)
+          http.start unless http.started?
           http.request(request)
         end
 

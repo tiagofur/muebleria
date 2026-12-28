@@ -536,6 +536,20 @@ class AuthoringResolveContractTest < Minitest::Test
     assert_contract_error(body)
   end
 
+  # A furniture made of loose board parts has no library component behind each
+  # board, so the server omits the reference.
+  def test_snapshot_component_without_catalog_reference_is_accepted
+    body = deep_copy(scenario('02-move-shelf')['response'])
+    body['normalizedSnapshot']['components'].each { |component| component.delete('catalogComponentId') }
+    assert_equal 'accepted', parse_response(body).status
+  end
+
+  def test_snapshot_component_with_blank_catalog_reference_fails_closed
+    body = deep_copy(scenario('02-move-shelf')['response'])
+    body['normalizedSnapshot']['components'][0]['catalogComponentId'] = ''
+    assert_contract_error(body)
+  end
+
   def test_layout_component_ids_must_match_normalized_snapshot
     body = deep_copy(scenario('02-move-shelf')['response'])
     body['normalizedSnapshot']['components'][0]['componentInstanceId'] = 'other-side'

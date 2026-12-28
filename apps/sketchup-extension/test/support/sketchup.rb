@@ -483,7 +483,13 @@ module SketchupStub
     end
 
     def texture=(path)
+      @texture_loads = texture_loads + 1
       @texture = path ? TextureStub.new(path) : nil
+    end
+
+    # How many times the host read an image for this material.
+    def texture_loads
+      @texture_loads || 0
     end
 
     def name
@@ -537,6 +543,11 @@ module SketchupStub
       previous = attributes.delete(attribute_key)
       SketchupStub.record_undo { attributes[attribute_key] = previous }
     end
+  end
+
+  # Sketchup::Material is an Entity: it carries attributes like the rest.
+  class MaterialStub
+    include AttributeContainer
   end
 
   # Host-faithful: every Sketchup Entity (faces included) carries

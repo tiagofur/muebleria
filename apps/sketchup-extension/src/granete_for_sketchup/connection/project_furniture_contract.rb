@@ -822,7 +822,7 @@ module Granete
           end
 
           # furniture_instance_id: an existing unit resolves with its OWN grip
-          # (#1532); without it the server uses the design's first furniture.
+          # (#1532); without it the server uses the project's grip.
           def resolve_layout(catalog_provider, definition, parameters, material_choices = {}, design_id = nil,
                              furniture_instance_id = nil)
             return nil unless catalog_provider.respond_to?(:resolved_native_layout)
