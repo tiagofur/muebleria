@@ -446,8 +446,12 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 - `internal/storage/email_outbox_test.go` (PostgreSQL): el log de envío lleva el
   `request_id` que pidió el correo. Si el servidor acepta un correo y no se pudo
   anotar, el reintento lleva el mismo `Message-ID`; después no se repite.
-- **Pendiente de #461:** alertas de soporte y de respaldo, y métricas de producto
-  (invitaciones, relaciones, pasos de alta).
+- `internal/alerts/backup_test.go`: avisa cuando el respaldo deja de llegar, y no en
+  un servidor recién instalado.
+- `internal/storage/runtime_health_test.go` (PostgreSQL, rol real): los totales de
+  talleres, membresías e invitaciones coinciden con los de toda la base.
+- No hay métricas de relaciones comerciales ni de pedidos entre talleres: todavía no
+  tienen tablas. Una tienda conectada a su fábrica cuenta como un taller más.
 
 ### Controles de seguridad en CI (#461)
 

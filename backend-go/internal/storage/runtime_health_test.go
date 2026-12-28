@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -87,4 +88,38 @@ func TestReadinessDetectsEachFailure(t *testing.T) {
 	}
 	fx.store.Pool.Close()
 	expect("database down", 503, "unavailable", "database", "unavailable")
+}
+
+// The totals cross the workshops that RLS keeps apart, and nothing else does.
+func TestFoundationCountsAreTotalsOfEveryWorkshop(t *testing.T) {
+	fx := newRLSFixture(t)
+	ctx := context.Background()
+	for _, subject := range []string{"organizations", "memberships", "invitations"} {
+		want := map[string]float64{}
+		rows, err := fx.admin.Query(ctx, `SELECT status, count(*) FROM `+subject+` GROUP BY status`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var status string
+			var total int64
+			if err := rows.Scan(&status, &total); err != nil {
+				t.Fatal(err)
+			}
+			want[status] = float64(total)
+		}
+		if rows.Err() != nil {
+			t.Fatal(rows.Err())
+		}
+		got, err := fx.store.FoundationCounts(ctx, subject)
+		if err != nil || !maps.Equal(got, want) {
+			t.Errorf("%s = %v, %v; want %v", subject, got, err, want)
+		}
+		if subject != "invitations" && len(want) == 0 {
+			t.Errorf("the fixture has no %s: nothing was proven", subject)
+		}
+	}
+	if got, err := fx.store.FoundationCounts(ctx, "users"); err != nil || len(got) != 0 {
+		t.Errorf("unknown subject = %v, %v", got, err)
+	}
 }

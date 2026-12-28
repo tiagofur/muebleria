@@ -92,6 +92,11 @@ func DefaultRules() []Rule {
 			},
 		},
 		{
+			Name: "soporte-repetido", Title: "Se abrieron varias sesiones de soporte seguidas", Threshold: 3,
+			Action: "Revisá en el historial de seguridad quién entró, a qué taller y con qué motivo. Si no lo reconocés, cerrá las sesiones de esa cuenta.",
+			Count:  auditEvents("support_session_started"),
+		},
+		{
 			// 5xx only: a repeated name or a missing field is answered on
 			// the screen of whoever is creating it.
 			Name: "taller-sin-crear", Title: "Falló crear, activar o cerrar un taller", Threshold: 1,
@@ -111,6 +116,7 @@ var componentTitles = map[string]string{
 	"access":     "La base tiene permisos incorrectos",
 	"media":      "No se pueden guardar fotos ni archivos",
 	"email":      "Los correos están atrasados",
+	"backup":     "No hay un respaldo reciente",
 }
 
 type sample struct {
@@ -252,7 +258,11 @@ func (w *Watcher) checkComponent(component health.Component, now time.Time) {
 	}
 	state.sentAt = now
 	slog.Error("alert", "alert", name, "status", string(component.Status))
-	w.queue(now, name, title, "Sigue así después de varias comprobaciones. La causa está en el log, en «health component failed».")
+	body := "Sigue así después de varias comprobaciones. La causa está en el log, en «health component failed»."
+	if component.Name == "backup" {
+		body = "Corré scripts/backup.sh en el servidor y mirá por qué no terminó: /var/log/granete-backup.log."
+	}
+	w.queue(now, name, title, body)
 }
 
 func (w *Watcher) clock(at time.Time) string {

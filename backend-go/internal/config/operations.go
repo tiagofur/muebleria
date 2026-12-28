@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"strings"
+	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/mail"
 )
@@ -45,4 +46,19 @@ func parseMetricsAddr(raw, apiPort string) (string, error) {
 		return "", errors.New("METRICS_ADDR must not use the API port: /metrics has no authentication")
 	}
 	return raw, nil
+}
+
+// parseBackupAlertAfter reads how old the last backup may be before alerting.
+// The default leaves room for a nightly backup that starts late; 0 is for who
+// backs up with something else.
+func parseBackupAlertAfter(raw string) (time.Duration, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 36 * time.Hour, nil
+	}
+	after, err := time.ParseDuration(raw)
+	if err != nil || after < 0 || after > 0 && after < time.Hour {
+		return 0, fmt.Errorf("BACKUP_ALERT_AFTER must be 0 or a duration of 1h or more, got %q", raw)
+	}
+	return after, nil
 }

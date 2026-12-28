@@ -94,6 +94,9 @@ type Config struct {
 	// MetricsAddr serves /metrics without authentication on its own listener
 	// (METRICS_ADDR, host:port, #461). Empty disables it.
 	MetricsAddr string
+	// BackupAlertAfter is how old the last backup may be before an alert
+	// (BACKUP_ALERT_AFTER, default 36h, #461). 0: not watched.
+	BackupAlertAfter time.Duration
 	// MigrationTimeout bounds the whole startup migration run, including the
 	// wait for another instance's advisory lock (#1835).
 	MigrationTimeout time.Duration
@@ -243,6 +246,10 @@ func LoadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	backupAlertAfter, err := parseBackupAlertAfter(os.Getenv("BACKUP_ALERT_AFTER"))
+	if err != nil {
+		return Config{}, err
+	}
 	migrationTimeout := 5 * time.Minute
 	if raw := strings.TrimSpace(os.Getenv("GRANETE_MIGRATION_TIMEOUT")); raw != "" {
 		parsed, parseErr := time.ParseDuration(raw)
@@ -278,6 +285,7 @@ func LoadConfig() (Config, error) {
 		EmailOutboxPollInterval:          outboxPoll,
 		AlertEmails:                      alertEmails,
 		MetricsAddr:                      metricsAddr,
+		BackupAlertAfter:                 backupAlertAfter,
 		MigrationTimeout:                 migrationTimeout,
 		Production:                       graneteEnv == "production",
 	}, nil

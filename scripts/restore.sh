@@ -278,7 +278,7 @@ if docker volume inspect "$MEDIA_VOLUME" &>/dev/null; then
   echo -n "  Counting media files on disk..."
   MEDIA_COUNT=$(docker run --rm \
     -v "$MEDIA_VOLUME":/data:ro \
-    alpine sh -c 'find /data -type f | wc -l' 2>/dev/null)
+    alpine sh -c "find /data -type f ! -name '.*' | wc -l" 2>/dev/null)
   echo " $MEDIA_COUNT files"
 
   echo -n "  Counting media URLs in database..."

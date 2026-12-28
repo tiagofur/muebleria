@@ -66,6 +66,7 @@ services:
       GRANETE_EMAIL_TIMEZONE: ${GRANETE_EMAIL_TIMEZONE:-}
       # #461 server alerts by email. Empty = only in the log.
       ALERT_EMAILS: ${ALERT_EMAILS:-}
+      BACKUP_ALERT_AFTER: ${BACKUP_ALERT_AFTER:-}
       # #461 /metrics has no authentication: this port stays inside the
       # compose network. Never publish it nor proxy it from Caddy.
       METRICS_ADDR: ":9091"

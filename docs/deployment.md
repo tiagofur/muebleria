@@ -469,6 +469,7 @@ umount /mnt/usb
 | `APP_PUBLIC_URL` | Con `SMTP_HOST` | — | Origen https de la web usado en los enlaces de los emails; nunca se deriva del Host de la request |
 | `GRANETE_EMAIL_TIMEZONE` | No | `UTC` | Zona IANA para las fechas de vencimiento impresas en los emails |
 | `ALERT_EMAILS` | Recomendada | — | Quién recibe las alertas del servidor (#461), separados por coma. Necesita `SMTP_HOST`; una dirección inválida impide el arranque |
+| `BACKUP_ALERT_AFTER` | No | `36h` | Antigüedad del último respaldo a partir de la cual avisa (#461), desde `1h`. `0` si no usás `scripts/backup.sh` |
 | `METRICS_ADDR` | Fijado | `:9091` (compose) | Dirección de `/metrics`, sin autenticación y sólo dentro de la red de compose. Vacío lo apaga. No puede ser el puerto de la API |
 | `GRANETE_MIGRATION_TIMEOUT` | No | `5m` | Tiempo total del arranque para esperar el lock de migraciones y aplicar las pendientes, duración Go entre `10s` y `1h`; fuera de rango el backend no arranca |
 | `GRANETE_EMAIL_OUTBOX_POLL_INTERVAL` | No | `10s` | Intervalo de sondeo del outbox de email, duración Go entre `1s` y `5m`; fuera de rango el backend no arranca |
@@ -563,12 +564,14 @@ Cada aviso trae uno de estos nombres:
 | Nombre | Cuándo avisa | Qué hacer |
 | --- | --- | --- |
 | `salud-database`, `salud-migrations`, `salud-access`, `salud-media`, `salud-email` | El componente falla dos veces seguidas. Avisa otra vez cada 24 horas y cuando se resuelve | Ver «Salud del servidor». La causa está en el log, en `health component failed`. Para `salud-access`, ver también «Permisos de la base» |
+| `salud-backup` | `scripts/backup.sh` no terminó un respaldo de la base en 36 horas (`BACKUP_ALERT_AFTER`). En un servidor sin respaldos, se cuenta desde el último arranque del backend | Corré `scripts/backup.sh` y mirá `/var/log/granete-backup.log` |
 | `correo-perdido` | Un correo agotó sus intentos o fue rechazado | Buscá `email delivery failed permanently` en el log. Volvé a enviar la invitación, la cotización o el enlace |
 | `auditoria-fallida` | No se pudo escribir un evento de auditoría | Los cambios que exigen auditoría no se hacen; un ingreso puede quedar sin registro. Revisá el espacio en disco y el log de `postgres` |
 | `accesos-denegados` | La base rechazó 5 o más accesos en 10 minutos. Cuenta también a un administrador que insiste en restablecer la contraseña o el dispositivo de alguien fuera de su alcance | Buscá `postgres authorization denied`. Su `request_id` lleva a la petición y a la persona. Si empezó con una versión nueva, volvé a la anterior (§5.4) |
 | `errores-del-servidor` | 10 o más respuestas 5xx en 10 minutos | Buscá `internal server error` en el log |
 | `sesion-reutilizada` | Una credencial de sesión ya usada se presentó otra vez | Granete ya cerró esa sesión. Una vez suelta puede ser una página recargada en mal momento. Si se repite, confirmá con la persona; si no fue ella, cambiá su contraseña |
 | `ingresos-rechazados` | 30 o más ingresos rechazados o frenados en 10 minutos | Revisá el Historial de seguridad. Si viene de una sola dirección, bloqueala en el firewall |
+| `soporte-repetido` | 3 o más sesiones de soporte abiertas en 10 minutos | Revisá en el Historial de seguridad quién entró, a qué taller y con qué motivo. Si no lo reconocés, cerrá las sesiones de esa cuenta y cambiá su contraseña |
 | `taller-sin-crear` | Un error del servidor (5xx) al crear, activar o cerrar un taller desde Plataforma. Un dato inválido o un nombre repetido no avisa: se ve en la pantalla | Abrí Plataforma, revisá en qué estado quedó y reintentá |
 
 El mismo aviso no se repite antes de una hora. Al cumplirse, se cuenta todo lo que
@@ -577,14 +580,15 @@ no se puede enviar el correo, espera y vuelve a intentar; el aviso queda siempre
 en el log, en `"msg":"alert"`.
 
 **Lo que no puede avisar:** que el servidor entero esté apagado o sin internet.
-Para eso, configurá un monitor externo sobre `/api/health/ready`. Tampoco avisa
-si falla el respaldo: revisá `/var/log/granete-backup.log`.
+Para eso, configurá un monitor externo sobre `/api/health/ready`. Tampoco sabe
+si el respaldo llegó a otro lugar ni si se puede restaurar: probalo.
 
 ### Métricas (#461)
 
 `/metrics` publica, en el formato de Prometheus, peticiones y tiempos por ruta,
 accesos rechazados por la base, consultas lentas, eventos de auditoría, correos,
-conexiones y componentes. No nombra a ningún taller ni persona, y sólo se ve desde
+conexiones, componentes, y cuántos talleres, membresías e invitaciones hay en cada
+estado. No nombra a ningún taller ni persona, y sólo se ve desde
 el servidor:
 
 ```bash

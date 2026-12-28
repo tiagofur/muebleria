@@ -3,6 +3,7 @@ package config
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestParseAlertEmails(t *testing.T) {
@@ -28,6 +29,19 @@ func TestParseMetricsAddr(t *testing.T) {
 	}
 	for _, raw := range []string{"9091", ":8080", "0.0.0.0:8080", "host:"} {
 		if _, err := parseMetricsAddr(raw, "8080"); err == nil {
+			t.Errorf("%q was accepted", raw)
+		}
+	}
+}
+
+func TestParseBackupAlertAfter(t *testing.T) {
+	for raw, want := range map[string]time.Duration{"": 36 * time.Hour, "0": 0, "26h": 26 * time.Hour} {
+		if got, err := parseBackupAlertAfter(raw); err != nil || got != want {
+			t.Errorf("%q = %v, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"36", "-1h", "5m", "daily"} {
+		if _, err := parseBackupAlertAfter(raw); err == nil {
 			t.Errorf("%q was accepted", raw)
 		}
 	}
