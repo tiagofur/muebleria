@@ -1533,6 +1533,155 @@
         }
       }
     },
+    "/organization-relationships/{relationshipId}:update-terms": {
+      "post": {
+        "operationId": "updateOrganizationRelationshipTerms",
+        "description": "Replaces the terms of an active relationship (#453). Terms that only give something up rule at once; wider ones stay in pending_terms until the other organization accepts. Existing projects do not change.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOrganizationRelationshipTermsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:accept-terms": {
+      "post": {
+        "operationId": "acceptOrganizationRelationshipTerms",
+        "description": "Accepts the pending terms that the other organization proposed. terms_version is the one of pending_terms.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptOrganizationRelationshipRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/organization-relationships/{relationshipId}:decline-terms": {
+      "post": {
+        "operationId": "declineOrganizationRelationshipTerms",
+        "description": "Drops the pending terms: the other organization declines them or their author withdraws them.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Updated relationship",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationRelationship"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/organization-relationships/{relationshipId}:terminate": {
       "post": {
         "operationId": "terminateOrganizationRelationship",
@@ -14277,7 +14426,10 @@
           "accept",
           "suspend",
           "reactivate",
-          "terminate"
+          "terminate",
+          "update_terms",
+          "accept_terms",
+          "decline_terms"
         ]
       },
       "Manufacturer": {
@@ -14322,6 +14474,69 @@
           }
         }
       },
+      "OrganizationRelationshipPendingTerms": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "terms_version",
+          "capabilities",
+          "valid_to",
+          "proposed_by_organization_id",
+          "proposed_at"
+        ],
+        "properties": {
+          "terms_version": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "The version these terms will have once accepted."
+          },
+          "proposed_by_organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "proposed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRelationshipCapability"
+            }
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "UpdateOrganizationRelationshipTermsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "capabilities",
+          "valid_to"
+        ],
+        "properties": {
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OrganizationRelationshipCapability"
+            }
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null when the relationship has no end."
+          }
+        }
+      },
       "OrganizationRelationship": {
         "type": "object",
         "additionalProperties": false,
@@ -14334,6 +14549,7 @@
           "target",
           "capabilities",
           "terms_version",
+          "pending_terms",
           "valid_from",
           "valid_to",
           "status_reason",
@@ -14370,6 +14586,17 @@
           "terms_version": {
             "type": "integer",
             "minimum": 1
+          },
+          "pending_terms": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OrganizationRelationshipPendingTerms"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Terms that wait for an answer. They rule nothing yet."
           },
           "valid_from": {
             "type": "string",

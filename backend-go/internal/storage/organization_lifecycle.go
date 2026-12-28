@@ -80,6 +80,7 @@ func (p OrganizationOffboardingPreview) BlockingCount() int {
 }
 
 func (s *PostgresStore) GetOrganizationOffboardingPreview(ctx context.Context, organizationID string) (*OrganizationOffboardingPreview, error) {
+	children := 0
 	for _, lock := range []struct {
 		name  string
 		query string
@@ -101,6 +102,9 @@ func (s *PostgresStore) GetOrganizationOffboardingPreview(ctx context.Context, o
 				rows.Close()
 				return nil, err
 			}
+			if lock.name == "child organizations" {
+				children++
+			}
 		}
 		err = rows.Err()
 		rows.Close()
@@ -108,7 +112,7 @@ func (s *PostgresStore) GetOrganizationOffboardingPreview(ctx context.Context, o
 			return nil, err
 		}
 	}
-	out := &OrganizationOffboardingPreview{}
+	out := &OrganizationOffboardingPreview{ActiveChildOrganizationCount: children}
 	err := s.db(ctx).QueryRow(ctx, `
 		SELECT
 			(SELECT count(*) FROM projects
@@ -142,13 +146,11 @@ func (s *PostgresStore) GetOrganizationOffboardingPreview(ctx context.Context, o
 			  WHERE project.manufacturing_organization_id=$1
 			    AND punch->>'status' = 'open'),
 			(SELECT count(*) FROM purchase_orders WHERE organization_id=$1 AND status IN ('borrador','emitida')),
-			(SELECT count(*) FROM warranty_tickets WHERE organization_id=$1 AND status NOT IN ('resolved','closed','cancelled')),
-			(SELECT count(*) FROM organizations WHERE parent_organization_id=$1 AND status <> 'terminated')`, organizationID).
+			(SELECT count(*) FROM warranty_tickets WHERE organization_id=$1 AND status NOT IN ('resolved','closed','cancelled'))`, organizationID).
 		Scan(&out.OpenProjectCount, &out.ActiveProductionClaimCount,
 			&out.ActivePartOperationCount, &out.ActiveModuleUnitCount,
 			&out.ActiveInstallationVisitCount, &out.OpenInstallationFieldIssueCount,
 			&out.OpenInstallationPunchItemCount,
-			&out.OpenPurchaseOrderCount, &out.OpenWarrantyTicketCount,
-			&out.ActiveChildOrganizationCount)
+			&out.OpenPurchaseOrderCount, &out.OpenWarrantyTicketCount)
 	return out, err
 }

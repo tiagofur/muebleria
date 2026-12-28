@@ -73,6 +73,8 @@ type RelationshipCommand struct {
 	Reason          string
 	// TermsVersion is what the accepting organization read.
 	TermsVersion int
+	// Terms replace the ones in force.
+	Terms domain.RelationshipTerms
 	// OpenWorkCount is the open work the person saw before terminating.
 	OpenWorkCount int64
 }
@@ -87,6 +89,8 @@ type RelationshipStore interface {
 	ListOrganizationRelationships(context.Context, storage.RelationshipQuery) (*storage.RelationshipPage, error)
 	CreateOrganizationRelationship(context.Context, domain.OrganizationRelationship) (*domain.OrganizationRelationship, error)
 	TransitionOrganizationRelationship(context.Context, string, domain.RelationshipStatus, string, int64) (*domain.OrganizationRelationship, error)
+	ApplyRelationshipTerms(context.Context, string, domain.RelationshipTerms, int64) (*domain.OrganizationRelationship, error)
+	SetRelationshipTermsProposal(context.Context, string, *domain.RelationshipTerms, int64) (*domain.OrganizationRelationship, error)
 	LockSalesPartnerCount(context.Context) (int64, error)
 	InsertRelationshipAuditEvent(context.Context, string, storage.SecurityAuditEvent) error
 }
@@ -198,6 +202,127 @@ func (s *RelationshipService) TerminateRelationship(ctx context.Context, cmd Rel
 		})
 }
 
+// UpdateRelationshipTerms applies at once terms that only give something up.
+// Anything wider waits for the other organization, and until then the terms in
+// force do not move. What was already created under the earlier ones stays.
+func (s *RelationshipService) UpdateRelationshipTerms(ctx context.Context, cmd RelationshipCommand) (*domain.OrganizationRelationship, error) {
+	return s.changeTerms(ctx, cmd, domain.RelationshipActionUpdateTerms, func(ctx context.Context, before domain.OrganizationRelationship) (*domain.OrganizationRelationship, string, error) {
+		capabilities, valid := domain.NormalizeRelationshipCapabilities(before.Type, cmd.Terms.Capabilities)
+		next := domain.RelationshipTerms{Capabilities: capabilities, ValidTo: cmd.Terms.ValidTo}
+		if !valid || next.Equal(before.Terms()) ||
+			(next.ValidTo != nil && (!next.ValidTo.After(s.now()) || !next.ValidTo.After(before.ValidFrom))) {
+			return nil, "", ErrInvalidRelationshipCommand
+		}
+		if next.Within(before.Terms()) {
+			result, err := s.store.ApplyRelationshipTerms(ctx, before.ID, next, cmd.ExpectedVersion)
+			return result, "relationship_policy_updated", err
+		}
+		if before.PendingTerms != nil && next.Equal(before.PendingTerms.RelationshipTerms) {
+			return nil, "", ErrInvalidRelationshipCommand
+		}
+		result, err := s.store.SetRelationshipTermsProposal(ctx, before.ID, &next, cmd.ExpectedVersion)
+		return result, "relationship_terms_proposed", err
+	})
+}
+
+// AcceptRelationshipTerms puts in force what the other organization proposed.
+func (s *RelationshipService) AcceptRelationshipTerms(ctx context.Context, cmd RelationshipCommand) (*domain.OrganizationRelationship, error) {
+	return s.changeTerms(ctx, cmd, domain.RelationshipActionAcceptTerms, func(ctx context.Context, before domain.OrganizationRelationship) (*domain.OrganizationRelationship, string, error) {
+		if cmd.TermsVersion != before.TermsVersion+1 {
+			return nil, "", storage.ErrVersionConflict
+		}
+		next := before.PendingTerms.RelationshipTerms
+		if next.ValidTo != nil && !next.ValidTo.After(s.now()) {
+			return nil, "", ErrRelationshipStatusConflict
+		}
+		result, err := s.store.ApplyRelationshipTerms(ctx, before.ID, next, cmd.ExpectedVersion)
+		return result, "relationship_policy_updated", err
+	})
+}
+
+// DeclineRelationshipTerms drops the pending proposal: the other organization
+// declines it or its author withdraws it.
+func (s *RelationshipService) DeclineRelationshipTerms(ctx context.Context, cmd RelationshipCommand) (*domain.OrganizationRelationship, error) {
+	return s.changeTerms(ctx, cmd, domain.RelationshipActionDeclineTerms, func(ctx context.Context, before domain.OrganizationRelationship) (*domain.OrganizationRelationship, string, error) {
+		result, err := s.store.SetRelationshipTermsProposal(ctx, before.ID, nil, cmd.ExpectedVersion)
+		return result, "relationship_terms_declined", err
+	})
+}
+
+func (s *RelationshipService) changeTerms(ctx context.Context, cmd RelationshipCommand, action domain.RelationshipAction,
+	change func(context.Context, domain.OrganizationRelationship) (*domain.OrganizationRelationship, string, error),
+) (*domain.OrganizationRelationship, error) {
+	var result *domain.OrganizationRelationship
+	err := s.store.WithinTenantTx(ctx, cmd.tenant(), func(ctx context.Context) error {
+		before, err := s.relationshipFor(ctx, cmd, action)
+		if err != nil {
+			return err
+		}
+		if err := s.requireActiveParties(ctx, *before); err != nil {
+			return err
+		}
+		var eventType string
+		if result, eventType, err = change(ctx, *before); err != nil {
+			return err
+		}
+		details := relationshipAuditDetails(cmd.RelationshipActor, before.Status, *result)
+		addTermsAuditDetails(details, "previous", before.Terms())
+		addTermsAuditDetails(details, "", result.Terms())
+		if result.PendingTerms != nil {
+			addTermsAuditDetails(details, "proposed", result.PendingTerms.RelationshipTerms)
+		} else if eventType == "relationship_terms_declined" {
+			addTermsAuditDetails(details, "proposed", before.PendingTerms.RelationshipTerms)
+		}
+		return s.store.InsertRelationshipAuditEvent(ctx, result.ID, storage.SecurityAuditEvent{
+			EventType: eventType, ActorUserID: cmd.UserID, OrganizationID: cmd.OrganizationID,
+			IP: cmd.IP, RequestID: cmd.RequestID, Details: details,
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func addTermsAuditDetails(details map[string]interface{}, prefix string, terms domain.RelationshipTerms) {
+	if prefix != "" {
+		prefix += "_"
+	}
+	details[prefix+"capabilities"] = terms.Capabilities
+	if terms.ValidTo != nil {
+		details[prefix+"valid_to"] = terms.ValidTo.UTC().Format(time.RFC3339)
+	}
+}
+
+// relationshipFor reads the relationship of a command at the version the
+// person saw, when this party can run the action now.
+func (s *RelationshipService) relationshipFor(ctx context.Context, cmd RelationshipCommand, action domain.RelationshipAction) (*domain.OrganizationRelationship, error) {
+	before, err := s.store.GetOrganizationRelationship(ctx, cmd.RelationshipID)
+	if err != nil {
+		return nil, err
+	}
+	if before.Version != cmd.ExpectedVersion {
+		return nil, storage.ErrVersionConflict
+	}
+	if !slices.Contains(before.ActionsFor(cmd.OrganizationID), action) {
+		return nil, ErrRelationshipStatusConflict
+	}
+	return before, nil
+}
+
+func (s *RelationshipService) requireActiveParties(ctx context.Context, relationship domain.OrganizationRelationship) error {
+	for _, id := range []string{relationship.Source.ID, relationship.Target.ID} {
+		org, err := s.store.GetOrganizationByID(ctx, id)
+		if err != nil {
+			return err
+		}
+		if org.Status != domain.OrganizationStatusActive {
+			return ErrRelationshipStatusConflict
+		}
+	}
+	return nil
+}
+
 func requireRelationshipReason(cmd RelationshipCommand) func(context.Context, domain.OrganizationRelationship) error {
 	return func(context.Context, domain.OrganizationRelationship) error {
 		reason := strings.TrimSpace(cmd.Reason)
@@ -213,15 +338,9 @@ func (s *RelationshipService) transition(ctx context.Context, cmd RelationshipCo
 ) (*domain.OrganizationRelationship, error) {
 	var result *domain.OrganizationRelationship
 	err := s.store.WithinTenantTx(ctx, cmd.tenant(), func(ctx context.Context) error {
-		before, err := s.store.GetOrganizationRelationship(ctx, cmd.RelationshipID)
+		before, err := s.relationshipFor(ctx, cmd, action)
 		if err != nil {
 			return err
-		}
-		if before.Version != cmd.ExpectedVersion {
-			return storage.ErrVersionConflict
-		}
-		if !slices.Contains(before.ActionsFor(cmd.OrganizationID), action) {
-			return ErrRelationshipStatusConflict
 		}
 		if check != nil {
 			if err := check(ctx, *before); err != nil {
@@ -229,14 +348,8 @@ func (s *RelationshipService) transition(ctx context.Context, cmd RelationshipCo
 			}
 		}
 		if to == domain.RelationshipStatusActive {
-			for _, id := range []string{before.Source.ID, before.Target.ID} {
-				org, err := s.store.GetOrganizationByID(ctx, id)
-				if err != nil {
-					return err
-				}
-				if org.Status != domain.OrganizationStatusActive {
-					return ErrRelationshipStatusConflict
-				}
+			if err := s.requireActiveParties(ctx, *before); err != nil {
+				return err
 			}
 		}
 		reason := strings.TrimSpace(cmd.Reason)

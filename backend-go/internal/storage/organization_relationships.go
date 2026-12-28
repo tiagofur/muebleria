@@ -44,6 +44,7 @@ type RelationshipPage struct {
 // relationshipSelect counts as open work the states that offboarding also counts.
 const relationshipSelect = `
 	SELECT r.id, r.type, r.status, r.capabilities, r.origin, r.valid_from, r.valid_to, r.terms_version,
+		r.pending_capabilities, r.pending_valid_to, COALESCE(r.pending_by_organization_id::text, ''), r.pending_at,
 		COALESCE(r.status_reason, ''), COALESCE(r.suspended_by_organization_id::text, ''),
 		r.created_at, r.updated_at, r.version,
 		source.id, source.name, source.slug, source.type, source.status, source.license_plan, source.license_expires_at,
@@ -60,22 +61,42 @@ const relationshipSelect = `
 
 func scanRelationship(row pgx.Row) (*domain.OrganizationRelationship, error) {
 	var out domain.OrganizationRelationship
-	var capabilities []string
+	var capabilities, pendingCapabilities []string
+	var pending domain.RelationshipTermsProposal
+	var pendingAt *time.Time
 	var sourceOrg, targetOrg domain.Organization
 	if err := row.Scan(&out.ID, &out.Type, &out.Status, &capabilities, &out.Origin, &out.ValidFrom, &out.ValidTo, &out.TermsVersion,
+		&pendingCapabilities, &pending.ValidTo, &pending.ByOrganizationID, &pendingAt,
 		&out.StatusReason, &out.SuspendedByOrganizationID, &out.CreatedAt, &out.UpdatedAt, &out.Version,
 		&sourceOrg.ID, &sourceOrg.Name, &sourceOrg.Slug, &sourceOrg.Type, &sourceOrg.Status, &sourceOrg.LicensePlan, &sourceOrg.LicenseExpiresAt,
 		&targetOrg.ID, &targetOrg.Name, &targetOrg.Slug, &targetOrg.Type, &targetOrg.Status, &targetOrg.LicensePlan, &targetOrg.LicenseExpiresAt,
 		&out.OpenWorkCount); err != nil {
 		return nil, err
 	}
-	out.Capabilities = make([]domain.RelationshipCapability, len(capabilities))
-	for i, capability := range capabilities {
-		out.Capabilities[i] = domain.RelationshipCapability(capability)
+	out.Capabilities = relationshipCapabilities(capabilities)
+	if pendingAt != nil {
+		pending.Capabilities, pending.At = relationshipCapabilities(pendingCapabilities), *pendingAt
+		out.PendingTerms = &pending
 	}
 	now := time.Now()
 	out.Source, out.Target = relationshipParty(sourceOrg, now), relationshipParty(targetOrg, now)
 	return &out, nil
+}
+
+func relationshipCapabilities(values []string) []domain.RelationshipCapability {
+	out := make([]domain.RelationshipCapability, len(values))
+	for i, value := range values {
+		out[i] = domain.RelationshipCapability(value)
+	}
+	return out
+}
+
+func relationshipCapabilityValues(values []domain.RelationshipCapability) []string {
+	out := make([]string, len(values))
+	for i, value := range values {
+		out[i] = string(value)
+	}
+	return out
 }
 
 func relationshipParty(org domain.Organization, now time.Time) domain.RelationshipOrganization {
@@ -150,10 +171,6 @@ func (s *PostgresStore) ListOrganizationRelationships(ctx context.Context, q Rel
 // organization, which is its source.
 func (s *PostgresStore) CreateOrganizationRelationship(ctx context.Context, value domain.OrganizationRelationship) (*domain.OrganizationRelationship, error) {
 	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.OrganizationRelationship, error) {
-		capabilities := make([]string, len(value.Capabilities))
-		for i, capability := range value.Capabilities {
-			capabilities[i] = string(capability)
-		}
 		var validFrom *time.Time
 		if !value.ValidFrom.IsZero() {
 			validFrom = &value.ValidFrom
@@ -165,7 +182,7 @@ func (s *PostgresStore) CreateOrganizationRelationship(ctx context.Context, valu
 			) VALUES ($1, $2, $3, $4, $5, $6, COALESCE($7, NOW()), $8)
 			ON CONFLICT DO NOTHING
 			RETURNING id`,
-			value.Source.ID, value.Target.ID, string(value.Type), string(value.Status), capabilities, value.Origin, validFrom, value.ValidTo).Scan(&id)
+			value.Source.ID, value.Target.ID, string(value.Type), string(value.Status), relationshipCapabilityValues(value.Capabilities), value.Origin, validFrom, value.ValidTo).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrRelationshipExists
 		}
@@ -179,11 +196,38 @@ func (s *PostgresStore) CreateOrganizationRelationship(ctx context.Context, valu
 // TransitionOrganizationRelationship moves the relationship to another state.
 // The database decides whether this party may do it.
 func (s *PostgresStore) TransitionOrganizationRelationship(ctx context.Context, id string, to domain.RelationshipStatus, reason string, expectedVersion int64) (*domain.OrganizationRelationship, error) {
-	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.OrganizationRelationship, error) {
-		tag, err := s.db(ctx).Exec(ctx, `
+	return s.changeRelationship(ctx, id, `
 			UPDATE organization_relationships
-			   SET status = $2, status_reason = NULLIF($3, ''), version = version + 1
-			 WHERE id = $1 AND version = $4`, id, string(to), reason, expectedVersion)
+			   SET status = $3, status_reason = NULLIF($4, ''), version = version + 1
+			 WHERE id = $1 AND version = $2`, expectedVersion, string(to), reason)
+}
+
+// ApplyRelationshipTerms puts terms in force: the ones the other party
+// proposed, or narrower ones.
+func (s *PostgresStore) ApplyRelationshipTerms(ctx context.Context, id string, terms domain.RelationshipTerms, expectedVersion int64) (*domain.OrganizationRelationship, error) {
+	return s.changeRelationship(ctx, id, `
+			UPDATE organization_relationships
+			   SET capabilities = $3, valid_to = $4, terms_version = terms_version + 1, version = version + 1
+			 WHERE id = $1 AND version = $2`, expectedVersion, relationshipCapabilityValues(terms.Capabilities), terms.ValidTo)
+}
+
+// SetRelationshipTermsProposal records the proposal of the active
+// organization, or removes the pending one when terms is nil.
+func (s *PostgresStore) SetRelationshipTermsProposal(ctx context.Context, id string, terms *domain.RelationshipTerms, expectedVersion int64) (*domain.OrganizationRelationship, error) {
+	var capabilities []string
+	var validTo *time.Time
+	if terms != nil {
+		capabilities, validTo = relationshipCapabilityValues(terms.Capabilities), terms.ValidTo
+	}
+	return s.changeRelationship(ctx, id, `
+			UPDATE organization_relationships
+			   SET pending_capabilities = $3, pending_valid_to = $4, version = version + 1
+			 WHERE id = $1 AND version = $2`, expectedVersion, capabilities, validTo)
+}
+
+func (s *PostgresStore) changeRelationship(ctx context.Context, id, update string, expectedVersion int64, values ...any) (*domain.OrganizationRelationship, error) {
+	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.OrganizationRelationship, error) {
+		tag, err := s.db(ctx).Exec(ctx, update, append([]any{id, expectedVersion}, values...)...)
 		if err != nil {
 			return nil, err
 		}
