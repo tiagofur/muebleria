@@ -30,6 +30,18 @@ export function allowLoggedOutSessionProbe(message: string, resourceUrl: string)
   );
 }
 
+/**
+ * playwright.organization.config.ts deja sin resolver los nombres externos;
+ * la única petición externa del arranque es la hoja de Google Fonts, y su
+ * aviso no pertenece al flujo que se prueba. Otro host u otro error sí falla.
+ */
+function isBlockedFontStylesheet(message: string, resourceUrl: string): boolean {
+  return (
+    message.includes('net::ERR_NAME_NOT_RESOLVED')
+    && resourceUrl.startsWith('https://fonts.googleapis.com/')
+  );
+}
+
 export function collectBrowserErrors(
   page: Page,
   options: { readonly allow?: ConsoleErrorAllow } = {},
@@ -42,6 +54,7 @@ export function collectBrowserErrors(
     if (message.type() !== 'error') return;
     const text = message.text();
     const resourceUrl = message.location()?.url ?? '';
+    if (isBlockedFontStylesheet(text, resourceUrl)) return;
     if (options.allow?.(text, resourceUrl)) return;
     errors.push(`console.error: ${text}${resourceUrl ? ` @ ${resourceUrl}` : ''}`);
   });
