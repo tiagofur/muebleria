@@ -114,6 +114,18 @@ echo "⚠ WARNING: This will REPLACE the current database."
 echo "  Press Enter to continue, or Ctrl+C to abort."
 read -r
 
+# ---------- Read what the backend image needs, before changing anything ----------
+APP_OWNER=""
+if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
+  # The uid of appuser is whatever the image assigned.
+  APP_OWNER="$(dc run --rm --no-deps -T --entrypoint sh backend -c 'echo "$(id -u):$(id -g)"' | tr -d '\r' || true)"
+  if [[ ! "$APP_OWNER" =~ ^[0-9]+:[0-9]+$ ]]; then
+    echo "ERROR: could not read the backend user from its image. Nothing was changed." >&2
+    echo "  Build it first: docker compose -f $COMPOSE_FILE build backend" >&2
+    exit 1
+  fi
+fi
+
 # ---------- Backup current state first ----------
 SAFETY_TS="$(date '+%Y-%m-%d_%H%M%S')"
 SAFETY_DIR="/tmp/granete-pre-restore-${SAFETY_TS}"
@@ -155,11 +167,11 @@ if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
     -v "$(dirname "$MEDIA_FILE")":/backup:ro \
     alpine sh -c "rm -rf /data/* && tar xzf /backup/$(basename "$MEDIA_FILE") -C /data"
 
-  # Fix ownership — backend container runs as appuser (UID from Dockerfile)
+  # Fix ownership for the backend user
   echo "  Fixing media file ownership (appuser:appgroup)..."
   docker run --rm \
     -v "$MEDIA_VOLUME":/data \
-    alpine chown -R 1000:1000 /data
+    alpine chown -R "$APP_OWNER" /data
 
   echo "  ✓ Media files restored"
 else
@@ -177,14 +189,14 @@ echo "============================================="
 echo " Post-Restore Verification"
 echo "============================================="
 
-# 1. Wait for backend healthcheck
-echo -n "  Waiting for backend healthcheck"
+# 1. Wait until the backend can work with the restored database
+echo -n "  Waiting for backend readiness"
 RETRIES=0
 MAX_RETRIES=30
-until dc exec -T backend wget -q --spider http://localhost:8080/api/health 2>/dev/null; do
+until dc exec -T backend wget -q --spider http://localhost:8080/api/health/ready 2>/dev/null; do
   RETRIES=$((RETRIES + 1))
   if [[ $RETRIES -ge $MAX_RETRIES ]]; then
-    echo " TIMEOUT (backend did not become healthy within ${MAX_RETRIES} attempts)"
+    echo " TIMEOUT (backend did not become ready within ${MAX_RETRIES} attempts)"
     echo "  Check logs: docker compose -f $COMPOSE_FILE logs backend"
     break
   fi
@@ -192,7 +204,13 @@ until dc exec -T backend wget -q --spider http://localhost:8080/api/health 2>/de
   sleep 2
 done
 if [[ $RETRIES -lt $MAX_RETRIES ]]; then
-  echo " OK"
+  HEALTH="$(dc exec -T backend wget -qO- http://localhost:8080/api/health/ready || true)"
+  if [[ "$HEALTH" == *'"status":"ok"'* ]]; then
+    echo " OK"
+  else
+    echo " WARNING: the backend runs with a function impaired: ${HEALTH}"
+    echo "  Check logs: docker compose -f $COMPOSE_FILE logs backend | grep 'health component'"
+  fi
 fi
 
 # 2. Check table count

@@ -118,7 +118,7 @@ if [[ "$DO_MEDIA" == "true" ]]; then
     docker run --rm \
       -v "$MEDIA_VOLUME":/data:ro \
       -v "$BACKUP_DIR":/backup \
-      alpine tar czf "/backup/granete_media_${TIMESTAMP}.tar.gz" -C /data .
+      alpine tar czf "/backup/granete_media_${TIMESTAMP}.tar.gz" --exclude='.health-*' -C /data .
 
     if [[ ! -s "$MEDIA_FILE" ]]; then
       echo "ERROR: Media backup file is empty. Something went wrong." >&2

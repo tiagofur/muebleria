@@ -11,6 +11,7 @@ import (
 
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/health"
 )
 
 // actorCanViewCosts resolves COST-01/COST-02 for the request actor (F039 + F044).
@@ -60,6 +61,9 @@ type Server struct {
 	// Production mirrors GRANETE_ENV=production (#1833 M12): demo-only
 	// endpoints such as POST /api/seed refuse to run in a real deployment.
 	Production bool
+	// Health answers GET /api/health/ready (#461). Nil fails closed: a server
+	// that cannot check itself is not ready.
+	Health *health.Checker
 	// EmailDelivery is set when SMTP is configured (#1646): reset links and
 	// invitations are enqueued in the email outbox, in the same transaction
 	// that mints their credential. Nil = not configured (the responses say

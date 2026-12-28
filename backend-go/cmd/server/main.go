@@ -13,6 +13,7 @@ import (
 	"github.com/tiagofur/muebles-backend/internal/api"
 	"github.com/tiagofur/muebles-backend/internal/config"
 	"github.com/tiagofur/muebles-backend/internal/emailoutbox"
+	"github.com/tiagofur/muebles-backend/internal/health"
 	"github.com/tiagofur/muebles-backend/internal/mail"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
@@ -161,6 +162,14 @@ func main() {
 	} else {
 		close(workerDone)
 	}
+	// #461: readiness. Email is checked only when this server delivers it.
+	// The disk goes last: if it stalls it uses up the time of the ones after it.
+	checks := health.StoreChecks(store)
+	if sender != nil {
+		checks = append(checks, health.EmailLag(store, 5*time.Minute+cfg.EmailOutboxPollInterval))
+	}
+	checks = append(checks, health.WritableDir(cfg.MediaDir))
+	serverAPI.Health = &health.Checker{Checks: checks}
 	handler := api.RegisterRoutes(serverAPI)
 	if os.Getenv("ORGANIZATION_TEST_ISOLATED") == "1" {
 		handler = browserGateDatabaseIdentityHandler(handler,
