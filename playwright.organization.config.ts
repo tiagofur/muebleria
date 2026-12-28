@@ -34,7 +34,19 @@ export default defineConfig({
     video: 'off',
     screenshot: 'off',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{
+    name: 'chromium',
+    use: {
+      ...devices['Desktop Chrome'],
+      launchOptions: {
+        // index.html carga la tipografía desde Google Fonts y esa hoja bloquea
+        // el arranque: si el servicio no responde, page.goto agota su tiempo.
+        // El gate sólo usa servicios locales, así que ningún nombre externo se
+        // resuelve y la carga falla al instante en vez de quedarse esperando.
+        args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
+      },
+    },
+  }],
   webServer: process.env.ORGANIZATION_GATE_EXTERNAL_WEB === '1' ? undefined : {
     command: `pnpm --filter @granete/web dev --host 127.0.0.1 --port ${webPort} --strictPort`,
     url: baseURL,

@@ -81,6 +81,14 @@ no hash/list surface, and grants only `EXECUTE` to `granete_app`. Identity looku
 then serializes on normalized email before User creation, so concurrent
 organization invitations cannot create duplicate global identities.
 
+## SECURITY DEFINER functions
+
+They run with their owner's permissions, so none may resolve a name to an object
+of its caller. Declare every one with
+`SET search_path = pg_catalog, public, pg_temp`: PostgreSQL searches the temporary
+schema first unless the path names it last. `000212` corrected the existing ones
+and `TestDefinerFunctionsSearchTemporaryObjectsLast` rejects new ones without it.
+
 ## Verification and monitoring
 
 ```bash
