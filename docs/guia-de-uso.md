@@ -1417,8 +1417,15 @@ almacén no entra a estas herramientas.
   admin): quién hizo qué en el taller, del más nuevo al más viejo: ingresos,
   invitaciones, roles, bajas, licencia, sesiones de soporte, precios, pagos,
   cotizaciones, diseños y liberaciones. Filtrás por área, persona y fechas;
-  **Exportar CSV** baja lo mismo que estás viendo (hasta 10.000 eventos; si hay
-  más, elegí un período más corto) y la exportación también queda anotada.
+  En «Ver solo», debajo de un evento, tocás **Esta obra**, **Esta persona**,
+  **Este dispositivo**, **Este diseño** u otro para quedarte con todo lo que
+  pasó con eso, y **Esta sesión de soporte** para ver qué hizo Granete de
+  principio a fin. Se combina con los demás filtros y se quita con la ✕. Lo que
+  soporte hizo antes de esta versión no está unido a su sesión: sólo figuran
+  cuándo la abrió y cuándo la cerró.
+  **Exportar CSV** (planilla) o **Exportar JSON** (para otro programa) bajan lo
+  mismo que estás viendo (hasta 10.000 eventos; si hay más, elegí un período más
+  corto) y la exportación también queda anotada.
   «Para revisar» marca rechazos y acciones delicadas. Si reportás un problema,
   mandá el **código de seguimiento** del evento. Nadie puede editar ni borrar
   el historial. Quien entra desde Granete aparece como «Soporte de Granete».

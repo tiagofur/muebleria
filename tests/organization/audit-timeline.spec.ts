@@ -71,6 +71,28 @@ test.describe.serial('#461 historial de seguridad', () => {
     const csv = readFileSync((await file.path())!, 'utf8');
     expect(csv).toContain(REASON);
 
+    // #1917: de un evento a todo lo que pasó con esa persona, y en JSON.
+    await suspension.getByRole('button', { name: 'Esta persona' }).click();
+    await expect(timeline.getByText(`Persona afectada: ${MEMBER_NAME}`)).toBeVisible();
+    await expect(timeline.getByText(`invitó a ${MEMBER_EMAIL} al taller.`)).toHaveCount(0);
+    await expect(suspension).toBeVisible();
+    await page.screenshot({ path: 'test-results/1917-persona-1280.png' });
+    for (const [width, height] of [[768, 1024], [390, 844]] as const) {
+      await page.setViewportSize({ width, height });
+      await expect(page.getByRole('link', { name: 'Usuarios' })).not.toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      await page.screenshot({ path: `test-results/1917-persona-${width}.png` });
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const jsonDownload = page.waitForEvent('download');
+    await timeline.getByRole('button', { name: 'Exportar JSON' }).click();
+    const jsonFile = await jsonDownload;
+    expect(jsonFile.suggestedFilename()).toMatch(/^historial-de-seguridad-.*\.json$/);
+    const exported = JSON.parse(readFileSync((await jsonFile.path())!, 'utf8')) as { sentence: string; resources: { name: string }[] }[];
+    expect(exported.length).toBeGreaterThan(0);
+    expect(exported.every((event) => event.resources.some((resource) => resource.name === MEMBER_NAME))).toBe(true);
+    await timeline.getByRole('button', { name: `Quitar filtro Persona afectada: ${MEMBER_NAME}` }).click();
+
     await timeline.getByLabel('Área').selectOption({ label: 'Ingresos y cuentas' });
     await expect(timeline.getByText('exportó el historial de seguridad.').first()).toBeVisible();
   });

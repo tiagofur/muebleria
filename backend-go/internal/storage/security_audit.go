@@ -60,14 +60,16 @@ func (s *PostgresStore) insertSecurityAuditEvent(ctx context.Context, ev Securit
 	_, err = s.db(ctx).Exec(ctx, `
 		INSERT INTO security_audit_events (
 			event_type, schema_version, request_id, actor_user_id,
-			target_user_id, organization_id, ip, details
+			target_user_id, organization_id, ip, details, support_session_id
 		)
 		VALUES (
 			$1, $2, nullif($3, ''), nullif($4, '')::uuid,
-			nullif($5, '')::uuid, nullif($6, '')::uuid, nullif($7, ''), $8::jsonb
+			nullif($5, '')::uuid, nullif($6, '')::uuid, nullif($7, ''), $8::jsonb,
+			coalesce(nullif($9, ''), nullif(current_setting('app.support_session_id', true), ''))::uuid
 		)`,
 		ev.EventType, schemaVersion, requestID, ev.ActorUserID,
-		ev.TargetUserID, ev.OrganizationID, ev.IP, details)
+		ev.TargetUserID, ev.OrganizationID, ev.IP, details,
+		supportSessionForAudit(ctx, ev.OrganizationID))
 	return err
 }
 

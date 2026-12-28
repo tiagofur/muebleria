@@ -671,7 +671,7 @@ export function UsersScreen({ baseUrl, token, queryKeys, orgType }: UsersScreenP
         <AuditTimeline
           scopeKey={token}
           load={(filters, cursor, signal) => api.listOrganizationAuditPage(token, filters, cursor, signal)}
-          exportCsv={(filters) => api.exportOrganizationAuditCsv(token, filters)}
+          exportFile={(filters, format) => api.exportOrganizationAuditFile(token, filters, format)}
           people={users.map((member) => ({ id: member.user_id, name: member.name || member.email }))}
           emptyDescription="Acá vas a ver quién hizo qué en el taller."
         />

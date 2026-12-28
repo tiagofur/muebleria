@@ -599,7 +599,7 @@ export function PlatformScreen({
               <AuditTimeline
                 scopeKey={`${token}:${selectedAuditOrgId}`}
                 load={(filters, cursor, signal) => api.listPlatformAuditPage(token, selectedAuditOrgId || null, filters, cursor, signal)}
-                exportCsv={(filters) => api.exportPlatformAuditCsv(token, selectedAuditOrgId || null, filters)}
+                exportFile={(filters, format) => api.exportPlatformAuditFile(token, selectedAuditOrgId || null, filters, format)}
                 emptyDescription="No hay eventos registrados para este origen."
               />
             </div>

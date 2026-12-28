@@ -64,9 +64,12 @@ func TestAuditTimelineHTTPScopeAndRoles(t *testing.T) {
 		t.Fatal("organization B reads organization A's trail")
 	}
 
-	for _, filter := range []string{"category=nope", "actorUserId=1", "actorUserId=urn:uuid:40000000-0000-0000-0000-000000000001", "from=ayer", "to=2026-01-01", "limit=0", "limit=101", "cursor=nope"} {
+	for _, filter := range []string{"category=nope", "actorUserId=1", "actorUserId=urn:uuid:40000000-0000-0000-0000-000000000001", "from=ayer", "to=2026-01-01", "limit=0", "limit=101", "cursor=nope",
+		"resourceType=nope&resourceId=" + fx.a.id, "resourceType=project", "resourceType=project&resourceId=1", "resourceId=" + fx.a.id,
+		"relationshipId=1", "supportSessionId=1"} {
 		fx.want(t, http.MethodGet, "/api/org/audit?"+filter, fx.a.admin.token, nil, http.StatusBadRequest)
 	}
+	fx.want(t, http.MethodGet, "/api/org/audit/export?format=xml", fx.a.admin.token, nil, http.StatusBadRequest)
 	fx.want(t, http.MethodGet, "/api/platform/audit?organizationId=nope", fx.platform.token, nil, http.StatusBadRequest)
 }
 
@@ -134,6 +137,73 @@ func TestAuditExportHTTPIsAuditedAndSafeInASpreadsheet(t *testing.T) {
 	// No record, no file.
 	installAuditFailureTrigger(t, "security_audit_exported")
 	fx.want(t, http.MethodGet, "/api/org/audit/export", fx.b.admin.token, nil, http.StatusInternalServerError)
+}
+
+// Support's own commands carry the session, and it reads from its start.
+func TestAuditTimelineHTTPFollowsASupportSession(t *testing.T) {
+	token, session := fx.startSupportSession(t, fx.a.id, "seguir la sesión")
+	fx.want(t, http.MethodGet, "/api/org/audit/export", token, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/org/audit/export", fx.a.admin.token, nil, http.StatusOK)
+
+	for _, path := range []string{"/api/org/audit?supportSessionId=", "/api/platform/audit?organizationId=" + fx.a.id + "&supportSessionId="} {
+		reader := fx.a.admin.token
+		if strings.HasPrefix(path, "/api/platform") {
+			reader = fx.platform.token
+		}
+		types := []string{}
+		for _, item := range readAuditHTTP(t, path+session, reader).Items {
+			types = append(types, item.EventType)
+		}
+		if got := strings.Join(types, " "); got != "security_audit_exported support_session_started" {
+			t.Fatalf("%s = %s", path, got)
+		}
+	}
+	if foreign := readAuditHTTP(t, "/api/org/audit?supportSessionId="+session, fx.b.admin.token); len(foreign.Items) != 0 {
+		t.Fatalf("organization B follows A's support: %+v", foreign.Items)
+	}
+}
+
+func TestAuditExportHTTPAsJSON(t *testing.T) {
+	const project, secret = "40000000-0000-0000-0000-0000000001a7", "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhdWRpdCJ9.c2lnbmF0dXJl"
+	for _, org := range []struct{ id, admin, note string }{{fx.a.id, fx.a.admin.id, "nota del taller A"}, {fx.b.id, fx.b.admin.id, "nota del taller B"}} {
+		fx.exec(t, `INSERT INTO security_audit_events (event_type, organization_id, actor_user_id, details)
+			VALUES ('project_payment_voided', $1, $2, jsonb_build_object('project_id', $3::text, 'payment_id', 'pago-interno', 'reason', $4::text || ' ' || $5::text, 'session_token', $5::text))`,
+			org.id, org.admin, project, org.note, secret)
+	}
+	query := "/api/org/audit/export?format=json&resourceType=project&resourceId=" + project
+	body := string(fx.want(t, http.MethodGet, query, fx.a.admin.token, nil, http.StatusOK))
+	var exported struct {
+		auditExportHTTP
+		Events []map[string]any `json:"events"`
+	}
+	if err := json.Unmarshal([]byte(body), &exported); err != nil {
+		t.Fatal(err)
+	}
+	if len(exported.Events) != 1 || exported.RowCount != 1 || !strings.HasSuffix(exported.FileName, ".json") || strings.Contains(body, `"csv"`) {
+		t.Fatalf("export = %s", body)
+	}
+	if !strings.Contains(body, "nota del taller A [credencial omitida]") {
+		t.Fatalf("the reason is not readable: %s", body)
+	}
+	for _, leaked := range []string{"taller B", secret, "session_token", "pago-interno"} {
+		if strings.Contains(body, leaked) {
+			t.Fatalf("the export carries %q: %s", leaked, body)
+		}
+	}
+	// The record names what was exported.
+	var recorded int
+	if err := fx.pool.QueryRow(context.Background(), `SELECT count(*) FROM security_audit_events
+		WHERE event_type='security_audit_exported' AND organization_id=$1 AND details->>'format'='json' AND details->>'filter_resource_id'=$2`,
+		fx.a.id, project).Scan(&recorded); err != nil || recorded != 1 {
+		t.Fatalf("records = %d, %v", recorded, err)
+	}
+
+	platform := string(fx.want(t, http.MethodGet, "/api/platform/audit/export?format=json&organizationId="+fx.a.id, fx.platform.token, nil, http.StatusOK))
+	if strings.Contains(platform, "nota del taller") || strings.Contains(platform, project) {
+		t.Fatal("the platform exports the workshop's business")
+	}
+	seller := fx.inviteAndAccept(t, fx.a.admin.token, "audit-json-seller@example.test", "vendedor")
+	fx.want(t, http.MethodGet, query, seller.Token, nil, http.StatusForbidden)
 }
 
 // Every team command commits with its evidence or not at all.

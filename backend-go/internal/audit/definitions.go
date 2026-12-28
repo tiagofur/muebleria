@@ -27,6 +27,8 @@ var clientTypeNames = map[string]string{
 
 var mfaMethodNames = map[string]string{"totp": "Aplicación de códigos", "recovery": "Código de respaldo"}
 
+var exportFormatNames = map[string]string{"csv": "CSV", "json": "JSON"}
+
 var stepUpScopeNames = map[string]string{
 	"organization_admin": "Administración del taller", "platform_admin": "Administración de la plataforma",
 	"support_access": "Acceso de soporte", "device_enrollment": "Conexión de un dispositivo",
@@ -152,7 +154,8 @@ var definitions = []Definition{
 	{Type: "platform_admin_granted", Category: CategoryAccess, Attention: true, Sentence: "{target} recibió acceso de administración de la plataforma.",
 		Fields: hidden("source")},
 	{Type: "security_audit_exported", Category: CategoryAccess, Sentence: "{actor} exportó el historial de seguridad.",
-		Fields: fields(number("row_count", "Eventos exportados"), dateTime("from", "Desde"), dateTime("to", "Hasta"), hidden("category", "actor_user_id"))},
+		Fields: fields(number("row_count", "Eventos exportados"), dateTime("from", "Desde"), dateTime("to", "Hasta"), enum("format", "Formato", exportFormatNames),
+			hidden("category", "actor_user_id", "filter_resource_type", "filter_resource_id", "filter_relationship_id", "filter_support_session_id"))},
 
 	// --- Equipo ---
 	{Type: "invitation_created", Category: CategoryTeam, Sentence: "{actor} invitó a {email} al taller.", Fields: hidden("invitation_id")},

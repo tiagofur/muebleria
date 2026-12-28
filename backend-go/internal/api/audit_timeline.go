@@ -86,7 +86,10 @@ func parseAuditQuery(w http.ResponseWriter, r *http.Request, organizationID stri
 	q := storage.AuditTimelineQuery{
 		OrganizationID: organizationID, Reader: reader, Limit: auditPageDefault,
 		Category: values.Get("category"), ActorUserID: values.Get("actorUserId"), Cursor: values.Get("cursor"),
+		ResourceType: values.Get("resourceType"), ResourceID: values.Get("resourceId"),
+		RelationshipID: values.Get("relationshipId"), SupportSessionID: values.Get("supportSessionId"),
 	}
+	_, resourceOK := audit.ResourceKey(q.ResourceType)
 	var fromOK, toOK bool
 	q.From, fromOK = optionalInstant(values, "from")
 	q.To, toOK = optionalInstant(values, "to")
@@ -96,6 +99,14 @@ func parseAuditQuery(w http.ResponseWriter, r *http.Request, organizationID stri
 		invalid = "category"
 	case !optionalUUID(q.ActorUserID):
 		invalid = "actorUserId"
+	case (q.ResourceType != "" || q.ResourceID != "") && !resourceOK:
+		invalid = "resourceType"
+	case !optionalUUID(q.ResourceID) || (resourceOK && q.ResourceID == ""):
+		invalid = "resourceId"
+	case !optionalUUID(q.RelationshipID):
+		invalid = "relationshipId"
+	case !optionalUUID(q.SupportSessionID):
+		invalid = "supportSessionId"
 	case !fromOK:
 		invalid = "from"
 	case !toOK:
@@ -152,11 +163,17 @@ func (s *Server) respondAuditPage(w http.ResponseWriter, r *http.Request, q stor
 	if !ok {
 		return
 	}
-	out := openapi.AuditTimeline{Items: make([]openapi.AuditTimelineEvent, len(page.Entries)), NextCursor: optionalString(page.NextCursor)}
-	for i, entry := range page.Entries {
-		out.Items[i] = auditEntryToOpenAPI(entry)
+	respondWithJSON(w, http.StatusOK, openapi.AuditTimeline{
+		Items: auditEntriesToOpenAPI(page.Entries), NextCursor: optionalString(page.NextCursor),
+	})
+}
+
+func auditEntriesToOpenAPI(entries []storage.AuditTimelineEntry) []openapi.AuditTimelineEvent {
+	out := make([]openapi.AuditTimelineEvent, len(entries))
+	for i, entry := range entries {
+		out[i] = auditEntryToOpenAPI(entry)
 	}
-	respondWithJSON(w, http.StatusOK, out)
+	return out
 }
 
 func auditEntryToOpenAPI(entry storage.AuditTimelineEntry) openapi.AuditTimelineEvent {
@@ -168,16 +185,29 @@ func auditEntryToOpenAPI(entry storage.AuditTimelineEntry) openapi.AuditTimeline
 		}
 		details[i] = openapi.AuditDetail{Key: detail.Key, Label: detail.Label, Value: detail.Value, Format: format}
 	}
+	resources := make([]openapi.AuditResource, len(entry.Resources))
+	for i, resource := range entry.Resources {
+		resources[i] = openapi.AuditResource{Type: openapi.AuditResourceType(resource.Type), ID: resource.ID, Name: optionalString(resource.Name)}
+	}
 	return openapi.AuditTimelineEvent{
 		ID: entry.ID, EventType: entry.EventType, Category: openapi.AuditCategory(entry.Category),
 		Known: entry.Known, Attention: entry.Attention, Restricted: entry.Restricted,
 		OccurredAt: entry.OccurredAt.UTC().Format(time.RFC3339Nano),
 		ActorKind:  openapi.AuditActorKind(entry.ActorKind), ActorName: entry.ActorName, ActorUserID: optionalString(entry.ActorUserID),
 		Sentence: entry.Sentence, Details: details, IP: optionalString(entry.IP), RequestID: optionalString(entry.RequestID),
+		Resources: resources, RelationshipID: optionalString(entry.RelationshipID), SupportSessionID: optionalString(entry.SupportSessionID),
 	}
 }
 
 func (s *Server) respondAuditExport(w http.ResponseWriter, r *http.Request, q storage.AuditTimelineQuery) {
+	format := r.URL.Query().Get("format")
+	if format == "" {
+		format = "csv"
+	}
+	if format != "csv" && format != "json" {
+		respondInvalidAuditFilter(w, "format")
+		return
+	}
 	q.Cursor, q.Limit = "", auditExportMax
 	page, ok := s.readAuditPage(w, r, q)
 	if !ok {
@@ -188,17 +218,37 @@ func (s *Server) respondAuditExport(w http.ResponseWriter, r *http.Request, q st
 			fmt.Sprintf("Hay más de %d eventos. Elegí un período más corto para exportar.", auditExportMax), nil)
 		return
 	}
-	content, err := auditCSV(page.Entries)
-	if err != nil {
-		respondWithInternalError(w, err, "audit export")
-		return
+	out := openapi.AuditExport{
+		FileName: "historial-de-seguridad-" + time.Now().UTC().Format(time.DateOnly) + "." + format,
+		RowCount: int64(len(page.Entries)),
 	}
-	details := map[string]interface{}{"row_count": len(page.Entries)}
+	if format == "json" {
+		// The same reading as the screen: never the stored details.
+		out.Events = auditEntriesToOpenAPI(page.Entries)
+	} else {
+		content, err := auditCSV(page.Entries)
+		if err != nil {
+			respondWithInternalError(w, err, "audit export")
+			return
+		}
+		out.Csv = &content
+	}
+	details := map[string]interface{}{"row_count": len(page.Entries), "format": format}
 	if q.Category != "" {
 		details["category"] = q.Category
 	}
 	if q.ActorUserID != "" {
 		details["actor_user_id"] = q.ActorUserID
+	}
+	if q.ResourceType != "" {
+		details["filter_resource_type"] = q.ResourceType
+		details["filter_resource_id"] = q.ResourceID
+	}
+	if q.RelationshipID != "" {
+		details["filter_relationship_id"] = q.RelationshipID
+	}
+	if q.SupportSessionID != "" {
+		details["filter_support_session_id"] = q.SupportSessionID
 	}
 	if q.From != nil {
 		details["from"] = q.From.UTC().Format(time.RFC3339)
@@ -210,10 +260,7 @@ func (s *Server) respondAuditExport(w http.ResponseWriter, r *http.Request, q st
 		respondWithInternalError(w, err, "audit the audit export")
 		return
 	}
-	respondWithJSON(w, http.StatusOK, openapi.AuditExport{
-		FileName: "historial-de-seguridad-" + time.Now().UTC().Format(time.DateOnly) + ".csv",
-		Csv:      content, RowCount: int64(len(page.Entries)),
-	})
+	respondWithJSON(w, http.StatusOK, out)
 }
 
 func auditCSV(entries []storage.AuditTimelineEntry) (string, error) {
