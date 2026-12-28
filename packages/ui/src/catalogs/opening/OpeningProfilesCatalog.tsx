@@ -40,6 +40,7 @@ import {
   datasheetStatusOfDraft,
   emptyOpeningProfileDraft,
   isHardwareMemberRole,
+  isWallGolaRow,
   membersMapOfDraft,
   suggestOpeningProfileId,
   toOpeningProfileDraft,
@@ -101,6 +102,7 @@ export interface OpeningProfilesCatalogProps {
 /** #1534 — the Agarre column: v2 material/positions for gola rows. */
 function gripColumn(r: OpeningProfileRow): string {
   if (r.gripType !== 'gola') return GRIP_SHORT[r.gripType] ?? r.gripType;
+  if (isWallGolaRow(r)) return 'Gola de alacena (en el piso)';
   const materialLabel = r.material === 'melamine' ? 'Italiana' : r.crossSection ? `Gola ${r.crossSection}` : 'Gola';
   const positions = [
     ...(r.placements.includes('top') ? ['superior'] : []),
@@ -115,7 +117,7 @@ function gripColumn(r: OpeningProfileRow): string {
 function usabilityColumn(r: OpeningProfileRow): ReactNode {
   const usage = r.usage ?? {};
   const parts: string[] = [];
-  for (const [position, label] of [['top', 'superior'], ['between', 'entre frentes']] as const) {
+  for (const [position, label] of [['top', 'superior'], ['between', 'entre frentes'], ['bottom', 'alacena']] as const) {
     if (!r.placements.includes(position)) continue;
     const verdict = usage[position];
     parts.push(verdict?.usable === true ? `${label}: OK` : verdict?.message ?? `${label}: no utilizable`);
@@ -262,17 +264,20 @@ export function OpeningProfilesCatalog({
     // vanish silently (judgment A/B MAJOR-1). The material is the preset
     // choice — the brief makes it the first reordering decision.
     if (current.material === '') {
-      return 'Elegí el material del perfil: aluminio L, aluminio C o italiana.';
+      return 'Elegí el material del perfil: aluminio L, aluminio C, italiana o gola de alacena.';
     }
     // #1534 r1 — at least one position: the server rejects an empty
     // compatible set, and the honest client message names the choice.
-    if (!current.top && !current.between) {
+    if (!current.top && !current.between && !current.bottom) {
       return 'Marcá al menos una posición: superior o entre frentes.';
     }
     // #1688 — mirror of the server rule: the depth reduction only has a
     // consumer under a TOP gola (between never applies it), so a profile
     // without «Superior» cannot declare it.
-    if (current.depthReductionEnabled && !current.top) {
+    if (current.bottom && !(Number.isInteger(Number(current.depthReductionMm)) && Number(current.depthReductionMm) > 0)) {
+      return 'Indicá cuánto se acorta el piso: un número entero de mm mayor a 0';
+    }
+    if (current.depthReductionEnabled && !current.top && !current.bottom) {
       return 'La reducción de profundidad sólo se aplica con el perfil arriba: marcá «Superior» o quitá «Acortar el techo».';
     }
     // #1534 r1 — a declared position's discount is OPTIONAL (disponible ≠
@@ -282,7 +287,7 @@ export function OpeningProfilesCatalog({
     const hasDims =
       Number.isFinite(Number(current.profileHeightMm)) && Number(current.profileHeightMm) > 0 &&
       Number.isFinite(Number(current.profileDepthMm)) && Number(current.profileDepthMm) > 0;
-    const hasAnyDiscount = current.frontDiscountTopMm !== '' || current.frontDiscountBetweenMm !== '';
+    const hasAnyDiscount = !current.bottom && (current.frontDiscountTopMm !== '' || current.frontDiscountBetweenMm !== '');
     if (!hasDims && hasAnyDiscount) {
       return 'Un perfil con descuento exige el alto y la profundidad del perfil mayores a 0';
     }
@@ -670,6 +675,7 @@ export function openingProfileWriteBody(
     ...(draft.top ? ['top'] : []),
     ...(draft.between ? ['between'] : []),
   ];
+  if (draft.bottom) positions.splice(0, positions.length, 'bottom');
   return {
     code: draft.code.trim(),
     name: draft.name.trim(),
@@ -679,6 +685,9 @@ export function openingProfileWriteBody(
     ...(draft.crossSection !== '' ? { cross_section_shape: draft.crossSection } : {}),
     ...(draft.material !== '' ? { material: draft.material } : {}),
     compatible_placements: positions,
+    // The retired v1 «bottom» placement shares the word, so the wall
+    // cabinet's gola always names its position explicitly.
+    ...(draft.bottom ? { positions: ['bottom' as const] } : {}),
     ...(draft.material !== ''
       ? {
           ...(draft.frontDiscountTopMm !== '' && draft.top

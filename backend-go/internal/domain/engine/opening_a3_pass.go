@@ -29,10 +29,18 @@ type OpeningEdgeGrips struct {
 	TopDiscountMm     *float64 `json:"topDiscountMm,omitempty"`
 	BetweenDiscountMm *float64 `json:"betweenDiscountMm,omitempty"`
 	BottomOverhangMm  *float64 `json:"bottomOverhangMm,omitempty"`
+	// BottomGola: the wall cabinet's gola on its floor. The fronts are opened
+	// by it (no handle) but keep their catalog size.
+	BottomGola bool `json:"bottomGola,omitempty"`
 }
 
 func (g *OpeningEdgeGrips) empty() bool {
-	return g == nil || (g.TopDiscountMm == nil && g.BetweenDiscountMm == nil && g.BottomOverhangMm == nil)
+	return g == nil || (!g.resizesFronts() && !g.BottomGola)
+}
+
+// resizesFronts reports whether some edge changes the fronts' measures.
+func (g *OpeningEdgeGrips) resizesFronts() bool {
+	return g != nil && (g.TopDiscountMm != nil || g.BetweenDiscountMm != nil || g.BottomOverhangMm != nil)
 }
 
 // openingFrontRow groups the boards of one row of the stack.

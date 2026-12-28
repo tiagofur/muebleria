@@ -26,7 +26,8 @@ import (
 
 // GolaProfilePreviewLine is one resolved sentence for the editor.
 type GolaProfilePreviewLine struct {
-	// Key names the canonical reference: una_puerta | dos_frentes | falta.
+	// Key names the canonical reference: una_puerta | dos_frentes |
+	// alacena | falta.
 	Key     string `json:"key"`
 	Preview string `json:"preview"`
 }
@@ -34,6 +35,7 @@ type GolaProfilePreviewLine struct {
 const (
 	golaProfilePreviewUnaPuerta  = "una_puerta"
 	golaProfilePreviewDosFrentes = "dos_frentes"
+	golaProfilePreviewAlacena    = "alacena"
 	golaProfilePreviewFaltaDesc  = "falta"
 
 	// Canonical datasheet standards the contract fixture pins; the editor's
@@ -52,6 +54,7 @@ func GolaProfilePreviewSentences(
 	heightMm int,
 	positions []string,
 	topDiscount, betweenDiscount *int,
+	floorReductionMm *float64,
 ) ([]GolaProfilePreviewLine, *OpeningResolutionError) {
 	if heightMm <= 0 {
 		return nil, openingFail(OpeningErrLayoutInvalid,
@@ -59,9 +62,25 @@ func GolaProfilePreviewSentences(
 	}
 	topDeclared := containsStr(positions, domain.GolaPositionTop)
 	betweenDeclared := containsStr(positions, domain.GolaPositionBetween)
+	if containsStr(positions, domain.GolaPositionBottom) {
+		if topDeclared || betweenDeclared {
+			return nil, openingFail(OpeningErrLayoutInvalid,
+				"la posición «piso de alacena» no se combina con otras: creá un perfil aparte")
+		}
+		if floorReductionMm == nil || *floorReductionMm <= 0 {
+			return []GolaProfilePreviewLine{{
+				Key:     golaProfilePreviewFaltaDesc,
+				Preview: "alacena: falta cuánto se acorta el piso",
+			}}, nil
+		}
+		return []GolaProfilePreviewLine{{
+			Key:     golaProfilePreviewAlacena,
+			Preview: "Alacena: " + wallGolaSentence(*floorReductionMm),
+		}}, nil
+	}
 	if !topDeclared && !betweenDeclared {
 		return nil, openingFail(OpeningErrLayoutInvalid,
-			"marcá al menos una posición (superior o entre frentes) para la vista previa")
+			"marcá al menos una posición (superior, entre frentes o piso de alacena) para la vista previa")
 	}
 
 	lines := make([]GolaProfilePreviewLine, 0, 2)
@@ -128,6 +147,12 @@ func GolaProfilePreviewSentences(
 		}
 	}
 	return lines, nil
+}
+
+// wallGolaSentence states the wall cabinet's gola: the door covers the
+// profile, and only the floor changes.
+func wallGolaSentence(floorReductionMm float64) string {
+	return fmt.Sprintf("puerta completa · piso %.5g mm más corto", floorReductionMm)
 }
 
 func containsStr(list []string, value string) bool {

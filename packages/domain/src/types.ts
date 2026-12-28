@@ -139,7 +139,8 @@ export type OpeningProfilePlacement = 'top' | 'between' | 'bottom';
 export type OpeningProfileDatasheetStatus = 'pending' | 'verified';
 /** #1530 — gola profile v2 (ADR-0009 A2.1): melamine = Italian gola. */
 export type GolaProfileMaterial = 'aluminum' | 'melamine';
-export type GolaProfilePosition = 'top' | 'between';
+/** `bottom` is the wall cabinet's gola: fitted to its floor, door whole. */
+export type GolaProfilePosition = 'top' | 'between' | 'bottom';
 
 /** #1530 — the server's per-position use rule (computed on read, never in
  * the client). `missing` lists the wire names of the absent fields. */

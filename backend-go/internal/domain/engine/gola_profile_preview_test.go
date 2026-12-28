@@ -11,7 +11,7 @@ import (
 
 func TestGolaProfilePreviewLTopExact(t *testing.T) {
 	forty := 40
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &forty, nil)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &forty, nil, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s (%s)", resErr.Code, resErr.Message)
 	}
@@ -27,7 +27,7 @@ func TestGolaProfilePreviewLTopExact(t *testing.T) {
 
 func TestGolaProfilePreviewItalianTopPlusBetween(t *testing.T) {
 	thirtySix := 36
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, &thirtySix, &thirtySix)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, &thirtySix, &thirtySix, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s", resErr.Message)
 	}
@@ -51,7 +51,7 @@ func TestGolaProfilePreviewItalianTopPlusBetween(t *testing.T) {
 
 func TestGolaProfilePreviewCBetweenOnly(t *testing.T) {
 	thirtySix := 36
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"between"}, nil, &thirtySix)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"between"}, nil, &thirtySix, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s", resErr.Message)
 	}
@@ -68,7 +68,7 @@ func TestGolaProfilePreviewCBetweenOnly(t *testing.T) {
 func TestGolaProfilePreviewLTopPlusCBetween(t *testing.T) {
 	forty := 40
 	thirtySix := 36
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, &forty, &thirtySix)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, &forty, &thirtySix, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s", resErr.Message)
 	}
@@ -82,7 +82,7 @@ func TestGolaProfilePreviewMissingDiscountIsAHonestLine(t *testing.T) {
 	// Top declared without its discount: that line reports the missing
 	// piece; the other declared position still resolves.
 	between := 36
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, nil, &between)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"top", "between"}, nil, &between, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s", resErr.Message)
 	}
@@ -94,7 +94,7 @@ func TestGolaProfilePreviewMissingDiscountIsAHonestLine(t *testing.T) {
 	}
 
 	// No discounts at all, both positions: two honest lines, nothing invented.
-	lines, resErr = GolaProfilePreviewSentences(720, []string{"top", "between"}, nil, nil)
+	lines, resErr = GolaProfilePreviewSentences(720, []string{"top", "between"}, nil, nil, nil)
 	if resErr != nil {
 		t.Fatalf("preview: %s", resErr.Message)
 	}
@@ -104,17 +104,17 @@ func TestGolaProfilePreviewMissingDiscountIsAHonestLine(t *testing.T) {
 }
 
 func TestGolaProfilePreviewRejectsInvalidInput(t *testing.T) {
-	if _, resErr := GolaProfilePreviewSentences(0, []string{"top"}, nil, nil); resErr == nil {
+	if _, resErr := GolaProfilePreviewSentences(0, []string{"top"}, nil, nil, nil); resErr == nil {
 		t.Fatal("height 0 must be rejected")
 	}
-	if _, resErr := GolaProfilePreviewSentences(720, nil, nil, nil); resErr == nil ||
+	if _, resErr := GolaProfilePreviewSentences(720, nil, nil, nil, nil); resErr == nil ||
 		resErr.Code != OpeningErrLayoutInvalid {
 		t.Fatal("no declared position must be rejected")
 	}
 	// A ZERO discount is treated as missing — the honest line, never a
 	// resolved H − 0 that pretends a grip exists.
 	zero := 0
-	lines, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &zero, nil)
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &zero, nil, nil)
 	if resErr != nil {
 		t.Fatalf("zero discount must not error: %s", resErr.Message)
 	}
@@ -128,10 +128,29 @@ func TestGolaProfilePreviewOverConsumptionFailsClosed(t *testing.T) {
 	// rule production uses — the honest error, never a negative door
 	// (A/B-MIN: one line invented «-80» while the other failed closed).
 	eightHundred := 800
-	if _, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &eightHundred, nil); resErr == nil {
+	if _, resErr := GolaProfilePreviewSentences(720, []string{"top"}, &eightHundred, nil, nil); resErr == nil {
 		t.Fatal("a discount larger than the height must fail closed")
 	}
-	if _, resErr := GolaProfilePreviewSentences(720, []string{"between"}, nil, &eightHundred); resErr == nil {
+	if _, resErr := GolaProfilePreviewSentences(720, []string{"between"}, nil, &eightHundred, nil); resErr == nil {
 		t.Fatal("an over-consuming between discount must fail closed")
+	}
+}
+
+// The wall cabinet's gola: the door is never discounted, only the floor.
+func TestGolaProfilePreviewWallCabinet(t *testing.T) {
+	twenty := 20.0
+	lines, resErr := GolaProfilePreviewSentences(720, []string{"bottom"}, nil, nil, &twenty)
+	if resErr != nil {
+		t.Fatalf("preview: %s", resErr.Message)
+	}
+	if len(lines) != 1 || lines[0].Preview != "Alacena: puerta completa · piso 20 mm más corto" {
+		t.Fatalf("lines = %+v", lines)
+	}
+	lines, resErr = GolaProfilePreviewSentences(720, []string{"bottom"}, nil, nil, nil)
+	if resErr != nil || lines[0].Key != "falta" {
+		t.Fatalf("an undeclared trim must be reported, got %+v %v", lines, resErr)
+	}
+	if _, resErr = GolaProfilePreviewSentences(720, []string{"top", "bottom"}, nil, nil, &twenty); resErr == nil {
+		t.Fatal("the floor position never mixes with the base cabinets' ones")
 	}
 }

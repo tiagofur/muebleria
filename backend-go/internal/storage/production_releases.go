@@ -591,6 +591,7 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 				Ends:                   engine.OpeningBOMDefaultEnds,
 				Top:                    frozenBOMProfile(recipe.TopProfile),
 				Between:                frozenBOMProfile(recipe.BetweenProfile),
+				Bottom:                 frozenBOMProfile(recipe.BottomProfile),
 				Placement:              placement,
 			})
 			if bomErr != nil {
@@ -606,20 +607,7 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 				lines = append(lines, runBOM.Lines...)
 			}
 		}
-		// #1536 r2: the between projections ride the SAME members (ONE
-		// projection feeds authoring, despiece and release) — and are built
-		// even when the top profile declares no parts.
-		betweenStrips := engine.ProjectGripBetweenStrips(recipe.BetweenProfile)
-		betweenHWID, betweenHWHeight, betweenHWDepth := engine.ProjectGripBetweenHardware(recipe.BetweenProfile)
-		members := engine.ProjectGripMembers(recipe.TopProfile)
-		if members == nil && (len(betweenStrips) > 0 || betweenHWID != "") {
-			members = &engine.OpeningMembers{}
-		}
-		if members != nil {
-			members.BetweenComponentMembers = betweenStrips
-			members.BetweenProfileHardwareID, members.BetweenProfileHeightMm, members.BetweenProfileDepthMm =
-				betweenHWID, betweenHWHeight, betweenHWDepth
-		}
+		members := engine.ProjectGripRecipeMembers(recipe)
 		openings[item.FurnitureInstanceID] = engine.ReleaseUnitOpening{
 			Fronts:    fronts,
 			Members:   members,

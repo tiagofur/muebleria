@@ -622,7 +622,7 @@ func resolveFurnitureLayoutOpts(module domain.Module, catalog domain.Catalog, di
 		// #1296: the supports mount on the sides' INNER faces — the inset is
 		// the same cabinet's real side thickness (material-resolved board),
 		// never a fixed constant.
-		appendOpeningMemberLayoutHardware(&layout, catalog, *opts.openingMembers, dims, openingFrontsBottomBoundary(opts.fronts), hostBoardID, sideThicknessMm)
+		appendOpeningMemberLayoutHardware(&layout, catalog, *opts.openingMembers, dims, openingFrontsBottomBoundary(opts.fronts), openingBodyBottomZ(boards), hostBoardID, sideThicknessMm)
 		// #1536: the BETWEEN profile's own hardware run (the C between
 		// fronts) — the top-run rule mirrored at every between edge of the
 		// resolved stack, the envelope from the frozen datasheet. Fail-soft

@@ -81,7 +81,9 @@ type GripSnapshotRecipe struct {
 	HandleHardwareID *string            `json:"handleHardwareId,omitempty"`
 	TopProfile       *FrozenGripProfile `json:"top,omitempty"`
 	BetweenProfile   *FrozenGripProfile `json:"between,omitempty"`
-	OverhangMm       *float64           `json:"overhangMm,omitempty"`
+	// BottomProfile is the wall cabinet's gola, fitted to its floor.
+	BottomProfile *FrozenGripProfile `json:"bottom,omitempty"`
+	OverhangMm    *float64           `json:"overhangMm,omitempty"`
 	// OverhangCustom marks a rebase the workshop set for ONE furniture
 	// (#1585, A2.3 «custom values») instead of the style's: the provenance
 	// the Inspector shows as «valor propio». Only valid on bottom_overhang.
@@ -177,6 +179,18 @@ func ValidateGripSnapshotShape(snapshot *GripSnapshot) error {
 			if recipe.OverhangCustom {
 				return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "el valor propio de rebase de %s sólo existe en un agarre de rebase", label)
 			}
+			if recipe.BottomProfile != nil {
+				if GripZoneFor(ftype) != GripZoneUpper || recipe.TopProfile != nil || recipe.BetweenProfile != nil {
+					return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "el perfil de piso de %s sólo existe en alacenas y no se combina con otros", label)
+				}
+				if recipe.OverhangMm != nil || recipe.HandleHardwareID != nil {
+					return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "la gola de %s no lleva jaladera ni rebase", label)
+				}
+				if err := validateFrozenProfileAt(recipe.BottomProfile, GolaPositionBottom, label); err != nil {
+					return err
+				}
+				continue
+			}
 			if recipe.TopProfile == nil {
 				return invalidGripSnapshot("GRIP_PROFILE_MISSING", "la gola de %s necesita el perfil de arriba congelado", label)
 			}
@@ -195,7 +209,7 @@ func ValidateGripSnapshotShape(snapshot *GripSnapshot) error {
 			if recipe.OverhangMm == nil || *recipe.OverhangMm <= 0 {
 				return invalidGripSnapshot("GRIP_OVERHANG_INVALID", "el rebase de %s necesita milímetros mayores a 0", label)
 			}
-			if recipe.TopProfile != nil || recipe.BetweenProfile != nil {
+			if recipe.TopProfile != nil || recipe.BetweenProfile != nil || recipe.BottomProfile != nil {
 				return invalidGripSnapshot("GRIP_RECIPE_CONFLICT", "el rebase de %s no lleva perfiles", label)
 			}
 		default:
@@ -211,6 +225,14 @@ func ValidateGripSnapshotShape(snapshot *GripSnapshot) error {
 func validateFrozenProfileAt(profile *FrozenGripProfile, position, label string) error {
 	if profile.ProfileID == "" || profile.Code == "" {
 		return invalidGripSnapshot("GRIP_PROFILE_INVALID", "el perfil de gola de %s no tiene identidad congelada", label)
+	}
+	if position == GolaPositionBottom {
+		if profile.ProfileHeightMm == nil || *profile.ProfileHeightMm <= 0 ||
+			profile.ProfileDepthMm == nil || *profile.ProfileDepthMm <= 0 {
+			return invalidGripSnapshot("GRIP_PROFILE_UNUSABLE",
+				"el perfil %s de %s no tiene congelados su alto y su profundidad", profile.Code, label)
+		}
+		return nil
 	}
 	discount := profile.FrontDiscountTopMm
 	if position == GolaPositionBetween {
@@ -249,7 +271,13 @@ func FreezeGripSnapshot(style GripStyle, lookup func(id string) (*OpeningProfile
 			value := *recipe.OverhangMm
 			frozen.OverhangMm = &value
 		}
-		if recipe.Mode == GripModeGola {
+		if recipe.Mode == GripModeGola && style.Zone == GripZoneUpper {
+			bottom, err := freezeGripProfile(lookup, recipe.BottomProfileID, GolaPositionBottom, ftype)
+			if err != nil {
+				return nil, err
+			}
+			frozen.BottomProfile = bottom
+		} else if recipe.Mode == GripModeGola {
 			top, err := freezeGripProfile(lookup, recipe.TopProfileID, GolaPositionTop, ftype)
 			if err != nil {
 				return nil, err

@@ -170,6 +170,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 			Ends:                   engine.OpeningBOMDefaultEnds,
 			Top:                    frozenBOMProfile(recipe.TopProfile),
 			Between:                frozenBOMProfile(recipe.BetweenProfile),
+			Bottom:                 frozenBOMProfile(recipe.BottomProfile),
 			Placement:              placement,
 		})
 		if bomErr != nil {
@@ -404,6 +405,9 @@ func frozenProfileCode(recipe *domain.GripSnapshotRecipe, profileID string) stri
 	}
 	if recipe.BetweenProfile != nil && recipe.BetweenProfile.ProfileID == profileID {
 		return recipe.BetweenProfile.Code
+	}
+	if recipe.BottomProfile != nil && recipe.BottomProfile.ProfileID == profileID {
+		return recipe.BottomProfile.Code
 	}
 	return ""
 }

@@ -79,6 +79,16 @@ const SUGGESTIONS = [
     ],
     bom_members: { strip: { hardware_id: '', rule: 'interior_width', height_mm: 70 } },
   },
+  {
+    key: 'alacena',
+    label: 'Gola de alacena (en el piso)',
+    source: 'Medida usual del taller',
+    material: 'aluminum',
+    cross_section_shape: 'L',
+    positions: ['bottom'],
+    body_modifiers: [{ role: 'horizontal', effect: 'depth_reduction', depth_reduction_mm: 20 }],
+    bom_members: {},
+  },
 ];
 
 // Honest like the engine: a declared position WITHOUT its discount produces
@@ -220,6 +230,33 @@ describe('OpeningProfilesCatalog — editor v2 de perfiles de gola (#1534)', () 
       ['endCaps', 'hw-caps'],
     ]);
     expect(draft.members[1]!.spacingMm).toBe('600');
+  });
+
+  it('la gola de alacena pide el recorte del piso y nada de la puerta', async () => {
+    const user = userEvent.setup();
+    const onCreate = renderCatalog(vi.fn(), [], apiStubWith(25.2));
+    await openCreate(user);
+    // Coming from the italiana: its strip, notches and bevel must not stay.
+    await user.click(screen.getByTestId('gola-material-italiana'));
+    await user.click(screen.getByTestId('gola-material-alacena'));
+    expect((screen.getByTestId('gola-wall-floor-reduction') as HTMLInputElement).value).toBe('20');
+    expect(screen.queryByTestId('gola-discount-top')).toBeNull();
+    expect(screen.queryByTestId('gola-effect-notch')).toBeNull();
+    expect(screen.queryByTestId('gola-part-supports')).toBeNull();
+    expect((screen.getByTestId('gola-material-l') as HTMLInputElement).checked).toBe(false);
+
+    await user.type(screen.getByTestId('gola-profile-height'), '38');
+    await user.type(screen.getByTestId('gola-profile-depth'), '22');
+    await user.click(screen.getByTestId('gola-profile-save'));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(1));
+    const body = openingProfileWriteBody(onCreate.mock.calls[0]![1] as OpeningProfileDraft);
+    expect(body).toMatchObject({
+      material: 'aluminum',
+      positions: ['bottom'],
+      body_modifiers: [{ role: 'horizontal', effect: 'depth_reduction', depth_reduction_mm: 20 }],
+      bom_members: {},
+    });
+    expect(body.front_discount_top_mm).toBeUndefined();
   });
 
   it('la italiana pre-carga 36/36 del servidor, efectos de fábrica y la tira; el bisel llega derivado (profundidad − 2) con la profundidad declarada', async () => {

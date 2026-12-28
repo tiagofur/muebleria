@@ -118,6 +118,7 @@
     var places = [];
     if (applied.topDiscountMm != null) places.push('gola arriba');
     if (applied.betweenDiscountMm != null) places.push('gola entre frentes');
+    if (applied.bottomGola) places.push('gola en el piso');
     if (applied.bottomOverhangMm != null) places.push('rebase abajo');
     // #1682: el modo sólo se dice cuando nombra un lugar; el nombre del
     // estilo ya está en la línea principal de la tarjeta.

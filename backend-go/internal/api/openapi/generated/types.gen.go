@@ -4041,6 +4041,7 @@ type GripStyleRecipe struct {
 	HandleHardwareId *string  `json:"handleHardwareId,omitempty"`
 	TopProfileId     *string  `json:"topProfileId,omitempty"`
 	BetweenProfileId *string  `json:"betweenProfileId,omitempty"`
+	BottomProfileId  *string  `json:"bottomProfileId,omitempty"`
 	OverhangMm       *float64 `json:"overhangMm,omitempty"`
 }
 
@@ -4057,6 +4058,7 @@ type OpeningProfilePreviewRequest struct {
 	Positions              []string `json:"positions"`
 	FrontDiscountTopMm     *int64   `json:"frontDiscountTopMm,omitempty"`
 	FrontDiscountBetweenMm *int64   `json:"frontDiscountBetweenMm,omitempty"`
+	FloorReductionMm       *float64 `json:"floorReductionMm,omitempty"`
 }
 
 type OpeningProfilePreviewResponse struct {
@@ -4086,6 +4088,7 @@ type GripSnapshotRecipe struct {
 	HandleHardwareId *string            `json:"handleHardwareId,omitempty"`
 	Top              *FrozenGripProfile `json:"top,omitempty"`
 	Between          *FrozenGripProfile `json:"between,omitempty"`
+	Bottom           *FrozenGripProfile `json:"bottom,omitempty"`
 	OverhangMm       *float64           `json:"overhangMm,omitempty"`
 	OverhangCustom   *bool              `json:"overhangCustom,omitempty"`
 	LegacyBottomGola *bool              `json:"legacyBottomGola,omitempty"`

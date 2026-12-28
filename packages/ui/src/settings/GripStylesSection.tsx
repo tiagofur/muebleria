@@ -1,7 +1,7 @@
 /**
  * Ajustes › Agarres (#1533, ADR-0009 Amendment 1 §14.3/§14.7): the workshop's
  * grip styles, split in two zones (#1784): lower (inferiores and muebles
- * altos) and upper (alacenas, no gola), each with its own default. The list
+ * altos) and upper (alacenas, with their own floor gola), each with its own default. The list
  * renders each style's summary; the editor modal holds one row per furniture
  * type of the style's zone (jaladera / gola / rebase) and the SERVER-computed
  * preview sentences («Mueble de 720 → puerta de 680») — React never computes
@@ -54,17 +54,14 @@ const ZONE_TYPES: Readonly<Record<GripZoneId, readonly GripFurnitureTypeId[]>> =
   upper: ['superior'],
 };
 
-/** Wall cabinets never take the base cabinets' gola (the server refuses it). */
-function modesFor(zone: GripZoneId): readonly (readonly [string, string])[] {
-  return Object.entries(MODE_LABELS).filter(([mode]) => zone === 'lower' || mode !== 'gola');
-}
-
 /** One furniture type's in-editor recipe (round-trips with GripStyleRecipe). */
 interface GripEditorRow {
   mode: GripStyleRecipe['mode'];
   handleHardwareId: string | null;
   topProfileId: string;
   betweenProfileId: string;
+  /** Wall cabinets only: the gola fitted to the floor. */
+  bottomProfileId: string;
   overhangMm: number;
 }
 
@@ -84,6 +81,7 @@ function emptyRow(mode: GripStyleRecipe['mode']): GripEditorRow {
     handleHardwareId: null,
     topProfileId: '',
     betweenProfileId: '',
+    bottomProfileId: '',
     overhangMm: DEFAULT_OVERHANG_MM,
   };
 }
@@ -106,6 +104,7 @@ function rowsOfStyle(style: GripStyle): Record<GripFurnitureTypeId, GripEditorRo
       handleHardwareId: recipe?.handleHardwareId ?? null,
       topProfileId: recipe?.topProfileId ?? '',
       betweenProfileId: recipe?.betweenProfileId ?? '',
+      bottomProfileId: recipe?.bottomProfileId ?? '',
       overhangMm: recipe?.overhangMm ?? DEFAULT_OVERHANG_MM,
     };
   }
@@ -122,6 +121,7 @@ function recipeSummary(
     case 'handle':
       return 'jaladera';
     case 'gola': {
+      if (recipe.bottomProfileId) return `gola ${profileCodeById(recipe.bottomProfileId)} en el piso`;
       const top = recipe.topProfileId ? profileCodeById(recipe.topProfileId) : '?';
       const parts = [`gola ${top} arriba`];
       if (recipe.betweenProfileId) {
@@ -161,6 +161,7 @@ function recipesOfDraft(draft: GripEditorDraft): Record<string, GripStyleRecipe>
       ...(row.mode === 'handle' && row.handleHardwareId ? { handleHardwareId: row.handleHardwareId } : {}),
       ...(row.mode === 'gola' && row.topProfileId ? { topProfileId: row.topProfileId } : {}),
       ...(row.mode === 'gola' && row.betweenProfileId ? { betweenProfileId: row.betweenProfileId } : {}),
+      ...(row.mode === 'gola' && row.bottomProfileId ? { bottomProfileId: row.bottomProfileId } : {}),
       ...(row.mode === 'bottom_overhang' ? { overhangMm: row.overhangMm } : {}),
     };
   }
@@ -231,7 +232,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
    * usable ones are selectable, the rest stay visible DISABLED with their
    * reason (the brief: «deshabilitados con su motivo, no ocultos»). */
   const profilesAt = useCallback(
-    (position: 'top' | 'between') =>
+    (position: 'top' | 'between' | 'bottom') =>
       profiles.map((p) => {
         const usage = p.usage?.[position];
         return {
@@ -245,6 +246,13 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
         };
       }),
     [profiles],
+  );
+
+  /** Only the profiles declared for the floor: the base cabinets' ones can
+   * never go there, so listing them disabled would only be noise. */
+  const wallProfiles = useMemo(
+    () => profilesAt('bottom').filter((p) => profiles.find((row) => row.id === p.id)?.usage?.bottom !== undefined),
+    [profiles, profilesAt],
   );
 
   const refreshPreview = useCallback(
@@ -277,7 +285,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
         editor.zone,
         ...ZONE_TYPES[editor.zone].map((ftype) => {
           const row = editor.rows[ftype];
-          return [row.mode, row.topProfileId, row.betweenProfileId];
+          return [row.mode, row.topProfileId, row.betweenProfileId, row.bottomProfileId];
         }),
       ])
     : null;
@@ -700,7 +708,7 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                         setRow({ ...emptyRow(mode), mode });
                       }}
                     >
-                      {modesFor(editor.zone).map(([value, label]) => (
+                      {Object.entries(MODE_LABELS).map(([value, label]) => (
                         <option key={value} value={value}>{label}</option>
                       ))}
                     </select>
@@ -721,7 +729,30 @@ export function GripStylesSection({ api, token }: GripStylesSectionProps): React
                       </select>
                     </label>
                   ) : null}
-                  {row.mode === 'gola' ? (
+                  {row.mode === 'gola' && editor.zone === 'upper' ? (
+                    <label style={{ display: 'block' }}>
+                      Perfil en el piso de la alacena
+                      <select
+                        value={row.bottomProfileId}
+                        data-testid={`grip-style-bottom-profile-${ftype}`}
+                        style={{ display: 'block', width: '100%', marginTop: 4 }}
+                        onChange={(event) => setRow({ bottomProfileId: event.target.value })}
+                      >
+                        <option value="">Elegí un perfil…</option>
+                        {wallProfiles.map((p) => (
+                          <option key={p.id} value={p.usable ? p.id : ''} disabled={!p.usable} title={p.reason ?? undefined}>
+                            {p.usable ? `${p.code} — ${p.name}` : `${p.code} — no utilizable (${p.reason ?? 'faltan datos de ficha'})`}
+                          </option>
+                        ))}
+                      </select>
+                      {wallProfiles.length === 0 ? (
+                        <span className="settings-hint">
+                          No hay perfiles de alacena: creá uno en Catálogo › Perfiles de apertura con «Alacena (en el piso)».
+                        </span>
+                      ) : null}
+                    </label>
+                  ) : null}
+                  {row.mode === 'gola' && editor.zone === 'lower' ? (
                     <>
                       <label style={{ display: 'block', marginBottom: 8 }}>
                         Perfil superior

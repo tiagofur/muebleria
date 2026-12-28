@@ -124,6 +124,9 @@ func gripStyleRecipesJSON(style domain.GripStyle) ([]byte, error) {
 		if recipe.BetweenProfileID != "" {
 			entry["betweenProfileId"] = recipe.BetweenProfileID
 		}
+		if recipe.BottomProfileID != "" {
+			entry["bottomProfileId"] = recipe.BottomProfileID
+		}
 		if recipe.OverhangMm != nil {
 			entry["overhangMm"] = int(math.Round(*recipe.OverhangMm))
 		}

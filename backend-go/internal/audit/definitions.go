@@ -81,7 +81,7 @@ var gripStyleFields = fields(
 	text("name", "Jaladera"), enum("zone", "Zona", gripZoneNames),
 	boolean("offered", "Se ofrece en ventas"), boolean("is_default", "Es la predeterminada"),
 	hidden("grip_style_id", "version", "previous_version"),
-	hiddenObject("by_furniture_type", "*.mode", "*.handleHardwareId", "*.topProfileId", "*.betweenProfileId", "*.overhangMm"),
+	hiddenObject("by_furniture_type", "*.mode", "*.handleHardwareId", "*.topProfileId", "*.betweenProfileId", "*.bottomProfileId", "*.overhangMm"),
 )
 
 var paymentFields = fields(

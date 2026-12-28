@@ -385,7 +385,7 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 			report.Items = append(report.Items, item)
 			continue
 		}
-		if grips.TopDiscountMm != nil || grips.BetweenDiscountMm != nil || grips.BottomOverhangMm != nil {
+		if grips.TopDiscountMm != nil || grips.BetweenDiscountMm != nil || grips.BottomOverhangMm != nil || grips.BottomGola {
 			item.Applied = &grips
 		}
 		if summary.DisplayDims == nil {
@@ -426,10 +426,14 @@ func (s *Server) projectGripReport(r *http.Request, projectID string, grip *stor
 			layout.BottomEdgeMm = &bottomEdge
 			layout.Rows = resolution.Rows
 			layout.RemainderRow = resolution.RemainderRow
-			placement := engine.OpeningGripPlacementFor(len(resolution.Rows))
-			layout.TopGrip = &placement.TopGrip
-			if len(placement.BetweenGripped) > 0 {
-				layout.BetweenGripped = placement.BetweenGripped
+			if !grips.BottomGola {
+				// The distribution is the base cabinets' gola: a wall cabinet
+				// mounts its only profile on the floor.
+				placement := engine.OpeningGripPlacementFor(len(resolution.Rows))
+				layout.TopGrip = &placement.TopGrip
+				if len(placement.BetweenGripped) > 0 {
+					layout.BetweenGripped = placement.BetweenGripped
+				}
 			}
 		}
 		item.Layout = layout

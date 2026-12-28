@@ -29,6 +29,9 @@ const (
 	ItalianNotchClearanceMm = 1.0
 	// ItalianBevelDepthOffsetMm: the bevel size is depthMm − 2 (#1524).
 	ItalianBevelDepthOffsetMm = 2.0
+	// WallGolaFloorReductionDefaultMm is the owner's usual floor trim for the
+	// wall cabinet's gola; the manufacturer's datasheet has the last word.
+	WallGolaFloorReductionDefaultMm = 20
 )
 
 // GolaProfileSuggestions returns the manufacturer and owner defaults. When
@@ -37,6 +40,7 @@ const (
 func GolaProfileSuggestions(profileDepthMm *float64) []GolaProfileSuggestion {
 	forty, thirtySix := 40, 36
 	italianTop, italianBetween := 36, 36
+	wallFloorReduction := WallGolaFloorReductionDefaultMm
 	stripHeight := ItalianStripHeightMm
 	notchHeight := ItalianStripHeightMm
 	notchClearance := ItalianNotchClearanceMm
@@ -98,6 +102,18 @@ func GolaProfileSuggestions(profileDepthMm *float64) []GolaProfileSuggestion {
 			BOMMembers: map[string]OpeningBOMMember{
 				GolaRoleStrip: {Rule: "interior_width", Unit: "piece", HeightMm: &stripHeight},
 			},
+		},
+		{
+			Key:               "alacena",
+			Label:             "Gola de alacena (en el piso)",
+			Source:            "Medida usual del taller: el piso se acorta 20 mm; confirmala con la ficha del fabricante",
+			Material:          GolaMaterialAluminum,
+			CrossSectionShape: "L",
+			Positions:         []string{GolaPositionBottom},
+			BodyModifiers: []OpeningBodyModifier{
+				{Role: "horizontal", Effect: "depth_reduction", DepthReductionMm: &wallFloorReduction},
+			},
+			BOMMembers: map[string]OpeningBOMMember{},
 		},
 	}
 }

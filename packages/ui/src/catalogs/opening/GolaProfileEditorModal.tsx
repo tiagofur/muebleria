@@ -28,21 +28,25 @@ import {
   emptyMemberDraft,
   formatMmInput,
   isKnownMemberRole,
+  wallGolaDraft,
   STRIP_MEMBER_ROLE,
   type OpeningProfileDraft,
   type OpeningProfileMemberDraft,
 } from './openingProfileDraft';
 
-/** The three workshop-facing materials (#1530): the chips. */
+/** The workshop-facing starting points (#1530): the chips. */
 const MATERIAL_CHIPS: readonly {
   readonly value: NonNullable<OpeningProfileDraft['material']>;
   readonly label: string;
   readonly crossSection: 'L' | 'C' | 'flat';
   readonly testId: string;
+  /** The wall cabinet's gola: its own position, on the floor. */
+  readonly wall?: true;
 }[] = [
   { value: 'aluminum', label: 'Aluminio — L', crossSection: 'L', testId: 'gola-material-l' },
   { value: 'aluminum', label: 'Aluminio — C', crossSection: 'C', testId: 'gola-material-c' },
   { value: 'melamine', label: 'Italiana (melamina)', crossSection: 'flat', testId: 'gola-material-italiana' },
+  { value: 'aluminum', label: 'Alacena (en el piso)', crossSection: 'L', testId: 'gola-material-alacena', wall: true },
 ];
 
 const SECTION_LABEL: Readonly<Record<string, string>> = {
@@ -84,7 +88,10 @@ function suggestionForChip(
 ): GolaProfileSuggestionWire | null {
   return (
     suggestions.find(
-      (s) => s.material === chip.value && s.cross_section_shape === chip.crossSection,
+      (s) =>
+        s.positions.includes('bottom') === (chip.wall === true) &&
+        s.material === chip.value &&
+        s.cross_section_shape === chip.crossSection,
     ) ?? null
   );
 }
@@ -181,7 +188,7 @@ function sectionForMessage(message: string): string | null {
       lowered.includes('reducción de profundidad')) return 'efectos';
   if (lowered.includes('herraje') || lowered.includes('componente') || lowered.includes('tira') ||
       lowered.includes('soportes') || lowered.includes('rol') || lowered.includes('spacing')) return 'piezas';
-  if (lowered.includes('descuento')) return 'descuento';
+  if (lowered.includes('descuento') || lowered.includes('acorta el piso')) return 'descuento';
   if (lowered.includes('material') || lowered.includes('italiana') || lowered.includes('melamina') ||
       lowered.includes('aluminio') || lowered.includes('posición')) return 'material';
   if (lowered.includes('alto') || lowered.includes('profundidad')) return 'dimensiones';
@@ -234,6 +241,7 @@ export function GolaProfileEditorModal({
 }: GolaProfileEditorModalProps): ReactNode {
   const material = draft.material;
   const isItalian = material === 'melamine';
+  const isWall = draft.bottom;
   const [previewLines, setPreviewLines] = useState<readonly { readonly key: string; readonly preview: string }[]>([]);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -268,7 +276,10 @@ export function GolaProfileEditorModal({
     try {
       const response = await api.previewOpeningProfile(token, {
         heightMm: 720,
-        positions: [...(draft.top ? ['top' as const] : []), ...(draft.between ? ['between' as const] : [])],
+        positions: draft.bottom
+          ? ['bottom' as const]
+          : [...(draft.top ? ['top' as const] : []), ...(draft.between ? ['between' as const] : [])],
+        ...(draft.bottom ? { floorReductionMm: draft.depthReductionMm !== '' ? Number(draft.depthReductionMm) : null } : {}),
         frontDiscountTopMm: draft.frontDiscountTopMm !== '' ? Number(draft.frontDiscountTopMm) : null,
         frontDiscountBetweenMm: draft.frontDiscountBetweenMm !== '' ? Number(draft.frontDiscountBetweenMm) : null,
       });
@@ -283,7 +294,7 @@ export function GolaProfileEditorModal({
     // The preview re-resolves on open and on DISCRETE changes (position
     // switches or discounts) — identity/origin typing never triggers it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, token, open, draft.top, draft.between, draft.frontDiscountTopMm, draft.frontDiscountBetweenMm]);
+  }, [api, token, open, draft.top, draft.between, draft.bottom, draft.depthReductionMm, draft.frontDiscountTopMm, draft.frontDiscountBetweenMm]);
 
   useEffect(() => {
     if (!open) return;
@@ -332,6 +343,10 @@ export function GolaProfileEditorModal({
   const applyPreset = (chip: (typeof MATERIAL_CHIPS)[number], suggestion: GolaProfileSuggestionWire | null) => {
     setDraft((current) => {
       const body = suggestion?.body_modifiers ?? [];
+      if (chip.wall) {
+        bevelDerived.current = false;
+        return wallGolaDraft(current, body.find((m) => m.depth_reduction_mm != null)?.depth_reduction_mm ?? null);
+      }
       const notch = body.find((m) => m.notch_height_mm != null || m.notch_depth_source != null) ?? null;
       const reduction = body.find((m) => m.effect === 'depth_reduction' || m.depth_reduction_mm !== undefined) ?? null;
       const bevel = body.find((m) => m.bevel_angle_deg != null || m.bevel_size_mm !== undefined || m.bevel_at != null) ?? null;
@@ -369,6 +384,7 @@ export function GolaProfileEditorModal({
         material: chip.value,
         crossSection: chip.crossSection,
         gripType: 'gola',
+        bottom: false,
         top: suggestion ? suggestion.positions.includes('top') : current.top,
         between: suggestion ? suggestion.positions.includes('between') : current.between,
         manufacturer: current.manufacturer !== '' ? current.manufacturer : suggestion?.manufacturer ?? '',
@@ -486,7 +502,7 @@ export function GolaProfileEditorModal({
 
   const discountRow = (position: 'top' | 'between', label: string, value: string): ReactNode => {
     const testId = position === 'top' ? 'gola-discount-top' : 'gola-discount-between';
-    const chip = MATERIAL_CHIPS.find((c) => c.value === material && c.crossSection === draft.crossSection) ?? null;
+    const chip = MATERIAL_CHIPS.find((c) => !c.wall && c.value === material && c.crossSection === draft.crossSection) ?? null;
     const suggestion = suggestions && chip ? suggestionForChip(suggestions, chip) : null;
     const suggested = position === 'top' ? suggestion?.front_discount_top_mm : suggestion?.front_discount_between_mm;
     return (
@@ -557,7 +573,7 @@ export function GolaProfileEditorModal({
           {sectionAlert('material')}
           <div role="radiogroup" aria-label="Material del perfil" className="gola-editor__chips">
             {MATERIAL_CHIPS.map((chip) => {
-              const selected = material === chip.value && (chip.value !== 'aluminum' || draft.crossSection === chip.crossSection);
+              const selected = isWall === (chip.wall === true) && material === chip.value && (chip.value !== 'aluminum' || draft.crossSection === chip.crossSection);
               return (
                 <label key={chip.testId} className={`gola-editor__chip${selected ? ' gola-editor__chip--selected' : ''}`}>
                   <input
@@ -574,6 +590,11 @@ export function GolaProfileEditorModal({
               );
             })}
           </div>
+          {isWall ? (
+            <p className="catalog-form__hint" data-testid="gola-wall-hint">
+              Va encajada en el frente del piso, entre los costados. La puerta conserva su altura completa y tapa el perfil.
+            </p>
+          ) : (
           <div className="gola-editor__positions">
             <label className="gola-editor__switch">
               <input type="checkbox" role="switch" checked={draft.top} disabled={saving} data-testid="gola-position-top" onChange={(e) => togglePosition('top', e.target.checked)} />
@@ -584,6 +605,7 @@ export function GolaProfileEditorModal({
               Entre frentes
             </label>
           </div>
+          )}
         </fieldset>
 
         <fieldset className="catalog-form__section" disabled={saving}>
@@ -599,6 +621,33 @@ export function GolaProfileEditorModal({
           </label>
         </fieldset>
 
+        {isWall ? (
+        <fieldset className="catalog-form__section" disabled={saving}>
+          <legend className="catalog-form__section-title">Recorte del piso</legend>
+          {sectionAlert('descuento')}
+          {sectionAlert('efectos')}
+          <label className="catalog-form__field">
+            <span>El piso se acorta (mm)</span>
+            <input
+              type="number"
+              min="1"
+              step="1"
+              value={draft.depthReductionMm}
+              data-testid="gola-wall-floor-reduction"
+              aria-describedby="gola-wall-floor-reduction-hint"
+              onChange={(e) => set({ depthReductionMm: e.target.value })}
+            />
+            <small id="gola-wall-floor-reduction-hint" className="catalog-form__hint">
+              Depende del fabricante: confirmalo con la ficha del perfil.
+            </small>
+          </label>
+          {savedUsage?.bottom ? (
+            <p data-testid="gola-profile-saved-usage" className="catalog-form__hint">
+              Estado guardado: {savedUsage.bottom.usable === true ? 'OK' : savedUsage.bottom.message ?? 'no utilizable'}
+            </p>
+          ) : null}
+        </fieldset>
+        ) : (
         <fieldset className="catalog-form__section" disabled={saving}>
           <legend className="catalog-form__section-title">Descuento del frente</legend>
           {sectionAlert('descuento')}
@@ -624,6 +673,7 @@ export function GolaProfileEditorModal({
             </div>
           ) : null}
         </fieldset>
+        )}
 
         <fieldset className="catalog-form__section" disabled={saving}>
           <legend className="catalog-form__section-title">Vista previa y sección</legend>
@@ -659,6 +709,7 @@ export function GolaProfileEditorModal({
           </div>
         </fieldset>
 
+        {isWall ? null : (
         <fieldset className="catalog-form__section" disabled={saving}>
           <legend className="catalog-form__section-title">Efectos sobre el cuerpo</legend>
           {sectionAlert('efectos')}
@@ -758,6 +809,7 @@ export function GolaProfileEditorModal({
             </label>
           ) : null}
         </fieldset>
+        )}
 
         <fieldset className="catalog-form__section" disabled={saving}>
           <legend className="catalog-form__section-title">Piezas</legend>
@@ -770,7 +822,7 @@ export function GolaProfileEditorModal({
             disabled={saving}
             onChange={(id) => upsertMember('profile', 'hardware', id, { rule: 'interior_width', unit: 'meter' })}
           />
-          {profileMember?.hardwareId ? (
+          {profileMember?.hardwareId && !isWall ? (
             <label className="catalog-form__field">
               <span>Largo de barra (mm)</span>
               <input
@@ -789,6 +841,9 @@ export function GolaProfileEditorModal({
               </small>
             </label>
           ) : null}
+          {/* The wall cabinet's gola is the bare profile: it needs none of these. */}
+          {isWall ? null : (
+          <>
           <CatalogPicker
             label="Soportes"
             data-testid="gola-part-supports"
@@ -866,6 +921,8 @@ export function GolaProfileEditorModal({
           <p className="catalog-form__hint" data-testid="gola-part-corner-hint">
             Las esquinas se cotizan una vez por esquina en L entre corridas de gola; la punta que llega a la esquina no lleva tapa.
           </p>
+          </>
+          )}
           {isItalian ? (
             <>
               <CatalogPicker

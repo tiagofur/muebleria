@@ -75,4 +75,20 @@ func GripStylePreviewSentence(heightMm int, mode string, topDiscount, betweenDis
 	}
 }
 
+// WallGolaPreviewSentence is the upper style's gola sentence (§17).
+func WallGolaPreviewSentence(profile domain.OpeningProfile) string {
+	return "Alacena → " + wallGolaSentence(WallGolaFloorReductionMm(profile))
+}
+
+// WallGolaFloorReductionMm is how much the profile shortens the floor: the
+// declared millimetres, else the profile's own depth.
+func WallGolaFloorReductionMm(profile domain.OpeningProfile) float64 {
+	for _, modifier := range profile.BodyModifiers {
+		if modifier.DepthReductionMm != nil {
+			return float64(*modifier.DepthReductionMm)
+		}
+	}
+	return derefFrozenFloat(profile.ProfileDepthMm)
+}
+
 func refFloat(v float64) *float64 { return &v }

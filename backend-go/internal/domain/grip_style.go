@@ -64,9 +64,16 @@ type GripStyleRecipe struct {
 	HandleHardwareID *string `json:"handleHardwareId,omitempty"`
 	TopProfileID     string  `json:"topProfileId,omitempty"`
 	BetweenProfileID string  `json:"betweenProfileId,omitempty"`
+	// BottomProfileID is the wall cabinet's gola, fitted to its floor. It is
+	// the only profile an upper style mounts, and no lower style has it.
+	BottomProfileID string `json:"bottomProfileId,omitempty"`
 	// OverhangMm is decoded as a number so a decimal is rejected with 422
 	// instead of a decode error; stored values are whole millimetres.
 	OverhangMm *float64 `json:"overhangMm,omitempty"`
+}
+
+func (r GripStyleRecipe) mountsProfile() bool {
+	return r.TopProfileID != "" || r.BetweenProfileID != "" || r.BottomProfileID != ""
 }
 
 // GripStyle is one workshop style.
@@ -153,14 +160,20 @@ func ValidateGripStyleShape(style GripStyle) error {
 		}
 		switch recipe.Mode {
 		case GripModeHandle:
-			if recipe.TopProfileID != "" || recipe.BetweenProfileID != "" || recipe.OverhangMm != nil {
+			if recipe.mountsProfile() || recipe.OverhangMm != nil {
 				return invalidGripStyle("el agarre con jaladera de %s no lleva perfiles ni rebase", label)
 			}
 		case GripModeGola:
 			if style.Zone == GripZoneUpper {
-				return invalidGripStyle("las alacenas no llevan la gola de los muebles bajos: usa jaladera o rebase")
-			}
-			if strings.TrimSpace(recipe.TopProfileID) == "" {
+				if recipe.TopProfileID != "" || recipe.BetweenProfileID != "" {
+					return invalidGripStyle("las alacenas no llevan la gola de los muebles bajos: usa un perfil de piso de alacena")
+				}
+				if strings.TrimSpace(recipe.BottomProfileID) == "" {
+					return invalidGripStyle("la gola de %s necesita el perfil del piso", label)
+				}
+			} else if recipe.BottomProfileID != "" {
+				return invalidGripStyle("el perfil de piso de alacena no se usa en %s", label)
+			} else if strings.TrimSpace(recipe.TopProfileID) == "" {
 				return invalidGripStyle("la gola de %s necesita el perfil de arriba", label)
 			}
 			if recipe.HandleHardwareID != nil || recipe.OverhangMm != nil {
@@ -174,7 +187,7 @@ func ValidateGripStyleShape(style GripStyle) error {
 			if value <= 0 || value != math.Trunc(value) || math.IsInf(value, 0) {
 				return invalidGripStyle("el rebase de %s debe ser un número entero de milímetros mayor a 0", label)
 			}
-			if recipe.HandleHardwareID != nil || recipe.TopProfileID != "" || recipe.BetweenProfileID != "" {
+			if recipe.HandleHardwareID != nil || recipe.mountsProfile() {
 				return invalidGripStyle("el rebase de %s no lleva jaladera ni perfiles", label)
 			}
 		default:
@@ -195,6 +208,9 @@ func ValidateGripStyleProfiles(style GripStyle, lookup func(id string) *OpeningP
 		}
 		label := gripFurnitureTypeLabels[ftype]
 		checks := []struct{ id, position, name string }{{recipe.TopProfileID, GolaPositionTop, "de arriba"}}
+		if style.Zone == GripZoneUpper {
+			checks[0] = struct{ id, position, name string }{recipe.BottomProfileID, GolaPositionBottom, "del piso"}
+		}
 		if recipe.BetweenProfileID != "" {
 			checks = append(checks, struct{ id, position, name string }{recipe.BetweenProfileID, GolaPositionBetween, "entre frentes"})
 		}

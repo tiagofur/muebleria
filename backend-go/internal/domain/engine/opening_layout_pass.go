@@ -54,11 +54,21 @@ func applyOpeningFrontsToBoards(boards []layoutBoard, fronts []OpeningResolvedFr
 
 // applyOpeningA3ToBoards writes the A3 poses onto the front boards.
 func applyOpeningA3ToBoards(boards []layoutBoard, front OpeningResolvedFront, grips OpeningEdgeGrips, cabinetHeightMm float64) (map[int]bool, error) {
+	constrained := map[int]bool{}
+	if !grips.resizesFronts() {
+		// The wall cabinet's gola: the doors stay as the catalog builds them
+		// and only lose the handle.
+		for i := range boards {
+			if !grips.empty() && boardIsOpeningFront(&boards[i]) {
+				pruneOpeningHandleHardware(&boards[i], front)
+			}
+		}
+		return constrained, nil
+	}
 	poses, _, err := openingA3Poses(boards, grips, cabinetHeightMm)
 	if err != nil {
 		return nil, err
 	}
-	constrained := map[int]bool{}
 	for index, pose := range poses {
 		board := &boards[index]
 		board.z = pose[0]
@@ -332,7 +342,7 @@ func applyOpeningFrontsToBomParts(parts []domain.BoardPart, fronts []OpeningReso
 		return nil
 	}
 	front := fronts[0]
-	if front.EdgeGrips == nil || front.EdgeGrips.empty() {
+	if !front.EdgeGrips.resizesFronts() {
 		return nil
 	}
 	var boards []layoutBoard
@@ -437,10 +447,13 @@ func openingDepthReductionAnnotations(
 		}
 		for i := range parts {
 			part := &parts[i]
-			if part.Placement != wantedPlacement || part.WidthMm != depthMm {
+			// At the bottom every floor is trimmed (see the layout pass): a floor
+			// set back from the rear wall still reaches the front.
+			if part.Placement != wantedPlacement || (kind == "top" && part.WidthMm != depthMm) {
 				continue
 			}
-			if roleByComponent[part.CatalogComponentID] != modifier.Role {
+			role := roleByComponent[part.CatalogComponentID]
+			if role != modifier.Role && !(kind == "bottom" && isUndeclaredFloor(part.Placement, role)) {
 				continue
 			}
 			if previous, seen := annotations[part.ID]; seen && previous != modifier.DepthReductionMm {
@@ -529,7 +542,7 @@ type OpeningComponentMember struct {
 //     support SKP must be modeled with its grip point as local origin.
 //   - Depth reference: the carcass front plane (the profile's front face is
 //     flush with it; the declared depth reaches back under the top).
-func appendOpeningMemberLayoutHardware(layout *FurnitureLayout, catalog domain.Catalog, members OpeningMembers, dims LayoutDims, bottomBoundary bool, hostBoardID string, sideThicknessMm float64) {
+func appendOpeningMemberLayoutHardware(layout *FurnitureLayout, catalog domain.Catalog, members OpeningMembers, dims LayoutDims, bottomBoundary bool, floorZ float64, hostBoardID string, sideThicknessMm float64) {
 	face := "top"
 	if bottomBoundary {
 		face = "bottom"
@@ -560,9 +573,20 @@ func appendOpeningMemberLayoutHardware(layout *FurnitureLayout, catalog domain.C
 
 	zPos := totalH
 	if bottomBoundary {
-		zPos = 0
+		zPos = floorZ
 	}
 	yPos := totalD
+
+	// The wall cabinet's gola fits the floor's front edge BETWEEN the sides,
+	// so its run is exactly as long as the floor.
+	profileX, profileW := 0.0, totalW
+	if bottomBoundary {
+		profileX, profileW = sideThicknessMm, totalW-2*sideThicknessMm
+	}
+	profileZ := zPos - members.ProfileHeightMm
+	if bottomBoundary {
+		profileZ = zPos
+	}
 
 	// 1. Profile: spanning the entire furniture width from X = 0 to X = totalW,
 	// front face flush with the carcass front plane, vertical envelope from
@@ -577,13 +601,13 @@ func appendOpeningMemberLayoutHardware(layout *FurnitureLayout, catalog domain.C
 		layout.Hardware = append(layout.Hardware, buildDerivedHardware(
 			hw,
 			fmt.Sprintf("opening-profile-%s", hw.ID),
-			[3]float64{0, yPos - members.ProfileDepthMm, zPos - members.ProfileHeightMm},
+			[3]float64{profileX, yPos - members.ProfileDepthMm, profileZ},
 			LayoutBasis{
 				X: [3]float64{1, 0, 0},
 				Y: [3]float64{0, 1, 0},
 				Z: [3]float64{0, 0, 1},
 			},
-			[3]float64{totalW, members.ProfileDepthMm, members.ProfileHeightMm},
+			[3]float64{profileW, members.ProfileDepthMm, members.ProfileHeightMm},
 			hostBoardID,
 			face,
 		))
@@ -726,6 +750,9 @@ func buildDerivedHardware(hw domain.Hardware, placementID string, translation [3
 // anchors to: a bottom grip (rebase) frees the front's bottom edge,
 // anything else (gola's top consumption) the top edge.
 func openingFrontsBottomBoundary(fronts []OpeningResolvedFront) bool {
+	if grips := fronts[0].EdgeGrips; grips != nil && grips.BottomGola {
+		return true
+	}
 	for _, grip := range fronts[0].Grips {
 		if grip.Boundary == "bottom" {
 			return true

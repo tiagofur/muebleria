@@ -260,7 +260,7 @@ One project style decided the grip of every furniture, so wall cabinets received
 
 ### Decisions
 
-**C1. A grip style belongs to one zone.** `lower` covers `inferior` and `alto`; `upper` covers `superior`. A style declares recipes for its zone only. An `upper` style cannot use `gola`. Each organization has one default style per zone.
+**C1. A grip style belongs to one zone.** `lower` covers `inferior` and `alto`; `upper` covers `superior`. A style declares recipes for its zone only. An `upper` style cannot use the base cabinets' `gola` (amendment 4 adds its own). Each organization has one default style per zone.
 
 **C2. The project chooses one style per zone.** Applying a style replaces only that zone's recipes in the project's frozen copy. The copy stays one recipe per furniture type, so the resolve, quote and release do not change.
 
@@ -273,3 +273,22 @@ One project style decided the grip of every furniture, so wall cabinets received
 ### Rejected alternatives (amendment 3)
 
 - **Keep one style with a recipe per type.** It already allowed a different wall-cabinet grip, but changing it meant editing the workshop style or creating one per combination.
+
+## Amendment 4 — Wall cabinet gola (2026-12-28)
+
+- Status: **Accepted** by the owner (2026-12-28); the owner approves this text through the PR that adds it.
+- Scope: extends C1 of amendment 3. Replaces the wall-cabinet sentence of R9: the profile sits on the floor, not on the top.
+- Canonical detail: [`opening-front-system.md` §17](../architecture/opening-front-system.md#17-amendment-4--wall-cabinet-gola).
+
+### Decisions
+
+**D1. Wall cabinets have their own gola.** The profile fits the front edge of the floor, between the sides, with the exact length of the floor. The floor is shortened by about 20 mm, depending on the manufacturer.
+
+**D2. The door covers the profile.** It keeps its full height, so the profile declares no front discount.
+
+**D3. It is a separate profile position.** `bottom` never mixes with `top` or `between`: their notches, bevels and parts do not exist here.
+
+### Rejected alternatives (amendment 4)
+
+- **Shorten the door so the profile shows.** The owner chose the full-height door.
+- **Reuse the base cabinets' L profile upside down.** Its front discount and side notches would have to be ignored case by case.

@@ -822,9 +822,7 @@ export function openingProfileFromApi(raw: Record<string, unknown>): OpeningProf
   const materialRaw = str(raw.material);
   const material: GolaProfileMaterial | undefined =
     materialRaw === 'aluminum' || materialRaw === 'melamine' ? materialRaw : undefined;
-  const positions = openingProfilePlacementList(raw.positions).filter(
-    (p): p is GolaProfilePosition => p === 'top' || p === 'between',
-  );
+  const positions: GolaProfilePosition[] = openingProfilePlacementList(raw.positions);
   const usage: Partial<Record<GolaProfilePosition, GolaProfilePositionUsage>> = {};
   const usageRaw = (raw.usage ?? {}) as Record<string, Record<string, unknown>>;
   for (const position of positions) {
