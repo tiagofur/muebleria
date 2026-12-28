@@ -89,6 +89,7 @@ jobs:
       - name: Require the published fixes and record the contents (#461)
         run: bash scripts/scan-image.sh granete-backend:ci sbom
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: sbom-backend
           path: sbom
@@ -121,6 +122,7 @@ jobs:
       - name: Require the published fixes and record the contents (#461)
         run: bash scripts/scan-image.sh granete-web:ci sbom
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: sbom-web
           path: sbom

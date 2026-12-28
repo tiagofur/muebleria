@@ -12,7 +12,10 @@ image="$1"
 out="$2"
 mkdir -p "$out"
 
-pending="$(docker run --rm --user 0 --entrypoint sh "$image" -c 'apk update >/dev/null && apk version -l "<" | grep -v "^Installed:" || [ $? -eq 1 ]')"
+# "apk update" exits with the number of repositories that did not answer.
+pending="$(docker run --rm --user 0 --entrypoint sh "$image" -c '
+  apk update >/dev/null || exit 3
+  apk version -l "<" | { grep -v "^Installed:" || [ $? -eq 1 ]; }')"
 
 archive="$(mktemp)"
 trap 'rm -f "$archive"' EXIT

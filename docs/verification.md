@@ -451,19 +451,22 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
 
 ### Controles de seguridad en CI (#461)
 
-Corren en cada PR, en `main` y los lunes, porque una falla se puede publicar
-después de fusionar (`.github/workflows/security.yml` y `production-images.yml`).
+`security.yml` corre en cada PR, en `main` y los lunes, porque una falla se puede
+publicar después de fusionar. La imagen se revisa cuando cambia algo que lleva
+dentro (`production-images.yml`).
+
+«Bloquea» quiere decir que el control queda en rojo. GitHub sólo impide fusionar
+si la rama `main` exige esos controles en su configuración, y hoy no exige ninguno.
 
 | Control | Qué bloquea | Qué sólo informa |
 |---------|-------------|------------------|
 | `govulncheck` | Una falla conocida en código que el servidor llega a ejecutar, incluida la versión de Go | Las de módulos que no se ejecutan |
-| Librerías web (`scripts/web_bundle_vulnerabilities.py`, OSV) | Una falla alta o crítica en lo que llega al navegador | Las menores |
-| CodeQL (Go, TypeScript, Ruby y los workflows) | Un hallazgo nuevo alto o crítico, en la revisión de código de GitHub | El resto, en la pestaña Security |
+| Librerías web (`scripts/web_bundle_vulnerabilities.py`, OSV) | Una falla alta o crítica, ya corregida en otra versión, en lo que llega al navegador | Las menores y las que no tienen corrección |
+| CodeQL (Go, TypeScript, Ruby y los workflows) | En un PR, un hallazgo nuevo alto o crítico (control «Code scanning results») | El resto, en la pestaña Security |
 | Imagen de producción (`scripts/scan-image.sh`) | Un paquete instalado que Alpine ya corrigió | Lo que todavía no tiene corrección. La lista de contenidos (SBOM) queda como artefacto |
 | Secretos | GitGuardian revisa cada PR | — |
 
 - CodeQL hace la revisión que el issue pedía a `gosec` «o equivalente».
-- Las imágenes sólo corren cuando cambia algo que llevan dentro, no los lunes.
 - Quedan fuera las herramientas de compilación, la app móvil y la de escritorio:
   no llegan al servidor ni al navegador. `osv-scanner scan source -L pnpm-lock.yaml`
   las lista; Electron 35 es la más atrasada.

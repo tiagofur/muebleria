@@ -31,17 +31,31 @@ def bundled_packages(dist: Path) -> set[tuple[str, str]]:
     return found
 
 
-def vulnerable(report: dict, packages: set[tuple[str, str]]) -> list[tuple[float, str]]:
-    """Every advisory about the packages. One without a score counts as high."""
+def fixed_ids(entry: dict) -> set[str]:
+    """The advisories that some version of the package already corrects."""
+    return {advisory["id"] for advisory in entry.get("vulnerabilities") or []
+            for affected in advisory.get("affected") or [] if affected["package"]["name"] == entry["package"]["name"]
+            for versions in affected.get("ranges") or [] for event in versions["events"] if "fixed" in event}
+
+
+def vulnerable(report: dict, packages: set[tuple[str, str]]) -> list[tuple[bool, float, str]]:
+    """(blocks, score, text) of every advisory about the packages.
+
+    One without a score counts as high. One without a fix only informs: it would
+    stop every change while nobody can act on it."""
     found = []
     for result in report.get("results") or []:
         for entry in result["packages"]:
             package = entry["package"]
             if (package["name"], package["version"]) not in packages:
                 continue
+            fixed = fixed_ids(entry)
             for group in entry["groups"]:
                 score = float(group.get("max_severity") or BLOCKING)
-                found.append((score, f'{package["name"]} {package["version"]}: {", ".join(group["ids"])} ({score})'))
+                fixable = not fixed.isdisjoint(group["ids"])
+                found.append((fixable and score >= BLOCKING, score,
+                              f'{package["name"]} {package["version"]}: {", ".join(group["ids"])} ({score})'
+                              + ("" if fixable else ", no fix published")))
     return sorted(set(found), reverse=True)
 
 
@@ -59,9 +73,9 @@ def main() -> int:
     if not any(name == "react-dom" for name, _ in packages):
         raise SystemExit("the build has no source maps, or they no longer name their packages")
     found = vulnerable(scan(ROOT / "pnpm-lock.yaml"), packages)
-    for _, line in found:
+    for _, _, line in found:
         print(line)
-    blocking = [line for score, line in found if score >= BLOCKING]
+    blocking = [line for blocks, _, line in found if blocks]
     print(f"{len(packages)} packages in the browser, {len(found)} advisories, {len(blocking)} blocking")
     return 1 if blocking else 0
 
