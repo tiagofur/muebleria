@@ -724,7 +724,7 @@ class DialogComponentAuthoringTest < Minitest::Test
     before = @store.read(furniture)
 
     script = submit_component_command(dialog, component_command('move_component', { 'translationMm' => [18, 18, 9999] })
-                                                .merge('messageId' => 'bad'))
+                                                .merge('messageId' => 'rejected-edit'))
     assert_includes script, '"outcome":"rejected"'
     assert_equal before, @store.read(furniture)
   end
