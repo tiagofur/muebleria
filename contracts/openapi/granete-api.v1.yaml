@@ -750,7 +750,7 @@
     "/platform/audit": {
       "get": {
         "operationId": "listPlatformAudit",
-        "description": "Readable security trail for platform administrators (#461). Workshop work (catalog, sales, production) is listed as restricted: it happened, without its content.",
+        "description": "Readable security trail for platform administrators (#461). Workshop work (catalog, sales, production) is listed as restricted: it happened, without its content. Automatic session renewals are listed only with category=access.",
         "parameters": [
           {
             "name": "organizationId",

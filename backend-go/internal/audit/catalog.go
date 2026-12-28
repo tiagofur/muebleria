@@ -59,7 +59,8 @@ type Field struct {
 	Label   string
 	Kind    Kind
 	Options map[string]string
-	// Members are the only keys allowed when the value is an object.
+	// Members are the only keys allowed when the value is an object or a list
+	// of objects. A dot goes one level deeper and "*" stands for any key.
 	Members []string
 }
 

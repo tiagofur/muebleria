@@ -90,7 +90,7 @@ describe('AuditTimeline', () => {
     expect(screen.queryByText('Evento viejo.')).toBeNull();
   });
 
-  it('does not download an export asked for the previous origin', async () => {
+  it.each(['another origin', 'unmounted'])('does not download an export asked from the previous origin (%s)', async (change) => {
     let answer: (file: { file_name: string; csv: string; row_count: number }) => void = () => undefined;
     const createUrl = vi.fn(() => 'blob:x');
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: vi.fn() }));
@@ -99,9 +99,10 @@ describe('AuditTimeline', () => {
     const view = setup(load, () => new Promise((resolve) => { answer = resolve; }));
     await screen.findByText('Evento 1.');
     await user.click(screen.getByRole('button', { name: 'Exportar CSV' }));
-    view.rerender(<AuditTimeline scopeKey="b" load={load} exportCsv={vi.fn()} emptyDescription="Nada aún." />);
+    if (change === 'unmounted') view.unmount();
+    else view.rerender(<AuditTimeline scopeKey="b" load={load} exportCsv={vi.fn()} emptyDescription="Nada aún." />);
     answer({ file_name: 'a.csv', csv: 'x', row_count: 1 });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar CSV' })).toHaveProperty('disabled', false));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(createUrl).not.toHaveBeenCalled();
   });
 

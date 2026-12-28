@@ -41,6 +41,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/tiagofur/muebles-backend/internal/api"
+	"github.com/tiagofur/muebles-backend/internal/audit"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -104,6 +105,7 @@ type fixture struct {
 }
 
 func TestMain(m *testing.M) {
+	audit.Strict = true
 	f, err := buildFixture()
 	if err != nil {
 		if errors.Is(err, errSkipDB) {

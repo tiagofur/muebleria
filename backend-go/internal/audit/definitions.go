@@ -75,17 +75,18 @@ var releaseIdentity = fields(
 	hidden("production_release_id", "project_id", "design_revision_id", "manufacturing_fingerprint"),
 )
 
-var releaseWorkDecision = fields(releaseIdentity, reason(), hidden("expected_version", "commitments"))
+var releaseWorkDecision = fields(releaseIdentity, reason(), hidden("expected_version"), hiddenObject("commitments", "kind", "count", "release_linked"))
 
 var gripStyleFields = fields(
 	text("name", "Jaladera"), enum("zone", "Zona", gripZoneNames),
 	boolean("offered", "Se ofrece en ventas"), boolean("is_default", "Es la predeterminada"),
-	hidden("grip_style_id", "version", "previous_version", "by_furniture_type"),
+	hidden("grip_style_id", "version", "previous_version"),
+	hiddenObject("by_furniture_type", "*.mode", "*.handleHardwareId", "*.topProfileId", "*.betweenProfileId", "*.overhangMm"),
 )
 
 var paymentFields = fields(
 	number("amount", "Importe"), text("currency", "Moneda"), enum("kind", "Tipo", paymentKindNames),
-	hidden("project_id", "payment_id"),
+	hidden("project_id", "payment_id", "project_event_id", "project_event"),
 )
 
 var noticeIdentity = hidden("notice_id", "project_id", "milestone", "milestone_key", "attempt", "confirmed")
@@ -171,7 +172,7 @@ var definitions = []Definition{
 	{Type: "membership_reactivated", Category: CategoryTeam, Sentence: "Se reactivó el acceso de {target}.",
 		Fields: fields(reason(), state("before", "Antes"), state("after", "Ahora"), hidden("target_membership_id", "target_user_id", "invitation_id", "membership_id"))},
 	{Type: "membership_sessions_revoked", Category: CategoryTeam, Sentence: "{actor} cerró todas las sesiones de {target}.",
-		Fields: fields(reason(), hidden("before", "after", "target_membership_id", "target_user_id"))},
+		Fields: fields(reason(), hiddenObject("before", "version"), hiddenObject("after", "version"), hidden("target_membership_id", "target_user_id"))},
 	{Type: "membership_sectors_changed", Category: CategoryTeam, Sentence: "{actor} cambió los sectores de {target}.",
 		Fields: fields(enumList("sectors_before", "Antes", sectorNames), enumList("sectors_after", "Ahora", sectorNames), reason(), hidden("membership_id"))},
 	{Type: "membership_offboarding_previewed", Category: CategoryTeam, Sentence: "{actor} revisó qué implica dar de baja a una persona.",
@@ -283,7 +284,8 @@ var definitions = []Definition{
 		Fields: fields(number("revision_number", "Revisión"), date("valid_until", "Válida hasta"), hidden("project_id", "quote_revision_id", "status"))},
 	{Type: "quote_revision_accepted", Category: CategorySales, Sentence: "{actor} registró la aceptación de una cotización de {project}.",
 		Fields: fields(number("revision_number", "Revisión"), date("valid_until", "Válida hasta"), boolean("accepted_expired", "Estaba vencida"),
-			hidden("project_id", "quote_revision_id", "status", "superseded_quote_revision", "expired_acknowledged"))},
+			hidden("project_id", "quote_revision_id", "status", "expired_acknowledged"),
+			hiddenObject("superseded_quote_revision", "quote_revision_id", "revision_number"))},
 	{Type: "quote_revision_superseded", Category: CategorySales, Sentence: "Una cotización de {project} fue reemplazada por otra.",
 		Fields: fields(number("revision_number", "Revisión"), hidden("project_id", "quote_revision_id", "status", "superseded_by_quote_rev_id"))},
 	{Type: "quote_line_furniture_materialized", Category: CategorySales, Sentence: "{actor} actualizó los muebles de una línea de {project}.",
@@ -311,11 +313,12 @@ var definitions = []Definition{
 	{Type: "design_revision_published", Category: CategoryProduction, Sentence: "{actor} publicó una revisión del diseño de {project}.",
 		Fields: fields(number("revision_number", "Revisión"), number("item_count", "Muebles"),
 			hidden("design_revision_id", "design_id", "project_id", "parent_revision_id", "source_type", "publish_session_id",
-				"artifacts", "authoring_client", "sketchup_version", "plugin_version", "hardware_asset_pins"))},
+				"authoring_client", "sketchup_version", "plugin_version", "hardware_asset_pins"),
+			hiddenObject("artifacts", "kind", "sha256", "size_bytes", "content_type"))},
 	{Type: "design_revision_approved", Category: CategoryProduction, Sentence: "{actor} aprobó una revisión del diseño de {project}.",
 		Fields: fields(number("revision_number", "Revisión"), hidden("design_revision_id", "design_id", "project_id", "source_type"))},
 	{Type: "design_working_copy_materials_reconciled", Category: CategoryProduction, Sentence: "{actor} completó materiales del diseño de {project}.",
-		Fields: hidden("design_id", "project_id", "furniture_instance_id", "filled_material_choices")},
+		Fields: fields(hidden("design_id", "project_id", "furniture_instance_id"), hiddenObject("filled_material_choices", "*"))},
 	{Type: "furniture_instance_created", Category: CategoryProduction, Sentence: "{actor} agregó un mueble a {project}.",
 		Fields: hidden("furniture_instance_id", "project_id", "origin", "version", "origin_furniture_instance_id")},
 	{Type: "furniture_instance_removed", Category: CategoryProduction, Sentence: "{actor} quitó un mueble de {project}.",
@@ -325,7 +328,8 @@ var definitions = []Definition{
 	{Type: "project_grip_defaults_applied", Category: CategoryProduction, Sentence: "Se aplicaron las jaladeras predeterminadas a {project}.",
 		Fields: hidden("project_id", "grip_style_id", "upper_grip_style_id")},
 	{Type: "project_furniture_grip_updated", Category: CategoryProduction, Sentence: "{actor} cambió la jaladera de algunos muebles de {project}.",
-		Fields: fields(number("furniture_count", "Muebles"), hidden("project_id", "design_id", "source", "system", "profile_id", "placements", "grip_version", "previous_version", "overrides"))},
+		Fields: fields(number("furniture_count", "Muebles"), hidden("project_id", "design_id", "source", "system", "profile_id", "placements", "grip_version", "previous_version"),
+			hiddenObject("overrides", "furniture_instance_id", "action", "grip_style_id", "overhang_mm"))},
 	{Type: "project_grip_refreshed", Category: CategoryProduction, Sentence: "{actor} actualizó la jaladera de {project} a los valores actuales del taller.",
 		Fields: hidden("project_id", "grip_style_id", "upper_grip_style_id", "grip_version", "previous_version", "include_overrides", "overrides_refreshed")},
 	{Type: "project_dev_mode_marked", Category: CategoryProduction, Sentence: "{actor} marcó {project} como obra de prueba.", Fields: hidden("project_id")},

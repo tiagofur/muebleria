@@ -352,7 +352,7 @@ func TestMembershipWideSessionRevokeAuditFailureRollsBackEverything(t *testing.T
 		return f.store.InsertSecurityAuditEvent(txCtx, storage.SecurityAuditEvent{
 			EventType: "membership_sessions_revoked", ActorUserID: rlsUserA,
 			TargetUserID: member.UserID, OrganizationID: rlsOrgA,
-			Details: map[string]interface{}{"target_membership_id": targetMembership, "session_id": session.ID},
+			Details: map[string]interface{}{"target_membership_id": targetMembership},
 		})
 	})
 	if err == nil {

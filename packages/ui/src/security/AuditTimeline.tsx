@@ -109,8 +109,11 @@ export function AuditTimeline({ scopeKey, load, exportCsv, people, emptyDescript
   const loadRef = useRef(load);
   loadRef.current = load;
   const request = useRef<AbortController | null>(null);
-  const scopeRef = useRef(scopeKey);
-  scopeRef.current = scopeKey;
+  const scopeRef = useRef<string | null>(scopeKey);
+  useEffect(() => {
+    scopeRef.current = scopeKey;
+    return () => { scopeRef.current = null; };
+  }, [scopeKey]);
 
   const read = useCallback(async (filters: FilterForm, after: string | null) => {
     request.current?.abort();

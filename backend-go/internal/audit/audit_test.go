@@ -57,6 +57,17 @@ func TestEncodeKeepsOnlyDeclaredDetails(t *testing.T) {
 		t.Fatalf("nested detail stored %s, undeclared %v, err %v", encoded, undeclared, err)
 	}
 
+	structured := `{"by_furniture_type":{"inferior":{"mode":"handle","extra":"555-0100"},"alto":{"mode":"gola","topProfileId":"p1"}}}`
+	var details map[string]any
+	if err := json.Unmarshal([]byte(structured), &details); err != nil {
+		t.Fatal(err)
+	}
+	encoded, undeclared, err = Encode("grip_style_updated", details)
+	if err != nil || !reflect.DeepEqual(undeclared, []string{"by_furniture_type.inferior.extra"}) ||
+		strings.Contains(encoded, "555-0100") || !strings.Contains(encoded, `"alto":{"mode":"gola","topProfileId":"p1"}`) {
+		t.Fatalf("structured detail stored %s, undeclared %v, err %v", encoded, undeclared, err)
+	}
+
 	encoded, undeclared, err = Encode("event_of_the_future", map[string]any{"anything": "value-1"})
 	if err != nil || len(undeclared) != 1 || strings.Contains(encoded, "value-1") {
 		t.Fatalf("unknown event stored %s, undeclared %v, err %v", encoded, undeclared, err)

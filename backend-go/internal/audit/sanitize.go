@@ -43,6 +43,11 @@ var credentialValue = regexp.MustCompile(
 		`|(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}` +
 		`|(?i)[?&#]([\w.-]*(token|secret|password|code|signature|credential|key)|x-amz-[a-z-]+)=[^\s&#]+`)
 
+// Strict makes an undeclared detail an error. Test suites that run the real
+// writers turn it on, so a forgotten declaration fails there instead of losing
+// evidence in production.
+var Strict bool
+
 const redacted = "[credencial omitida]"
 
 // Encode turns the details of an event into the JSON that is stored.
@@ -75,43 +80,73 @@ func Encode(eventType string, details map[string]any) (encoded string, undeclare
 			delete(normalized, key)
 			continue
 		}
-		dropped := dropUndeclaredMembers(key, value, field.Members)
+		kept, dropped := keepDeclaredMembers(key, value, field.Members)
 		undeclared = append(undeclared, dropped...)
-		normalized[key] = cleanValue(value)
+		normalized[key] = cleanValue(kept)
 	}
 	if len(undeclared) > 0 {
 		sort.Strings(undeclared)
+		undeclared = slices.Compact(undeclared)
+		if Strict {
+			return "", undeclared, fmt.Errorf("security audit event %s has undeclared details %v", eventType, undeclared)
+		}
 		normalized[UndeclaredKey] = undeclared
 	}
 	out, err := json.Marshal(normalized)
 	return string(out), undeclared, err
 }
 
-// dropUndeclaredMembers removes from an object, or from the objects of a list,
-// every key that the field does not declare.
-func dropUndeclaredMembers(path string, value any, members []string) []string {
-	dropped := []string{}
+// keepDeclaredMembers leaves in an object, or in the objects of a list, only the
+// members the field declares, and names the ones it dropped.
+func keepDeclaredMembers(path string, value any, members []string) (kept any, dropped []string) {
 	switch typed := value.(type) {
 	case map[string]any:
 		for name, nested := range typed {
-			_, isObject := nested.(map[string]any)
-			if isObject || !slices.Contains(members, name) {
-				dropped = append(dropped, path+"."+name)
+			inner, declared := membersUnder(members, name)
+			memberPath := path + "." + name
+			if !declared || (len(inner) == 0 && holdsObjects(nested)) {
+				dropped = append(dropped, memberPath)
 				delete(typed, name)
 				continue
 			}
-			dropped = append(dropped, dropUndeclaredMembers(path+"."+name, nested, nil)...)
+			result, nestedDropped := keepDeclaredMembers(memberPath, nested, inner)
+			typed[name] = result
+			dropped = append(dropped, nestedDropped...)
 		}
 	case []any:
-		for _, item := range typed {
-			for _, name := range dropUndeclaredMembers(path, item, members) {
-				if !slices.Contains(dropped, name) {
-					dropped = append(dropped, name)
-				}
-			}
+		for i, item := range typed {
+			result, nestedDropped := keepDeclaredMembers(path, item, members)
+			typed[i] = result
+			dropped = append(dropped, nestedDropped...)
 		}
 	}
-	return dropped
+	return value, dropped
+}
+
+// membersUnder returns the declarations that continue inside name. "*" stands
+// for any name: the keys of that object are data, such as a material role.
+func membersUnder(members []string, name string) (inner []string, declared bool) {
+	for _, member := range members {
+		head, rest, nested := strings.Cut(member, ".")
+		if head != name && head != "*" {
+			continue
+		}
+		declared = true
+		if nested {
+			inner = append(inner, rest)
+		}
+	}
+	return inner, declared
+}
+
+func holdsObjects(value any) bool {
+	switch typed := value.(type) {
+	case map[string]any:
+		return true
+	case []any:
+		return slices.ContainsFunc(typed, holdsObjects)
+	}
+	return false
 }
 
 func forbiddenKey(value any) string {

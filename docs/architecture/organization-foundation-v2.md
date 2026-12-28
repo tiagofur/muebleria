@@ -932,7 +932,9 @@ Unknown schema versions use a safe fallback.
 `backend-go/internal/audit` is the vocabulary: every event type with its
 category, its sentence and the details it may carry. A detail that is not
 declared is not stored (only its name is, in `undeclared_fields`), and a field
-named like a secret rejects the event and rolls the command back. The server
+named like a secret rejects the event and rolls the command back.
+A structured detail declares its members too. Storage and pilot suites run with
+`audit.Strict`, where a real writer with an undeclared detail fails. The server
 renders the sentence, so UI and CSV say the same. A platform administrator
 outside a support session sees that catalog, sales or production activity
 happened, never its content. An event belongs to the organization that wrote

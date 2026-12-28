@@ -412,6 +412,8 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
   falla ante un evento o detalle sin declarar; `audit_test.go` cubre secretos
   por nombre y dentro de un texto, eventos o versiones desconocidos y lo que se
   oculta a la plataforma.
+- `audit.Strict` (activo en las suites de storage y pilotreadiness): un comando
+  real que guarda un detalle sin declarar falla, en lugar de perderlo.
 - `internal/storage/security_audit_timeline_test.go` (PostgreSQL, rol real):
   aislamiento entre talleres, actor de soporte sin nombre ni IP, decisión
   sobre una obra delegada con su autor y su motivo, cursor estable con el mismo instante y filtros.
