@@ -917,6 +917,14 @@ Un SOLO componente de indicador KPI, `.stat-card` en `common/statCard.css`
 - Iconos usan el color de ÁREA si el KPI es de área, o semántico si es de estado.
 - Prohibido crear stat-cards por pantalla.
 
+### 5.5 Banda de fin de sesión (#460)
+
+`SessionDeadlineBanner` (`packages/ui/src/shell`): banda `warning` sobre todo el
+shell, con `role="status"`. Aparece 30 minutos antes del corte de la jornada de
+18 h y vuelve en los últimos 5. Dice la hora del corte, nunca una cuenta
+regresiva (cada cambio se anunciaría en el lector de pantalla). Su única acción
+es «Ocultar aviso», `ghost`: no compite con la primaria de la pantalla.
+
 ---
 
 ## 6. Pantallas definidas

@@ -845,8 +845,7 @@ sub==user_id, exp/nbf/iat, jti, kid keyring, exact HS256): revocation cuts
 unexpired JWTs immediately, a token only validates while its scope equals the
 session's current scope (so a select-org switch invalidates the previous
 scope's bearers at once), and membership/user/organization coherence is
-enforced in PostgreSQL. Ver4 acceptance is transitional and ends at the SEC-9
-gate. Web/mobile sessions receive hash-only opaque refresh families with
+enforced in PostgreSQL. Ver4 tokens are no longer accepted (SEC-9). Web/mobile sessions receive hash-only opaque refresh families with
 single-use atomic rotation, strict concurrent-reuse revocation, non-sliding
 absolute expiry and real server-side logout. Generated, bounded directories and
 exact revocation now exist for self, organization and platform. Organization
@@ -903,7 +902,9 @@ Trusted-proxy handling is implemented (SEC-8, #1191): the client IP for rate
 limiting and audit is the direct peer by default, and `X-Forwarded-For` /
 `X-Real-IP` are honored only from proxies declared in
 `GRANETE_TRUSTED_PROXIES` (rightmost-untrusted resolution; an invalid entry
-refuses the boot).
+refuses the boot). Attempt limits live in the memory of the single `backend`
+process of the current deployment target; more than one process requires shared
+counters first (ADR-0007 §15).
 
 Mandatory hardening:
 
