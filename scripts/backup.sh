@@ -90,7 +90,12 @@ if [[ "$DO_DB" == "true" ]]; then
 
   dc exec -T postgres \
     pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc --no-owner --no-privileges \
-    | gzip > "$DB_FILE"
+    | gzip > "$DB_FILE" || {
+    # Half a backup must not look like one.
+    rm -f "$DB_FILE"
+    echo "ERROR: pg_dump failed. No DB backup was made." >&2
+    exit 1
+  }
 
   if [[ ! -s "$DB_FILE" ]]; then
     echo "ERROR: DB backup file is empty. Something went wrong." >&2
@@ -118,7 +123,11 @@ if [[ "$DO_MEDIA" == "true" ]]; then
     docker run --rm \
       -v "$MEDIA_VOLUME":/data:ro \
       -v "$BACKUP_DIR":/backup \
-      alpine tar czf "/backup/granete_media_${TIMESTAMP}.tar.gz" --exclude='.health-*' -C /data .
+      alpine tar czf "/backup/granete_media_${TIMESTAMP}.tar.gz" --exclude='.health-*' --exclude='.last-backup' -C /data . || {
+      rm -f "$MEDIA_FILE"
+      echo "ERROR: tar failed. No media backup was made." >&2
+      exit 1
+    }
 
     if [[ ! -s "$MEDIA_FILE" ]]; then
       echo "ERROR: Media backup file is empty. Something went wrong." >&2
@@ -129,6 +138,14 @@ if [[ "$DO_MEDIA" == "true" ]]; then
     MEDIA_SIZE="$(du -h "$MEDIA_FILE" | cut -f1)"
     echo "  ✓ Media backup complete ($MEDIA_SIZE)"
   fi
+fi
+
+# ---------- Tell the server ----------
+# It alerts when this stops happening (#461, BACKUP_ALERT_AFTER).
+if [[ "$DO_DB" == "true" ]]; then
+  # shellcheck disable=SC2016 # MEDIA_DIR is the container's
+  dc exec -T backend sh -c 'touch "$MEDIA_DIR/.last-backup"' \
+    || echo "WARNING: the backup is fine, but the server was not told and may alert that it is missing." >&2
 fi
 
 # ---------- Rotation ----------

@@ -51,6 +51,29 @@ func (s *PostgresStore) EmailOutboxLag(ctx context.Context) (time.Duration, erro
 	return time.Duration(seconds) * time.Second, nil
 }
 
+// FoundationCounts is how many organizations, memberships or invitations are in
+// each status, over every workshop, for the private metrics.
+func (s *PostgresStore) FoundationCounts(ctx context.Context, subject string) (map[string]float64, error) {
+	rows, err := s.db(ctx).Query(ctx, `SELECT status, total FROM foundation_counts() WHERE subject = $1`, subject)
+	if err != nil {
+		return nil, fmt.Errorf("read foundation counts: %w", err)
+	}
+	defer rows.Close()
+	counts := map[string]float64{}
+	for rows.Next() {
+		var status string
+		var total int64
+		if err := rows.Scan(&status, &total); err != nil {
+			return nil, fmt.Errorf("read foundation counts: %w", err)
+		}
+		counts[status] = float64(total)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read foundation counts: %w", err)
+	}
+	return counts, nil
+}
+
 // VerifyRuntimePrivileges fails when the application role can do what the
 // migrations took away from it, as after restoring a backup without its
 // permissions. It asks for the most sensitive objects; `admin

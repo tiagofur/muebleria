@@ -40,8 +40,12 @@ func startOperations(ctx context.Context, cfg config.Config, store *storage.Post
 		}
 		return
 	}
+	report := checker.Report
+	if cfg.BackupAlertAfter > 0 {
+		report = alerts.WithBackup(report, cfg.MediaDir, cfg.BackupAlertAfter, time.Now(), time.Now)
+	}
 	watcher := &alerts.Watcher{
-		Rules: alerts.DefaultRules(), Report: checker.Report, Sender: sender,
+		Rules: alerts.DefaultRules(), Report: report, Sender: sender,
 		Recipients: cfg.AlertEmails, Server: cfg.PublicAppURL, Location: cfg.EmailLocation,
 	}
 	go watcher.Run(ctx)
@@ -60,6 +64,9 @@ func operationGauges(store *storage.PostgresStore, checker *health.Checker) []me
 			}
 			return up
 		}},
+		foundationGauge(store, "organizations", "Workshops in each lifecycle state."),
+		foundationGauge(store, "memberships", "Memberships in each state, over every workshop."),
+		foundationGauge(store, "invitations", "Invitations in each state, over every workshop."),
 		{Name: "granete_db_connections", Help: "Connections of the database pool, by state.", Label: "state", Read: func() map[string]float64 {
 			stat := store.Pool.Stat()
 			return map[string]float64{
@@ -72,4 +79,17 @@ func operationGauges(store *storage.PostgresStore, checker *health.Checker) []me
 			return map[string]float64{"": float64(store.Pool.Stat().EmptyAcquireCount())}
 		}},
 	}
+}
+
+func foundationGauge(store *storage.PostgresStore, subject, help string) metrics.Gauge {
+	return metrics.Gauge{Name: "granete_" + subject, Help: help, Label: "status", Read: func() map[string]float64 {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		counts, err := store.FoundationCounts(ctx, subject)
+		if err != nil {
+			// No value at all: a zero would say that there are none.
+			slog.Warn("metric not available", "metric", "granete_"+subject, "error", err)
+		}
+		return counts
+	}}
 }

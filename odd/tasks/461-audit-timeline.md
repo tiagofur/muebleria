@@ -28,7 +28,9 @@
   eso las librerías web se leen del paquete compilado y no del lockfile. Al
   crearlos aparecieron fallas reales: Go 1.25 y Alpine 3.20 ya no recibían
   parches, y React Router y fflate tenían avisos altos. Se actualizaron.
-- **Falta:** alertas de soporte y de respaldo, y métricas de producto. Hoy las
+- **Respaldos:** corren fuera del servidor, así que lo que se vigila es que dejen
+  de llegar. `backup.sh` toca `.last-backup` en el volumen de archivos.
+- **Límite conocido:** las
   decisiones sobre una liberación sólo las escribe la organización dueña de la
   obra, así que el taller que la fabrica no las ve en su propio historial.
 - **Evidencia:** `docs/verification.md` › «Historial de seguridad legible».
