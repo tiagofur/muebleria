@@ -23,7 +23,7 @@ func (s *PostgresStore) VerifySchemaVersion(ctx context.Context) error {
 		return fmt.Errorf("loading embedded migrations: %w", err)
 	}
 	var versions []int
-	if err := s.Pool.QueryRow(ctx, `SELECT applied_schema_versions()`).Scan(&versions); err != nil {
+	if err := s.db(ctx).QueryRow(ctx, `SELECT applied_schema_versions()`).Scan(&versions); err != nil {
 		return fmt.Errorf("read applied migrations: %w", err)
 	}
 	applied := make(map[int]bool, len(versions))
@@ -45,7 +45,7 @@ func (s *PostgresStore) VerifySchemaVersion(ctx context.Context) error {
 // EmailOutboxLag is how long the oldest due message has waited for a worker.
 func (s *PostgresStore) EmailOutboxLag(ctx context.Context) (time.Duration, error) {
 	var seconds int
-	if err := s.Pool.QueryRow(ctx, `SELECT email_outbox_lag()`).Scan(&seconds); err != nil {
+	if err := s.db(ctx).QueryRow(ctx, `SELECT email_outbox_lag()`).Scan(&seconds); err != nil {
 		return 0, fmt.Errorf("read email outbox lag: %w", err)
 	}
 	return time.Duration(seconds) * time.Second, nil
