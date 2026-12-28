@@ -39,10 +39,9 @@ export default defineConfig({
     use: {
       ...devices['Desktop Chrome'],
       launchOptions: {
-        // index.html carga la tipografía desde Google Fonts y esa hoja bloquea
-        // el arranque: si el servicio no responde, page.goto agota su tiempo.
-        // El gate sólo usa servicios locales, así que ningún nombre externo se
-        // resuelve y la carga falla al instante en vez de quedarse esperando.
+        // El gate sólo usa servicios locales. Ningún nombre externo se resuelve:
+        // si la aplicación vuelve a depender de otro servidor para abrir, la
+        // carga falla al instante y se ve, en vez de quedarse esperando.
         args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'],
       },
     },

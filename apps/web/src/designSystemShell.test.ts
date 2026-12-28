@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,7 @@ const shellViewSrc = () => readFileSync(shellViewPath, 'utf8');
 const appTsxPath = join(here, 'App.tsx');
 const mainTsxPath = join(here, 'main.tsx');
 const indexHtmlPath = join(webRoot, 'index.html');
+const tokensCssPath = join(here, '../../../packages/ui/src/design-system/tokens.css');
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
   const map = new Map<string, string>(Object.entries(initial));
@@ -52,11 +54,17 @@ afterEach(() => {
 });
 
 describe('web shell design system wiring (F016)', () => {
-  it('index.html loads Inter from Google Fonts', () => {
+  it('sirve Inter desde la aplicación y no carga nada de otros servidores', () => {
+    // Una hoja externa que no responde retrasa o impide que la aplicación abra.
     const html = readFileSync(indexHtmlPath, 'utf8');
-    expect(html).toContain('fonts.googleapis.com');
-    expect(html).toContain('family=Inter');
-    expect(html).toContain('fonts.gstatic.com');
+    expect(html).not.toMatch(/(?:https?:)?\/\/[a-z]/i);
+    expect(readFileSync(mainTsxPath, 'utf8')).toContain("import '@fontsource-variable/inter';");
+
+    const require = createRequire(import.meta.url);
+    const fontCss = readFileSync(require.resolve('@fontsource-variable/inter/index.css'), 'utf8');
+    const family = /font-family: ('[^']+')/.exec(fontCss)?.[1];
+    expect(readFileSync(tokensCssPath, 'utf8')).toContain(`--font-sans: ${family},`);
+    expect(fontCss).not.toMatch(/url\(['"]?(?:https?:)?\/\//);
   });
 
   it('main.tsx imports design-system tokens and reset globally', () => {
