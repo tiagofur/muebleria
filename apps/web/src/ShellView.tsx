@@ -30,6 +30,7 @@ import type {
   MaterialBoard,
   Module,
   OptionChoices,
+  OfferAgregadoKitModelsRequest,
   OptionGroup,
   Project,
   ProjectItem,
@@ -572,6 +573,7 @@ export interface ShellViewCtx {
   readonly suppliers: Supplier[] | null;
   readonly toggleComponentActive: (id: string) => void;
   readonly updateAgregado: (item: Agregado) => void | Promise<void>;
+  readonly offerAgregadoKitModels: (req: OfferAgregadoKitModelsRequest) => Promise<void>;
   readonly updateAmbientCategory: (id: string, draft: CategoryDraft) => void;
   readonly updateAmbientMaterial: (id: string, draft: AmbientMaterialDraft) => Promise<void>;
   readonly updateCategory: (id: string, draft: CategoryDraft) => void;
@@ -896,6 +898,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     suppliers,
     toggleComponentActive,
     updateAgregado,
+    offerAgregadoKitModels,
     updateAmbientCategory,
     updateAmbientMaterial,
     updateCategory,
@@ -2250,6 +2253,9 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           catalogHardware={hardware}
           onCreate={createAgregado}
           onUpdate={updateAgregado}
+          onOfferKitModels={canMutateCatalog && canMutateModules ? offerAgregadoKitModels : undefined}
+          catalogModules={modules}
+          catalogStructures={structures}
           onSimulateRecipe={simulateAgregadoRecipe}
           onApplyRecipe={applyAgregadoRecipe}
           onDelete={deleteAgregado}

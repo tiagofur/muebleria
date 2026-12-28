@@ -4,6 +4,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { agregadoChargesKit } from '@granete/domain';
 import type { Agregado, Component, Hardware, OptionGroup } from '@granete/domain';
 import { Box, ChevronLeft, Copy, Layers, MoreHorizontal, Pencil, Settings2, Trash2, FlaskConical } from 'lucide-react';
 import { DropdownMenu } from '../../common/DropdownMenu';
@@ -19,6 +20,8 @@ export type AgregadoDetailViewProps = {
   readonly onView3D?: (a: Agregado) => void;
   /** #1369: abrir el modal «Simular cambio de receta». Ausente ⇒ botón oculto. */
   readonly onSimulateChange?: () => void;
+  /** #1435: ofrecer otros juegos para elegir en cada mueble. Ausente ⇒ oculto. */
+  readonly onOfferKitModels?: () => void;
   readonly onDelete?: (id: string) => void;
   /** Deep-copy request — the screen/store owns the copy (#1009 S5). */
   readonly onDuplicate?: (id: string) => void;
@@ -58,6 +61,7 @@ export function AgregadoDetailView({
   onEdit,
   onView3D,
   onSimulateChange,
+  onOfferKitModels,
   onDelete,
   onDuplicate,
   canMutate,
@@ -234,6 +238,16 @@ export function AgregadoDetailView({
           ? `Kit: ${catalogHardware.find((h) => h.id === a.commercialKitHardwareId)?.code ?? a.commercialKitHardwareId}`
           : 'Sin kit comercial'}
       </p>
+      {canMutate && onOfferKitModels ? (
+        <button
+          type="button"
+          className="btn btn--small agregado-recipe-card__models"
+          onClick={onOfferKitModels}
+          data-testid="agregado-detail-kit-models"
+        >
+          Ofrecer otros modelos
+        </button>
+      ) : null}
     </section>
   );
 
@@ -281,7 +295,10 @@ export function AgregadoDetailView({
                 </h4>
                 {a.commercialKitHardwareId ? (
                   <p className="eng-detail__list-sub">
-                    Kit: {hwLookup.get(a.commercialKitHardwareId)?.code ?? a.commercialKitHardwareId} — el juego cotiza una vez.
+                    Kit: {hwLookup.get(a.commercialKitHardwareId)?.code ?? a.commercialKitHardwareId} —{' '}
+                    {(a.variantSets ?? []).length > 0 || agregadoChargesKit(a)
+                      ? 'el juego cotiza una vez.'
+                      : 'este agregado no lo suma a la cotización.'}
                   </p>
                 ) : null}
                 <ul className="eng-detail__list" data-testid="agregado-detail-hardware-members">

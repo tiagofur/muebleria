@@ -38,7 +38,9 @@
         "hardwareLines": [
           { "id": "hl-tan-1", "hardwareId": "hw-corredera-tan", "quantity": 1 }
         ]
-      }
+      },
+      {"id": "agr-kit-a", "code": "AGR-KIT-A", "name": "Cajón kit-a", "components": [{"componentId": "comp-frente-tel", "quantity": 1}], "commercialKitHardwareId": "kit-a", "hardwareLines": [{"id": "hl-kit-a", "hardwareId": "kit-a", "optionRole": "FIXED", "quantity": 1}], "rigidMembers": [{"memberId": "m-kit-a", "role": "guia", "source": {"kind": "fixed", "fixed": {"hardwareId": "kit-a-part"}}, "placement": {"x": {"ref": "min", "offsetMm": 0}, "y": {"ref": "min", "offsetMm": 0}, "z": {"ref": "min", "offsetMm": 0}}, "bomRole": "included_in_kit", "actorMembership": "body"}]},
+      {"id": "agr-kit-b", "code": "AGR-KIT-B", "name": "Cajón kit-b", "components": [{"componentId": "comp-frente-tel", "quantity": 1}], "commercialKitHardwareId": "kit-b", "hardwareLines": [{"id": "hl-kit-b", "hardwareId": "kit-b", "optionRole": "FIXED", "quantity": 1}], "rigidMembers": [{"memberId": "m-kit-b", "role": "guia", "source": {"kind": "fixed", "fixed": {"hardwareId": "kit-b-part"}}, "placement": {"x": {"ref": "min", "offsetMm": 0}, "y": {"ref": "min", "offsetMm": 0}, "z": {"ref": "min", "offsetMm": 0}}, "bomRole": "included_in_kit", "actorMembership": "body"}]}
     ],
     "components": [
       {
@@ -88,14 +90,19 @@
         "kind": "agregado",
         "required": false,
         "optionIds": ["agr-cajon-telescopico", "agr-cajon-tandem"]
-      }
+      },
+      {"id": "og-modelo", "code": "MODELO-CAJ", "name": "Modelo de cajón", "kind": "agregado", "required": false, "optionIds": ["agr-kit-a", "agr-kit-b"]}
     ],
     "materials": [
       { "id": "mat-18", "code": "M18", "name": "MDF 18", "thicknessMm": 18, "grain": false, "color": "#ffffff", "active": true }
     ],
     "hardware": [
       { "id": "hw-corredera-tel", "code": "TEL500", "name": "Corredera Telescópica 500mm", "kind": "corredera", "active": true },
-      { "id": "hw-corredera-tan", "code": "TAN500", "name": "Guía Tandem 500mm", "kind": "corredera", "active": true }
+      { "id": "hw-corredera-tan", "code": "TAN500", "name": "Guía Tandem 500mm", "kind": "corredera", "active": true },
+      {"id": "kit-a", "code": "KIT-A", "name": "Juego kit-a", "unit": "set", "active": true},
+      {"id": "kit-a-part", "code": "KIT-A-PART", "name": "Guía kit-a", "unit": "piece", "kitHardwareId": "kit-a", "active": true},
+      {"id": "kit-b", "code": "KIT-B", "name": "Juego kit-b", "unit": "set", "active": true},
+      {"id": "kit-b-part", "code": "KIT-B-PART", "name": "Guía kit-b", "unit": "piece", "kitHardwareId": "kit-b", "active": true}
     ]
   },
   "scenarios": [
@@ -156,6 +163,8 @@
       "expectedHardwareIds": [
         "hw-corredera-tan"
       ]
-    }
+    },
+    {"name": "#1435 commercial kit model: no choice keeps the original kit, charged once", "moduleAgregados": [{"id": "inst-cajon", "agregadoId": "agr-kit-a", "optionRole": "MODELO-CAJ", "quantity": 1}], "optionChoices": {"FRONT": "mat-18"}, "expectedEffectiveAgregadoId": "agr-kit-a", "expectedPartIds": ["agr-agr-kit-a-u0-comp-frente-tel-copy-0"], "expectedHardwareIds": ["kit-a"]},
+    {"name": "#1435 commercial kit model: the furniture's choice swaps the charged kit", "moduleAgregados": [{"id": "inst-cajon", "agregadoId": "agr-kit-a", "optionRole": "MODELO-CAJ", "quantity": 1}], "optionChoices": {"FRONT": "mat-18", "MODELO-CAJ": "agr-kit-b"}, "expectedEffectiveAgregadoId": "agr-kit-b", "expectedPartIds": ["agr-agr-kit-b-u0-comp-frente-tel-copy-0"], "expectedHardwareIds": ["kit-b"]}
   ]
 }

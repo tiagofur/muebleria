@@ -6,6 +6,7 @@
 import {
   bumpStructureRevision,
   duplicateModule as deepCopyModule,
+  offerAgregadoKitModels,
   suggestDuplicateCode,
   Agregado,
 } from '@granete/domain';
@@ -33,6 +34,7 @@ type EntitiesSlice = Pick<
   | 'toggleComponentActive'
   | 'createAgregado'
   | 'updateAgregado'
+  | 'offerAgregadoKitModels'
   | 'simulateAgregadoRecipe'
   | 'applyAgregadoRecipe'
   | 'deleteAgregado'
@@ -266,6 +268,28 @@ export function createEntitiesActions(ctx: CatalogStoreCtx): EntitiesSlice {
           agregados: (c.agregados ?? []).map((a) => (a.id === item.id ? item : a)),
         }),
         '✓ Cambios guardados',
+      );
+    },
+
+    // #1435: una sola mutación — modelos, grupo y colocaciones viajan juntos.
+    offerAgregadoKitModels: async (req) => {
+      const catalog = ctx.get().catalog;
+      if (!catalog) throw new Error('El catálogo no está cargado.');
+      // El guardado vuelve a ejecutar la mutación sobre el catálogo confirmado:
+      // los ids se deciden una vez para que cada pasada cree lo mismo.
+      const ids: string[] = [];
+      const apply = (c: typeof catalog) => {
+        let next = 0;
+        return offerAgregadoKitModels(c, req, () => {
+          ids[next] ??= ctx.newId();
+          return ids[next++]!;
+        });
+      };
+      // Un pedido inválido falla acá, antes de encolar el guardado.
+      apply(catalog);
+      await ctx.saveAndToast(
+        apply,
+        '✓ Modelos listos para elegir en cada mueble',
       );
     },
 
