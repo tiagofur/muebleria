@@ -110,7 +110,7 @@ function meBody(userId: string, organizationId: string) {
       recovery_session_id: null,
       membership_credential_version: 2,
       organization_credential_version: 3,
-      absolute_expires_at: new Date(Date.now() + 18 * 3_600_000).toISOString(),
+      session_id: 'sess-1', absolute_expires_at: new Date(Date.now() + 18 * 3_600_000).toISOString(),
     },
   };
 }
@@ -739,6 +739,45 @@ describe('scheduleWebAccessRefresh — scheduler por expiry real (§28/§29)', (
 
       expect(fetchImpl).not.toHaveBeenCalled(); // ni siquiera intenta refrescar
       expect(getCredential()).toBeNull(); // purge + re-login
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('fin de la jornada (#460): el último access no rota en bucle', () => {
+  it('no refresca en los últimos minutos y termina la sesión en el deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const deadline = new Date(Date.now() + 10 * 60_000).toISOString();
+      applyWebCredential({
+        accessToken: 'access-final',
+        accessExpiresAt: deadline,
+        absoluteSessionExpiresAt: deadline,
+        sessionId: 'sess-1',
+        userId: 'user-1',
+        organizationId: 'org-1',
+      });
+      const ended: string[] = [];
+      const fetchImpl = vi.fn(async () =>
+        json(refreshBody({ access_expires_at: deadline, absolute_session_expires_at: deadline })),
+      );
+      configureWebAuthClient({
+        baseUrl: BASE,
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        onSessionEnded: (code) => ended.push(code),
+      });
+      __resetWebAuthClientForTests();
+
+      scheduleWebAccessRefresh();
+      await vi.advanceTimersByTimeAsync(10 * 60_000 - 1_000);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(getCredential()?.accessToken).toBe('access-final');
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(ended).toEqual(['ABSOLUTE_DEADLINE']);
+      expect(getCredential()).toBeNull();
+      expect(fetchImpl).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }

@@ -50,7 +50,7 @@ function me(tenant: 'A' | 'B', rolesB: readonly string[], includeB = true): MeRe
       organization_id: tenant === 'A' ? ORG_A : ORG_B,
       mode: 'auth', support_session_id: null, recovery_session_id: null,
       membership_credential_version: 2, organization_credential_version: 3,
-      absolute_expires_at: '2026-12-31T00:00:00Z',
+      session_id: 'sess-1', absolute_expires_at: '2026-12-31T00:00:00Z',
     },
   };
 }

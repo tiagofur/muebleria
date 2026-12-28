@@ -37,7 +37,7 @@ func TestQuoteLineMaterializeHTTP_Postgres(t *testing.T) {
 			Scan(&membershipID, &membershipCredentialVersion, &organizationCredentialVersion); err != nil {
 			t.Fatal(err)
 		}
-		token, err := auth.GenerateLegacyWebToken(userID, userID+"@example.test", auth.TokenContext{
+		token, err := registeredWebToken(fx.store, userID, userID+"@example.test", auth.TokenContext{
 			Roles: []string{string(domain.RoleAdmin)}, OrgID: orgID, MembershipID: membershipID,
 			MembershipCredentialVersion:   membershipCredentialVersion,
 			OrganizationCredentialVersion: organizationCredentialVersion,

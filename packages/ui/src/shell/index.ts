@@ -15,6 +15,11 @@ export {
 } from './AppShell';
 
 export {
+  SessionDeadlineBanner,
+  type SessionDeadlineBannerProps,
+} from './SessionDeadlineBanner';
+
+export {
   CommandPalette,
   useCommandPaletteHotkey,
   type CommandPaletteItem,

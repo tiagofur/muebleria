@@ -576,15 +576,15 @@ func allOriginsLoopbackHTTP(origins []string) bool {
 }
 
 // parseJWTKeyring resolves the signing key ring and issuer. Without
-// JWT_KEYRING the single JWT_SECRET is registered under the legacy key id
-// (ver4 tokens carry no kid and validate against that entry). With JWT_KEYRING
+// JWT_KEYRING the single JWT_SECRET is registered under the "legacy" key id,
+// which its tokens carry in the kid header. With JWT_KEYRING
 // the active key signs new tokens while every registered key stays valid for
 // validation, so rotation needs no downtime; removing a key revokes its tokens
 // immediately.
 //
 // Format: {"active_kid":"k1","keys":{"k1":"...","k0":"..."}}. Deployments
 // rotating away from a bare JWT_SECRET must register that old secret under kid
-// "legacy" or outstanding ver4 tokens fail closed.
+// "legacy" or the tokens it signed fail closed.
 func parseJWTKeyring(jwtSecret string) (*auth.Keyring, string, error) {
 	issuer := strings.TrimSpace(os.Getenv("JWT_ISSUER"))
 	if issuer == "" {

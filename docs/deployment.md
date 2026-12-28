@@ -517,7 +517,10 @@ Cada secreto es independiente: nunca reutilizar el mismo valor en dos variables.
 - **Permisos**: `.env` con `chmod 600`, backups con `chmod 700` en directorio.
 - **TLS**: Certificados automáticos via Caddy/ACME. HSTS habilitado (1 año).
 - **CORS**: Allowlist explícita, nunca wildcard.
-- **Rate limiting**: En endpoints de auth (login, register).
+- **Límite de intentos**: en login y demás rutas de acceso (por IP) y en los códigos
+  de dos pasos (por usuario). Los contadores viven en la memoria del backend:
+  reiniciarlo los pone en cero, y **hay que correr un solo contenedor `backend`**.
+  Con dos o más, cada uno contaría por separado (ADR-0007 §15).
 - **Healthcheck**: `/api/health/live` y `/api/health/ready`, sin autenticación
   y sin detalles internos (ver abajo).
 

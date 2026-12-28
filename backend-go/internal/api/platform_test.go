@@ -77,7 +77,7 @@ func (s *platformActorTestStore) ExecuteIdempotent(
 
 func platformActorToken(t *testing.T, secret string, platformAdmin bool) string {
 	t.Helper()
-	token, err := auth.GenerateLegacyWebToken(platformActorTestUserID, "platform@test.com", auth.TokenContext{
+	token, err := mintWebToken(platformActorTestUserID, "platform@test.com", auth.TokenContext{
 		PlatformAdmin:                 platformAdmin,
 		OrgID:                         platformActorTestOrgID,
 		Roles:                         []string{string(domain.RoleAdmin)},

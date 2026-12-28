@@ -424,7 +424,7 @@ func TestOpsDt1_CanonicalExecutionFromFrozenRouting(t *testing.T) {
  WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgA, rlsUserA).Scan(&membership, &memberVersion, &orgVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(rlsUserA, "rls-a@example.test", auth.TokenContext{
+	token, err := registeredWebToken(fx.store, rlsUserA, "rls-a@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgA, MembershipID: membership,
 		MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion,
 	}, secret)
@@ -516,7 +516,7 @@ func TestOpsDt1_CanonicalExecutionFromFrozenRouting(t *testing.T) {
  WHERE m.organization_id=$1 AND m.user_id=$2`, rlsOrgB, rlsUserB).Scan(&membershipB, &memberVersionB, &orgVersionB); err != nil {
 		t.Fatal(err)
 	}
-	foreignToken, err := auth.GenerateLegacyWebToken(rlsUserB, "rls-b@example.test", auth.TokenContext{
+	foreignToken, err := registeredWebToken(fx.store, rlsUserB, "rls-b@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgB, MembershipID: membershipB,
 		MembershipCredentialVersion: memberVersionB, OrganizationCredentialVersion: orgVersionB,
 	}, secret)

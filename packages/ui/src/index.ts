@@ -219,6 +219,7 @@ export {
 export {
   AppShell,
   APP_NAV_SECTIONS,
+  SessionDeadlineBanner,
   CommandPalette,
   labelForNavId,
   resolveNavSections,
@@ -228,6 +229,7 @@ export {
   type AppShellSessionUser,
   type CommandPaletteItem,
   type CommandPaletteProps,
+  type SessionDeadlineBannerProps,
 } from './shell';
 
 export {

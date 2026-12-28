@@ -48,7 +48,7 @@ function loginResponse(overrides: Record<string, unknown> = {}): unknown {
     license: { plan: 'trial', status: 'active' },
     roles: ['admin'],
     memberships: [],
-    selection_required: false,
+    selection_required: false, session_id: 'sess-1',
     transport: 'web',
     ...overrides,
   };
@@ -63,7 +63,7 @@ const ME_SCOPE = {
   recovery_session_id: null,
   membership_credential_version: 2,
   organization_credential_version: 3,
-  absolute_expires_at: '2026-09-02T00:00:00Z',
+  session_id: 'sess-1', absolute_expires_at: '2026-09-02T00:00:00Z',
 } as const;
 
 function meResponse(overrides: Record<string, unknown> = {}): unknown {
@@ -131,7 +131,7 @@ describe('project mutation permission — real session derivations', () => {
 
   it('org-less multi-membership token carries no tenant roles until a workshop is selected', () => {
     // Real multi-membership login: selection_required with an org-less token.
-    const orgless = parseAuthResponse(loginResponse({ roles: [], selection_required: true }));
+    const orgless = parseAuthResponse(loginResponse({ roles: [], selection_required: true, session_id: 'sess-1' }));
     expect(orgless.selectionRequired).toBe(true);
     expect(canMutateProjectsOf(orgless.user)).toBe(false);
 

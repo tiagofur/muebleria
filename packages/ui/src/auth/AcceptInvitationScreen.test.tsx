@@ -37,6 +37,7 @@ function previewOk(overrides: Record<string, unknown> = {}) {
 function acceptOk() {
   return jsonResponse({
     token: 'org-scoped-token',
+    session_id: 'sess-1',
     user,
     license: { plan: 'pro', status: 'active' },
     roles: ['admin'],

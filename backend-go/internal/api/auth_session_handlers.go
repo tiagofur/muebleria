@@ -319,7 +319,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 		response := LoginResponse{
 			Token:             orgless,
-			SessionID:         &session.ID,
+			SessionID:         session.ID,
 			User:              toOpenAPIUser(u),
 			License:           LicenseDTO{Plan: string(domain.LicensePlanNone), Status: string(domain.LicenseStatusNone)},
 			Roles:             []string{},
@@ -399,7 +399,7 @@ func (s *Server) HandleLogin(w http.ResponseWriter, r *http.Request) {
 
 	response := LoginResponse{
 		Token:             token,
-		SessionID:         &session.ID,
+		SessionID:         session.ID,
 		User:              toOpenAPIUser(u),
 		License:           license,
 		Roles:             roles,
@@ -482,49 +482,27 @@ func (s *Server) HandleSelectOrg(w http.ResponseWriter, r *http.Request) {
 
 	// Atomic switch contract (F199 + #460): a FAILED switch must leave the
 	// current session scope untouched. Every step that can still fail runs
-	// BEFORE the scope mutation: the user payload fetch and the token mint
-	// (and, for a ver4 exchange, the registration of the new row — an unused
-	// row that simply expires if the flow dies afterwards). The scope update
-	// itself is the last scope mutation; the required audit below shares the
-	// request transaction, so no success can commit a switch without evidence (a
-	// serialization failure would surface as 500 and roll the transaction back
-	// together with the scope change).
+	// BEFORE the scope mutation: the user payload fetch and the token mint. The
+	// scope update itself is the last scope mutation; the required audit below
+	// shares the request transaction, so no success can commit a switch without
+	// evidence (a serialization failure would surface as 500 and roll the
+	// transaction back together with the scope change).
 	u, err := s.Store.GetUserByID(r.Context(), claims.UserID)
 	if err != nil || u == nil {
 		respondWithError(w, http.StatusUnauthorized, "invalid token")
 		return
 	}
 
-	// Absolute session bound for the bounded mint + response metadata. For a
-	// ver5 token the registry row must resolve (the middleware validated it
-	// live moments ago); a nil lookup means the session died in between — the
-	// switch aborts with the same revoked-session 401 the scope update below
-	// would produce. SEC-4B: web mints REQUIRE this cap.
-	var sessionAbsoluteExpiry *time.Time
-	if claims.Sid == "" {
-		// A ver4 token has no session yet: this exchange registers one scoped
-		// to the target organization, preserving the absolute origin.
-		session, createErr := s.createAuthSession(r.Context(), storage.CreateAuthSessionCommand{
-			UserID:            claims.UserID,
-			MembershipID:      m.ID,
-			OrganizationID:    m.OrganizationID,
-			ClientType:        sessionClientType(string(transport)),
-			AbsoluteExpiresAt: claims.AuthStartedAt.Time.Add(auth.TransportSessionTTL(string(transport))),
-			DeviceHint:        sanitizeDeviceHint(r.UserAgent()),
-		})
-		if createErr != nil {
-			respondWithInternalError(w, createErr, "select-org: create session")
-			return
-		}
-		tc.SessionID = session.ID
-		sessionAbsoluteExpiry = &session.AbsoluteExpiresAt
-	} else {
-		tc.SessionID = claims.Sid
-		sessionAbsoluteExpiry = s.authSessionAbsoluteExpiry(r.Context(), claims)
-		if sessionAbsoluteExpiry == nil {
-			respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
-			return
-		}
+	// Absolute session bound for the bounded mint + response metadata. The
+	// registry row must resolve (the middleware validated it live moments
+	// ago); a nil lookup means the session died in between — the switch
+	// aborts with the same revoked-session 401 the scope update below would
+	// produce. SEC-4B: web mints REQUIRE this cap.
+	tc.SessionID = claims.Sid
+	sessionAbsoluteExpiry := s.authSessionAbsoluteExpiry(r.Context(), claims)
+	if sessionAbsoluteExpiry == nil {
+		respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
+		return
 	}
 
 	// Bounded mint for every transport (web REQUIRES the cap; the others are
@@ -538,11 +516,9 @@ func (s *Server) HandleSelectOrg(w http.ResponseWriter, r *http.Request) {
 	// Last mutation of the switch: the registry session keeps its id across it
 	// (#460 / ADR-0007). From this point the previous scope's bearers stop
 	// validating immediately (middleware current-scope check).
-	if claims.Sid != "" {
-		if err := s.Store.UpdateAuthSessionScope(r.Context(), claims.Sid, m.ID, m.OrganizationID); err != nil {
-			respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
-			return
-		}
+	if err := s.Store.UpdateAuthSessionScope(r.Context(), claims.Sid, m.ID, m.OrganizationID); err != nil {
+		respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeSessionRevoked, "La sesión ya no está activa. Iniciá sesión de nuevo.", nil)
+		return
 	}
 
 	if err := s.auditRequired(r.Context(), "organization_selected", claims.UserID, m.OrganizationID, clientIP(r), map[string]interface{}{
@@ -553,13 +529,12 @@ func (s *Server) HandleSelectOrg(w http.ResponseWriter, r *http.Request) {
 	}
 
 	org := toOrgSummaryDTO(m.Organization)
-	sessionID := tc.SessionID
 	// select-org deliberately rotates NO refresh credential: the Web cookie /
 	// Mobile secret of this session keeps its family (scope updated in place
 	// by UpdateAuthSessionScope). Only the access bearer is re-scoped.
 	response := LoginResponse{
 		Token:        token,
-		SessionID:    &sessionID,
+		SessionID:    tc.SessionID,
 		User:         toOpenAPIUser(u),
 		License:      org.License,
 		Roles:        rolesToStrings(m.Roles),
@@ -641,28 +616,7 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 		SessionID: claims.Sid,
 	}
 
-	// A ver4 refresh upgrades to the current credential version: the registry
-	// row is created here, bounded by the ORIGINAL absolute origin so the
-	// upgrade can never extend the session (#441/#445).
-	var absoluteExpiry *time.Time
-	if tc.SessionID == "" {
-		cmd := storage.CreateAuthSessionCommand{
-			UserID:            u.ID,
-			OrganizationID:    claims.Support.OrgID,
-			SupportSessionID:  claims.Support.SessionID,
-			ClientType:        domain.SessionClientSupport,
-			AbsoluteExpiresAt: claims.AuthStartedAt.Time.Add(auth.SupportTokenTTL),
-		}
-		upgraded, createErr := s.createAuthSession(r.Context(), cmd)
-		if createErr != nil {
-			respondWithInternalError(w, createErr, "refresh: create session")
-			return
-		}
-		tc.SessionID = upgraded.ID
-		absoluteExpiry = &upgraded.AbsoluteExpiresAt
-	} else {
-		absoluteExpiry = s.authSessionAbsoluteExpiry(r.Context(), claims)
-	}
+	absoluteExpiry := s.authSessionAbsoluteExpiry(r.Context(), claims)
 
 	token, err := s.tokenAuthority().IssueSupportTokenFrom(u.ID, u.Email, *claims.Support, claims.AuthStartedAt.Time, tc.SessionID)
 	if err != nil {
@@ -672,7 +626,7 @@ func (s *Server) HandleRefresh(w http.ResponseWriter, r *http.Request) {
 
 	resp := LoginResponse{
 		Token:       token,
-		SessionID:   &tc.SessionID,
+		SessionID:   tc.SessionID,
 		User:        toOpenAPIUser(u),
 		Roles:       append([]string(nil), claims.Roles...),
 		Memberships: []MembershipDTO{},
@@ -723,14 +677,9 @@ func (s *Server) HandleMe(w http.ResponseWriter, r *http.Request) {
 	transport := authTransportFromClaims(claims)
 	scope := openapi.SessionScope{
 		UserID:            claims.UserID,
+		SessionID:         claims.Sid,
 		Mode:              "auth",
 		AbsoluteExpiresAt: claims.ExpiresAt.Time.UTC().Format(time.RFC3339Nano),
-	}
-	// sid is present on ver5 tokens; null only while pre-#460 tokens are
-	// exchanged (the field becomes required at the SEC-9 gate).
-	if claims.Sid != "" {
-		value := claims.Sid
-		scope.SessionID = &value
 	}
 	if claims.MembershipID != "" {
 		scope.MembershipID = &claims.MembershipID

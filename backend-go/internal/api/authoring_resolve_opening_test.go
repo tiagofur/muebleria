@@ -38,7 +38,7 @@ func openingAuthoringServer(t *testing.T) (*Server, string, *stubStore) {
 		listHardwares:      catalog.Hardware,
 	}
 	server.Store = store
-	token, err := auth.GenerateLegacyWebToken(u.ID, "u@example.com", auth.TokenContext{
+	token, err := mintWebToken(u.ID, "u@example.com", auth.TokenContext{
 		Roles: []string{"user"}, OrgID: "org-1", MembershipID: u.ID + ":org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, furnitureTestSecret)

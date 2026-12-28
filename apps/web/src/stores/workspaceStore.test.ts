@@ -72,7 +72,7 @@ const AUTH_USER = {
 const SESSION_SCOPE = {
   user_id: 'user-1', membership_id: 'membership-1', organization_id: 'org-1', mode: 'auth',
   support_session_id: null, recovery_session_id: null, membership_credential_version: 2,
-  organization_credential_version: 3, absolute_expires_at: '2026-08-31T00:00:00Z',
+  organization_credential_version: 3, session_id: 'sess-1', absolute_expires_at: '2026-08-31T00:00:00Z',
 } as const;
 
 const ACTIVE_MEMBERSHIP = {

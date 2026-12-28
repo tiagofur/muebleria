@@ -12165,7 +12165,8 @@
           "token",
           "roles",
           "memberships",
-          "selection_required"
+          "selection_required",
+          "session_id"
         ],
         "properties": {
           "token": {
@@ -12203,7 +12204,7 @@
           },
           "session_id": {
             "type": "string",
-            "description": "Server-side session registry id (#460). Present on tokens of version 5+; absent while a pre-#460 token is exchanged. Becomes required when the #460 SEC-9 gate retires version 4."
+            "description": "Server-side session registry id (#460). Every session token is bound to one registry row."
           },
           "refresh_token": {
             "type": "string",
@@ -12258,7 +12259,8 @@
           "recovery_session_id",
           "membership_credential_version",
           "organization_credential_version",
-          "absolute_expires_at"
+          "absolute_expires_at",
+          "session_id"
         ],
         "properties": {
           "user_id": {
@@ -12315,11 +12317,8 @@
             "format": "date-time"
           },
           "session_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Server-side session registry id (#460). Null only for pre-#460 tokens; required once the SEC-9 gate retires version 4."
+            "type": "string",
+            "description": "Server-side session registry id (#460). Every session token is bound to one registry row."
           }
         }
       },

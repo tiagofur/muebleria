@@ -32,11 +32,6 @@ const WebAccessTokenTTL = 15 * time.Minute
 // (SEC-5). Mobile has no cookie transport, so it uses an opaque refresh body JSON.
 const MobileAccessTokenTTL = 15 * time.Minute
 
-// LegacyAccessTokenTTL is the historical pre-SEC-4B access policy carried by
-// the ver4 transitional window (SEC-9 removes it together with ver4
-// validation). GenerateLegacyToken is its only minting site (tests).
-const LegacyAccessTokenTTL = 18 * time.Hour
-
 // WebSessionAbsoluteTTL and MobileSessionAbsoluteTTL bound the WHOLE session
 // (registry absolute_expires_at): T0 + 18h, refresh never slides it (#441).
 const (
@@ -90,22 +85,17 @@ func init() {
 // TokenVersion is the current claims layout (#460 / ADR-0007). Ver5 adds the
 // exact-policy credential claims: iss, aud (per client type), typ, sid (server
 // session registry id), jti and a kid signing-key header. A ver5 token is only
-// valid while its sid resolves to a live auth_sessions row.
+// valid while its sid resolves to a live auth_sessions row. It is the ONLY
+// accepted version: the ver4 transition ended with #460 SEC-9.
 const TokenVersion = 5
-
-// LegacyTokenVersion is the pre-#460 claims layout (no iss/aud/typ/sid/jti/kid).
-// It remains accepted while deployed clients hold ver4 bearer tokens; the
-// acceptance window is finite and is removed with the #460 SEC-9 gate, together
-// with GenerateLegacyToken (its only minting site is the test suite).
-const LegacyTokenVersion = 4
 
 // DefaultIssuer identifies this API as the token issuer. Overridable with
 // JWT_ISSUER for deployments that run more than one issuer.
 const DefaultIssuer = "granete-api"
 
 // LegacyKeyID is the key id assigned to a single-secret deployment (JWT_SECRET
-// without JWT_KEYRING) and the id a ver4 token implicitly uses: ver4 tokens
-// carry no kid header, so they validate against this key ring entry only.
+// without JWT_KEYRING). Its tokens carry kid "legacy", so a deployment that
+// rotates to JWT_KEYRING keeps them alive by registering the old secret here.
 const LegacyKeyID = "legacy"
 
 // TokenType is the non-interchangeable credential class carried in the `typ`
@@ -580,20 +570,12 @@ func (a *Authority) Validate(tokenStr string) (*Claims, error) {
 		if token.Method != jwt.SigningMethodHS256 {
 			return nil, fmt.Errorf("unexpected signing method")
 		}
-		// A kid header, when present, must be a non-empty string — a malformed
-		// key id is not a key selection we are willing to guess.
-		kid := ""
-		if kidRaw, present := token.Header["kid"]; present {
-			value, isString := kidRaw.(string)
-			if !isString || value == "" {
-				return nil, fmt.Errorf("malformed key id")
-			}
-			kid = value
-		} else {
-			// Kidless tokens are the pre-#460 shape: they resolve against the
-			// legacy secret entry only. Whether such a token is still ACCEPTED
-			// is decided after parsing, by version (ver4 window only).
-			kid = LegacyKeyID
+		// The kid header is mandatory and must be a non-empty string: a
+		// missing or malformed key id is not a key selection we are willing
+		// to guess.
+		kid, isString := token.Header["kid"].(string)
+		if !isString || kid == "" {
+			return nil, fmt.Errorf("missing or malformed key id")
 		}
 		secret, ok := a.keyring.SecretForKeyID(kid)
 		if !ok {
@@ -616,54 +598,41 @@ func (a *Authority) Validate(tokenStr string) (*Claims, error) {
 		transport = "support"
 	}
 
-	switch claims.Ver {
-	case TokenVersion:
-		// The kid header is part of the ver5 credential shape: present, a
-		// non-empty string, and registered (the keyfunc already resolved it to
-		// verify the signature — this rejects the kidless token that only
-		// happened to sign with the legacy key).
-		if _, present := token.Header["kid"]; !present {
-			return nil, errors.New("token missing key id")
-		}
-		if claims.Sid == "" {
-			return nil, errors.New("token missing session id")
-		}
-		if claims.Typ == "" || claims.Typ != typForTransport(transport) {
-			return nil, errors.New("token type mismatch")
-		}
-		if claims.Issuer != a.issuer {
-			return nil, errors.New("token issuer mismatch")
-		}
-		// Exactly ONE audience, equal to the client type's audience: minting
-		// emits a single-entry aud, so anything wider is a tampered token.
-		if len(claims.Audience) != 1 || claims.Audience[0] != audienceForTransport(transport) {
-			return nil, errors.New("token audience mismatch")
-		}
-		if claims.ID == "" {
-			return nil, errors.New("token missing jti")
-		}
-		// Registered timestamps are mandatory: exp/nbf/iat freshness is
-		// enforced by the parser validators above (WithExpirationRequired and
-		// WithIssuedAt reject a missing exp and a future iat), but their
-		// ABSENCE must fail closed instead of being silently optional.
-		if claims.IssuedAt == nil {
-			return nil, errors.New("token missing iat")
-		}
-		if claims.NotBefore == nil {
-			return nil, errors.New("token missing nbf")
-		}
-		if claims.Subject == "" {
-			return nil, errors.New("token missing sub")
-		}
-		if claims.Subject != claims.UserID {
-			return nil, errors.New("token subject mismatch")
-		}
-	case LegacyTokenVersion:
-		// Transitional acceptance (removed with #460 SEC-9): ver4 tokens carry
-		// no sid/typ/iss/aud/jti and no kid. They still pass the coherence
-		// checks below and the middleware's live membership/org revalidation.
-	default:
+	if claims.Ver != TokenVersion {
 		return nil, fmt.Errorf("unsupported token version")
+	}
+	if claims.Sid == "" {
+		return nil, errors.New("token missing session id")
+	}
+	if claims.Typ == "" || claims.Typ != typForTransport(transport) {
+		return nil, errors.New("token type mismatch")
+	}
+	if claims.Issuer != a.issuer {
+		return nil, errors.New("token issuer mismatch")
+	}
+	// Exactly ONE audience, equal to the client type's audience: minting
+	// emits a single-entry aud, so anything wider is a tampered token.
+	if len(claims.Audience) != 1 || claims.Audience[0] != audienceForTransport(transport) {
+		return nil, errors.New("token audience mismatch")
+	}
+	if claims.ID == "" {
+		return nil, errors.New("token missing jti")
+	}
+	// Registered timestamps are mandatory: exp/nbf/iat freshness is
+	// enforced by the parser validators above (WithExpirationRequired and
+	// WithIssuedAt reject a missing exp and a future iat), but their
+	// ABSENCE must fail closed instead of being silently optional.
+	if claims.IssuedAt == nil {
+		return nil, errors.New("token missing iat")
+	}
+	if claims.NotBefore == nil {
+		return nil, errors.New("token missing nbf")
+	}
+	if claims.Subject == "" {
+		return nil, errors.New("token missing sub")
+	}
+	if claims.Subject != claims.UserID {
+		return nil, errors.New("token subject mismatch")
 	}
 
 	if claims.UserID == "" {
@@ -681,114 +650,4 @@ func (a *Authority) Validate(tokenStr string) (*Claims, error) {
 	}
 
 	return claims, nil
-}
-
-// GenerateLegacyToken mints a ver4 token for the transitional test suite only:
-// existing api-package tests exercise the legacy credential path that stays
-// accepted until the #460 SEC-9 gate removes LegacyTokenVersion validation
-// together with this function. Production code never mints ver4.
-func GenerateLegacyToken(userID string, email string, tc TokenContext, transport string, secret string) (string, error) {
-	client, ttl := "", LegacyAccessTokenTTL
-	switch transport {
-	case "web", "mobile":
-	case "sketchup":
-		client, ttl = ExtensionClient, ExtensionTokenTTL
-	default:
-		return "", fmt.Errorf("invalid login transport %q", transport)
-	}
-	return signLegacy(userID, email, tc, client, transport, ttl, secret)
-}
-
-// GenerateLegacyWebToken mints a ver4 web token (transitional tests).
-func GenerateLegacyWebToken(userID string, email string, tc TokenContext, secret string) (string, error) {
-	return GenerateLegacyToken(userID, email, tc, "web", secret)
-}
-
-// GenerateLegacyExtensionToken mints a ver4 SketchUp extension token
-// (transitional tests).
-func GenerateLegacyExtensionToken(userID string, email string, tc TokenContext, secret string) (string, error) {
-	return GenerateLegacyToken(userID, email, tc, "sketchup", secret)
-}
-
-// GenerateLegacySupportToken mints a ver4 support token (transitional tests).
-func GenerateLegacySupportToken(userID string, email string, sc SupportClaims, secret string) (string, error) {
-	return GenerateLegacySupportTokenFrom(userID, email, sc, time.Time{}, secret)
-}
-
-// GenerateLegacySupportTokenFrom preserves the support origin (transitional tests).
-func GenerateLegacySupportTokenFrom(userID string, email string, sc SupportClaims, authStartedAt time.Time, secret string) (string, error) {
-	if sc.OrgID == "" || sc.SessionID == "" || sc.OrganizationCredentialVersion < 1 {
-		return "", errors.New("support token requires organization, session, and credential version")
-	}
-	now := time.Now()
-	if authStartedAt.IsZero() {
-		authStartedAt = now
-	}
-	claims := &Claims{
-		UserID:        userID,
-		Email:         email,
-		Role:          "admin",
-		Roles:         []string{"admin"},
-		OrgID:         sc.OrgID,
-		Transport:     "support",
-		Support:       &sc,
-		Ver:           LegacyTokenVersion,
-		AuthStartedAt: jwt.NewNumericDate(authStartedAt),
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   userID,
-			ExpiresAt: jwt.NewNumericDate(authStartedAt.Add(SupportTokenTTL)),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-		},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte(secret))
-	if err != nil {
-		return "", fmt.Errorf("failed to sign token: %w", err)
-	}
-	return tokenString, nil
-}
-
-func signLegacy(userID string, email string, tc TokenContext, client, transport string, ttl time.Duration, secret string) (string, error) {
-	now := time.Now()
-	authStartedAt := tc.AuthStartedAt
-	if authStartedAt.IsZero() {
-		authStartedAt = now
-	}
-	if tc.OrgID != "" && tc.MembershipID == "" {
-		return "", errors.New("organization-scoped token requires membership id")
-	}
-	if tc.OrgID != "" && tc.MembershipCredentialVersion < 1 {
-		return "", errors.New("organization-scoped token requires membership credential version")
-	}
-	if tc.OrgID != "" && tc.OrganizationCredentialVersion < 1 {
-		return "", errors.New("organization-scoped token requires organization credential version")
-	}
-	claims := &Claims{
-		UserID:                        userID,
-		Email:                         email,
-		Role:                          PrimaryRole(tc.Roles),
-		Roles:                         tc.Roles,
-		OrgID:                         tc.OrgID,
-		MembershipID:                  tc.MembershipID,
-		MembershipCredentialVersion:   tc.MembershipCredentialVersion,
-		OrganizationCredentialVersion: tc.OrganizationCredentialVersion,
-		PlatformAdmin:                 tc.PlatformAdmin,
-		Client:                        client,
-		Transport:                     transport,
-		Ver:                           LegacyTokenVersion,
-		AuthStartedAt:                 jwt.NewNumericDate(authStartedAt),
-		RegisteredClaims: jwt.RegisteredClaims{
-			Subject:   userID,
-			ExpiresAt: jwt.NewNumericDate(authStartedAt.Add(ttl)),
-			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
-		},
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	tokenString, err := token.SignedString([]byte(secret))
-	if err != nil {
-		return "", fmt.Errorf("failed to sign token: %w", err)
-	}
-	return tokenString, nil
 }

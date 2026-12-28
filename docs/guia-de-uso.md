@@ -24,6 +24,11 @@ completa) para explorar todo antes de cargar tus propios datos.
   nuevas quedan **pendientes de aprobación** — un admin las aprueba en
   Usuarios.
 - **Salir:** botón "Salir" arriba a la derecha.
+- **La sesión dura 18 horas** desde que la iniciás y no se alarga sola. Media
+  hora antes aparece arriba un aviso con la hora exacta en que termina, y otro
+  en los últimos cinco minutos. Guardá lo que estés haciendo; si querés seguir
+  sin cortes, usá "Salir" y volvé a iniciar sesión: empiezan otras 18 horas.
+  "Ocultar aviso" sólo lo quita de la pantalla.
 - **¿Olvidaste tu contraseña?** En la pantalla de inicio, tocá el enlace,
   poné tu email y "Pedir enlace". Si el servidor tiene email configurado te
   llega un correo con un enlace que **vence en una hora y sirve una sola

@@ -1,6 +1,6 @@
 # ADR-0007 — Bounded revocable sessions and client-specific credentials
 
-- **Status:** Accepted (SEC-1, SEC-2A and SEC-2B integrated; SEC-3 and SEC-4A integrated; SEC-4B integrated; SEC-5 integrated; SEC-6 integrated; SEC-7 integrated; SEC-8 integrated (#1191); SEC-9 gate pending under #460)
+- **Status:** Accepted (SEC-1, SEC-2A and SEC-2B integrated; SEC-3 and SEC-4A integrated; SEC-4B integrated; SEC-5 integrated; SEC-6 integrated; SEC-7 integrated; SEC-8 integrated (#1191); SEC-9 integrated)
 - **Date:** 2026-08-31
 - **Tracking:** #460 (tracker), #446 (program)
 - **Extends:** ADR-0005 §7, ADR-0006 §11
@@ -62,8 +62,8 @@ override `JWT_ISSUER`), `aud` per client type
 `device_sketchup`, `support_access`), `sid`, `jti`, `sub` (== `user_id`), `exp`,
 `nbf`, `iat`, `ver=5`, and a `kid` header resolving into a keyring
 (`JWT_KEYRING`; single-secret deployments register `JWT_SECRET` under kid
-`legacy`). The `kid` header itself is mandatory for ver5 — a kidless token is
-accepted only while it is ver4 — a malformed (non-string or empty) kid is
+`legacy`). The `kid` header itself is mandatory for every token, and a
+malformed (non-string or empty) kid is
 rejected outright, `iat` is validated against the clock (future `iat` fails)
 in addition to being required, and `aud` must be exactly the single audience
 of the token's client type. Absence of any claim fails closed — a correctly
@@ -79,21 +79,25 @@ registry `client_type` is compared live. A web access token can never act as a
 SketchUp device token, and neither can open a support session. Support
 credentials additionally resolve their audited `support_sessions` row.
 
-### 4. Transitional ver4 acceptance is finite
+### 4. The ver4 transition is closed (SEC-9)
 
-Deployed clients hold version-4 bearer tokens (no sid). Validation accepts
-them with their existing semantics while ver5 is issued; refresh and select-org
-upgrade them to ver5 by registering a session bounded by the ORIGINAL
-`auth_started_at`, so the upgrade never extends a session. Kidless ver4 tokens
-validate only against the `legacy` keyring entry — a deployment rotating to a
-keyring must register the old secret as `legacy` or old tokens fail closed.
-The acceptance window ends at the #460 SEC-9 gate, which removes
-`LegacyTokenVersion` validation and the legacy minting helpers together.
+Version 4 bearers (no sid, no kid) were accepted while clients moved to ver5.
+SEC-9 ended that window: `Validate` accepts version 5 only, a missing `kid` is
+always rejected, and refresh/select-org no longer upgrade a session-less token.
+Consequently every authenticated request resolves a live `auth_sessions` row; a
+store that cannot resolve it fails closed. No production path has
+minted ver4 since SEC-1 and such a token lived 30 days at most (SketchUp; 18h on
+web and mobile), so a server updated within that window only asks its older
+clients to sign in again.
+
+`legacy` remains the key id of a single-secret deployment (`JWT_SECRET` without
+`JWT_KEYRING`): its ver5 tokens carry `kid: legacy`, so rotating to a keyring
+must register the old secret under that id or those tokens fail closed.
 
 ### 5. Session ids are public identity, never secrets
 
 `session_id` is returned by login/select-org/refresh and exposed on
-`/auth/me`'s `SessionScope` (optional until SEC-9, then required). It replaces
+`/auth/me`'s `SessionScope` (required in both contracts since SEC-9). It replaces
 F199's ephemeral cache generation so React server-state keys derive from the
 authoritative session. A sid alone grants nothing: it must be paired with a
 signed ver5 token whose claims the middleware revalidates.
@@ -220,7 +224,7 @@ redacts `grant=` query credentials like every other credential.
 
 Remaining roadmap: SEC-5 Mobile credential migration, SEC-6 SketchUp device
 credentials, SEC-7 MFA/step-up, SEC-8 trusted proxy/rate limits/account hardening,
-SEC-9 final gate + ver4 EOL.
+SEC-9 final gate + ver4 EOL (all delivered; see the status line).
 
 ### 9. Web refresh credential travels only in a HttpOnly cookie (SEC-4A)
 
@@ -428,8 +432,7 @@ grants table is the scope-aware authority. Within one sid the grant is
 user/session-bound: it survives an Org A→B switch for its TTL because it
 proves the HUMAN's identity, while the final authorization still requires the
 live membership/role/capability in the target organization — scopes are
-action-bound, not org-bound. Legacy ver4 bearers carry no sid and can never
-be elevated: sensitive commands on them require re-login by design.
+action-bound, not org-bound. Claims without a sid can never be elevated.
 
 **The boundary is one reusable middleware.** `RequireStepUp(scope)` runs
 after auth/platform middleware and BEFORE the idempotency wrapper, so a
@@ -465,7 +468,7 @@ admin.
 
 **Brute-force floor.** Per-user token buckets (5 failures, 1/minute refill,
 successes free) bound TOTP/recovery/enrollment/step-up verification per
-identity — in-memory today, moving to distributed storage with SEC-8.
+identity, in process memory (see §15 for the deployment this assumes).
 Failed attempts audit (`mfa_verification_failed`, `step_up_failed`) inside
 the same transaction where possible; the audit events carry ids and reasons
 only — never TOTP codes, provisioning URIs or recovery plaintext.
@@ -541,6 +544,30 @@ every control that cuts SketchUp access cuts the device (migration 000203):
 Every device revocation records `revoked_by`, `revoke_reason` and an audit
 event, and cuts the device's live registry session in the same transaction.
 
+### 15. Attempt limits assume one backend process (SEC-9)
+
+The per-IP limits of the auth endpoints and the per-user MFA budget live in the
+memory of the API process. That is the deployment target today:
+`docker-compose.prod.yml` runs a single `backend`. Two consequences are accepted:
+
+- a restart empties the counters, so an attacker regains one burst per restart
+  (restarts are operator actions, not something a client can cause);
+- running two or more `backend` processes would multiply every limit by the
+  number of processes, so it is NOT supported until the counters move to shared
+  storage.
+
+Session revocation, absolute expiry, refresh reuse detection, TOTP replay and
+recovery-code consumption do not depend on this: they live in PostgreSQL.
+
+### 16. The Web announces the end of the workday (SEC-9)
+
+The 18h deadline does not slide, so the Web says it before it cuts: a banner
+with the exact time from 30 minutes before, repeated in the last 5. The time is
+the server's `absolute_session_expires_at`; the banner extends nothing. Once an
+access bearer is already capped by that deadline the client stops rotating the
+cookie (a rotation would return the same expiry) and simply ends the session at
+the deadline.
+
 ## Alternatives considered
 
 - **Keep exp-derived sessions without a registry.** Rejected: no per-session
@@ -582,12 +609,11 @@ event, and cuts the device's live registry session in the same transaction.
 `internal/auth/auth_test.go` (exact-algorithm policy; every registered claim
 required — exp/iat/nbf/sub==user_id/iss/aud/jti/sid/typ — with iat
 clock-validated, exactly-one audience, and a ver5-mandatory kid header
-including kidless/malformed-kid negatives; keyring rotation; legacy window), `internal/api/session_registry_test.go`
+including kidless/malformed-kid negatives; keyring rotation; retired ver4 rejected), `internal/api/session_registry_test.go`
 (revocation cuts an unexpired JWT, absolute expiry cut, fail-closed lookup,
 client-type confusion, current-scope invalidation of previous bearers across
 select-org A→B, failed-switch scope preservation with failure injection,
-stable sid across select-org, ver4 upgrade bounded by
-the original origin), SEC-4A proofs in
+stable sid across select-org), SEC-4A proofs in
 `internal/api/web_refresh_cookie_test.go` (cookie attributes, CSRF boundary,
 dispatcher precedence), `internal/config/config_test.go` (production
 fail-closed Secure resolution) and `tests/pilotreadiness/web_refresh_cookie_http_test.go`

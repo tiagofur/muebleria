@@ -755,7 +755,7 @@ type LoginResponse struct {
 	SelectionRequired        bool                 `json:"selection_required"`
 	Support                  *bool                `json:"support,omitempty"`
 	Transport                AuthTransport        `json:"transport"`
-	SessionID                *string              `json:"session_id,omitempty"`
+	SessionID                string               `json:"session_id"`
 	RefreshToken             *string              `json:"refresh_token,omitempty"`
 	RefreshExpiresAt         *string              `json:"refresh_expires_at,omitempty"`
 	AccessExpiresAt          *string              `json:"access_expires_at,omitempty"`
@@ -778,7 +778,7 @@ type SessionScope struct {
 	MembershipCredentialVersion   *int64  `json:"membership_credential_version"`
 	OrganizationCredentialVersion *int64  `json:"organization_credential_version"`
 	AbsoluteExpiresAt             string  `json:"absolute_expires_at"`
-	SessionID                     *string `json:"session_id,omitempty"`
+	SessionID                     string  `json:"session_id"`
 }
 
 type MeResponse struct {

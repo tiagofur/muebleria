@@ -435,7 +435,7 @@ func TestFactoryProvisioningHTTPPostgresRuntimeRoleSuccessRollbackAndReplay(t *t
 		Scan(&membershipID, &membershipCredentialVersion, &organizationCredentialVersion); err != nil {
 		t.Fatal(err)
 	}
-	token, err := auth.GenerateLegacyWebToken(rlsUserA, "rls-a@example.test", auth.TokenContext{
+	token, err := registeredWebToken(fx.store, rlsUserA, "rls-a@example.test", auth.TokenContext{
 		Roles: []string{string(domain.RoleAdmin)}, OrgID: rlsOrgA, MembershipID: membershipID,
 		MembershipCredentialVersion:   membershipCredentialVersion,
 		OrganizationCredentialVersion: organizationCredentialVersion,
@@ -635,9 +635,8 @@ func TestPlatformLifecycleHTTPPostgresInheritedRuntimeRole(t *testing.T) {
 		t.Fatal(err)
 	}
 	// #460 SEC-7: the lifecycle commands and support entry are step-up gated,
-	// and step-up authority binds to a ver5 registry session — a legacy ver4
-	// bearer can never be elevated. Mint the session, enroll a real TOTP
-	// factor and grant the scopes this flow exercises.
+	// and step-up authority binds to the registry session. Mint it, enroll a
+	// real TOTP factor and grant the scopes this flow exercises.
 	var session *domain.AuthSession
 	err = fx.store.WithinTenantTx(ctx, storage.TenantActor{UserID: rlsUserA}, func(txCtx context.Context) error {
 		created, err := fx.store.CreateAuthSession(txCtx, storage.CreateAuthSessionCommand{

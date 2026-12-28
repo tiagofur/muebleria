@@ -61,7 +61,7 @@ func engineeringTestHarness(t *testing.T, fx *releaseFixture) *engineeringHttpHa
 		for _, r := range roles {
 			roleStrings = append(roleStrings, string(r))
 		}
-		token, err := auth.GenerateLegacyWebToken(userID, email, auth.TokenContext{
+		token, err := registeredWebToken(fx.store, userID, email, auth.TokenContext{
 			Roles: roleStrings, OrgID: orgID, MembershipID: membership,
 			MembershipCredentialVersion: memberVersion, OrganizationCredentialVersion: orgVersion,
 		}, secret)

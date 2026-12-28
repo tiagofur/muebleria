@@ -60,7 +60,7 @@ const sessionDto = {
     recovery_session_id: null,
     membership_credential_version: 4,
     organization_credential_version: 7,
-    absolute_expires_at: '2026-08-31T00:00:00Z',
+    session_id: 'sess-1', absolute_expires_at: '2026-08-31T00:00:00Z',
   },
 } as const;
 

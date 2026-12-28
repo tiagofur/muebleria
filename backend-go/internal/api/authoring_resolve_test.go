@@ -61,7 +61,7 @@ func authoringStubServer(t *testing.T) (*Server, string) {
 		listHardwares:      catalog.Hardware,
 		listMaterials:      materials,
 	}
-	token, err := auth.GenerateLegacyWebToken(u.ID, "u@example.com", auth.TokenContext{
+	token, err := mintWebToken(u.ID, "u@example.com", auth.TokenContext{
 		Roles: []string{"user"}, OrgID: "org-1", MembershipID: u.ID + ":org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, furnitureTestSecret)
@@ -1550,7 +1550,7 @@ func TestAuthoringResolveAuthAndCapability(t *testing.T) {
 
 	// Org-less token → fail closed before the handler.
 	u := &domain.User{ID: "u1", AccountStatus: domain.AccountStatusActive}
-	orgless, _ := auth.GenerateLegacyWebToken(u.ID, "u@example.com", auth.TokenContext{Roles: []string{"user"}}, furnitureTestSecret)
+	orgless, _ := mintWebToken(u.ID, "u@example.com", auth.TokenContext{Roles: []string{"user"}}, furnitureTestSecret)
 	rec = postAuthoringResolve(server, orgless, "", authoringFixtureRequest("", authoringResolveFurniture{FurnitureDefinitionID: authoringFixtureModuleID}))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("org-less status = %d", rec.Code)
@@ -1558,7 +1558,7 @@ func TestAuthoringResolveAuthAndCapability(t *testing.T) {
 
 	// Extension tokens hold the EXPLICIT authoring-resolve POST capability
 	// (#460 coordination) and stay read-only everywhere else.
-	extension, _ := auth.GenerateLegacyExtensionToken(u.ID, "u@example.com", auth.TokenContext{
+	extension, _ := mintExtensionToken(u.ID, "u@example.com", auth.TokenContext{
 		Roles: []string{"user"}, OrgID: "org-1", MembershipID: u.ID + ":org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, furnitureTestSecret)
@@ -1592,7 +1592,7 @@ func TestAuthoringResolveAuthAndCapability(t *testing.T) {
 		getUserByEmail: u, getOrgByID: noLicense, moduleReturnedByID: module,
 		listStructures: catalog.Structures, listComponents: catalog.Components, listHardwares: catalog.Hardware,
 	}
-	webToken, _ := auth.GenerateLegacyWebToken(u.ID, "u@example.com", auth.TokenContext{
+	webToken, _ := mintWebToken(u.ID, "u@example.com", auth.TokenContext{
 		Roles: []string{"user"}, OrgID: "org-1", MembershipID: u.ID + ":org-1",
 		MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 	}, furnitureTestSecret)
@@ -1944,7 +1944,7 @@ func TestAuthoringResolveFactoryPolicyGovernance(t *testing.T) {
 	newToken := func(t *testing.T, orgID string) string {
 		t.Helper()
 		u := &domain.User{ID: "u1", AccountStatus: domain.AccountStatusActive}
-		token, err := auth.GenerateLegacyWebToken(u.ID, "u@example.com", auth.TokenContext{
+		token, err := mintWebToken(u.ID, "u@example.com", auth.TokenContext{
 			Roles: []string{"user"}, OrgID: orgID, MembershipID: u.ID + ":" + orgID,
 			MembershipCredentialVersion: 1, OrganizationCredentialVersion: 1,
 		}, furnitureTestSecret)
