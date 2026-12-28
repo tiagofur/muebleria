@@ -165,9 +165,9 @@ El CLI solicitará la contraseña de forma segura sin eco en terminal.
 ### 4.4 Verificar que todo funciona
 
 ```bash
-# Verificar healthcheck del backend
+# Verificar que el backend puede trabajar (ver «Salud del servidor»)
 docker compose -f docker-compose.prod.yml exec backend \
-  wget -q --spider http://localhost:8080/api/health
+  wget -qO- http://localhost:8080/api/health/ready
 
 # Verificar logs de arranque
 docker compose -f docker-compose.prod.yml logs --tail=20 backend
@@ -481,5 +481,35 @@ Cada secreto es independiente: nunca reutilizar el mismo valor en dos variables.
 - **TLS**: Certificados automáticos via Caddy/ACME. HSTS habilitado (1 año).
 - **CORS**: Allowlist explícita, nunca wildcard.
 - **Rate limiting**: En endpoints de auth (login, register).
-- **Healthcheck**: `/api/health` endpoint sin autenticación para monitoreo.
+- **Healthcheck**: `/api/health/live` y `/api/health/ready`, sin autenticación
+  y sin detalles internos (ver abajo).
+
+### Salud del servidor (#461)
+
+- `GET /api/health/live` (y `/api/health`, su nombre anterior): el proceso
+  responde. No consulta nada más, así que sigue en 200 con la base caída:
+  reiniciar el backend no arregla la base. Lo usa Docker.
+- `GET /api/health/ready`: el servidor puede hacer su trabajo. Es la dirección
+  para un monitor externo: `https://TU-DOMINIO/api/health/ready`.
+
+| Componente | Qué comprueba | Si falla |
+| --- | --- | --- |
+| `database` | PostgreSQL responde | 503 `unavailable` |
+| `migrations` | La base tiene todas las migraciones de esta versión | 503 `unavailable` |
+| `tenant_isolation` | El rol de la aplicación y las políticas que separan a los talleres | 503 `unavailable` |
+| `media` | Se pueden guardar fotos y archivos | 200 `degraded` |
+| `email` | Ningún correo espera más de 5 minutos (sólo si el correo está configurado) | 200 `degraded` |
+
+Un monitor que sólo mira el código HTTP no ve `degraded`: configuralo para
+buscar `"status":"ok"` en la respuesta. La respuesta se reutiliza 5 segundos y
+no dice la causa. La causa queda una vez en el log, en `health component
+failed`, y al volver aparece `health component recovered`:
+
+```bash
+docker compose -f docker-compose.prod.yml logs backend | grep "health component"
+```
+
+Que el proveedor de correo rechace un mensaje no es un atraso: ese correo se
+reintenta y, si se agota, queda en el log como `email delivery failed
+permanently`.
 - **Admin CLI**: Contraseña sin eco en terminal, no se imprime en logs.

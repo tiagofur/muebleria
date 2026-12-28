@@ -211,12 +211,7 @@ func RegisterRoutes(server *Server) http.Handler {
 	// stuffing (#6). Applied per client-IP before the handler runs.
 	authRL := RateLimitMiddleware(server.rateLimitRPS, server.rateLimitBurst)
 
-	// Health check endpoint (unauthenticated) — used by Docker healthchecks and Caddy depends_on.
-	mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	})
+	registerHealthRoutes(server, mux)
 
 	// Endpoints protegidos por JWT (role/active re-checked against DB — #16)
 	authMW := AuthMiddleware(server.tokenAuthority(), server.Store)

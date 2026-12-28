@@ -422,7 +422,16 @@ Features de `ProjectEvent`, Approval, ProductionRelease o ChangeOrder deben prob
   sin fórmulas, y siete fallos inyectados: si no se puede escribir la
   evidencia, el comando de equipo o la exportación no ocurre.
 - `tests/organization/audit-timeline.spec.ts` (navegador + API reales).
-- **Pendiente de #461:** worker de outbox con reintentos, live/ready, métricas y
+
+### Salud del servidor (#461, segunda entrega)
+
+- `internal/health/health_test.go`: qué fallo deja al servidor sin servicio y
+  cuál sólo lo degrada, resultado reutilizado, un componente trabado no cuelga
+  la respuesta y el log dice la causa una sola vez.
+- `internal/storage/runtime_health_test.go` (PostgreSQL, rol real): correo
+  atrasado, migración faltante, `FORCE RLS` apagado y base caída. En todos
+  `live` sigue en 200 y la respuesta pública no dice la causa.
+- **Pendiente de #461:** correlación hasta el outbox, métricas y
   alertas, denegaciones de RLS observables y gates de seguridad en CI.
 
 ---

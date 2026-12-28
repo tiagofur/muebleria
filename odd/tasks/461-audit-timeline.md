@@ -9,7 +9,11 @@
   (`AuthMiddleware` abre una por solicitud); no hacía falta reescribir
   `orgteam.go`. El outbox espera un consumidor asíncrono real: hoy sólo existe
   el de correo (#1646).
-- **Falta:** live/ready, métricas y alertas, denegaciones RLS observables,
+- **Segunda entrega, salud del servidor:** `GET /api/health/live` y
+  `/api/health/ready` (`internal/health`). Base, migraciones y RLS responden
+  503; correo y archivos sólo degradan, porque el resto del sistema sigue
+  sirviendo. El correo mide el atraso de la cola, no los rechazos del proveedor.
+- **Falta:** métricas y alertas, denegaciones RLS observables,
   correlación hasta el outbox y gates de seguridad en CI. Hoy las
   decisiones sobre una liberación sólo las escribe la organización dueña de la
   obra, así que el taller que la fabrica no las ve en su propio historial.

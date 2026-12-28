@@ -177,14 +177,14 @@ echo "============================================="
 echo " Post-Restore Verification"
 echo "============================================="
 
-# 1. Wait for backend healthcheck
-echo -n "  Waiting for backend healthcheck"
+# 1. Wait until the backend can work with the restored database
+echo -n "  Waiting for backend readiness"
 RETRIES=0
 MAX_RETRIES=30
-until dc exec -T backend wget -q --spider http://localhost:8080/api/health 2>/dev/null; do
+until dc exec -T backend wget -q --spider http://localhost:8080/api/health/ready 2>/dev/null; do
   RETRIES=$((RETRIES + 1))
   if [[ $RETRIES -ge $MAX_RETRIES ]]; then
-    echo " TIMEOUT (backend did not become healthy within ${MAX_RETRIES} attempts)"
+    echo " TIMEOUT (backend did not become ready within ${MAX_RETRIES} attempts)"
     echo "  Check logs: docker compose -f $COMPOSE_FILE logs backend"
     break
   fi
