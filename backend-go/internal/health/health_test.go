@@ -37,12 +37,12 @@ func TestReport(t *testing.T) {
 		store fakeStore
 		want  string
 	}{
-		"healthy":    {fakeStore{}, "ok: database=ok migrations=ok tenant_isolation=ok email=ok"},
-		"database":   {fakeStore{ping: down}, "unavailable: database=unavailable migrations=ok tenant_isolation=ok email=degraded"},
-		"migrations": {fakeStore{schema: down}, "unavailable: database=ok migrations=unavailable tenant_isolation=ok email=ok"},
-		"rls":        {fakeStore{rls: down}, "unavailable: database=ok migrations=ok tenant_isolation=unavailable email=ok"},
-		"email lag":  {fakeStore{lag: 6 * time.Minute}, "degraded: database=ok migrations=ok tenant_isolation=ok email=degraded"},
-		"email wait": {fakeStore{lag: 4 * time.Minute}, "ok: database=ok migrations=ok tenant_isolation=ok email=ok"},
+		"healthy":    {fakeStore{}, "ok: database=ok migrations=ok access=ok email=ok"},
+		"database":   {fakeStore{ping: down}, "unavailable: database=unavailable migrations=ok access=ok email=degraded"},
+		"migrations": {fakeStore{schema: down}, "unavailable: database=ok migrations=unavailable access=ok email=ok"},
+		"rls":        {fakeStore{rls: down}, "unavailable: database=ok migrations=ok access=unavailable email=ok"},
+		"email lag":  {fakeStore{lag: 6 * time.Minute}, "degraded: database=ok migrations=ok access=ok email=degraded"},
+		"email wait": {fakeStore{lag: 4 * time.Minute}, "ok: database=ok migrations=ok access=ok email=ok"},
 	} {
 		checker := &Checker{Checks: append(StoreChecks(&tc.store), EmailLag(&tc.store, 5*time.Minute)), Logger: slog.New(slog.DiscardHandler)}
 		if got := states(checker.Report()); got != tc.want {
@@ -77,12 +77,27 @@ func TestReportIsReusedAndLogsOnlyChanges(t *testing.T) {
 }
 
 func TestReportDoesNotWaitForAStuckComponent(t *testing.T) {
+	release := make(chan struct{})
+	started := make(chan struct{}, 10)
+	now := time.Unix(0, 0)
 	checker := &Checker{
-		Checks:  []Check{{Name: "database", Critical: true, Run: func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() }}},
-		Timeout: 20 * time.Millisecond, Logger: slog.New(slog.DiscardHandler),
+		// It ignores its context, like a write to a stalled disk.
+		Checks:  []Check{{Name: "media", Run: func(context.Context) error { started <- struct{}{}; <-release; return nil }}},
+		Timeout: 20 * time.Millisecond, Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
 	}
-	if report := checker.Report(); report.Status != StatusUnavailable {
-		t.Fatalf("report = %+v", report)
+	for range 3 {
+		if report := checker.Report(); report.Status != StatusDegraded {
+			t.Fatalf("report = %+v", report)
+		}
+		now = now.Add(6 * time.Second)
+	}
+	if len(started) != 1 {
+		t.Fatalf("started %d probes while one was stuck", len(started))
+	}
+	close(release)
+	checker.Timeout = time.Second
+	if report := checker.Report(); report.Status != StatusOK {
+		t.Fatalf("no recovery: %+v", report)
 	}
 }
 

@@ -57,11 +57,16 @@ fi
 # ---------- 3. /api/health endpoint exists in routes ----------
 echo ""
 echo "[3] Health endpoint is registered"
-ROUTES_FILE="$PROJECT_DIR/backend-go/internal/api/routes.go"
+ROUTES_FILE="$PROJECT_DIR/backend-go/internal/api/routes_health.go"
 if grep -q '/api/health' "$ROUTES_FILE"; then
-  pass "/api/health endpoint is registered in routes.go"
+  pass "/api/health endpoint is registered in routes_health.go"
 else
-  fail "/api/health endpoint is MISSING from routes.go"
+  fail "/api/health endpoint is MISSING from routes_health.go"
+fi
+if grep -q '/api/health/live' "$ROUTES_FILE" && grep -q '/api/health/ready' "$ROUTES_FILE"; then
+  pass "Live and ready probes are registered"
+else
+  fail "Live or ready probe is MISSING from routes_health.go"
 fi
 
 # ---------- 4. Healthcheck in compose matches actual endpoint ----------

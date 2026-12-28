@@ -56,6 +56,7 @@ type Checker struct {
 	last     Report
 	lastAt   time.Time
 	previous map[string]bool // components that failed in the last run
+	running  map[string]chan error
 }
 
 // Report returns the current state.
@@ -84,7 +85,7 @@ func (c *Checker) Report() Report {
 	failed := map[string]bool{}
 	for _, check := range c.Checks {
 		component := Component{Name: check.Name, Status: StatusOK}
-		if err := check.Run(ctx); err != nil {
+		if err := c.run(ctx, check); err != nil {
 			failed[check.Name] = true
 			component.Status = StatusDegraded
 			if check.Critical {
@@ -101,6 +102,35 @@ func (c *Checker) Report() Report {
 	}
 	c.previous, c.last, c.lastAt = failed, report, now()
 	return report
+}
+
+// run stops waiting at the deadline even if the check ignores its context, as
+// a write to a stalled disk does. A check still running from an earlier report
+// is waited for, never started twice.
+func (c *Checker) run(ctx context.Context, check Check) error {
+	result, running := c.running[check.Name]
+	if running {
+		select {
+		case <-result: // it finished after its report: too old to count
+			running = false
+		default:
+		}
+	}
+	if !running {
+		result = make(chan error, 1)
+		if c.running == nil {
+			c.running = map[string]chan error{}
+		}
+		c.running[check.Name] = result
+		go func() { result <- check.Run(ctx) }()
+	}
+	select {
+	case err := <-result:
+		delete(c.running, check.Name)
+		return err
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }
 
 // logChange logs a failure once, when it starts.
@@ -130,7 +160,8 @@ func StoreChecks(store Store) []Check {
 	return []Check{
 		{Name: "database", Critical: true, Run: store.Ping},
 		{Name: "migrations", Critical: true, Run: store.VerifySchemaVersion},
-		{Name: "tenant_isolation", Critical: true, Run: store.VerifyRLSReadiness},
+		// The public name does not say which defence is down.
+		{Name: "access", Critical: true, Run: store.VerifyRLSReadiness},
 	}
 }
 

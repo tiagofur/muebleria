@@ -168,6 +168,7 @@ El CLI solicitará la contraseña de forma segura sin eco en terminal.
 # Verificar que el backend puede trabajar (ver «Salud del servidor»)
 docker compose -f docker-compose.prod.yml exec backend \
   wget -qO- http://localhost:8080/api/health/ready
+# Si no responde nada, la causa está en: logs backend | grep "health component"
 
 # Verificar logs de arranque
 docker compose -f docker-compose.prod.yml logs --tail=20 backend
@@ -496,7 +497,7 @@ Cada secreto es independiente: nunca reutilizar el mismo valor en dos variables.
 | --- | --- | --- |
 | `database` | PostgreSQL responde | 503 `unavailable` |
 | `migrations` | La base tiene todas las migraciones de esta versión | 503 `unavailable` |
-| `tenant_isolation` | El rol de la aplicación y las políticas que separan a los talleres | 503 `unavailable` |
+| `access` | El rol de la aplicación y las políticas que separan a los talleres | 503 `unavailable` |
 | `media` | Se pueden guardar fotos y archivos | 200 `degraded` |
 | `email` | Ningún correo espera más de 5 minutos (sólo si el correo está configurado) | 200 `degraded` |
 

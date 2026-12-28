@@ -70,7 +70,7 @@ func TestReadinessDetectsEachFailure(t *testing.T) {
 	multiOrgExec(t, fx.admin, `INSERT INTO schema_migrations (version, name) VALUES (210, 'release_label_prints')`)
 
 	multiOrgExec(t, fx.admin, `ALTER TABLE projects NO FORCE ROW LEVEL SECURITY`)
-	expect("isolation off", 503, "unavailable", "tenant_isolation", "unavailable")
+	expect("isolation off", 503, "unavailable", "access", "unavailable")
 	multiOrgExec(t, fx.admin, `ALTER TABLE projects FORCE ROW LEVEL SECURITY`)
 
 	if _, err := fx.store.Pool.Exec(ctx, `SELECT 1 FROM email_outbox`); err == nil {

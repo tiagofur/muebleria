@@ -155,11 +155,16 @@ if [[ -n "$MEDIA_FILE" && -f "$MEDIA_FILE" ]]; then
     -v "$(dirname "$MEDIA_FILE")":/backup:ro \
     alpine sh -c "rm -rf /data/* && tar xzf /backup/$(basename "$MEDIA_FILE") -C /data"
 
-  # Fix ownership — backend container runs as appuser (UID from Dockerfile)
+  # Fix ownership — the uid of appuser is whatever the backend image assigned
   echo "  Fixing media file ownership (appuser:appgroup)..."
+  APP_OWNER="$(dc run --rm --no-deps -T --entrypoint sh backend -c 'echo "$(id -u):$(id -g)"' | tr -d '\r')"
+  if [[ ! "$APP_OWNER" =~ ^[0-9]+:[0-9]+$ ]]; then
+    echo "ERROR: could not read the backend user from its image" >&2
+    exit 1
+  fi
   docker run --rm \
     -v "$MEDIA_VOLUME":/data \
-    alpine chown -R 1000:1000 /data
+    alpine chown -R "$APP_OWNER" /data
 
   echo "  ✓ Media files restored"
 else
@@ -192,7 +197,13 @@ until dc exec -T backend wget -q --spider http://localhost:8080/api/health/ready
   sleep 2
 done
 if [[ $RETRIES -lt $MAX_RETRIES ]]; then
-  echo " OK"
+  HEALTH="$(dc exec -T backend wget -qO- http://localhost:8080/api/health/ready || true)"
+  if [[ "$HEALTH" == *'"status":"ok"'* ]]; then
+    echo " OK"
+  else
+    echo " WARNING: the backend runs with a function impaired: ${HEALTH}"
+    echo "  Check logs: docker compose -f $COMPOSE_FILE logs backend | grep 'health component'"
+  fi
 fi
 
 # 2. Check table count
