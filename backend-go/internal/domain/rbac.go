@@ -35,6 +35,18 @@ func RoleCanManageStoreCatalog(role UserRole) bool {
 	return role == RoleAdmin || role == RoleGerenteVentas
 }
 
+// RoleCanPrepareFactoryPrices — see and draft what a factory charges its stores
+// (#455). It shows costs and margins, so engineering and sellers stay out.
+func RoleCanPrepareFactoryPrices(role UserRole) bool {
+	return role == RoleAdmin || role == RoleGerenteVentas
+}
+
+// RoleCanCommitFactoryPrices — activate a price list or stop offering it: it
+// commits the workshop with other organizations, as publishing its catalog.
+func RoleCanCommitFactoryPrices(role UserRole) bool {
+	return role == RoleAdmin
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero

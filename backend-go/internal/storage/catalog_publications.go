@@ -131,7 +131,7 @@ func (s *PostgresStore) GetCatalogPublicationContent(ctx context.Context, id str
 		if err := json.Unmarshal(manifest, &out.Manifest); err != nil {
 			return nil, fmt.Errorf("catalog publication manifest: %w", err)
 		}
-		rows, err := s.db(ctx).Query(ctx, `SELECT product, checksum, source_version, source_fingerprint
+		rows, err := s.db(ctx).Query(ctx, `SELECT product, checksum, source_version, source_fingerprint, COALESCE(recipe_fingerprint, '')
 			FROM catalog_publication_items WHERE publication_id = $1 AND organization_id = $2 ORDER BY position`, id, OrgFromCtx(ctx))
 		if err != nil {
 			return nil, err
@@ -140,7 +140,7 @@ func (s *PostgresStore) GetCatalogPublicationContent(ctx context.Context, id str
 		for rows.Next() {
 			var item domain.CatalogPublicationItem
 			var product []byte
-			if err := rows.Scan(&product, &item.Checksum, &item.SourceVersion, &item.SourceFingerprint); err != nil {
+			if err := rows.Scan(&product, &item.Checksum, &item.SourceVersion, &item.SourceFingerprint, &item.RecipeFingerprint); err != nil {
 				return nil, err
 			}
 			if err := json.Unmarshal(product, &item.Product); err != nil {
