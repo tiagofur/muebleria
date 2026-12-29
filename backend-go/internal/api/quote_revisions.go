@@ -145,8 +145,36 @@ func toQuoteRevisionDetailDTO(d domain.QuoteRevisionDetail) openapi.QuoteRevisio
 		ValidUntil:                d.ValidUntil,
 		CommercialAmountsWithheld: amountsWithheld,
 		CommercialSnapshot:        toQuoteCommercialSnapshotDTO(d.CommercialSnapshot),
+		Catalog:                   toQuoteRevisionCatalogDTO(d.Catalog),
 		Items:                     items,
 	}
+}
+
+// toQuoteRevisionCatalogDTO maps the version of the factory's catalog (#454).
+// Absent when the quote was made without one.
+func toQuoteRevisionCatalogDTO(catalog *domain.QuoteCatalog) *openapi.QuoteRevisionCatalog {
+	if catalog == nil {
+		return nil
+	}
+	out := &openapi.QuoteRevisionCatalog{
+		FactoryOrganizationId: catalog.FactoryOrganizationID, RelationshipId: catalog.RelationshipID, SubscriptionId: catalog.SubscriptionID,
+		PublicationId: catalog.PublicationID, CatalogVersion: catalog.CatalogVersion, Complete: catalog.Complete(),
+		Units: make([]openapi.QuoteRevisionCatalogUnit, 0, len(catalog.Units)),
+	}
+	for _, unit := range catalog.Units {
+		dto := openapi.QuoteRevisionCatalogUnit{FurnitureInstanceId: unit.FurnitureInstanceID, Options: make([]openapi.QuoteRevisionCatalogOption, 0, len(unit.Options))}
+		if unit.Reason != "" {
+			reason := openapi.QuoteRevisionCatalogReason(unit.Reason)
+			dto.Reason = &reason
+		} else {
+			dto.ProductId, dto.SourceVersion, dto.Checksum = &unit.ProductID, &unit.SourceVersion, &unit.Checksum
+		}
+		for _, option := range unit.Options {
+			dto.Options = append(dto.Options, openapi.QuoteRevisionCatalogOption{Role: option.Role, OptionId: option.OptionID})
+		}
+		out.Units = append(out.Units, dto)
+	}
+	return out
 }
 
 // toQuoteCommercialSnapshotDTO maps the frozen commercial payload (#642). A

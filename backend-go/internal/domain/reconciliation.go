@@ -129,6 +129,9 @@ type QuoteRevisionDetail struct {
 	CreatedAt                 time.Time
 	Items                     []QuoteRevisionItem
 	CommercialAmountsWithheld bool `json:"commercialAmountsWithheld,omitempty"`
+	// Catalog (#454) is the version of the factory's catalog the quote of a
+	// store was made with. nil when it was made without one.
+	Catalog *QuoteCatalog `json:"catalog,omitempty"`
 }
 
 // StructuredDifference captures a specific property difference between quote and design.

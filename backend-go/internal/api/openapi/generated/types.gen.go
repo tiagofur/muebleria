@@ -3103,7 +3103,42 @@ type QuoteRevisionDetail struct {
 	AcceptedAt                *string                  `json:"acceptedAt,omitempty"`
 	CommercialSnapshot        *QuoteCommercialSnapshot `json:"commercialSnapshot,omitempty"`
 	CommercialAmountsWithheld *bool                    `json:"commercialAmountsWithheld,omitempty"`
+	Catalog                   *QuoteRevisionCatalog    `json:"catalog,omitempty"`
 	Items                     []QuoteRevisionItem      `json:"items"`
+}
+
+type QuoteRevisionCatalog struct {
+	FactoryOrganizationId string                     `json:"factoryOrganizationId"`
+	RelationshipId        string                     `json:"relationshipId"`
+	SubscriptionId        string                     `json:"subscriptionId"`
+	PublicationId         string                     `json:"publicationId"`
+	CatalogVersion        int64                      `json:"catalogVersion"`
+	Complete              bool                       `json:"complete"`
+	Units                 []QuoteRevisionCatalogUnit `json:"units"`
+}
+
+type QuoteRevisionCatalogUnit struct {
+	FurnitureInstanceId string                       `json:"furnitureInstanceId"`
+	Reason              *QuoteRevisionCatalogReason  `json:"reason"`
+	ProductId           *string                      `json:"productId"`
+	SourceVersion       *int64                       `json:"sourceVersion"`
+	Checksum            *string                      `json:"checksum"`
+	Options             []QuoteRevisionCatalogOption `json:"options"`
+}
+
+type QuoteRevisionCatalogReason string
+
+const (
+	QuoteRevisionCatalogReasonOwnProduct          QuoteRevisionCatalogReason = "own_product"
+	QuoteRevisionCatalogReasonNotLinked           QuoteRevisionCatalogReason = "not_linked"
+	QuoteRevisionCatalogReasonCopyChanged         QuoteRevisionCatalogReason = "copy_changed"
+	QuoteRevisionCatalogReasonProductNotPublished QuoteRevisionCatalogReason = "product_not_published"
+	QuoteRevisionCatalogReasonOptionNotPublished  QuoteRevisionCatalogReason = "option_not_published"
+)
+
+type QuoteRevisionCatalogOption struct {
+	Role     string `json:"role"`
+	OptionId string `json:"optionId"`
 }
 
 type QuoteCommercialSnapshot struct {
