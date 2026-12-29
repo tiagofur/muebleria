@@ -43,7 +43,7 @@ func TestPartnerPricesHTTPLifecycle(t *testing.T) {
 		t.Fatalf("offers = %+v", offers)
 	}
 	relationship := offers.Items[0].RelationshipID
-	catalogSubscriptionCommand(t, store, "", map[string]any{"relationship_id": relationship, "publication_id": published.ID}, 0, "partner-subscribe-0001", http.StatusCreated)
+	subscription, _ := catalogSubscriptionCommand(t, store, "", map[string]any{"relationship_id": relationship, "publication_id": published.ID}, 0, "partner-subscribe-0001", http.StatusCreated)
 
 	// A list that multiplies the cost, 100, by 1.4.
 	draft, _, _ := priceBookCommand(t, http.MethodPost, factoryManager, "", map[string]any{"publication_id": published.ID, "name": "LISTA-PRIVADA", "currency": "MXN", "factor": 1.4}, 0, "partner-price-book-0001", http.StatusCreated)
@@ -203,6 +203,8 @@ func TestPartnerPricesHTTPLifecycle(t *testing.T) {
 	if raw := string(fx.want(t, http.MethodGet, "/api/store-retail-policies?relationship_id="+relationship, manager, nil, http.StatusOK)); !strings.Contains(raw, `"state":"in_force"`) {
 		t.Fatalf("retail history = %s", raw)
 	}
+
+	provesQuoteDiscounts(t, subscription.ID, published.ID, store, manager, seller)
 
 	// Support reads both sides and commits nobody.
 	support, sessionID := fx.startSupportSession(t, fx.a.id, "revisar precios de una tienda")

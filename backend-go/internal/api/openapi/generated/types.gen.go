@@ -3336,6 +3336,7 @@ const (
 	QuoteRevisionSourceTypeRequote      QuoteRevisionSourceType = "requote"
 	QuoteRevisionSourceTypeSystem       QuoteRevisionSourceType = "system"
 	QuoteRevisionSourceTypePriceRefresh QuoteRevisionSourceType = "price_refresh"
+	QuoteRevisionSourceTypeDiscount     QuoteRevisionSourceType = "discount"
 )
 
 type QuoteRevision struct {
@@ -3361,6 +3362,72 @@ type QuoteRevisionItem struct {
 	Parameters            map[string]any                   `json:"parameters"`
 	MaterialChoices       map[string]string                `json:"materialChoices"`
 	LifecycleStatus       FurnitureInstanceLifecycleStatus `json:"lifecycleStatus"`
+}
+
+type QuoteDiscountPreviewRequest struct {
+	DiscountPercent float64 `json:"discountPercent"`
+}
+
+type QuoteDiscountCommand struct {
+	DiscountPercent float64 `json:"discountPercent"`
+	Reason          *string `json:"reason,omitempty"`
+}
+
+type QuoteDiscountDecisionRequest struct {
+	Note *string `json:"note,omitempty"`
+}
+
+type QuoteDiscountTerms struct {
+	DiscountPercent float64 `json:"discountPercent"`
+	Currency        string  `json:"currency"`
+	CurrentTotal    float64 `json:"currentTotal"`
+	FullTotal       float64 `json:"fullTotal"`
+	Total           float64 `json:"total"`
+	LimitPercent    float64 `json:"limitPercent"`
+	NeedsApproval   bool    `json:"needsApproval"`
+}
+
+type QuoteDiscountResult struct {
+	Outcome       string                `json:"outcome"`
+	Terms         QuoteDiscountTerms    `json:"terms"`
+	QuoteRevision *QuoteRevision        `json:"quoteRevision,omitempty"`
+	Request       *QuoteDiscountRequest `json:"request,omitempty"`
+}
+
+type QuoteDiscountRequestState string
+
+const (
+	QuoteDiscountRequestStatePending   QuoteDiscountRequestState = "pending"
+	QuoteDiscountRequestStateApproved  QuoteDiscountRequestState = "approved"
+	QuoteDiscountRequestStateRejected  QuoteDiscountRequestState = "rejected"
+	QuoteDiscountRequestStateCancelled QuoteDiscountRequestState = "cancelled"
+	QuoteDiscountRequestStateExpired   QuoteDiscountRequestState = "expired"
+)
+
+type QuoteDiscountRequest struct {
+	ID                    string                    `json:"id"`
+	ProjectId             string                    `json:"projectId"`
+	ProjectName           string                    `json:"projectName"`
+	QuoteRevisionId       string                    `json:"quoteRevisionId"`
+	RevisionNumber        int64                     `json:"revisionNumber"`
+	DiscountPercent       float64                   `json:"discountPercent"`
+	Reason                string                    `json:"reason"`
+	Currency              string                    `json:"currency"`
+	CurrentTotal          float64                   `json:"currentTotal"`
+	Total                 float64                   `json:"total"`
+	State                 QuoteDiscountRequestState `json:"state"`
+	RequestedBy           string                    `json:"requestedBy"`
+	Mine                  bool                      `json:"mine"`
+	CreatedAt             string                    `json:"createdAt"`
+	DecidedBy             *string                   `json:"decidedBy,omitempty"`
+	DecidedAt             *string                   `json:"decidedAt,omitempty"`
+	DecisionNote          *string                   `json:"decisionNote,omitempty"`
+	ResultQuoteRevisionId *string                   `json:"resultQuoteRevisionId,omitempty"`
+}
+
+type QuoteDiscountRequestPage struct {
+	Items      []QuoteDiscountRequest `json:"items"`
+	NextCursor *string                `json:"nextCursor,omitempty"`
 }
 
 type QuotePriceRefreshPreview struct {
@@ -3482,9 +3549,11 @@ type QuoteRevisionCatalogOption struct {
 }
 
 type QuoteCommercialRetail struct {
-	PolicyVersion int64   `json:"policyVersion"`
-	TaxPercent    float64 `json:"taxPercent"`
-	TaxIncluded   bool    `json:"taxIncluded"`
+	PolicyVersion   int64    `json:"policyVersion"`
+	TaxPercent      float64  `json:"taxPercent"`
+	TaxIncluded     bool     `json:"taxIncluded"`
+	DiscountPercent *float64 `json:"discountPercent,omitempty"`
+	DiscountAmount  *float64 `json:"discountAmount,omitempty"`
 }
 
 type QuoteCommercialSnapshot struct {

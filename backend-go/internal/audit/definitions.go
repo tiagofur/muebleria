@@ -142,6 +142,12 @@ var storeCatalogProductFields = fields(
 	hidden("product_id", "subscription_id", "version"),
 )
 
+var quoteDiscountFields = fields(
+	number("revision_number", "Revisión"), number("discount_percent", "Descuento (%)"), number("limit_percent", "Su límite (%)"),
+	number("previous_sale_total", "Total anterior"), number("new_sale_total", "Total con descuento"), text("currency", "Moneda"), reason(),
+	hidden("project_id", "quote_revision_id", "source_quote_revision_id", "discount_request_id"),
+)
+
 var storeRetailFields = fields(
 	text("factory_name", "Fábrica"), number("price_version", "Versión de los precios"), dateTime("effective_from", "Rige desde"),
 	number("markup_percent", "Aumento (%)"), number("seller_discount_percent", "Descuento de vendedores (%)"),
@@ -375,6 +381,11 @@ var definitions = []Definition{
 	{Type: "quote_revision_created_price_refresh", Category: CategorySales, Sentence: "{actor} actualizó los precios de la cotización de {project}.",
 		Fields: fields(number("revision_number", "Revisión"), number("previous_sale_total", "Total anterior"), number("new_sale_total", "Total nuevo"), text("currency", "Moneda"),
 			hidden("project_id", "quote_revision_id", "source_quote_revision_id", "source_revision_number", "item_count"))},
+	{Type: "quote_discount_applied", Category: CategorySales, Sentence: "{actor} cambió el descuento de la cotización de {project}.", Fields: quoteDiscountFields},
+	{Type: "quote_discount_requested", Category: CategorySales, Sentence: "{actor} pidió un descuento mayor a su límite para {project}.", Fields: quoteDiscountFields},
+	{Type: "quote_discount_approved", Category: CategorySales, Attention: true, Sentence: "{actor} aprobó un descuento para {project}.", Fields: quoteDiscountFields},
+	{Type: "quote_discount_rejected", Category: CategorySales, Sentence: "{actor} rechazó un descuento para {project}.", Fields: quoteDiscountFields},
+	{Type: "quote_discount_cancelled", Category: CategorySales, Sentence: "{actor} retiró su pedido de descuento para {project}.", Fields: quoteDiscountFields},
 	{Type: "quote_revision_published", Category: CategorySales, Sentence: "{actor} publicó una cotización de {project}.",
 		Fields: fields(number("revision_number", "Revisión"), date("valid_until", "Válida hasta"), hidden("project_id", "quote_revision_id", "status"))},
 	{Type: "quote_revision_accepted", Category: CategorySales, Sentence: "{actor} registró la aceptación de una cotización de {project}.",

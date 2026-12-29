@@ -657,16 +657,9 @@ func (s *PostgresStore) AcceptQuoteRevision(ctx context.Context, cmd QuoteRevisi
 	// #1648: an expired quote is not blocked, but accepting it requires the
 	// actor's explicit acknowledgement (prices may be outdated). Day boundary
 	// = the factory's calendar day, the same zone that froze valid_until.
-	expired := false
-	if rev.ValidUntil != nil {
-		settings, err := s.GetWorkshopSettings(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if err := s.db(ctx).QueryRow(ctx,
-			`SELECT $1::date < (NOW() AT TIME ZONE $2::text)::date`, *rev.ValidUntil, settings.TimeZone).Scan(&expired); err != nil {
-			return nil, err
-		}
+	expired, err := s.quoteExpired(ctx, rev)
+	if err != nil {
+		return nil, err
 	}
 	if expired && !cmd.AcknowledgeExpired {
 		return nil, fmt.Errorf("%w: la cotización venció el %s", domain.ErrQuoteRevisionExpired, *rev.ValidUntil)
@@ -777,4 +770,18 @@ func supersededRevisionDetails(revisions []domain.QuoteRevision) []map[string]an
 		})
 	}
 	return details
+}
+
+// quoteExpired says if the day a published quote holds until already passed.
+func (s *PostgresStore) quoteExpired(ctx context.Context, rev *domain.QuoteRevision) (bool, error) {
+	if rev.ValidUntil == nil {
+		return false, nil
+	}
+	settings, err := s.GetWorkshopSettings(ctx)
+	if err != nil {
+		return false, err
+	}
+	var expired bool
+	err = s.db(ctx).QueryRow(ctx, `SELECT $1::date < (NOW() AT TIME ZONE $2::text)::date`, *rev.ValidUntil, settings.TimeZone).Scan(&expired)
+	return expired, err
 }

@@ -118,6 +118,9 @@ export function buildExactCommercialQuoteExportModel(
     ...(snapshot.retail && snapshot.retail.taxPercent > 0
       ? { taxLabel: `${snapshot.retail.taxIncluded ? 'Impuestos incluidos' : 'Más impuestos'} (${snapshot.retail.taxPercent} %)` }
       : {}),
+    ...(snapshot.retail?.discountPercent
+      ? { discount: { percent: snapshot.retail.discountPercent, amount: snapshot.retail.discountAmount ?? 0 } }
+      : {}),
   };
 }
 

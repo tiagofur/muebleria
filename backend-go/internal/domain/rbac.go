@@ -59,6 +59,12 @@ func RoleCanCommitStoreRetail(role UserRole) bool {
 	return role == RoleAdmin
 }
 
+// RoleCanDecideQuoteDiscounts — approve or reject a discount over the limit of
+// who asked (#455). The limit of who approves is checked apart.
+func RoleCanDecideQuoteDiscounts(role UserRole) bool {
+	return role == RoleAdmin || role == RoleGerenteVentas
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero

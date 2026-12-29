@@ -208,6 +208,10 @@ type QuoteCommercialRetail struct {
 	PolicyVersion int64   `json:"policyVersion"`
 	TaxPercent    float64 `json:"taxPercent"`
 	TaxIncluded   bool    `json:"taxIncluded"`
+	// DiscountPercent is what the store took off the price of every furniture,
+	// and DiscountAmount the money it is. The fixed labor has no discount.
+	DiscountPercent float64 `json:"discountPercent,omitempty"`
+	DiscountAmount  float64 `json:"discountAmount,omitempty"`
 }
 
 // QuoteCommercialOpeningBOM freezes the opening BOM one quote line contributed
@@ -388,7 +392,8 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 			runMembers[member] = true
 		}
 	}
-	if retail := snapshot.Retail; retail != nil && (retail.PolicyVersion < 1 || !(retail.TaxPercent >= 0 && retail.TaxPercent <= 100)) {
+	if retail := snapshot.Retail; retail != nil && (retail.PolicyVersion < 1 || !(retail.TaxPercent >= 0 && retail.TaxPercent <= 100) ||
+		!(retail.DiscountPercent >= 0 && retail.DiscountPercent < 100) || !(retail.DiscountAmount >= 0 && !math.IsInf(retail.DiscountAmount, 0))) {
 		return fmt.Errorf("%w: retail prices of the commercial snapshot are invalid", ErrInvalidRevisionSnapshot)
 	}
 	breakdown := snapshot.Breakdown
@@ -790,7 +795,7 @@ func WithQuoteCommercialGripRuns(snapshot *QuoteCommercialSnapshot, runs []Quote
 // covers the whole quote or nothing: with a unit without price, or prices in
 // another currency, the snapshot is returned as it came, so a quote never mixes
 // two ways of setting prices.
-func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices) (*QuoteCommercialSnapshot, error) {
+func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices, discountPercent float64) (*QuoteCommercialSnapshot, error) {
 	if snapshot == nil || prices == nil || prices.Retail == nil || prices.Retail.Currency != snapshot.Currency || prices.RetailTotal() == nil {
 		return snapshot, nil
 	}
@@ -798,7 +803,7 @@ func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices) (*
 	for _, unit := range prices.Units {
 		price[unit.FurnitureInstanceID] = *unit.Price
 	}
-	sold, byLine := *snapshot, map[string]float64{}
+	sold, byLine, off := *snapshot, map[string]float64{}, 0.0
 	for _, unit := range snapshot.Units {
 		if unit.LifecycleStatus != "active" {
 			continue
@@ -807,7 +812,9 @@ func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices) (*
 		if !ok {
 			return snapshot, nil
 		}
-		byLine[unit.QuoteLineID] = roundCents(byLine[unit.QuoteLineID] + value)
+		charged := roundCents(value * (100 - discountPercent) / 100)
+		off = roundCents(off + value - charged)
+		byLine[unit.QuoteLineID] = roundCents(byLine[unit.QuoteLineID] + charged)
 	}
 	sold.Lines = append([]QuoteCommercialLine(nil), snapshot.Lines...)
 	total := 0.0
@@ -816,7 +823,8 @@ func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices) (*
 		total = roundCents(total + sold.Lines[i].Amounts.SalePrice)
 	}
 	sold.Breakdown.SalePrice = total + sold.Breakdown.LaborFixedCost
-	sold.Retail = &QuoteCommercialRetail{PolicyVersion: prices.Retail.Version, TaxPercent: prices.Retail.TaxPercent, TaxIncluded: prices.Retail.TaxIncluded}
+	sold.Retail = &QuoteCommercialRetail{PolicyVersion: prices.Retail.Version, TaxPercent: prices.Retail.TaxPercent, TaxIncluded: prices.Retail.TaxIncluded,
+		DiscountPercent: discountPercent, DiscountAmount: off}
 	if err := ValidateQuoteCommercialSnapshot(&sold); err != nil {
 		return nil, err
 	}

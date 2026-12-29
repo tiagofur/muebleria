@@ -175,6 +175,9 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		// #1662: a price-only requote always re-prices an exact base.
 		return nil, fmt.Errorf("%w: price_refresh revisions require baseQuoteRevisionId", domain.ErrInvalidRevisionSnapshot)
 	}
+	if sourceType == quoteSourceDiscount && (cmd.BaseRevisionID == "" || cmd.CommercialSnapshot == nil || cmd.CommercialSnapshot.Retail == nil) {
+		return nil, fmt.Errorf("%w: discount revisions keep the retail prices of an exact base", domain.ErrInvalidRevisionSnapshot)
+	}
 	if sourceType == "requote" {
 		// A requote without exact provenance would break the commercial
 		// traceability contract (#394 §36) — fail closed.
@@ -199,10 +202,17 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		sourceDesignRevID = &d
 	}
 
-	rev, err := s.writeQuoteRevisionAtItsPrices(txCtx, tx, cmd.CommercialSnapshot, func(ctx context.Context, snapshot *domain.QuoteCommercialSnapshot) (*domain.QuoteRevision, *domain.QuotePrices, error) {
+	write := func(ctx context.Context, snapshot *domain.QuoteCommercialSnapshot) (*domain.QuoteRevision, *domain.QuotePrices, error) {
 		return s.writeQuoteRevision(ctx, cmd, quoteRevisionRow{ID: quoteRevID, OrganizationID: orgID, Number: revNum, Status: status, SourceType: sourceType,
 			CreatedBy: createdBy, BaseRevisionID: baseRevisionID, SourceDesignRevisionID: sourceDesignRevID, Snapshot: snapshot})
-	})
+	}
+	var rev *domain.QuoteRevision
+	if sourceType == quoteSourceDiscount {
+		// #455: its prices are the ones of its source, already in the snapshot.
+		rev, _, err = write(txCtx, cmd.CommercialSnapshot)
+	} else {
+		rev, err = s.writeQuoteRevisionAtItsPrices(txCtx, tx, cmd.CommercialSnapshot, write)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -280,6 +290,9 @@ func (s *PostgresStore) writeQuoteRevision(ctx context.Context, cmd CreateQuoteR
 		return nil, nil, err
 	}
 	rev.CommercialSnapshot = row.Snapshot
+	if row.SourceType == quoteSourceDiscount {
+		return &rev, nil, s.copyQuoteRevisionUnits(ctx, rev)
+	}
 
 	for _, item := range cmd.Items {
 		if !isValidUUID(item.FurnitureInstanceID) {

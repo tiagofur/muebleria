@@ -12,7 +12,7 @@
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import { ValidationError } from '@granete/domain';
-import type { ExactCommercialQuoteExportModel } from './commercialQuoteExport';
+import { quoteDiscountLabel, type ExactCommercialQuoteExportModel } from './commercialQuoteExport';
 
 export type CommercialQuotePdfVariant = 'detailed' | 'summary';
 
@@ -490,6 +490,12 @@ export async function commercialQuotePdfExport(
     bold: true,
     color: rgb(0.18, 0.15, 0.45),
   });
+  if (model.discount) {
+    drawLine(ctx, `${quoteDiscountLabel(model.discount.percent)}: ${money(model.discount.amount, model.currency)}`, {
+      size: 10,
+      color: rgb(0.45, 0.47, 0.5),
+    });
+  }
   if (model.taxLabel) drawLine(ctx, model.taxLabel, { size: 10, color: rgb(0.45, 0.47, 0.5) });
 
   drawLine(

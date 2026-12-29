@@ -649,7 +649,7 @@ without asking. The factory never reads any of it.
   sales management see that, in the preview; only administration commits.
 - With the relationship stopped there are no prices to quote with; the history
   stays readable.
-- Pending: approval of larger discounts.
+- Discounts over those limits need somebody else: see "Discounts of a store's quote".
 
 **Prices of a store's quote (#455, migration `000228`, `storePrices` in the quote
 revisions).** Each revision of a store that uses the catalog of a factory keeps
@@ -686,6 +686,32 @@ the transaction of the revision and never changes.
 - Pending: the costs of the breakdown are still those of the store's copy of the
   catalog (#454), and so are the live totals of the project screen and the price
   captured when a project is closed.
+
+**Discounts of a store's quote (#455, migration `000229`,
+`:discount` on a quote revision and `/api/quote-discounts`).** A discount is the
+next draft revision, `sourceType: discount`: the same units, catalog version and
+prices as its source, copied by the database, with a percent off the price of
+every furniture. `commercialSnapshot.retail` keeps the percent and the money, and
+the PDF and the workbook print them.
+
+- It only takes the last quote of a project, sold at the store's retail prices,
+  with the relationship active and not past its validity. Later changes of prices
+  do not move it: the discount is over what was quoted. The limits are the ones
+  in force when it is given.
+- It goes over the price after promotions, rounds each price to cents and leaves
+  out the fixed labor. A new discount replaces the earlier one; 0 takes it away.
+- Within the limit of the position it is applied at once. Over it, with a reason,
+  a row of `quote_discount_requests` waits. Sales management approves up to its
+  own limit and administration any; nobody decides their own, rejecting needs a
+  note, and only who asked takes it back. The database refuses the rest.
+- One request waits per quote. It names one revision, so a later one leaves it
+  `expired` and it can no longer be approved. Both the decision and the new quote
+  are written in one transaction with their audit event.
+- A price refresh or a new quote from the design comes out without the discount.
+  Losing the discount alone is not a change of prices.
+- Sellers see their own requests, administration and sales management all of
+  them. The factory sees neither the requests nor the discount.
+- Pending: screens.
 
 ### 5.10 Cross-organization work
 

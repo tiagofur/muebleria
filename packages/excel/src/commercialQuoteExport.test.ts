@@ -73,6 +73,10 @@ describe('commercialQuoteExport — exact QuoteRevision model (#642)', () => {
     const withTax = await labels({ ...q2Model, taxLabel: 'Impuestos incluidos (16 %)' });
     expect(withTax[withTax.indexOf('Total (precio de venta)') + 1]).toBe('Impuestos incluidos (16 %)');
     expect((await labels(q2Model)).at(-1)).toBe('Total (precio de venta)');
+    const discounted = { ...q2Model, taxLabel: 'Más impuestos (16 %)', discount: { percent: 5, amount: 88.38 } };
+    expect((await labels(discounted)).slice(-3)).toEqual(['Total (precio de venta)', 'Descuento incluido (5 %)', 'Más impuestos (16 %)']);
+    const sheet = await loadSheet(await commercialQuoteExport(discounted));
+    expect(sheet.getCell(`B${sheet.rowCount - 1}`).value).toBe(88.38);
   });
 
   it('#1648 escribe la vigencia de la revisión cuando existe, y no la inventa cuando falta', async () => {

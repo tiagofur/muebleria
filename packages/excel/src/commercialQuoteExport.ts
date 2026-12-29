@@ -73,7 +73,14 @@ export type ExactCommercialQuoteExportModel = {
    * when the quote says nothing about them.
    */
   readonly taxLabel?: string;
+  /** #455: discount the frozen prices already have. Absent without one. */
+  readonly discount?: { readonly percent: number; readonly amount: number };
 };
+
+/** What the customer reads: the prices above already have the discount. */
+export function quoteDiscountLabel(percent: number): string {
+  return `Descuento incluido (${percent} %)`;
+}
 
 const SHEET_NAME = 'Cotización';
 
@@ -257,9 +264,20 @@ export async function commercialQuoteExport(
   totalCell.font = { ...DATA_FONT, bold: true, size: 12 };
   totalCell.alignment = { horizontal: 'right' };
   totalCell.numFmt = '#,##0.00';
+  let nextRow = totalsStart + 2;
+  if (input.discount) {
+    sheet.getCell(`A${nextRow}`).value = quoteDiscountLabel(input.discount.percent);
+    sheet.getCell(`A${nextRow}`).font = LABEL_FONT;
+    const amountCell = sheet.getCell(`B${nextRow}`);
+    amountCell.value = input.discount.amount;
+    amountCell.font = DATA_FONT;
+    amountCell.alignment = { horizontal: 'right' };
+    amountCell.numFmt = '#,##0.00';
+    nextRow += 1;
+  }
   if (input.taxLabel) {
-    sheet.getCell(`A${totalsStart + 2}`).value = input.taxLabel;
-    sheet.getCell(`A${totalsStart + 2}`).font = LABEL_FONT;
+    sheet.getCell(`A${nextRow}`).value = input.taxLabel;
+    sheet.getCell(`A${nextRow}`).font = LABEL_FONT;
   }
 
   const raw = await workbook.xlsx.writeBuffer();
