@@ -1493,8 +1493,28 @@ cambios se publica otra.
 esa versión; las que ya la usan siguen con ella hasta cambiarla. Las
 cotizaciones hechas no cambian. Cada versión dice qué tiendas la usan.
 
-**Todavía no está:** la pantalla de la tienda para elegir una versión. Las
-tiendas creadas desde tu fábrica siguen arrancando con una copia del catálogo.
+Las tiendas creadas desde tu fábrica siguen arrancando con una copia del
+catálogo; retirar esas copias queda para más adelante.
+
+### 11.3 Usar el catálogo de tu fábrica (tiendas)
+
+**Quién:** administración decide; gerencia de ventas consulta. **Dónde:**
+Ajustes → **Talleres vinculados** → «Catálogo de la fábrica».
+
+- **Empezar a usarlo:** aparece cuando la fábrica publica una versión y el
+  vínculo incluye «Vender con el catálogo de la fábrica». Desde ese momento cada
+  cotización nueva guarda con qué versión se hizo.
+- **Ver muebles:** la lista de la versión que usás, con medidas. Los que tu
+  tienda oculta aparecen marcados.
+- **Ver qué cambia:** cuando hay una versión nueva, muestra los muebles nuevos,
+  los que cambian y los que ya no se ofrecen. Con **Usar la versión N** pasás a
+  ella; no se puede volver a la anterior. Hace falta el permiso «Recibir
+  actualizaciones del catálogo» en el vínculo.
+- **Dejar de usarlo:** las cotizaciones nuevas ya no guardan versión. Podés
+  volver a empezar cuando quieras.
+
+Nada de esto cambia tus muebles, tus precios ni las cotizaciones hechas. Para
+cotizar todavía se usan los muebles de tu propio catálogo.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 

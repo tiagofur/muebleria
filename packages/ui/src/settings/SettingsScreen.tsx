@@ -16,6 +16,7 @@ import { DraftingCompass, Factory, Network, Settings, SlidersHorizontal } from '
 import { PageHeader, submitBusyLabel, WorkspaceTabs, type TabDefinition } from '../common';
 import { SalesNetworkSection } from './SalesNetworkSection';
 import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
+import { StoreCatalogSection, type StoreCatalogConfig } from './StoreCatalogSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
 import './settings.css';
@@ -52,6 +53,8 @@ export type SettingsScreenProps = {
   readonly relationships?: RelationshipsConfig | null;
   /** Catálogo de la fábrica para sus tiendas (#454); null para quien no lo prepara. */
   readonly catalogPublications?: CatalogPublicationsConfig | null;
+  /** Catálogo de la fábrica que usa la tienda (#454); null en una fábrica. */
+  readonly storeCatalog?: StoreCatalogConfig | null;
   /**
    * Factory construction policy overlay configuration (#875).
    */
@@ -125,6 +128,7 @@ export function SettingsScreen({
   onOpenOnboardingTour,
   salesNetwork = null,
   relationships = null,
+  storeCatalog = null,
   catalogPublications = null,
   machineOutput = null,
   constructionPolicyConfig = null,
@@ -132,7 +136,7 @@ export function SettingsScreen({
   token = null,
 }: SettingsScreenProps): ReactNode {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
-  const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications);
+  const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications || storeCatalog);
   const [networkRefresh, setNetworkRefresh] = useState(0);
   // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
   const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
@@ -733,6 +737,9 @@ export function SettingsScreen({
       {activeTab === 'red' && catalogPublications ? (
         // Una sesión renovada no debe perder lo elegido; otro taller, sí.
         <CatalogPublicationsSection key={catalogPublications.organizationId} {...catalogPublications} />
+      ) : null}
+      {activeTab === 'red' && storeCatalog ? (
+        <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} />
       ) : null}
       {activeTab === 'red' && relationships ? (
         <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />

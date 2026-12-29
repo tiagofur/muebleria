@@ -12,13 +12,12 @@ import {
   GraneteApiClient,
   GraneteApiError,
   type CatalogPublication,
-  type CatalogPublicationArea,
-  type CatalogPublicationChange,
   type CatalogPublicationIssue,
   type CatalogPublicationReview,
   type StoreCatalogSubscription,
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, SearchInput, submitBusyLabel } from '../common';
+import { CatalogChanges, dateLabel, errorMessage, furnitureCount } from './catalogChanges';
 import './catalogPublications.css';
 
 export type PublishableProduct = {
@@ -40,19 +39,6 @@ export type CatalogPublicationsConfig = {
 const REASON_MAX = 500;
 const NOTES_MAX = 1000;
 
-const AREA_LABELS: Record<CatalogPublicationArea, string> = {
-  name: 'nombre',
-  category: 'categoría',
-  appearance: 'imagen o color',
-  furniture_type: 'tipo de mueble',
-  measures: 'medidas',
-  base: 'base',
-  parameters: 'parámetros',
-  choices: 'opciones para elegir',
-  thickness: 'espesor',
-  manufacturing: 'fabricación',
-};
-
 function issueLabel(issue: CatalogPublicationIssue): string {
   const product = issue.product_name ?? 'Un mueble';
   switch (issue.code) {
@@ -63,24 +49,6 @@ function issueLabel(issue: CatalogPublicationIssue): string {
     case 'definition_incomplete': return `${product}: le falta parte de su composición. Revisalo en el catálogo.`;
     case 'choice_without_options': return `${product}: no hay ninguna opción activa para ${issue.role ?? 'una elección obligatoria'}.`;
   }
-}
-
-function changeLabel(change: CatalogPublicationChange): string {
-  const areas = change.areas.map((area) => AREA_LABELS[area]).join(', ');
-  switch (change.kind) {
-    case 'product_added': return 'mueble nuevo';
-    case 'product_removed': return 'ya no se ofrece';
-    case 'product_changed': return `cambia: ${areas}`;
-    case 'option_changed': return `cambia la opción: ${areas}`;
-  }
-}
-
-const furnitureCount = (count: number) => (count === 1 ? '1 mueble' : `${count} muebles`);
-const dateLabel = (iso: string | null) =>
-  iso === null ? '' : new Date(iso).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
-
-function errorMessage(error: unknown): string {
-  return error instanceof GraneteApiError ? error.payload.message : 'No se pudo completar. Revisá tu conexión y volvé a intentar.';
 }
 
 type DialogState =
@@ -425,14 +393,7 @@ function ReviewDialog({ review, canPublish, busy, error, onClose, onEdit, onPubl
         {review.base_version !== null && review.changes.length > 0 ? (
           <div>
             <p className="catalog-publication-form__category">Qué cambia</p>
-            <ul className="catalog-publication-form__changes">
-              {review.changes.map((change) => (
-                <li key={`${change.kind}:${change.id}`}>
-                  <strong>{change.name}</strong>, {changeLabel(change)}
-                  {change.breaking ? <> <span className="status-badge status-badge--warning">No es compatible con la anterior</span></> : null}
-                </li>
-              ))}
-            </ul>
+            <CatalogChanges changes={review.changes} />
           </div>
         ) : null}
         <p className="catalog-publication-form__effect">
