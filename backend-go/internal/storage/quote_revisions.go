@@ -175,8 +175,13 @@ func (s *PostgresStore) ListQuoteRevisionsByProject(ctx context.Context, project
 	if err != nil {
 		return nil, err
 	}
+	prices, err := s.quoteRevisionPrices(ctx, revisionIDs)
+	if err != nil {
+		return nil, err
+	}
 	for i := range details {
 		details[i].Catalog = catalogs[details[i].ID]
+		details[i].Prices = prices[details[i].ID]
 		if items, ok := itemsByRevision[details[i].ID]; ok {
 			details[i].Items = items
 		} else {

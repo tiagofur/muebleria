@@ -57,6 +57,13 @@ type CreateQuoteRevisionItemCommand struct {
 	// InnerEdits (#1863): the edits this unit is priced with; frozen in the
 	// pricing context.
 	InnerEdits *domain.DesignInnerEdits
+	// PricedDims (#455) are the measures the snapshot priced this unit with:
+	// the parameters keep those of the definition when a preset was sold. Nil
+	// for a furniture that takes no measures.
+	PricedDims *domain.ItemCustomDims
+	// ExtraHardware (#455): its price includes hardware that comes from the
+	// design and not from the furniture.
+	ExtraHardware bool
 }
 
 // CreateQuoteRevision persists an immutable historical commercial revision snapshot and its items.
@@ -288,7 +295,11 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		}
 	}
 
-	if err := s.pinQuoteRevisionCatalog(txCtx, rev, cmd.Items); err != nil {
+	catalog, err := s.pinQuoteRevisionCatalog(txCtx, rev, cmd.Items)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.pinQuoteRevisionPrices(txCtx, rev, catalog, cmd.Items); err != nil {
 		return nil, err
 	}
 

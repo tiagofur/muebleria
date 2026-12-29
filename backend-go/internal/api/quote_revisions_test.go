@@ -202,3 +202,50 @@ func TestQuoteRevisionCatalogDTO(t *testing.T) {
 		t.Fatalf("incomplete = %s %v", raw, err)
 	}
 }
+
+// #455: each role reads its part of the prices of a store's quote, and a quote
+// without them does not carry the field.
+func TestQuoteRevisionPricesPerRole(t *testing.T) {
+	amount := func(value float64) *float64 { return &value }
+	read := func(visible bool, role domain.UserRole, prices *domain.QuotePrices) (string, map[string]any) {
+		t.Helper()
+		if prices != nil {
+			prices.Purchase.VisibleToSellers = visible
+		}
+		detail := commercialSnapshotTestDetail()
+		detail.Prices = prices
+		store := &stubStore{quoteRevisionsList: []domain.QuoteRevisionDetail{detail}}
+		req := withClaims(httptest.NewRequest(http.MethodGet, "/", nil), "user-1", string(role))
+		req.SetPathValue("projectId", "11111111-1111-1111-1111-111111111111")
+		rr := httptest.NewRecorder()
+		(&Server{Store: store}).HandleProjectQuoteRevisions(rr, req)
+		var body []map[string]any
+		if err := json.Unmarshal(rr.Body.Bytes(), &body); err != nil || rr.Code != http.StatusOK {
+			t.Fatalf("%s = %d %s", role, rr.Code, rr.Body)
+		}
+		out, _ := body[0]["storePrices"].(map[string]any)
+		return rr.Body.String(), out
+	}
+	prices := &domain.QuotePrices{RelationshipID: "r", Purchase: &domain.QuotePurchaseDecision{PolicyID: "PRIVATE", Version: 2, Currency: "MXN"},
+		Retail: &domain.QuoteRetailDecision{PolicyID: "PRIVATE", Version: 3, Currency: "MXN", TaxPercent: 16},
+		Units:  []domain.QuoteUnitPrice{{FurnitureInstanceID: "one", Purchase: amount(7331), ListPrice: amount(9000), Price: amount(8100), PromotionName: "Invierno", PromotionPercent: 10}}}
+	for _, tc := range []struct {
+		role         domain.UserRole
+		visible, buy bool
+	}{{domain.RoleAdmin, false, true}, {domain.RoleGerenteVentas, false, true}, {domain.RoleVendedor, false, false}, {domain.RoleVendedor, true, true}, {domain.RoleIngeniero, true, false}} {
+		raw, got := read(tc.visible, tc.role, prices)
+		if got["purchase"] != nil != tc.buy || strings.Contains(raw, "7331") != tc.buy || strings.Contains(raw, "PRIVATE") || got["retail"].(map[string]any)["total"] != 8100.0 {
+			t.Errorf("%s visible=%v reads %s", tc.role, tc.visible, raw)
+		}
+	}
+	if raw, _ := read(false, domain.RoleAdmin, nil); strings.Contains(raw, "storePrices") {
+		t.Errorf("without prices = %s", raw)
+	}
+	// A part is never the whole.
+	prices.Units = append(prices.Units, domain.QuoteUnitPrice{FurnitureInstanceID: "two", PurchaseMissing: domain.QuotePriceNeedsFactory, PriceMissing: domain.QuotePriceNeedsFactory})
+	_, got := read(false, domain.RoleAdmin, prices)
+	unit := got["units"].([]any)[1].(map[string]any)
+	if got["purchase"].(map[string]any)["total"] != nil || got["retail"].(map[string]any)["total"] != nil || unit["purchaseMissing"] != "needs_factory_quote" || unit["price"] != nil {
+		t.Errorf("incomplete = %+v", got)
+	}
+}

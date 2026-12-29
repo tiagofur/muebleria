@@ -55,6 +55,10 @@ func (s *Server) HandleProjectQuoteRevisions(w http.ResponseWriter, r *http.Requ
 		if !s.actorCanViewCosts(r) {
 			detail.CommercialSnapshot = domain.RedactQuoteCommercialSnapshot(detail.CommercialSnapshot)
 		}
+		if detail.Prices != nil && !canSeeQuotePurchase(actorRoles(claims), *detail.Prices) {
+			prices := detail.Prices.WithoutPurchase()
+			detail.Prices = &prices
+		}
 		dtos = append(dtos, toQuoteRevisionDetailDTO(detail))
 	}
 	respondWithJSON(w, http.StatusOK, dtos)
@@ -146,6 +150,7 @@ func toQuoteRevisionDetailDTO(d domain.QuoteRevisionDetail) openapi.QuoteRevisio
 		CommercialAmountsWithheld: amountsWithheld,
 		CommercialSnapshot:        toQuoteCommercialSnapshotDTO(d.CommercialSnapshot),
 		Catalog:                   toQuoteRevisionCatalogDTO(d.Catalog),
+		StorePrices:               toQuoteRevisionPricesDTO(d.Prices),
 		Items:                     items,
 	}
 }
@@ -171,6 +176,44 @@ func toQuoteRevisionCatalogDTO(catalog *domain.QuoteCatalog) *openapi.QuoteRevis
 		}
 		for _, option := range unit.Options {
 			dto.Options = append(dto.Options, openapi.QuoteRevisionCatalogOption{Role: option.Role, OptionId: option.OptionID})
+		}
+		out.Units = append(out.Units, dto)
+	}
+	return out
+}
+
+// canSeeQuotePurchase follows what the factory allowed when the quote was
+// made: who manages the store always, a seller only if it was shown to sellers.
+func canSeeQuotePurchase(roles []domain.UserRole, prices domain.QuotePrices) bool {
+	return domain.AnyRole(roles, domain.RoleCanManageStoreCatalog) ||
+		(domain.AnyRole(roles, domain.RoleCanSeeStorePrices) && prices.Purchase != nil && prices.Purchase.VisibleToSellers)
+}
+
+// toQuoteRevisionPricesDTO maps the prices of a store's quote (#455). Absent
+// for any other quote and for the factory.
+func toQuoteRevisionPricesDTO(prices *domain.QuotePrices) *openapi.QuoteRevisionPrices {
+	if prices == nil {
+		return nil
+	}
+	out := &openapi.QuoteRevisionPrices{RelationshipId: prices.RelationshipID, Units: make([]openapi.QuoteRevisionUnitPrice, 0, len(prices.Units))}
+	if bought := prices.Purchase; bought != nil {
+		out.Purchase = &openapi.QuoteRevisionPurchasePrices{Version: bought.Version, Currency: bought.Currency, TaxIncluded: bought.TaxIncluded, Total: prices.PurchaseTotal()}
+	}
+	if retail := prices.Retail; retail != nil {
+		out.Retail = &openapi.QuoteRevisionRetailPrices{Version: retail.Version, Currency: retail.Currency, TaxPercent: retail.TaxPercent, TaxIncluded: retail.TaxIncluded, Total: prices.RetailTotal()}
+	}
+	missing := func(reason domain.QuotePriceGap) *openapi.QuoteRevisionPriceMissing {
+		if reason == "" {
+			return nil
+		}
+		value := openapi.QuoteRevisionPriceMissing(reason)
+		return &value
+	}
+	for _, unit := range prices.Units {
+		dto := openapi.QuoteRevisionUnitPrice{FurnitureInstanceId: unit.FurnitureInstanceID, PurchasePrice: unit.Purchase, PurchaseMissing: missing(unit.PurchaseMissing),
+			ListPrice: unit.ListPrice, Price: unit.Price, PriceMissing: missing(unit.PriceMissing), Fixed: unit.Fixed}
+		if unit.PromotionName != "" {
+			dto.Promotion, dto.PromotionPercent = &unit.PromotionName, &unit.PromotionPercent
 		}
 		out.Units = append(out.Units, dto)
 	}

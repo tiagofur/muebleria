@@ -3399,7 +3399,52 @@ type QuoteRevisionDetail struct {
 	CommercialSnapshot        *QuoteCommercialSnapshot `json:"commercialSnapshot,omitempty"`
 	CommercialAmountsWithheld *bool                    `json:"commercialAmountsWithheld,omitempty"`
 	Catalog                   *QuoteRevisionCatalog    `json:"catalog,omitempty"`
+	StorePrices               *QuoteRevisionPrices     `json:"storePrices,omitempty"`
 	Items                     []QuoteRevisionItem      `json:"items"`
+}
+
+type QuoteRevisionPriceMissing string
+
+const (
+	QuoteRevisionPriceMissingNotInCatalog      QuoteRevisionPriceMissing = "not_in_catalog"
+	QuoteRevisionPriceMissingNoPurchasePrice   QuoteRevisionPriceMissing = "no_purchase_price"
+	QuoteRevisionPriceMissingNeedsFactoryQuote QuoteRevisionPriceMissing = "needs_factory_quote"
+	QuoteRevisionPriceMissingOtherCurrency     QuoteRevisionPriceMissing = "other_currency"
+	QuoteRevisionPriceMissingNoRetailPrices    QuoteRevisionPriceMissing = "no_retail_prices"
+)
+
+type QuoteRevisionPrices struct {
+	RelationshipId string                       `json:"relationshipId"`
+	Purchase       *QuoteRevisionPurchasePrices `json:"purchase,omitempty"`
+	Retail         *QuoteRevisionRetailPrices   `json:"retail,omitempty"`
+	Units          []QuoteRevisionUnitPrice     `json:"units"`
+}
+
+type QuoteRevisionPurchasePrices struct {
+	Version     int64    `json:"version"`
+	Currency    string   `json:"currency"`
+	TaxIncluded bool     `json:"taxIncluded"`
+	Total       *float64 `json:"total"`
+}
+
+type QuoteRevisionRetailPrices struct {
+	Version     int64    `json:"version"`
+	Currency    string   `json:"currency"`
+	TaxPercent  float64  `json:"taxPercent"`
+	TaxIncluded bool     `json:"taxIncluded"`
+	Total       *float64 `json:"total"`
+}
+
+type QuoteRevisionUnitPrice struct {
+	FurnitureInstanceId string                     `json:"furnitureInstanceId"`
+	PurchasePrice       *float64                   `json:"purchasePrice,omitempty"`
+	PurchaseMissing     *QuoteRevisionPriceMissing `json:"purchaseMissing,omitempty"`
+	ListPrice           *float64                   `json:"listPrice"`
+	Price               *float64                   `json:"price"`
+	PriceMissing        *QuoteRevisionPriceMissing `json:"priceMissing"`
+	Fixed               bool                       `json:"fixed"`
+	Promotion           *string                    `json:"promotion"`
+	PromotionPercent    *float64                   `json:"promotionPercent"`
 }
 
 type QuoteRevisionCatalog struct {
