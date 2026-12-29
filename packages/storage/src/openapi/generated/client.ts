@@ -15,6 +15,11 @@ import type {
   AuthoringResolveResponse,
   CatalogModule,
   CatalogModuleWrite,
+  CatalogPublication,
+  CatalogPublicationDraftRequest,
+  CatalogPublicationPage,
+  CatalogPublicationProductPage,
+  CatalogPublicationReview,
   ChangeMembershipRolesRequest,
   ChangeMembershipSectorsRequest,
   CommercialProjection,
@@ -182,6 +187,7 @@ import type {
   ProjectWorkshopOccurrences,
   ProposeOrganizationRelationshipRequest,
   ProvisionOrganizationRequest,
+  PublishCatalogPublicationRequest,
   PublishDesignRevisionRequest,
   QuoteDelivery,
   QuoteDeliveryList,
@@ -206,6 +212,7 @@ import type {
   ResendInvitationResponse,
   ResetDesignWorkingCopyRequest,
   ResolveLibraryOverlayConflictRequest,
+  RetireCatalogPublicationRequest,
   RevokeInvitationRequest,
   RevokeInvitationResponse,
   RevokeMembershipSessionsRequest,
@@ -290,6 +297,14 @@ export abstract class GeneratedGraneteApiClient {
   listOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditTimeline> { return this.request("GET", "/org/audit", { schema: "AuditTimeline", token, signal }); }
   exportOrganizationAudit(token: string, signal?: AbortSignal): Promise<AuditExport> { return this.request("GET", "/org/audit/export", { schema: "AuditExport", token, signal }); }
   listManufacturers(token: string, signal?: AbortSignal): Promise<ReadonlyArray<Manufacturer>> { return this.request("GET", "/manufacturers", { arrayOf: "Manufacturer", token, signal }); }
+  listCatalogPublications(token: string, signal?: AbortSignal): Promise<CatalogPublicationPage> { return this.request("GET", "/catalog-publications", { schema: "CatalogPublicationPage", token, signal }); }
+  createCatalogPublicationDraft(token: string, body: CatalogPublicationDraftRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("POST", "/catalog-publications", { schema: "CatalogPublication", token, bodySchema: "CatalogPublicationDraftRequest", body, idempotencyKey: key, signal }); }
+  getCatalogPublication(token: string, publicationId: string, signal?: AbortSignal): Promise<CatalogPublication> { return this.request("GET", `/catalog-publications/${encodeURIComponent(publicationId)}`, { schema: "CatalogPublication", token, signal }); }
+  updateCatalogPublicationDraft(token: string, publicationId: string, version: number, body: CatalogPublicationDraftRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("PUT", `/catalog-publications/${encodeURIComponent(publicationId)}`, { schema: "CatalogPublication", token, ifMatch: version, bodySchema: "CatalogPublicationDraftRequest", body, idempotencyKey: key, signal }); }
+  listCatalogPublicationProducts(token: string, publicationId: string, signal?: AbortSignal): Promise<CatalogPublicationProductPage> { return this.request("GET", `/catalog-publications/${encodeURIComponent(publicationId)}/products`, { schema: "CatalogPublicationProductPage", token, signal }); }
+  reviewCatalogPublication(token: string, publicationId: string, signal?: AbortSignal): Promise<CatalogPublicationReview> { return this.request("GET", `/catalog-publications/${encodeURIComponent(publicationId)}/review`, { schema: "CatalogPublicationReview", token, signal }); }
+  publishCatalogPublication(token: string, publicationId: string, version: number, body: PublishCatalogPublicationRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("POST", `/catalog-publications/${encodeURIComponent(publicationId)}:publish`, { schema: "CatalogPublication", token, ifMatch: version, bodySchema: "PublishCatalogPublicationRequest", body, idempotencyKey: key, signal }); }
+  retireCatalogPublication(token: string, publicationId: string, version: number, body: RetireCatalogPublicationRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("POST", `/catalog-publications/${encodeURIComponent(publicationId)}:retire`, { schema: "CatalogPublication", token, ifMatch: version, bodySchema: "RetireCatalogPublicationRequest", body, idempotencyKey: key, signal }); }
   listOrganizationRelationships(token: string, signal?: AbortSignal): Promise<OrganizationRelationshipPage> { return this.request("GET", "/organization-relationships", { schema: "OrganizationRelationshipPage", token, signal }); }
   proposeOrganizationRelationship(token: string, body: ProposeOrganizationRelationshipRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("POST", "/organization-relationships", { schema: "OrganizationRelationship", token, bodySchema: "ProposeOrganizationRelationshipRequest", body, idempotencyKey: key, signal }); }
   getOrganizationRelationship(token: string, relationshipId: string, signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("GET", `/organization-relationships/${encodeURIComponent(relationshipId)}`, { schema: "OrganizationRelationship", token, signal }); }

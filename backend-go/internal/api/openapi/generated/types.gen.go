@@ -585,6 +585,10 @@ const (
 	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
 	ApiErrorCodeFactoryChoiceRequired            ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
 	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
+	ApiErrorCodeCatalogDraftExists               ApiErrorCode = "CATALOG_DRAFT_EXISTS"
+	ApiErrorCodeCatalogDraftNotReady             ApiErrorCode = "CATALOG_DRAFT_NOT_READY"
+	ApiErrorCodeCatalogDraftStale                ApiErrorCode = "CATALOG_DRAFT_STALE"
+	ApiErrorCodeCatalogPublicationStatusConflict ApiErrorCode = "CATALOG_PUBLICATION_STATUS_CONFLICT"
 	ApiErrorCodeIdempotencyConflict              ApiErrorCode = "IDEMPOTENCY_CONFLICT"
 	ApiErrorCodeInvitationNotFound               ApiErrorCode = "INVITATION_NOT_FOUND"
 	ApiErrorCodeInvitationRevoked                ApiErrorCode = "INVITATION_REVOKED"
@@ -1251,6 +1255,196 @@ type OrganizationRelationship struct {
 	CreatedAt     string                                `json:"created_at"`
 	UpdatedAt     string                                `json:"updated_at"`
 	Version       int64                                 `json:"version"`
+}
+
+type CatalogPublicationStatus string
+
+const (
+	CatalogPublicationStatusDraft     CatalogPublicationStatus = "draft"
+	CatalogPublicationStatusPublished CatalogPublicationStatus = "published"
+	CatalogPublicationStatusRetired   CatalogPublicationStatus = "retired"
+)
+
+type CatalogPublication struct {
+	ID                 string                   `json:"id"`
+	Status             CatalogPublicationStatus `json:"status"`
+	Version            *int64                   `json:"version"`
+	Revision           int64                    `json:"revision"`
+	Notes              string                   `json:"notes"`
+	ProductIds         []string                 `json:"product_ids"`
+	ContentFingerprint *string                  `json:"content_fingerprint"`
+	RetireReason       *string                  `json:"retire_reason"`
+	CreatedAt          string                   `json:"created_at"`
+	UpdatedAt          string                   `json:"updated_at"`
+	PublishedAt        *string                  `json:"published_at"`
+	RetiredAt          *string                  `json:"retired_at"`
+}
+
+type CatalogPublicationPage struct {
+	Items      []CatalogPublication `json:"items"`
+	NextCursor *string              `json:"next_cursor"`
+}
+
+type CatalogPublicationDraftRequest struct {
+	ProductIds []string `json:"product_ids"`
+	Notes      *string  `json:"notes,omitempty"`
+}
+
+type PublishCatalogPublicationRequest struct {
+	SourceFingerprint string `json:"source_fingerprint"`
+}
+
+type RetireCatalogPublicationRequest struct {
+	Reason string `json:"reason"`
+}
+
+type CatalogPublicationCategory struct {
+	ID        string  `json:"id"`
+	Name      string  `json:"name"`
+	ParentID  *string `json:"parent_id"`
+	SortOrder int64   `json:"sort_order"`
+}
+
+type CatalogPublicationOption struct {
+	ID                string                       `json:"id"`
+	Kind              CatalogPublicationChoiceKind `json:"kind"`
+	Code              string                       `json:"code"`
+	Name              string                       `json:"name"`
+	ThicknessMm       *float64                     `json:"thickness_mm,omitempty"`
+	Grain             bool                         `json:"grain"`
+	ImageURL          *string                      `json:"image_url,omitempty"`
+	PreviewColor      *string                      `json:"preview_color,omitempty"`
+	PreviewTextureURL *string                      `json:"preview_texture_url,omitempty"`
+}
+
+type CatalogPublicationChoiceKind string
+
+const (
+	CatalogPublicationChoiceKindBoard    CatalogPublicationChoiceKind = "board"
+	CatalogPublicationChoiceKindEdge     CatalogPublicationChoiceKind = "edge"
+	CatalogPublicationChoiceKindHardware CatalogPublicationChoiceKind = "hardware"
+	CatalogPublicationChoiceKindAgregado CatalogPublicationChoiceKind = "agregado"
+)
+
+type CatalogPublicationMeasures struct {
+	Name     *string `json:"name,omitempty"`
+	WidthMm  int64   `json:"width_mm"`
+	HeightMm int64   `json:"height_mm"`
+	DepthMm  int64   `json:"depth_mm"`
+}
+
+type CatalogPublicationParameter struct {
+	Name         string                     `json:"name"`
+	Label        string                     `json:"label"`
+	Type         FurnitureParameterType     `json:"type"`
+	Category     FurnitureParameterCategory `json:"category"`
+	Unit         *FurnitureParameterUnit    `json:"unit,omitempty"`
+	Required     bool                       `json:"required"`
+	DefaultValue *any                       `json:"default_value,omitempty"`
+	Min          *float64                   `json:"min,omitempty"`
+	Max          *float64                   `json:"max,omitempty"`
+	Step         *float64                   `json:"step,omitempty"`
+	Integer      *bool                      `json:"integer,omitempty"`
+	MaxLength    *int64                     `json:"max_length,omitempty"`
+	Options      []string                   `json:"options,omitempty"`
+}
+
+type CatalogPublicationChoice struct {
+	Role      string                       `json:"role"`
+	Name      string                       `json:"name"`
+	Kind      CatalogPublicationChoiceKind `json:"kind"`
+	Required  bool                         `json:"required"`
+	OptionIds []string                     `json:"option_ids"`
+}
+
+type CatalogPublicationProduct struct {
+	ProductID         string                        `json:"product_id"`
+	SourceVersion     int64                         `json:"source_version"`
+	Checksum          string                        `json:"checksum"`
+	Code              string                        `json:"code"`
+	Name              string                        `json:"name"`
+	CategoryID        *string                       `json:"category_id"`
+	FurnitureType     string                        `json:"furniture_type"`
+	PanelThicknessDim *string                       `json:"panel_thickness_dim,omitempty"`
+	ImageURL          *string                       `json:"image_url,omitempty"`
+	WidthMm           int64                         `json:"width_mm"`
+	HeightMm          int64                         `json:"height_mm"`
+	DepthMm           int64                         `json:"depth_mm"`
+	BaseMode          string                        `json:"base_mode"`
+	BaseClearanceMm   *int64                        `json:"base_clearance_mm,omitempty"`
+	Presets           []CatalogPublicationMeasures  `json:"presets"`
+	Parameters        []CatalogPublicationParameter `json:"parameters"`
+	Choices           []CatalogPublicationChoice    `json:"choices"`
+}
+
+type CatalogPublicationProductPage struct {
+	Items      []CatalogPublicationProduct  `json:"items"`
+	Options    []CatalogPublicationOption   `json:"options"`
+	Categories []CatalogPublicationCategory `json:"categories"`
+	NextCursor *string                      `json:"next_cursor"`
+}
+
+type CatalogPublicationIssueCode string
+
+const (
+	CatalogPublicationIssueCodeNoProducts           CatalogPublicationIssueCode = "no_products"
+	CatalogPublicationIssueCodeUnchanged            CatalogPublicationIssueCode = "unchanged"
+	CatalogPublicationIssueCodeProductMissing       CatalogPublicationIssueCode = "product_missing"
+	CatalogPublicationIssueCodeMeasuresMissing      CatalogPublicationIssueCode = "measures_missing"
+	CatalogPublicationIssueCodeDefinitionIncomplete CatalogPublicationIssueCode = "definition_incomplete"
+	CatalogPublicationIssueCodeChoiceWithoutOptions CatalogPublicationIssueCode = "choice_without_options"
+)
+
+type CatalogPublicationIssue struct {
+	Code        CatalogPublicationIssueCode `json:"code"`
+	ProductID   *string                     `json:"product_id"`
+	ProductCode *string                     `json:"product_code"`
+	ProductName *string                     `json:"product_name"`
+	Role        *string                     `json:"role"`
+}
+
+type CatalogPublicationChangeKind string
+
+const (
+	CatalogPublicationChangeKindProductAdded   CatalogPublicationChangeKind = "product_added"
+	CatalogPublicationChangeKindProductRemoved CatalogPublicationChangeKind = "product_removed"
+	CatalogPublicationChangeKindProductChanged CatalogPublicationChangeKind = "product_changed"
+	CatalogPublicationChangeKindOptionChanged  CatalogPublicationChangeKind = "option_changed"
+)
+
+type CatalogPublicationArea string
+
+const (
+	CatalogPublicationAreaName          CatalogPublicationArea = "name"
+	CatalogPublicationAreaCategory      CatalogPublicationArea = "category"
+	CatalogPublicationAreaAppearance    CatalogPublicationArea = "appearance"
+	CatalogPublicationAreaFurnitureType CatalogPublicationArea = "furniture_type"
+	CatalogPublicationAreaMeasures      CatalogPublicationArea = "measures"
+	CatalogPublicationAreaBase          CatalogPublicationArea = "base"
+	CatalogPublicationAreaParameters    CatalogPublicationArea = "parameters"
+	CatalogPublicationAreaChoices       CatalogPublicationArea = "choices"
+	CatalogPublicationAreaThickness     CatalogPublicationArea = "thickness"
+	CatalogPublicationAreaManufacturing CatalogPublicationArea = "manufacturing"
+)
+
+type CatalogPublicationChange struct {
+	Kind     CatalogPublicationChangeKind `json:"kind"`
+	ID       string                       `json:"id"`
+	Code     string                       `json:"code"`
+	Name     string                       `json:"name"`
+	Areas    []CatalogPublicationArea     `json:"areas"`
+	Breaking bool                         `json:"breaking"`
+}
+
+type CatalogPublicationReview struct {
+	PublicationID     string                     `json:"publication_id"`
+	BasePublicationID *string                    `json:"base_publication_id"`
+	BaseVersion       *int64                     `json:"base_version"`
+	ProductCount      int64                      `json:"product_count"`
+	SourceFingerprint string                     `json:"source_fingerprint"`
+	Breaking          bool                       `json:"breaking"`
+	Changes           []CatalogPublicationChange `json:"changes"`
+	Issues            []CatalogPublicationIssue  `json:"issues"`
 }
 
 type OrganizationRelationshipPage struct {
