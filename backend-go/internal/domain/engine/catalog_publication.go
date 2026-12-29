@@ -1,10 +1,13 @@
 package engine
 
 import (
+	"encoding/json"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
@@ -113,7 +116,7 @@ func BuildCatalogPublication(catalog domain.Catalog, productIDs []string) (domai
 		}
 		return modules[i].ID < modules[j].ID
 	})
-	options := publicationOptions(catalog)
+	options, codes := publicationOptions(catalog), catalogCodes(catalog)
 	usedOptions, usedCategories := map[string]bool{}, map[string]bool{}
 	for _, module := range modules {
 		composition := composeCatalogProduct(module, catalog)
@@ -145,7 +148,12 @@ func BuildCatalogPublication(catalog domain.Catalog, productIDs []string) (domai
 		if err != nil {
 			return content, nil, err
 		}
-		content.Items = append(content.Items, domain.CatalogPublicationItem{Product: product, Checksum: checksum, SourceVersion: module.Version, SourceFingerprint: source})
+		recipe, err := publicationRecipeFingerprint(module, composition, codes)
+		if err != nil {
+			return content, nil, err
+		}
+		content.Items = append(content.Items, domain.CatalogPublicationItem{Product: product, Checksum: checksum, SourceVersion: module.Version,
+			SourceFingerprint: source, RecipeFingerprint: recipe})
 	}
 	content.Manifest = domain.CatalogPublicationManifest{SchemaVersion: domain.CatalogPublicationSchemaVersion, Options: []domain.CatalogPublicationOption{}}
 	for id := range usedOptions {
@@ -366,17 +374,17 @@ func publicationChoices(module domain.Module, composition catalogComposition, ca
 	return choices
 }
 
-// publicationSourceFingerprint moves when the factory builds the furniture in
-// another way. Costs, notes and dates are not part of how it is built.
-func publicationSourceFingerprint(module domain.Module, composition catalogComposition) (string, error) {
+// catalogRecipe is how the factory builds the furniture. Costs, notes and
+// dates are not part of it.
+func catalogRecipe(module domain.Module, composition catalogComposition) (domain.Module, *domain.Structure, []domain.Component, []domain.Agregado) {
 	module.BaseLaborCost, module.Notes, module.Version = 0, "", 0
 	module.CreatedAt, module.UpdatedAt = time.Time{}, time.Time{}
-	parts := []any{module}
+	var structure *domain.Structure
 	if composition.structure != nil {
-		structure := *composition.structure
-		structure.Notes, structure.History, structure.Revision, structure.Version = "", nil, 0, 0
-		structure.CreatedAt, structure.UpdatedAt = time.Time{}, time.Time{}
-		parts = append(parts, structure)
+		clean := *composition.structure
+		clean.Notes, clean.History, clean.Revision, clean.Version = "", nil, 0, 0
+		clean.CreatedAt, clean.UpdatedAt = time.Time{}, time.Time{}
+		structure = &clean
 	}
 	components := slices.Clone(composition.components)
 	sort.Slice(components, func(i, j int) bool { return components[i].ID < components[j].ID })
@@ -390,5 +398,120 @@ func publicationSourceFingerprint(module domain.Module, composition catalogCompo
 		agregados[i].Notes, agregados[i].Version, agregados[i].CurrentRevisionID = "", 0, nil
 		agregados[i].CreatedAt, agregados[i].UpdatedAt = time.Time{}, time.Time{}
 	}
+	return module, structure, components, agregados
+}
+
+// publicationSourceFingerprint moves when the factory builds the furniture in
+// another way.
+func publicationSourceFingerprint(module domain.Module, composition catalogComposition) (string, error) {
+	module, structure, components, agregados := catalogRecipe(module, composition)
+	parts := []any{module}
+	if structure != nil {
+		parts = append(parts, *structure)
+	}
 	return domain.CatalogPublicationHash(append(parts, components, agregados))
+}
+
+// publicationRecipeFingerprint is the same for a piece of furniture and for a
+// faithful copy of it in another workshop: it names what it is built from by
+// code and not by id, and leaves out what is only commercial.
+func publicationRecipeFingerprint(module domain.Module, composition catalogComposition, codes map[string]string) (string, error) {
+	module, structure, components, agregados := catalogRecipe(module, composition)
+	module.Code, module.Name, module.CategoryID, module.ImageURL = "", "", "", ""
+	if structure != nil {
+		structure.Name = ""
+	}
+	for i := range components {
+		components[i].Name = ""
+	}
+	for i := range agregados {
+		agregados[i].Name, agregados[i].Description = "", ""
+	}
+	raw, err := json.Marshal(map[string]any{"module": module, "structure": structure, "components": components, "agregados": agregados})
+	if err != nil {
+		return "", err
+	}
+	var document any
+	if err := json.Unmarshal(raw, &document); err != nil {
+		return "", err
+	}
+	// The module itself has another id and another code in each workshop.
+	delete(document.(map[string]any)["module"].(map[string]any), "id")
+	portable, err := portableRecipe(document, codes)
+	if err != nil {
+		return "", err
+	}
+	return domain.CatalogPublicationHash(portable)
+}
+
+// portableRecipe replaces the ids of the catalog by codes, drops the ids of
+// the rows and sorts the lists: a copy may load them in another order. An id
+// that the catalog does not know stays, so it only equals itself.
+func portableRecipe(value any, codes map[string]string) (any, error) {
+	switch typed := value.(type) {
+	case string:
+		if code, ok := codes[typed]; ok {
+			return code, nil
+		}
+	case map[string]any:
+		for key, child := range typed {
+			if id, ok := child.(string); ok && key == "id" {
+				if _, known := codes[id]; !known && uuid.Validate(id) == nil {
+					delete(typed, key)
+					continue
+				}
+			}
+			portable, err := portableRecipe(child, codes)
+			if err != nil {
+				return nil, err
+			}
+			typed[key] = portable
+		}
+	case []any:
+		sorted, objects := make([]string, len(typed)), len(typed) > 0
+		for i, child := range typed {
+			portable, err := portableRecipe(child, codes)
+			if err != nil {
+				return nil, err
+			}
+			typed[i] = portable
+			_, isObject := child.(map[string]any)
+			objects = objects && isObject
+			raw, err := json.Marshal(portable)
+			if err != nil {
+				return nil, err
+			}
+			sorted[i] = string(raw)
+		}
+		if objects {
+			slices.Sort(sorted)
+			return sorted, nil
+		}
+	}
+	return value, nil
+}
+
+// catalogCodes names everything a recipe refers to.
+func catalogCodes(catalog domain.Catalog) map[string]string {
+	codes := map[string]string{}
+	for _, item := range catalog.Structures {
+		codes[item.ID] = "structure:" + item.Code
+	}
+	for _, item := range catalog.Components {
+		codes[item.ID] = "component:" + item.Code
+	}
+	for _, item := range catalog.Agregados {
+		codes[item.ID] = "agregado:" + item.Code
+	}
+	for _, item := range catalog.Hardware {
+		codes[item.ID] = "hardware:" + item.Code
+	}
+	for _, item := range catalog.Materials {
+		codes[item.ID] = "board:" + item.Code
+	}
+	for _, item := range catalog.Edges {
+		codes[item.ID] = "edge:" + item.Code
+	}
+	delete(codes, "")
+	return codes
 }

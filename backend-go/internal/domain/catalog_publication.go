@@ -137,6 +137,9 @@ type CatalogPublicationItem struct {
 	SourceVersion int64
 	// SourceFingerprint covers how the factory builds it. Factory only.
 	SourceFingerprint string
+	// RecipeFingerprint covers the same without the ids of the catalog, to
+	// compare it with a copy in another workshop. Factory only.
+	RecipeFingerprint string
 }
 
 // CatalogPublicationManifest is what the products of a publication share.

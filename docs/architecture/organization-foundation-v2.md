@@ -528,12 +528,24 @@ And the store side (#454, migration 000220):
   stays in the store. It is keyed by store, factory and product, so it survives
   every version. The review of an update names the customized products that
   change or leave. The reference price enters no quote by itself (#455).
-- **Pending.** Quote pinning, migration of the cloned catalogs, marketing images
-  of the store and access to the ones of the factory, the `auto_non_breaking`
-  policy, notices, and screens. Quotes do not use the subscription yet, and
-  creating a store still clones the catalog with the private data of the factory.
-  A publication records the version and the fingerprint of each recipe, not a
-  copy of it.
+- **Copied catalogs (migration 000222).** A store starts with a full copy of the
+  catalog of its factory, with other ids. `GET .../copies` compares each piece
+  of furniture with the version in use, by code or by its link, and says
+  `equivalent`, `commercial` (name, category, appearance or offered options),
+  `manufacturing`, `unverified` or `unmatched`. The recipe is compared through
+  `recipe_fingerprint`, which names boards, components and hardware by code; the
+  database answers yes or no and the fingerprint never reaches the store. A
+  version published before 000222 has none and answers `unverified`. The
+  definition of each hardware is not compared.
+- **Deciding.** The administrator of the store says `linked`, `own` or
+  `pending`, all or none of a request. Only `equivalent` and `commercial` copies
+  can be linked, and a product is one copy at most. Nothing is decided by the
+  system and the copied furniture never changes. A link is not checked again by
+  itself: the report shows the class of today next to the decision.
+- **Pending.** Quote pinning, retiring the copies, marketing images of the store
+  and access to the ones of the factory, the `auto_non_breaking` policy, notices,
+  and screens. Quotes do not use the subscription yet, and creating a store still
+  clones the catalog with the private data of the factory.
 
 ### 5.9 Price ownership
 

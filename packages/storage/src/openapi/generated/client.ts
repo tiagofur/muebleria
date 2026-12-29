@@ -50,6 +50,7 @@ import type {
   CustomerNoticeSettings,
   CustomerSummary,
   DecideReleaseWorkRequest,
+  DecideStoreCatalogCopiesRequest,
   DeliveryCommitmentResult,
   DeriveHardwareAssetRevisionRequest,
   Design,
@@ -238,6 +239,8 @@ import type {
   StandardReleasePublishResult,
   StartHardwareAssetUploadRequest,
   StartSupportSessionRequest,
+  StoreCatalogCopyPage,
+  StoreCatalogCopySummary,
   StoreCatalogOverlay,
   StoreCatalogProductPage,
   StoreCatalogProductRequest,
@@ -323,6 +326,8 @@ export abstract class GeneratedGraneteApiClient {
   applyCatalogSubscriptionUpdate(token: string, subscriptionId: string, version: number, body: ApplyCatalogSubscriptionUpdateRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("POST", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}:apply`, { schema: "StoreCatalogSubscription", token, ifMatch: version, bodySchema: "ApplyCatalogSubscriptionUpdateRequest", body, idempotencyKey: key, signal }); }
   endCatalogSubscription(token: string, subscriptionId: string, version: number, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("POST", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}:end`, { schema: "StoreCatalogSubscription", token, ifMatch: version, idempotencyKey: key, signal }); }
   setStoreCatalogProduct(token: string, subscriptionId: string, productId: string, body: StoreCatalogProductRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogOverlay> { return this.request("PUT", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}/products/${encodeURIComponent(productId)}`, { schema: "StoreCatalogOverlay", token, bodySchema: "StoreCatalogProductRequest", body, idempotencyKey: key, signal }); }
+  listStoreCatalogCopies(token: string, subscriptionId: string, signal?: AbortSignal): Promise<StoreCatalogCopyPage> { return this.request("GET", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}/copies`, { schema: "StoreCatalogCopyPage", token, signal }); }
+  decideStoreCatalogCopies(token: string, subscriptionId: string, body: DecideStoreCatalogCopiesRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogCopySummary> { return this.request("POST", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}:decide-copies`, { schema: "StoreCatalogCopySummary", token, bodySchema: "DecideStoreCatalogCopiesRequest", body, idempotencyKey: key, signal }); }
   listOrganizationRelationships(token: string, signal?: AbortSignal): Promise<OrganizationRelationshipPage> { return this.request("GET", "/organization-relationships", { schema: "OrganizationRelationshipPage", token, signal }); }
   proposeOrganizationRelationship(token: string, body: ProposeOrganizationRelationshipRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("POST", "/organization-relationships", { schema: "OrganizationRelationship", token, bodySchema: "ProposeOrganizationRelationshipRequest", body, idempotencyKey: key, signal }); }
   getOrganizationRelationship(token: string, relationshipId: string, signal?: AbortSignal): Promise<OrganizationRelationship> { return this.request("GET", `/organization-relationships/${encodeURIComponent(relationshipId)}`, { schema: "OrganizationRelationship", token, signal }); }

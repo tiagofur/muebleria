@@ -74,6 +74,10 @@ type CatalogSubscriptionStore interface {
 	ListStoreCatalogOverlays(context.Context, string) (map[string]domain.StoreCatalogOverlay, error)
 	SaveStoreCatalogOverlay(context.Context, string, domain.StoreCatalogOverlay, int64) (*domain.StoreCatalogOverlay, error)
 	InsertSecurityAuditEvent(context.Context, storage.SecurityAuditEvent) error
+	GetFullCatalog(context.Context) (domain.Catalog, error)
+	MatchStoreCatalogRecipes(context.Context, string, []string, []string) ([]*bool, error)
+	ListStoreCatalogCopyDecisions(context.Context, string) (map[string]domain.StoreCatalogCopyDecision, error)
+	SaveStoreCatalogCopyDecisions(context.Context, string, string, []domain.StoreCatalogCopyDecision) error
 }
 
 type CatalogSubscriptionService struct {
