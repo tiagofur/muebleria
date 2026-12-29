@@ -15,6 +15,7 @@ import { GripStylesSection } from './GripStylesSection';
 import { DraftingCompass, Factory, Network, Settings, SlidersHorizontal } from 'lucide-react';
 import { PageHeader, submitBusyLabel, WorkspaceTabs, type TabDefinition } from '../common';
 import { SalesNetworkSection } from './SalesNetworkSection';
+import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
 import './settings.css';
@@ -49,6 +50,8 @@ export type SettingsScreenProps = {
   } | null;
   /** Vínculos con otros talleres (#459); null para quien no puede verlos. */
   readonly relationships?: RelationshipsConfig | null;
+  /** Catálogo de la fábrica para sus tiendas (#454); null para quien no lo prepara. */
+  readonly catalogPublications?: CatalogPublicationsConfig | null;
   /**
    * Factory construction policy overlay configuration (#875).
    */
@@ -122,13 +125,14 @@ export function SettingsScreen({
   onOpenOnboardingTour,
   salesNetwork = null,
   relationships = null,
+  catalogPublications = null,
   machineOutput = null,
   constructionPolicyConfig = null,
   api = null,
   token = null,
 }: SettingsScreenProps): ReactNode {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
-  const showsNetwork = Boolean(salesNetwork || relationships);
+  const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications);
   const [networkRefresh, setNetworkRefresh] = useState(0);
   // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
   const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
@@ -725,6 +729,10 @@ export function SettingsScreen({
       {/* #1691: its own save, outside the preferences form (one primary each). */}
       {activeTab === 'general' && api && token ? (
         <CustomerNoticesSettingsSection key={token} api={api} token={token} />
+      ) : null}
+      {activeTab === 'red' && catalogPublications ? (
+        // Una sesión renovada no debe perder lo elegido; otro taller, sí.
+        <CatalogPublicationsSection key={catalogPublications.organizationId} {...catalogPublications} />
       ) : null}
       {activeTab === 'red' && relationships ? (
         <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />

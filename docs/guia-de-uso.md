@@ -1467,6 +1467,35 @@ Las obras que ya existen no cambian con ninguno de estos pasos. Hoy el permiso
 que ya cambia lo que se puede hacer es **Encargar obras a la fábrica**; los demás
 quedan acordados para cuando esa parte esté disponible.
 
+### 11.2 Catálogo para tus tiendas
+
+**Quién:** en una fábrica, administración e ingeniería lo preparan; sólo
+administración publica y retira. **Dónde:** Ajustes → **Red de Ventas** →
+«Catálogo para tus tiendas».
+
+**Para qué sirve.** Elegís qué muebles ofrecés y los publicás como una versión
+numerada. La versión lleva nombre, medidas y opciones; no lleva costos ni
+recetas. Lo que cambies después en tu catálogo no la toca: para ofrecer los
+cambios se publica otra.
+
+1. **Preparar una versión:** marcá los muebles. Podés buscar por nombre, código
+   o categoría y elegir de una vez todos los que se ven. Las notas sólo las ve
+   tu fábrica.
+2. **Guardar y revisar:** queda un borrador que las tiendas no ven. La pantalla
+   dice qué falta resolver (por ejemplo, un mueble sin composición) y qué cambia
+   contra la última versión publicada. «No es compatible con la anterior»
+   señala lo que puede dejar de valer en una cotización nueva, como un mueble
+   que ya no se ofrece.
+3. **Publicar versión:** la deja en oferta. Si alguien cambió el catálogo desde
+   tu revisión, no se publica: te muestra la revisión nueva para que la leas.
+
+**Retirar** pide un motivo y no se deshace. Ninguna tienda podrá empezar a usar
+esa versión; las que ya la usan siguen con ella hasta cambiarla. Las
+cotizaciones hechas no cambian. Cada versión dice qué tiendas la usan.
+
+**Todavía no está:** la pantalla de la tienda para elegir una versión. Las
+tiendas creadas desde tu fábrica siguen arrancando con una copia del catálogo.
+
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
 **Quién:** administración e ingeniería. **Dónde:** SketchUp → menú

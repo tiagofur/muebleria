@@ -504,3 +504,22 @@ func TestCatalogSubscriptionsMigration(t *testing.T) {
 		t.Fatalf("rolled back over facts: %v", err)
 	}
 }
+
+// One row each: with the default estimate the list of subscriptions looked
+// like a million rows and was compiled before every first run.
+func TestCatalogSubscriptionEstimatesMigration(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	identityApplyThrough(t, pool, 223)
+	up, down := "000224_catalog_subscription_estimates.up.sql", "000224_catalog_subscription_estimates.down.sql"
+	for _, step := range []struct {
+		file string
+		rows float64
+	}{{up, 3}, {down, 3000}, {up, 3}} {
+		applyMigrationFile(t, pool, step.file)
+		var rows float64
+		if err := pool.QueryRow(context.Background(), `SELECT sum(prorows)::float8 FROM pg_proc
+			WHERE proname IN ('offered_catalog_publication','store_catalog_publication','subscribed_catalog_version')`).Scan(&rows); err != nil || rows != step.rows {
+			t.Fatalf("%s left estimates of %v rows, err=%v", step.file, rows, err)
+		}
+	}
+}

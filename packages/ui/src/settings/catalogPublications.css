@@ -1,0 +1,149 @@
+/* Catálogo de la fábrica para sus tiendas (#454) */
+.catalog-publications {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+  margin-top: var(--space-4);
+}
+
+.catalog-publications__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.catalog-publications__head > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.catalog-publications__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+}
+
+.catalog-publications__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-publications__line {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.catalog-publications__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger-700);
+}
+
+.catalog-publication {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.catalog-publication__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.catalog-publication__name {
+  display: grid;
+  min-width: 0;
+}
+
+.catalog-publication-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.catalog-publication-form p,
+.catalog-publication-form .catalog-form__field {
+  margin: 0;
+}
+
+.catalog-publication-form__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.catalog-publication-form__bar > :first-child {
+  flex: 1 1 14rem;
+}
+
+.catalog-publication-form__products {
+  display: grid;
+  gap: var(--space-3);
+  max-height: 40vh;
+  padding: var(--space-3);
+  overflow-y: auto;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.catalog-publication-form .catalog-publication-form__category {
+  margin-bottom: var(--space-1);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.catalog-publication-form__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.catalog-publication-form__changes {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 40vh;
+  margin: 0;
+  padding-left: var(--space-4);
+  overflow-y: auto;
+  font-size: var(--text-sm);
+}
+
+.catalog-publication-form__effect {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--info-50);
+  border-radius: var(--radius-md);
+}
+
+.catalog-publication-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.catalog-publication-form__count {
+  flex: 1 1 auto;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
