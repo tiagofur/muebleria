@@ -1616,6 +1616,333 @@
         }
       }
     },
+    "/catalog-offers": {
+      "get": {
+        "operationId": "listCatalogOffers",
+        "description": "Catalogs of related factories that this store may start using (#454). Store only. It names the version and how many products it has; the content opens on subscribing.",
+        "responses": {
+          "200": {
+            "description": "Offers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogOfferList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions": {
+      "get": {
+        "operationId": "listCatalogSubscriptions",
+        "description": "For a store, the factory catalogs it uses. For a factory, which version each store uses. Newest first.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogSubscriptionPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCatalogSubscription",
+        "description": "Store administrator only. Starts using the version offered now; any other answers CATALOG_VERSION_UNAVAILABLE.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCatalogSubscriptionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogSubscription"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}": {
+      "get": {
+        "operationId": "getCatalogSubscription",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogSubscription"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}/products": {
+      "get": {
+        "operationId": "listCatalogSubscriptionProducts",
+        "description": "Store only. Products of the version in use, or of another one the store used or is offered.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "publication_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Defaults to the version in use."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublicationProductPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}/update": {
+      "get": {
+        "operationId": "reviewCatalogSubscriptionUpdate",
+        "description": "Store only. What changes with the newer version. A null update means that there is nothing to apply now.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogSubscriptionUpdate"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}:apply": {
+      "post": {
+        "operationId": "applyCatalogSubscriptionUpdate",
+        "description": "Store administrator only. Moves the store to a newer published version. What it sold keeps its own version.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyCatalogSubscriptionUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogSubscription"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}:end": {
+      "post": {
+        "operationId": "endCatalogSubscription",
+        "description": "Store administrator only. Stops using the catalog; the versions the store used still resolve.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Ended subscription",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogSubscription"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/organization-relationships": {
       "get": {
         "operationId": "listOrganizationRelationships",
@@ -12732,6 +13059,8 @@
           "FACTORY_NOT_AUTHORIZED",
           "FACTORY_CHOICE_REQUIRED",
           "CATALOG_VERSION_UNAVAILABLE",
+          "CATALOG_SUBSCRIPTION_EXISTS",
+          "CATALOG_SUBSCRIPTION_ENDED",
           "CATALOG_DRAFT_EXISTS",
           "CATALOG_DRAFT_NOT_READY",
           "CATALOG_DRAFT_STALE",
@@ -15678,6 +16007,265 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CatalogPublicationIssue"
+            }
+          }
+        }
+      },
+      "CatalogOffer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id",
+          "version",
+          "published_at",
+          "product_count"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "published_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogFactoryOffer": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "factory",
+          "offer"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "factory": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "offer": {
+            "$ref": "#/components/schemas/CatalogOffer"
+          }
+        }
+      },
+      "CatalogOfferList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogFactoryOffer"
+            }
+          }
+        }
+      },
+      "StoreCatalogSubscriptionStatus": {
+        "type": "string",
+        "enum": [
+          "active",
+          "suspended",
+          "ended"
+        ],
+        "description": "suspended: the relationship does not allow the catalog now, so nothing new arrives."
+      },
+      "StoreCatalogSubscription": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "relationship_id",
+          "store",
+          "factory",
+          "status",
+          "publication_id",
+          "catalog_version",
+          "publication_status",
+          "update",
+          "can_update",
+          "created_at",
+          "last_applied_at",
+          "ended_at",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "store": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "factory": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StoreCatalogSubscriptionStatus"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "publication_status": {
+            "$ref": "#/components/schemas/CatalogPublicationStatus",
+            "description": "retired: the factory no longer offers the version in use."
+          },
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A newer version."
+          },
+          "can_update": {
+            "type": "boolean",
+            "description": "Whether the relationship lets the store move to it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "last_applied_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Concurrency token, also sent as ETag."
+          }
+        }
+      },
+      "StoreCatalogSubscriptionPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCatalogSubscription"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CreateCatalogSubscriptionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "publication_id"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ApplyCatalogSubscriptionUpdateRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The version the person reviewed."
+          }
+        }
+      },
+      "CatalogSubscriptionUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "subscription_id",
+          "current_version",
+          "update",
+          "breaking",
+          "changes"
+        ],
+        "properties": {
+          "subscription_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "current_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "update": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CatalogOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version to apply."
+          },
+          "breaking": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationChange"
             }
           }
         }
