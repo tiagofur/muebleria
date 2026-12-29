@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { releaseFactoryOwner, required } from './support/api';
 
 /**
  * #453 — el vínculo decide qué fábrica hace la obra de una tienda. La vendedora
@@ -9,6 +9,7 @@ import { required } from './support/api';
 const STORE_SLUG = 'tienda-vinculada-453';
 const STORE_NAME = 'Tienda Vinculada 453';
 const SELLER_EMAIL = 'store-factory-seller@example.test';
+const ADMIN_EMAIL = 'store-factory-admin@example.test';
 
 async function login(page: Page): Promise<void> {
   await page.goto('/');
@@ -51,6 +52,11 @@ test.describe.serial('#453 la fábrica de una tienda', () => {
       token: invitation.invitation_token, password: required('ORGANIZATION_GATE_PASSWORD'), name: 'Vendedora 453',
     }, 'store-453-accept');
     factoryId = (await api.listManufacturers(store.token))[0]!.id;
+    const adminInvitation = await api.createInvitation(store.token, { email: ADMIN_EMAIL, roles: ['admin'] }, 'store-453-admin-invite');
+    const admin = await api.acceptInvitation({
+      token: adminInvitation.invitation_token, password: required('ORGANIZATION_GATE_PASSWORD'), name: 'Administradora 453',
+    }, 'store-453-admin-accept');
+    await releaseFactoryOwner(admin.token);
   });
 
   test('la única fábrica vinculada queda puesta y recibe la obra', async ({ page }) => {

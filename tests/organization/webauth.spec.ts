@@ -204,17 +204,20 @@ test('FAIL CLOSED sin Web Locks: la rotación se rechaza aunque IndexedDB exista
     }
   });
 
-  // Login con el OWNER de Browser Gate B (membresía única → sin select-org,
+  // Login con el OWNER de Browser Gate A (membresía única → sin select-org,
   // que también corre bajo el lock). El login mismo no usa lock: la sesión
-  // queda en memoria y el shell renderiza. El owner de A no sirve: los specs
-  // que crean tiendas desde la fábrica lo dejan como admin de cada una, y el
-  // reparto en shards decide si corren antes que éste.
+  // queda en memoria y el shell renderiza. El owner vuelve a ser
+  // single-membership porque las orgs del spec de entitlement usan su
+  // usuario admin dedicado (#460).
   await page.goto('/');
-  await page.getByLabel('Email').fill(required('ORGANIZATION_GATE_B_OWNER_EMAIL'));
+  await page.getByLabel('Email').fill(required('ORGANIZATION_GATE_A_OWNER_EMAIL'));
   await page.getByRole('textbox', { name: 'Contraseña', exact: true }).fill(required('ORGANIZATION_GATE_PASSWORD'));
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const chooser = page.getByRole('heading', { name: '¿En qué taller vas a trabajar?' });
-  await expect(page.locator('.app-topbar__organization-text strong')).toHaveText('Browser Gate B', { timeout: 15_000 });
+  if (await chooser.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await page.getByRole('button', { name: /Browser Gate A/ }).click();
+  }
+  await expect(page.locator('.app-topbar__organization-text strong')).toHaveText('Browser Gate A', { timeout: 15_000 });
   // Membresía única: el chooser no participa en este login — si volviera a
   // aparecer (regresión multi-membresía), select-org correría con locks
   // deshabilitados y fallaría closed antes de alcanzar el topbar.

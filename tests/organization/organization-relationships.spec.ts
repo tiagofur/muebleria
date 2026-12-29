@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { platformOwnerTotp, required } from './support/api';
+import { platformOwnerTotp, releaseFactoryOwner, required } from './support/api';
 import { secretFromProvisioningUri, TotpProvider } from './support/totp';
 
 /**
@@ -65,6 +65,7 @@ test('#459 la tienda y la fábrica acuerdan, cambian y cortan su vínculo', asyn
   const invitation = await api.createInvitation(ownerInStore.token, { email: STORE_ADMIN, roles: ['admin'] }, 'store-459-invite');
   await api.acceptInvitation({ token: invitation.invitation_token, password: required('ORGANIZATION_GATE_PASSWORD'), name: 'Administradora 459' }, 'store-459-accept');
   const storeAdmin = await login(STORE_ADMIN, STORE_SLUG);
+  await releaseFactoryOwner(storeAdmin.token);
   const factor = await api.beginMFAEnrollment(storeAdmin.token, {});
   const storeTotp = new TotpProvider(secretFromProvisioningUri(factor.provisioning_uri));
   await api.verifyMFAEnrollment(storeAdmin.token, factor.factor_id, { code: storeTotp.next() });

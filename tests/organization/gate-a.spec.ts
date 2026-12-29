@@ -48,13 +48,17 @@ test.describe.serial('Gate A #462 browser gaps', () => {
       'gate-a-browser-suspended-command',
     );
 
+    // Otros specs del mismo shard también suspenden gente en este taller.
+    const suspended = (await api.listMemberships(ownerA.token)).items.filter((member) => member.membership_status === 'suspended');
+    expect(suspended.map((member) => member.email)).toContain(email);
+
     const contextA = await browser.newContext();
     const pageA = await contextA.newPage();
     await login(pageA, required('ORGANIZATION_GATE_A_OWNER_EMAIL'), required('ORGANIZATION_GATE_ORG_A_SLUG'));
     await pageA.goto('/users');
-    await pageA.getByRole('button', { name: /Membresías suspendidas \(1\)/ }).click();
+    await pageA.getByRole('button', { name: `Membresías suspendidas (${suspended.length})` }).click();
     await expect(pageA.getByText(email)).toBeVisible();
-    await expect(pageA.getByText('Membresía suspendida')).toBeVisible();
+    await expect(pageA.getByText('Membresía suspendida')).toHaveCount(suspended.length);
     await contextA.close();
 
     const contextB = await browser.newContext();
