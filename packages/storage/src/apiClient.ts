@@ -24,6 +24,7 @@ import {
   type LibraryOverlayDetail,
   type OrganizationRelationshipPage,
   type PlanScene,
+  type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
 } from './openapi/generated/types';
 import { parsePlanScene } from './planSceneContract';
@@ -187,6 +188,17 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     if (cursor !== null) query.set('cursor', cursor);
     return this.request<StoreCatalogProductPage>('GET', `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}/products?${query}`, {
       schema: 'StoreCatalogProductPage',
+      token,
+      signal,
+    });
+  }
+
+  /** Una página de los muebles propios de la tienda comparados con los publicados (#454). */
+  async listStoreCatalogCopiesPage(token: string, subscriptionId: string, cursor: string | null, signal?: AbortSignal): Promise<StoreCatalogCopyPage> {
+    const query = new URLSearchParams({ limit: '100' });
+    if (cursor !== null) query.set('cursor', cursor);
+    return this.request<StoreCatalogCopyPage>('GET', `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}/copies?${query}`, {
+      schema: 'StoreCatalogCopyPage',
       token,
       signal,
     });

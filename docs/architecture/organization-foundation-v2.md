@@ -569,13 +569,13 @@ And the store side (#454, migration 000220):
 - **Screen of the store.** Settings → Talleres vinculados starts using a catalog,
   lists its products, shows what changes before applying a version and stops
   using it. The administration decides on versions; sales management reads them
-  and, like it, edits how the store presents each product.
+  and, like it, edits how the store presents each product. The same place compares
+  the copies and records which ones are the factory's.
 - **Pending.** Requiring a complete quote before a manufacturing order (#456),
   `priceBookVersion` (#455), retiring the copies, marketing images of the store
-  and access to the ones of the factory, the `auto_non_breaking` policy, notices,
-  and the screen where the store decides on its copies.
-  Creating a store still clones the catalog with
-  the private data of the factory, and the store prices its quotes with that copy,
+  and access to the ones of the factory, the `auto_non_breaking` policy and
+  notices. Creating a store still clones the catalog with the private data of the
+  factory, and the store prices its quotes with that copy,
   so the copies cannot be retired before the prices of #455.
 
 ### 5.9 Price ownership
