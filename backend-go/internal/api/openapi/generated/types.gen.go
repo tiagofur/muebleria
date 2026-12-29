@@ -1368,6 +1368,94 @@ type FactoryPriceBookReview struct {
 	Issues           []FactoryPriceIssue   `json:"issues"`
 }
 
+type PartnerPriceState string
+
+const (
+	PartnerPriceStateScheduled PartnerPriceState = "scheduled"
+	PartnerPriceStateInForce   PartnerPriceState = "in_force"
+	PartnerPriceStateReplaced  PartnerPriceState = "replaced"
+)
+
+type PartnerPricePolicy struct {
+	ID                   string                        `json:"id"`
+	RelationshipID       string                        `json:"relationship_id"`
+	Store                OrganizationRelationshipParty `json:"store"`
+	Version              int64                         `json:"version"`
+	State                PartnerPriceState             `json:"state"`
+	PriceBookID          *string                       `json:"price_book_id"`
+	PriceBookName        *string                       `json:"price_book_name"`
+	PriceBookVersion     *int64                        `json:"price_book_version"`
+	DiscountPercent      float64                       `json:"discount_percent"`
+	MinimumMarkupPercent *float64                      `json:"minimum_markup_percent"`
+	PaymentTerms         string                        `json:"payment_terms"`
+	TaxIncluded          bool                          `json:"tax_included"`
+	VisibleToSellers     bool                          `json:"visible_to_sellers"`
+	ProductCount         int64                         `json:"product_count"`
+	EffectiveFrom        string                        `json:"effective_from"`
+	CreatedAt            string                        `json:"created_at"`
+}
+
+type PartnerPricePolicyPage struct {
+	Items      []PartnerPricePolicy `json:"items"`
+	NextCursor *string              `json:"next_cursor"`
+}
+
+type PartnerPriceRequest struct {
+	RelationshipID       string   `json:"relationship_id"`
+	ExpectedVersion      int64    `json:"expected_version"`
+	PriceBookID          *string  `json:"price_book_id,omitempty"`
+	DiscountPercent      *float64 `json:"discount_percent,omitempty"`
+	MinimumMarkupPercent *float64 `json:"minimum_markup_percent,omitempty"`
+	PaymentTerms         *string  `json:"payment_terms,omitempty"`
+	TaxIncluded          *bool    `json:"tax_included,omitempty"`
+	VisibleToSellers     *bool    `json:"visible_to_sellers,omitempty"`
+	EffectiveFrom        *string  `json:"effective_from,omitempty"`
+}
+
+type PartnerPriceExample struct {
+	ProductID       string  `json:"product_id"`
+	ProductCode     string  `json:"product_code"`
+	ProductName     string  `json:"product_name"`
+	Cost            float64 `json:"cost"`
+	ListPrice       float64 `json:"list_price"`
+	StorePrice      float64 `json:"store_price"`
+	RaisedToMinimum bool    `json:"raised_to_minimum"`
+	BelowCost       bool    `json:"below_cost"`
+}
+
+type PartnerPricePreview struct {
+	Currency string                `json:"currency"`
+	Products []PartnerPriceExample `json:"products"`
+}
+
+type StorePriceSummary struct {
+	RelationshipID string                        `json:"relationship_id"`
+	Factory        OrganizationRelationshipParty `json:"factory"`
+	Version        int64                         `json:"version"`
+	EffectiveFrom  string                        `json:"effective_from"`
+	ValidTo        *string                       `json:"valid_to"`
+	Currency       string                        `json:"currency"`
+	TaxIncluded    bool                          `json:"tax_included"`
+	PaymentTerms   string                        `json:"payment_terms"`
+	ProductCount   int64                         `json:"product_count"`
+}
+
+type StorePriceSummaryList struct {
+	Items []StorePriceSummary `json:"items"`
+}
+
+type StorePrice struct {
+	ProductID   string  `json:"product_id"`
+	ProductCode string  `json:"product_code"`
+	ProductName string  `json:"product_name"`
+	Price       float64 `json:"price"`
+}
+
+type StorePriceList struct {
+	Summary  StorePriceSummary `json:"summary"`
+	Products []StorePrice      `json:"products"`
+}
+
 type CatalogPublicationStatus string
 
 const (
