@@ -3,7 +3,8 @@
  * por la fábrica, visto desde la tienda (#454).
  *
  * La administración empieza a usarlo, pasa a una versión nueva después de ver
- * qué cambia, o deja de usarlo; gerencia de ventas lo consulta. El servidor
+ * qué cambia, o deja de usarlo. También gerencia de ventas
+ * decide cómo presenta la tienda cada mueble. El servidor
  * dice qué se ofrece, qué cambia y qué permite el vínculo.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
@@ -15,16 +16,20 @@ import {
   type CatalogOffer,
   type CatalogSubscriptionUpdate,
   type StoreCatalogProduct,
+  type StoreCatalogProductRequest,
   type StoreCatalogSubscription,
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, SearchInput, submitBusyLabel } from '../common';
 import { CatalogChanges, dateLabel, errorMessage, furnitureCount } from './catalogChanges';
+import { StoreCatalogProductForm } from './StoreCatalogProductForm';
 import './catalogPublications.css';
 
 export type StoreCatalogConfig = {
   readonly baseUrl: string;
   readonly organizationId: string;
   readonly token: string;
+  /** Moneda del taller, para el precio de referencia. */
+  readonly currency: string;
   /** Sólo administración empieza, actualiza o deja de usar un catálogo. */
   readonly canManage: boolean;
 };
@@ -35,7 +40,7 @@ type DialogState =
   | { readonly kind: 'end'; readonly subscription: StoreCatalogSubscription }
   | { readonly kind: 'products'; readonly subscription: StoreCatalogSubscription };
 
-export function StoreCatalogSection({ baseUrl, token, canManage }: Omit<StoreCatalogConfig, 'organizationId'>): ReactNode {
+export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omit<StoreCatalogConfig, 'organizationId'>): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [data, setData] = useState<{ readonly offers: readonly CatalogFactoryOffer[]; readonly used: readonly StoreCatalogSubscription[] } | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -224,7 +229,7 @@ export function StoreCatalogSection({ baseUrl, token, canManage }: Omit<StoreCat
         </ConfirmDialog>
       ) : null}
       {dialog?.kind === 'products' ? (
-        <ProductsDialog api={api} token={token} subscription={dialog.subscription} onClose={close} />
+        <ProductsDialog api={api} token={token} currency={currency} subscription={dialog.subscription} onClose={close} />
       ) : null}
     </section>
   );
@@ -341,11 +346,18 @@ function UpdateDialog({ current, offer, review, canManage, busy, error, onClose,
   );
 }
 
-type ProductRow = { readonly id: string; readonly code: string; readonly name: string; readonly category: string; readonly measures: string; readonly hidden: boolean };
+type ProductRow = {
+  readonly item: StoreCatalogProduct;
+  readonly name: string;
+  readonly category: string;
+  /** La de la fábrica, sin lo que ponga la tienda. */
+  readonly factoryCategory: string;
+};
 
-function ProductsDialog({ api, token, subscription, onClose }: {
+function ProductsDialog({ api, token, currency, subscription, onClose }: {
   readonly api: GraneteApiClient;
   readonly token: string;
+  readonly currency: string;
   readonly subscription: StoreCatalogSubscription;
   readonly onClose: () => void;
 }): ReactNode {
@@ -353,6 +365,10 @@ function ProductsDialog({ api, token, subscription, onClose }: {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState('');
+  const [editing, setEditing] = useState<ProductRow | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -374,48 +390,100 @@ function ProductsDialog({ api, token, subscription, onClose }: {
     return () => controller.abort();
   }, [api, token, subscription.id, subscription.publication_id, attempt]);
 
+  const reload = () => setAttempt((current) => current + 1);
+  const edit = (row: ProductRow | null) => {
+    setError(null);
+    setNotice(null);
+    setEditing(row);
+  };
+  const save = async (row: ProductRow, body: StoreCatalogProductRequest) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.setStoreCatalogProduct(token, subscription.id, row.item.product.product_id, body);
+      setEditing(null);
+      setNotice(`Guardaste los datos de ${body.display_name || row.item.product.name}.`);
+      reload();
+    } catch (cause) {
+      setError(errorMessage(cause));
+      // Otra persona lo cambió: se vuelve a la lista para partir de lo vigente.
+      if (cause instanceof GraneteApiError && (cause.status === 404 || cause.status === 409)) {
+        setEditing(null);
+        reload();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+  const close = () => {
+    if (!busy) onClose();
+  };
+
   const wanted = search.trim().toLocaleLowerCase('es');
-  const visible = (rows ?? []).filter((row) => `${row.name} ${row.code} ${row.category}`.toLocaleLowerCase('es').includes(wanted));
+  const visible = (rows ?? []).filter((row) =>
+    `${row.name} ${row.item.product.name} ${row.item.product.code} ${row.category}`.toLocaleLowerCase('es').includes(wanted));
   return (
-    <Modal open onClose={onClose} title={`Muebles de la versión ${subscription.catalog_version}`} size="lg" dataTestId="store-catalog-products-dialog">
-      <div className="catalog-publication-form">
-        {failed ? (
-          <EmptyState title="No se pudieron cargar los muebles" description="Revisá tu conexión y volvé a intentar." actionLabel="Reintentar"
-            onAction={() => setAttempt((current) => current + 1)} />
-        ) : rows === null ? <InlineLoading label="Cargando muebles…" /> : (
-          <>
-            <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre, código o categoría" />
-            {visible.length === 0 ? <p className="settings-hint">Ningún mueble coincide con la búsqueda.</p> : (
-              <ul className="catalog-publications__list catalog-publication-form__products" aria-label="Muebles">
-                {visible.map((row) => (
-                  <li key={row.id} className="catalog-publication__head">
-                    <div className="catalog-publication__name">
-                      <span>{row.name} <span className="settings-hint">{row.code}</span></span>
-                      <span className="settings-hint">{row.category} · {row.measures}</span>
-                    </div>
-                    {row.hidden ? <span className="status-badge status-badge--neutral">Oculto</span> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-        <div className="catalog-publication-form__actions">
-          {rows !== null && !failed ? <span className="catalog-publication-form__count">{furnitureCount(visible.length)}</span> : null}
-          <button type="button" className="btn btn--secondary" onClick={onClose}>Cerrar</button>
+    <Modal open onClose={close} title={editing ? `${editing.item.product.name} en tu tienda` : `Muebles de la versión ${subscription.catalog_version}`} size="lg"
+      dataTestId="store-catalog-products-dialog">
+      {editing ? (
+        <StoreCatalogProductForm
+          name={editing.item.product.name}
+          category={editing.factoryCategory}
+          overlay={editing.item.overlay}
+          currency={currency}
+          busy={busy}
+          error={error}
+          onBack={() => edit(null)}
+          onSave={(body) => void save(editing, body)}
+        />
+      ) : (
+        <div className="catalog-publication-form">
+          {notice ? <p role="status" className="settings-saved">{notice}</p> : null}
+          {error ? <p role="alert" className="catalog-publications__error">{error}</p> : null}
+          {failed ? (
+            <EmptyState title="No se pudieron cargar los muebles" description="Revisá tu conexión y volvé a intentar." actionLabel="Reintentar" onAction={reload} />
+          ) : rows === null ? <InlineLoading label="Cargando muebles…" /> : (
+            <>
+              <SearchInput value={search} onChange={setSearch} placeholder="Buscar por nombre, código o categoría" />
+              {visible.length === 0 ? <p className="settings-hint">Ningún mueble coincide con la búsqueda.</p> : (
+                <ul className="catalog-publications__list catalog-publication-form__products" aria-label="Muebles">
+                  {visible.map((row) => <ProductItem key={row.item.product.product_id} row={row} onEdit={() => edit(row)} />)}
+                </ul>
+              )}
+            </>
+          )}
+          <div className="catalog-publication-form__actions">
+            {rows !== null && !failed ? <span className="catalog-publication-form__count">{furnitureCount(visible.length)}</span> : null}
+            <button type="button" className="btn btn--secondary" onClick={close}>Cerrar</button>
+          </div>
         </div>
-      </div>
+      )}
     </Modal>
   );
 }
 
-function productRow({ product, overlay }: StoreCatalogProduct, categories: readonly { readonly id: string; readonly name: string }[]): ProductRow {
-  return {
-    id: product.product_id,
-    code: product.code,
-    name: overlay?.display_name || product.name,
-    category: overlay?.category_name || categories.find((category) => category.id === product.category_id)?.name || 'Sin categoría',
-    measures: `${product.width_mm} × ${product.height_mm} × ${product.depth_mm} mm`,
-    hidden: overlay?.hidden ?? false,
-  };
+function ProductItem({ row, onEdit }: { readonly row: ProductRow; readonly onEdit: () => void }): ReactNode {
+  const { product, overlay } = row.item;
+  const price = overlay?.retail_price ?? null;
+  return (
+    <li className="catalog-publication__head">
+      <div className="catalog-publication__name">
+        <span>{row.name} <span className="settings-hint">{product.code}</span></span>
+        <span className="settings-hint">
+          {row.category} · {product.width_mm} × {product.height_mm} × {product.depth_mm} mm
+          {price !== null ? ` · ${price.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${overlay?.retail_currency}` : ''}
+        </span>
+      </div>
+      <div className="catalog-publication__side">
+        {overlay?.hidden ? <span className="status-badge status-badge--neutral">Oculto</span> : null}
+        {overlay?.unavailable ? <span className="status-badge status-badge--warning">No disponible</span> : null}
+        <button type="button" className="btn btn--secondary btn--small" aria-label={`Editar ${row.name}`} onClick={onEdit}>Editar</button>
+      </div>
+    </li>
+  );
+}
+
+function productRow(item: StoreCatalogProduct, categories: readonly { readonly id: string; readonly name: string }[]): ProductRow {
+  const factoryCategory = categories.find((category) => category.id === item.product.category_id)?.name ?? 'Sin categoría';
+  return { item, name: item.overlay?.display_name || item.product.name, category: item.overlay?.category_name || factoryCategory, factoryCategory };
 }
