@@ -58,8 +58,33 @@ func priceBookCommand(t *testing.T, method, token, path string, body any, revisi
 	return out, response, raw
 }
 
+// seedPricedFurniture adds two pieces of furniture of its own, each with one
+// board that costs 100: other tests change the shared catalog.
+func seedPricedFurniture(t *testing.T) []string {
+	t.Helper()
+	const board, group = "45500000-0000-0000-0000-000000000001", "45500000-0000-0000-0000-000000000002"
+	modules := []string{"45500000-0000-0000-0000-000000000003", "45500000-0000-0000-0000-000000000004"}
+	t.Cleanup(func() {
+		fx.exec(t, `DELETE FROM modules WHERE id = ANY($1::uuid[])`, modules)
+		fx.exec(t, `DELETE FROM option_group_members WHERE option_group_id = $1`, group)
+		fx.exec(t, `DELETE FROM option_groups WHERE id = $1`, group)
+		fx.exec(t, `DELETE FROM material_boards WHERE id = $1`, board)
+	})
+	fx.exec(t, `INSERT INTO material_boards (id, code, name, width_mm, length_mm, thickness_mm, board_price, waste_percent, organization_id)
+		VALUES ($1, 'PRECIO-455', 'Tablero 455', 1000, 1000, 18, 100, 0, $2)`, board, fx.a.id)
+	fx.exec(t, `INSERT INTO option_groups (id, code, name, kind, required, organization_id) VALUES ($1, 'CUERPO_455', 'Cuerpo 455', 'board', true, $2)`, group, fx.a.id)
+	fx.exec(t, `INSERT INTO option_group_members (option_group_id, entity_id, organization_id) VALUES ($1, $2, $3)`, group, board, fx.a.id)
+	for i, module := range modules {
+		fx.exec(t, `INSERT INTO modules (id, code, name, width_mm, height_mm, depth_mm, organization_id) VALUES ($1, $2, $2, 600, 720, 560, $3)`, module, fmt.Sprintf("P455-%d", i), fx.a.id)
+		fx.exec(t, `INSERT INTO board_parts (module_id, code, description, quantity, length_mm, width_mm, option_role, organization_id)
+			VALUES ($1, 'LAT', 'Lateral', 1, 1000, 1000, 'CUERPO_455', $2)`, module, fx.a.id)
+	}
+	return modules
+}
+
 func TestFactoryPriceBookHTTPLifecycle(t *testing.T) {
-	published := publishPilotCatalog(t, "price-catalog", func(int) bool { return true })
+	priced := seedPricedFurniture(t)
+	published := publishPilotCatalogOf(t, "price-catalog", priced)
 	fx.inviteAndAccept(t, fx.a.admin.token, "prices-sales@pilot-readiness.test", "gerente_ventas")
 	manager := fx.scopedToken(t, "prices-sales@pilot-readiness.test", fx.a.slug)
 	fx.inviteAndAccept(t, fx.a.admin.token, "prices-seller@pilot-readiness.test", "vendedor")
@@ -106,39 +131,19 @@ func TestFactoryPriceBookHTTPLifecycle(t *testing.T) {
 		fx.decode(t, http.MethodGet, "/api/factory-price-books"+path+"/review", manager, nil, http.StatusOK, &out)
 		return out
 	}
-	// What the workshop cannot calculate stops the whole list.
+	// A price for something that is not published stops the whole list.
+	extra := with(map[string]any{"lines": []any{map[string]any{"product_id": fx.a.id, "price": 1}}})
+	draft, _, _ = priceBookCommand(t, http.MethodPut, manager, path, extra, 1, "price-update-0000", http.StatusOK)
 	first := review()
-	if len(first.Products) == 0 {
-		t.Fatalf("nothing has a price: %+v", first.Issues)
+	if len(first.Issues) != 1 || first.Issues[0].Code != "not_in_catalog" {
+		t.Fatalf("review of an unknown product = %+v", first)
 	}
-	if len(first.Issues) > 0 {
-		_, _, raw = priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", map[string]any{"basis_fingerprint": first.BasisFingerprint},
-			1, "price-activate-0001", http.StatusUnprocessableEntity)
-		wantErrorCode(t, raw, "PRICE_BOOK_DRAFT_NOT_READY")
-	}
-	broken := map[string]bool{}
-	for _, issue := range first.Issues {
-		if issue.ProductID == nil {
-			t.Fatalf("issue of the whole catalog: %+v", issue)
-		}
-		broken[*issue.ProductID] = true
-	}
-	priced := []string{}
-	for _, example := range first.Products {
-		if !broken[example.ProductID] {
-			priced = append(priced, example.ProductID)
-		}
-	}
-	if len(priced) == 0 {
-		t.Fatalf("no price list can be activated: %+v", first)
-	}
-	if len(broken) > 0 {
-		published = publishPilotCatalogOf(t, "price-catalog-2", priced)
-		body["publication_id"] = published.ID
-	}
+	_, _, raw = priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", map[string]any{"basis_fingerprint": first.BasisFingerprint},
+		2, "price-activate-0001", http.StatusUnprocessableEntity)
+	wantErrorCode(t, raw, "PRICE_BOOK_DRAFT_NOT_READY")
 	lines := map[string]any{"lines": []any{map[string]any{"product_id": priced[0], "price": 0.5}}}
 	priceBookCommand(t, http.MethodPut, manager, path, with(lines), 0, "price-update-0001", http.StatusPreconditionRequired)
-	draft, _, _ = priceBookCommand(t, http.MethodPut, manager, path, with(lines), 1, "price-update-0002", http.StatusOK)
+	draft, _, _ = priceBookCommand(t, http.MethodPut, manager, path, with(lines), 2, "price-update-0002", http.StatusOK)
 	_, _, raw = priceBookCommand(t, http.MethodPut, manager, path, with(lines), 1, "price-update-0003", http.StatusConflict)
 	wantErrorCode(t, raw, "VERSION_CONFLICT")
 
@@ -147,27 +152,31 @@ func TestFactoryPriceBookHTTPLifecycle(t *testing.T) {
 		t.Fatalf("review = %+v", reviewed)
 	}
 	for _, example := range reviewed.Products {
-		if fixed := example.ProductID == priced[0]; (example.Price == 0.5) != fixed || example.Price <= 0 || example.BelowCost != (example.Price < example.Cost) {
+		want := 140.0
+		if example.ProductID == priced[0] {
+			want = 0.5
+		}
+		if example.Cost != 100 || example.Price != want || example.BelowCost != (want < 100) {
 			t.Errorf("example = %+v", example)
 		}
 	}
 	confirm := map[string]any{"basis_fingerprint": reviewed.BasisFingerprint}
 	// Sales management prepares and the administrator commits the workshop.
-	priceBookCommand(t, http.MethodPost, manager, path+":activate", confirm, 2, "price-activate-0002", http.StatusForbidden)
-	_, _, raw = priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", map[string]any{"basis_fingerprint": "sha256-otro"}, 2, "price-activate-0003", http.StatusConflict)
+	priceBookCommand(t, http.MethodPost, manager, path+":activate", confirm, 3, "price-activate-0002", http.StatusForbidden)
+	_, _, raw = priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", map[string]any{"basis_fingerprint": "sha256-otro"}, 3, "price-activate-0003", http.StatusConflict)
 	wantErrorCode(t, raw, "PRICE_BOOK_DRAFT_STALE")
-	active, _, _ := priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", confirm, 2, "price-activate-0004", http.StatusOK)
+	active, _, _ := priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":activate", confirm, 3, "price-activate-0004", http.StatusOK)
 	if active.Summary.Status != "active" || active.Summary.Version == nil || *active.Summary.Version != 1 {
 		t.Fatalf("active = %+v", active)
 	}
-	_, _, raw = priceBookCommand(t, http.MethodPut, manager, path, with(lines), 3, "price-update-0004", http.StatusConflict)
+	_, _, raw = priceBookCommand(t, http.MethodPut, manager, path, with(lines), 4, "price-update-0004", http.StatusConflict)
 	wantErrorCode(t, raw, "PRICE_BOOK_STATUS_CONFLICT")
 
 	// Nobody else learns that the list exists, and a store has none.
 	for _, suffix := range []string{path, path + "/review"} {
 		fx.want(t, http.MethodGet, "/api/factory-price-books"+suffix, fx.b.admin.token, nil, http.StatusNotFound)
 	}
-	priceBookCommand(t, http.MethodPost, fx.b.admin.token, path+":retire", map[string]any{"reason": "x"}, 3, "price-retire-0001", http.StatusNotFound)
+	priceBookCommand(t, http.MethodPost, fx.b.admin.token, path+":retire", map[string]any{"reason": "x"}, 4, "price-retire-0001", http.StatusNotFound)
 	fx.exec(t, `UPDATE organizations SET type='store' WHERE id=$1`, fx.b.id)
 	statuses := []int{}
 	for _, suffix := range []string{"", path, path + "/review"} {
@@ -195,8 +204,8 @@ func TestFactoryPriceBookHTTPLifecycle(t *testing.T) {
 	}
 	fx.endSupportSession(t, sessionID)
 
-	priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":retire", map[string]any{"reason": " "}, 3, "price-retire-0002", http.StatusBadRequest)
-	retired, _, _ := priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":retire", map[string]any{"reason": "subió el tablero"}, 3, "price-retire-0003", http.StatusOK)
+	priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":retire", map[string]any{"reason": " "}, 4, "price-retire-0002", http.StatusBadRequest)
+	retired, _, _ := priceBookCommand(t, http.MethodPost, fx.a.admin.token, path+":retire", map[string]any{"reason": "subió el tablero"}, 4, "price-retire-0003", http.StatusOK)
 	if retired.Summary.Status != "retired" || retired.Summary.RetireReason == nil || *retired.Summary.RetireReason != "subió el tablero" {
 		t.Fatalf("retired = %+v", retired)
 	}
