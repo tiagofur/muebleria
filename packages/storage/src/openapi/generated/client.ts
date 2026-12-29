@@ -4,6 +4,7 @@ import type {
   AcceptOrganizationRelationshipRequest,
   AcceptQuoteRevisionRequest,
   AccountStatusMutationResponse,
+  ActivateFactoryPriceBookRequest,
   AdminTransferResponse,
   ApplyCatalogSubscriptionUpdateRequest,
   ApplyPriceUpdateRequest,
@@ -78,6 +79,10 @@ import type {
   EvaluateDesignRevisionPreflightRequest,
   ExchangePairingGrantRequest,
   FactoryOrganization,
+  FactoryPriceBook,
+  FactoryPriceBookDraftRequest,
+  FactoryPriceBookPage,
+  FactoryPriceBookReview,
   FurnitureDefinitionLayout,
   FurnitureGripOverridesWrite,
   FurnitureInstance,
@@ -218,6 +223,7 @@ import type {
   ResetDesignWorkingCopyRequest,
   ResolveLibraryOverlayConflictRequest,
   RetireCatalogPublicationRequest,
+  RetireFactoryPriceBookRequest,
   RevokeInvitationRequest,
   RevokeInvitationResponse,
   RevokeMembershipSessionsRequest,
@@ -318,6 +324,13 @@ export abstract class GeneratedGraneteApiClient {
   publishCatalogPublication(token: string, publicationId: string, version: number, body: PublishCatalogPublicationRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("POST", `/catalog-publications/${encodeURIComponent(publicationId)}:publish`, { schema: "CatalogPublication", token, ifMatch: version, bodySchema: "PublishCatalogPublicationRequest", body, idempotencyKey: key, signal }); }
   retireCatalogPublication(token: string, publicationId: string, version: number, body: RetireCatalogPublicationRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<CatalogPublication> { return this.request("POST", `/catalog-publications/${encodeURIComponent(publicationId)}:retire`, { schema: "CatalogPublication", token, ifMatch: version, bodySchema: "RetireCatalogPublicationRequest", body, idempotencyKey: key, signal }); }
   listCatalogOffers(token: string, signal?: AbortSignal): Promise<CatalogOfferList> { return this.request("GET", "/catalog-offers", { schema: "CatalogOfferList", token, signal }); }
+  listFactoryPriceBooks(token: string, signal?: AbortSignal): Promise<FactoryPriceBookPage> { return this.request("GET", "/factory-price-books", { schema: "FactoryPriceBookPage", token, signal }); }
+  createFactoryPriceBookDraft(token: string, body: FactoryPriceBookDraftRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<FactoryPriceBook> { return this.request("POST", "/factory-price-books", { schema: "FactoryPriceBook", token, bodySchema: "FactoryPriceBookDraftRequest", body, idempotencyKey: key, signal }); }
+  getFactoryPriceBook(token: string, priceBookId: string, signal?: AbortSignal): Promise<FactoryPriceBook> { return this.request("GET", `/factory-price-books/${encodeURIComponent(priceBookId)}`, { schema: "FactoryPriceBook", token, signal }); }
+  updateFactoryPriceBookDraft(token: string, priceBookId: string, version: number, body: FactoryPriceBookDraftRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<FactoryPriceBook> { return this.request("PUT", `/factory-price-books/${encodeURIComponent(priceBookId)}`, { schema: "FactoryPriceBook", token, ifMatch: version, bodySchema: "FactoryPriceBookDraftRequest", body, idempotencyKey: key, signal }); }
+  reviewFactoryPriceBook(token: string, priceBookId: string, signal?: AbortSignal): Promise<FactoryPriceBookReview> { return this.request("GET", `/factory-price-books/${encodeURIComponent(priceBookId)}/review`, { schema: "FactoryPriceBookReview", token, signal }); }
+  activateFactoryPriceBook(token: string, priceBookId: string, version: number, body: ActivateFactoryPriceBookRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<FactoryPriceBook> { return this.request("POST", `/factory-price-books/${encodeURIComponent(priceBookId)}:activate`, { schema: "FactoryPriceBook", token, ifMatch: version, bodySchema: "ActivateFactoryPriceBookRequest", body, idempotencyKey: key, signal }); }
+  retireFactoryPriceBook(token: string, priceBookId: string, version: number, body: RetireFactoryPriceBookRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<FactoryPriceBook> { return this.request("POST", `/factory-price-books/${encodeURIComponent(priceBookId)}:retire`, { schema: "FactoryPriceBook", token, ifMatch: version, bodySchema: "RetireFactoryPriceBookRequest", body, idempotencyKey: key, signal }); }
   listCatalogSubscriptions(token: string, signal?: AbortSignal): Promise<StoreCatalogSubscriptionPage> { return this.request("GET", "/catalog-subscriptions", { schema: "StoreCatalogSubscriptionPage", token, signal }); }
   createCatalogSubscription(token: string, body: CreateCatalogSubscriptionRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("POST", "/catalog-subscriptions", { schema: "StoreCatalogSubscription", token, bodySchema: "CreateCatalogSubscriptionRequest", body, idempotencyKey: key, signal }); }
   getCatalogSubscription(token: string, subscriptionId: string, signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("GET", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}`, { schema: "StoreCatalogSubscription", token, signal }); }

@@ -53,6 +53,16 @@ func catalogSubscriptionCommand(t *testing.T, token, path string, body any, vers
 // keep accepts, through the draft that is open or a new one.
 func publishPilotCatalog(t *testing.T, key string, keep func(index int) bool) catalogPublicationDTO {
 	t.Helper()
+	return publishPilotCatalogWhere(t, key, func(index int, _ string) bool { return keep(index) })
+}
+
+func publishPilotCatalogOf(t *testing.T, key string, ids []string) catalogPublicationDTO {
+	t.Helper()
+	return publishPilotCatalogWhere(t, key, func(_ int, id string) bool { return slices.Contains(ids, id) })
+}
+
+func publishPilotCatalogWhere(t *testing.T, key string, keep func(index int, id string) bool) catalogPublicationDTO {
+	t.Helper()
 	token := fx.a.admin.token
 	var modules []struct {
 		ID string `json:"id"`
@@ -90,7 +100,7 @@ func publishPilotCatalog(t *testing.T, key string, keep func(index int) bool) ca
 	})
 	chosen := []string{}
 	for i, id := range ids {
-		if keep(i) {
+		if keep(i, id) {
 			chosen = append(chosen, id)
 		}
 	}

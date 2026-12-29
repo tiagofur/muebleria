@@ -1637,6 +1637,321 @@
         }
       }
     },
+    "/factory-price-books": {
+      "get": {
+        "operationId": "listFactoryPriceBooks",
+        "description": "Price lists the factory keeps for its stores, newest first (#455). Factory only: administration and sales management.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FactoryPriceBookStatus"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Price lists",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBookPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createFactoryPriceBookDraft",
+        "description": "Starts the next price list over one published version of the catalog. A factory has one draft at a time; another one answers PRICE_BOOK_DRAFT_EXISTS.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactoryPriceBookDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBook"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/factory-price-books/{priceBookId}": {
+      "get": {
+        "operationId": "getFactoryPriceBook",
+        "description": "One price list with the rule of each product.",
+        "parameters": [
+          {
+            "name": "priceBookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Price list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBook"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateFactoryPriceBookDraft",
+        "description": "Replaces every term of a draft.",
+        "parameters": [
+          {
+            "name": "priceBookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FactoryPriceBookDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBook"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/factory-price-books/{priceBookId}/review": {
+      "get": {
+        "operationId": "reviewFactoryPriceBook",
+        "description": "What each product costs the factory and its stores, with its own measures and the first option of each required choice. A draft uses the costs of today and says what keeps it from being activated; an active list uses the costs it was activated with.",
+        "parameters": [
+          {
+            "name": "priceBookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBookReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/factory-price-books/{priceBookId}:activate": {
+      "post": {
+        "operationId": "activateFactoryPriceBook",
+        "description": "Administrator only. Freezes the terms and the reviewed costs under the next version. If the costs changed after the review it answers PRICE_BOOK_DRAFT_STALE.",
+        "parameters": [
+          {
+            "name": "priceBookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ActivateFactoryPriceBookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Active price list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBook"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/factory-price-books/{priceBookId}:retire": {
+      "post": {
+        "operationId": "retireFactoryPriceBook",
+        "description": "Administrator only. The list is no longer offered; what already used it still resolves it.",
+        "parameters": [
+          {
+            "name": "priceBookId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireFactoryPriceBookRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retired price list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FactoryPriceBook"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/catalog-subscriptions": {
       "get": {
         "operationId": "listCatalogSubscriptions",
@@ -13242,6 +13557,10 @@
           "CATALOG_DRAFT_NOT_READY",
           "CATALOG_DRAFT_STALE",
           "CATALOG_PUBLICATION_STATUS_CONFLICT",
+          "PRICE_BOOK_DRAFT_EXISTS",
+          "PRICE_BOOK_DRAFT_NOT_READY",
+          "PRICE_BOOK_DRAFT_STALE",
+          "PRICE_BOOK_STATUS_CONFLICT",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
           "INVITATION_REVOKED",
@@ -15519,6 +15838,419 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          }
+        }
+      },
+      "FactoryPriceBookStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "active",
+          "retired"
+        ]
+      },
+      "FactoryPriceLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "factor": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "Multiplies the cost of materials and hardware; the labor of the furniture is added as it is."
+          },
+          "price": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Fixed price of one unit with its published measures, whatever options are chosen."
+          }
+        },
+        "description": "The rule of one product: factor or price, never both."
+      },
+      "FactoryPriceBookSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "version",
+          "revision",
+          "publication_id",
+          "name",
+          "notes",
+          "currency",
+          "factor",
+          "line_count",
+          "effective_from",
+          "effective_to",
+          "retire_reason",
+          "created_at",
+          "updated_at",
+          "activated_at",
+          "retired_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/FactoryPriceBookStatus"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "description": "Number of the list; null in a draft."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Concurrency token, also sent as ETag."
+          },
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The exact version of the catalog the prices are for."
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 100,
+            "description": "Applies to the products without a line; null when every product needs one."
+          },
+          "line_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "effective_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null in a draft: from the moment it is activated."
+          },
+          "effective_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null: until it is retired."
+          },
+          "retire_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "FactoryPriceBook": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "lines"
+        ],
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/FactoryPriceBookSummary"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactoryPriceLine"
+            }
+          }
+        }
+      },
+      "FactoryPriceBookPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactoryPriceBookSummary"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FactoryPriceBookDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id",
+          "name",
+          "currency"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "factor": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactoryPriceLine"
+            },
+            "maxItems": 2000
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "effective_to": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ActivateFactoryPriceBookRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "basis_fingerprint"
+        ],
+        "properties": {
+          "basis_fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "basis_fingerprint of the review the person read."
+          }
+        }
+      },
+      "RetireFactoryPriceBookRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "FactoryPriceExample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "factor",
+          "fixed_price",
+          "cost",
+          "price",
+          "below_cost"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0,
+            "maximum": 100
+          },
+          "fixed_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "exclusiveMinimum": 0
+          },
+          "cost": {
+            "type": "number",
+            "description": "Private to the factory: materials, hardware and labor of the furniture."
+          },
+          "price": {
+            "type": "number"
+          },
+          "below_cost": {
+            "type": "boolean",
+            "description": "The factory would lose money. It is a warning."
+          }
+        }
+      },
+      "FactoryPriceIssueCode": {
+        "type": "string",
+        "enum": [
+          "catalog_not_offered",
+          "product_changed",
+          "option_missing",
+          "no_rule",
+          "not_in_catalog",
+          "not_calculable",
+          "zero_price",
+          "validity_over"
+        ]
+      },
+      "FactoryPriceIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "product_id",
+          "product_code",
+          "product_name",
+          "option_name"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/FactoryPriceIssueCode"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "option_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "FactoryPriceBookReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "price_book_id",
+          "currency",
+          "basis_fingerprint",
+          "products",
+          "issues"
+        ],
+        "properties": {
+          "price_book_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "basis_fingerprint": {
+            "type": "string",
+            "description": "Send it to activate exactly what was reviewed."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactoryPriceExample"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactoryPriceIssue"
+            }
           }
         }
       },

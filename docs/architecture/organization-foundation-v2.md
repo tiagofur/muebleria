@@ -589,6 +589,27 @@ QuoteRevisionSnapshot   resolved immutable wholesale + retail snapshots
 
 A store must not receive the factory cost stack merely to calculate retail.
 
+**FactoryPriceBook (#455, migration `000225`, `/api/factory-price-books`).** A
+price list belongs to one factory and to one exact `CatalogPublication`. Each
+published product has one rule: a factor over its cost or a fixed price; a
+general factor covers the products without a line. The factor follows the
+formula of the workshop's own quotes: it multiplies materials, edges and
+hardware, and the labor of the furniture is added as it is. A fixed price covers
+the published measures with any option; special measures need another rule.
+
+- `draft → active → retired`. One draft per factory; activating numbers the list
+  and freezes its terms. Prices never apply to the past.
+- Activation also freezes the recipes and costs it was reviewed with
+  (`factory_price_book_bases`), so an active list always gives the same price.
+  That row is factory-private and no API answer carries it.
+- It is refused if the version of the catalog was retired, if the factory builds
+  a product another way than published, if a product has no rule or no price, or
+  if a cost changed after the review.
+- Administration and sales management see and prepare lists, because they show
+  costs; only administration activates and retires. Stores have no access yet:
+  they will receive the resulting price through the policy of their
+  relationship, never the cost, the factor or the frozen basis.
+
 ### 5.10 Cross-organization work
 
 ```ts

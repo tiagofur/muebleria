@@ -593,6 +593,10 @@ const (
 	ApiErrorCodeCatalogDraftNotReady             ApiErrorCode = "CATALOG_DRAFT_NOT_READY"
 	ApiErrorCodeCatalogDraftStale                ApiErrorCode = "CATALOG_DRAFT_STALE"
 	ApiErrorCodeCatalogPublicationStatusConflict ApiErrorCode = "CATALOG_PUBLICATION_STATUS_CONFLICT"
+	ApiErrorCodePriceBookDraftExists             ApiErrorCode = "PRICE_BOOK_DRAFT_EXISTS"
+	ApiErrorCodePriceBookDraftNotReady           ApiErrorCode = "PRICE_BOOK_DRAFT_NOT_READY"
+	ApiErrorCodePriceBookDraftStale              ApiErrorCode = "PRICE_BOOK_DRAFT_STALE"
+	ApiErrorCodePriceBookStatusConflict          ApiErrorCode = "PRICE_BOOK_STATUS_CONFLICT"
 	ApiErrorCodeIdempotencyConflict              ApiErrorCode = "IDEMPOTENCY_CONFLICT"
 	ApiErrorCodeInvitationNotFound               ApiErrorCode = "INVITATION_NOT_FOUND"
 	ApiErrorCodeInvitationRevoked                ApiErrorCode = "INVITATION_REVOKED"
@@ -1259,6 +1263,109 @@ type OrganizationRelationship struct {
 	CreatedAt     string                                `json:"created_at"`
 	UpdatedAt     string                                `json:"updated_at"`
 	Version       int64                                 `json:"version"`
+}
+
+type FactoryPriceBookStatus string
+
+const (
+	FactoryPriceBookStatusDraft   FactoryPriceBookStatus = "draft"
+	FactoryPriceBookStatusActive  FactoryPriceBookStatus = "active"
+	FactoryPriceBookStatusRetired FactoryPriceBookStatus = "retired"
+)
+
+type FactoryPriceLine struct {
+	ProductID string   `json:"product_id"`
+	Factor    *float64 `json:"factor,omitempty"`
+	Price     *float64 `json:"price,omitempty"`
+}
+
+type FactoryPriceBookSummary struct {
+	ID            string                 `json:"id"`
+	Status        FactoryPriceBookStatus `json:"status"`
+	Version       *int64                 `json:"version"`
+	Revision      int64                  `json:"revision"`
+	PublicationID string                 `json:"publication_id"`
+	Name          string                 `json:"name"`
+	Notes         string                 `json:"notes"`
+	Currency      string                 `json:"currency"`
+	Factor        *float64               `json:"factor"`
+	LineCount     int64                  `json:"line_count"`
+	EffectiveFrom *string                `json:"effective_from"`
+	EffectiveTo   *string                `json:"effective_to"`
+	RetireReason  *string                `json:"retire_reason"`
+	CreatedAt     string                 `json:"created_at"`
+	UpdatedAt     string                 `json:"updated_at"`
+	ActivatedAt   *string                `json:"activated_at"`
+	RetiredAt     *string                `json:"retired_at"`
+}
+
+type FactoryPriceBook struct {
+	Summary FactoryPriceBookSummary `json:"summary"`
+	Lines   []FactoryPriceLine      `json:"lines"`
+}
+
+type FactoryPriceBookPage struct {
+	Items      []FactoryPriceBookSummary `json:"items"`
+	NextCursor *string                   `json:"next_cursor"`
+}
+
+type FactoryPriceBookDraftRequest struct {
+	PublicationID string             `json:"publication_id"`
+	Name          string             `json:"name"`
+	Notes         *string            `json:"notes,omitempty"`
+	Currency      string             `json:"currency"`
+	Factor        *float64           `json:"factor,omitempty"`
+	Lines         []FactoryPriceLine `json:"lines,omitempty"`
+	EffectiveFrom *string            `json:"effective_from,omitempty"`
+	EffectiveTo   *string            `json:"effective_to,omitempty"`
+}
+
+type ActivateFactoryPriceBookRequest struct {
+	BasisFingerprint string `json:"basis_fingerprint"`
+}
+
+type RetireFactoryPriceBookRequest struct {
+	Reason string `json:"reason"`
+}
+
+type FactoryPriceExample struct {
+	ProductID   string   `json:"product_id"`
+	ProductCode string   `json:"product_code"`
+	ProductName string   `json:"product_name"`
+	Factor      *float64 `json:"factor"`
+	FixedPrice  *float64 `json:"fixed_price"`
+	Cost        float64  `json:"cost"`
+	Price       float64  `json:"price"`
+	BelowCost   bool     `json:"below_cost"`
+}
+
+type FactoryPriceIssueCode string
+
+const (
+	FactoryPriceIssueCodeCatalogNotOffered FactoryPriceIssueCode = "catalog_not_offered"
+	FactoryPriceIssueCodeProductChanged    FactoryPriceIssueCode = "product_changed"
+	FactoryPriceIssueCodeOptionMissing     FactoryPriceIssueCode = "option_missing"
+	FactoryPriceIssueCodeNoRule            FactoryPriceIssueCode = "no_rule"
+	FactoryPriceIssueCodeNotInCatalog      FactoryPriceIssueCode = "not_in_catalog"
+	FactoryPriceIssueCodeNotCalculable     FactoryPriceIssueCode = "not_calculable"
+	FactoryPriceIssueCodeZeroPrice         FactoryPriceIssueCode = "zero_price"
+	FactoryPriceIssueCodeValidityOver      FactoryPriceIssueCode = "validity_over"
+)
+
+type FactoryPriceIssue struct {
+	Code        FactoryPriceIssueCode `json:"code"`
+	ProductID   *string               `json:"product_id"`
+	ProductCode *string               `json:"product_code"`
+	ProductName *string               `json:"product_name"`
+	OptionName  *string               `json:"option_name"`
+}
+
+type FactoryPriceBookReview struct {
+	PriceBookID      string                `json:"price_book_id"`
+	Currency         string                `json:"currency"`
+	BasisFingerprint string                `json:"basis_fingerprint"`
+	Products         []FactoryPriceExample `json:"products"`
+	Issues           []FactoryPriceIssue   `json:"issues"`
 }
 
 type CatalogPublicationStatus string

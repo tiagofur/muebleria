@@ -127,6 +127,10 @@ var catalogPublicationFields = fields(
 	hidden("publication_id", "revision", "content_fingerprint"),
 )
 
+var factoryPriceBookFields = fields(
+	text("name", "Lista"), number("version", "Versión"), reason(), hidden("price_book_id", "publication_id", "revision"),
+)
+
 var storeCatalogProductFields = fields(
 	text("name", "Mueble"), boolean("hidden", "Oculto"), boolean("unavailable", "No disponible"),
 	number("retail_price", "Precio de referencia"), text("retail_currency", "Moneda"), number("previous_retail_price", "Precio anterior"),
@@ -325,6 +329,10 @@ var definitions = []Definition{
 		hidden("subscription_id", "publication_id", "module_ids"))},
 	{Type: "store_catalog_product_changed", Category: CategoryCatalog, Sentence: "{actor} cambió cómo presenta la tienda un mueble de la fábrica.", Fields: storeCatalogProductFields},
 	{Type: "catalog_publication_retired", Category: CategoryCatalog, Attention: true, Sentence: "{actor} retiró una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
+	{Type: "factory_price_book_draft_created", Category: CategoryCatalog, Sentence: "{actor} empezó una lista de precios para las tiendas.", Fields: factoryPriceBookFields},
+	{Type: "factory_price_book_draft_updated", Category: CategoryCatalog, Sentence: "{actor} modificó el borrador de la lista de precios para las tiendas.", Fields: factoryPriceBookFields},
+	{Type: "factory_price_book_activated", Category: CategoryCatalog, Attention: true, Sentence: "{actor} activó una lista de precios para las tiendas.", Fields: factoryPriceBookFields},
+	{Type: "factory_price_book_retired", Category: CategoryCatalog, Attention: true, Sentence: "{actor} retiró una lista de precios para las tiendas.", Fields: factoryPriceBookFields},
 	{Type: "grip_style_created", Category: CategoryCatalog, Sentence: "{actor} creó un estilo de jaladera.", Fields: gripStyleFields},
 	{Type: "grip_style_updated", Category: CategoryCatalog, Sentence: "{actor} modificó un estilo de jaladera.", Fields: gripStyleFields},
 	{Type: "grip_style_deleted", Category: CategoryCatalog, Sentence: "{actor} eliminó un estilo de jaladera.", Fields: gripStyleFields},
