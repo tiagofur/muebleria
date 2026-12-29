@@ -72,12 +72,22 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
     expect(await inUse()).toEqual([first]);
   });
 
-  await test.step('ve los muebles sin costos', async () => {
+  await test.step('ve los muebles y les pone sus datos', async () => {
     await card.getByRole('button', { name: 'Ver muebles' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText(PUBLISHABLE[0].name)).toBeVisible();
     await expect(dialog.getByText(PUBLISHABLE[1].name)).toHaveCount(0);
     await capture(page, 'muebles');
+    await dialog.getByRole('button', { name: `Editar ${PUBLISHABLE[0].name}` }).click();
+    await dialog.getByLabel('Nombre en tu tienda').fill('Bajo Clásico');
+    await dialog.getByLabel(/Precio de referencia/).fill('2450.50');
+    await dialog.getByLabel('Mostrarlo como no disponible por ahora').check();
+    await capture(page, 'editar');
+    await dialog.getByRole('button', { name: 'Guardar' }).click();
+    await expect(dialog.getByText('Bajo Clásico', { exact: false }).first()).toBeVisible();
+    await expect(dialog.getByText('No disponible', { exact: true })).toBeVisible();
+    await expect(dialog.getByText(/2,450\.50/)).toBeVisible();
+    await capture(page, 'editado');
     await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
   });
 
@@ -91,6 +101,7 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('listitem').filter({ hasText: PUBLISHABLE[0].name })).toContainText('ya no se ofrece No es compatible con la anterior');
     await expect(dialog.getByRole('listitem').filter({ hasText: PUBLISHABLE[1].name })).toContainText('mueble nuevo');
+    await expect(dialog.getByText(`Tienen datos propios de tu tienda, que se conservan: ${PUBLISHABLE[0].name}.`)).toBeVisible();
     await capture(page, 'cambios');
     await dialog.getByRole('button', { name: `Usar la versión ${second}` }).click();
     await expect(section.getByRole('status')).toContainText(`Ya usás la versión ${second}`);

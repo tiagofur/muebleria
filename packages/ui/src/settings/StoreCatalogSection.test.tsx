@@ -35,7 +35,7 @@ function setup({ offers = [] as readonly unknown[], used = [] as readonly StoreC
     if (call.path === '/catalog-subscriptions' && call.method === 'GET') return json({ items: used, next_cursor: null });
     return respond(call);
   }));
-  render(<StoreCatalogSection baseUrl="http://api" token="token" canManage={canManage} />);
+  render(<StoreCatalogSection baseUrl="http://api" token="token" currency="MXN" canManage={canManage} />);
   return { calls, commands: () => calls.filter((call) => call.method !== 'GET') };
 }
 
@@ -120,6 +120,45 @@ describe('StoreCatalogSection', () => {
     expect(screen.queryByText('Bajo 60')).toBeNull();
   });
 
+  it('guarda los datos de la tienda completos y sobre la versión que leyó', async () => {
+    const user = userEvent.setup();
+    const overlay = { product_id: uuid(3), display_name: 'Bajo Clásico', description: 'Con zócalo', category_name: '', sort_order: 5, hidden: false, unavailable: false,
+      retail_price: 1500, retail_currency: 'USD', notes: '', updated_at: '2026-01-03T12:00:00Z', version: 3 };
+    const { commands } = setup({ used: [subscription()], canManage: false }, (call) => call.method === 'PUT' ? json({ ...overlay, version: 4 })
+      : json({ items: [{ product: product(3, 'Bajo 60'), overlay }, { product: product(4, 'Alacena'), overlay: null }], options: [], categories: [], next_cursor: null }));
+    await user.click(await screen.findByRole('button', { name: 'Ver muebles' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar Bajo Clásico' }));
+    const price = screen.getByLabelText('Precio de referencia (USD)');
+    await user.clear(price);
+    await user.type(price, '1750.5');
+    await user.clear(screen.getByLabelText('Orden'));
+    await user.click(screen.getByLabelText('Ocultarlo en tu tienda'));
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Guardaste los datos de Bajo Clásico.');
+    await user.click(screen.getByRole('button', { name: 'Editar Alacena' }));
+    expect((screen.getByLabelText('Nombre en tu tienda') as HTMLInputElement).placeholder).toBe('Alacena');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Guardaste los datos de Alacena.');
+    const empty = { display_name: '', category_name: '', description: '', notes: '', sort_order: null, hidden: false, unavailable: false, retail_price: null, retail_currency: null };
+    expect(commands().map((call) => call.body)).toEqual([
+      { ...empty, expected_version: 3, display_name: 'Bajo Clásico', description: 'Con zócalo', hidden: true, retail_price: 1750.5, retail_currency: 'USD' },
+      { ...empty, expected_version: 0 },
+    ]);
+  });
+
+  it('si otra persona cambió el mueble, vuelve a la lista y lo dice', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup({ used: [subscription()] }, (call) => call.method === 'PUT' ? apiError('VERSION_CONFLICT', 'La suscripción cambió', 409)
+      : json({ items: [{ product: product(3, 'Bajo 60'), overlay: null }], options: [], categories: [], next_cursor: null }));
+    await user.click(await screen.findByRole('button', { name: 'Ver muebles' }));
+    await user.click(await screen.findByRole('button', { name: 'Editar Bajo 60' }));
+    await user.type(screen.getByLabelText('Nombre en tu tienda'), 'Otro');
+    await user.click(screen.getByRole('button', { name: 'Guardar' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('La suscripción cambió');
+    expect(screen.getByRole('button', { name: 'Editar Bajo 60' })).toBeTruthy();
+    expect(calls.filter((call) => call.path.includes('/products?'))).toHaveLength(2);
+  });
+
   it('dejar de usarlo se confirma', async () => {
     const user = userEvent.setup();
     const { commands } = setup({ used: [subscription()] }, () => json(subscription({ status: 'ended' })));
@@ -132,7 +171,7 @@ describe('StoreCatalogSection', () => {
 
   it('un error de carga no se muestra como «nadie te ofrece»', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => apiError('INTERNAL_ERROR', 'x', 500)));
-    render(<StoreCatalogSection baseUrl="http://api" token="token" canManage />);
+    render(<StoreCatalogSection baseUrl="http://api" token="token" currency="MXN" canManage />);
     await screen.findByText('No se pudo cargar el catálogo de la fábrica');
     expect(screen.queryByText(/Ninguna fábrica te ofrece/)).toBeNull();
   });

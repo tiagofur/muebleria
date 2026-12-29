@@ -1498,14 +1498,19 @@ catálogo; retirar esas copias queda para más adelante.
 
 ### 11.3 Usar el catálogo de tu fábrica (tiendas)
 
-**Quién:** administración decide; gerencia de ventas consulta. **Dónde:**
-Ajustes → **Talleres vinculados** → «Catálogo de la fábrica».
+**Quién:** administración decide qué versión se usa; gerencia de ventas la
+consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** → «Catálogo de la fábrica».
 
 - **Empezar a usarlo:** aparece cuando la fábrica publica una versión y el
   vínculo incluye «Vender con el catálogo de la fábrica». Desde ese momento cada
   cotización nueva guarda con qué versión se hizo.
 - **Ver muebles:** la lista de la versión que usás, con medidas. Los que tu
   tienda oculta aparecen marcados.
+- **Editar un mueble** (administración y gerencia de ventas): desde esa lista
+  ponés tu nombre, categoría, descripción, precio de referencia, orden y notas,
+  o lo marcás como oculto o no disponible. Un campo vacío usa el dato de la
+  fábrica. La fábrica no ve nada de esto y se conserva al cambiar de versión.
+  El precio es una referencia: no entra solo en las cotizaciones.
 - **Ver qué cambia:** cuando hay una versión nueva, muestra los muebles nuevos,
   los que cambian y los que ya no se ofrecen. Con **Usar la versión N** pasás a
   ella; no se puede volver a la anterior. Hace falta el permiso «Recibir

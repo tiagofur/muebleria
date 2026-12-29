@@ -54,7 +54,7 @@ export type SettingsScreenProps = {
   /** Catálogo de la fábrica para sus tiendas (#454); null para quien no lo prepara. */
   readonly catalogPublications?: CatalogPublicationsConfig | null;
   /** Catálogo de la fábrica que usa la tienda (#454); null en una fábrica. */
-  readonly storeCatalog?: StoreCatalogConfig | null;
+  readonly storeCatalog?: Omit<StoreCatalogConfig, 'currency'> | null;
   /**
    * Factory construction policy overlay configuration (#875).
    */
@@ -739,7 +739,7 @@ export function SettingsScreen({
         <CatalogPublicationsSection key={catalogPublications.organizationId} {...catalogPublications} />
       ) : null}
       {activeTab === 'red' && storeCatalog ? (
-        <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} />
+        <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} currency={settings.defaultCurrency} />
       ) : null}
       {activeTab === 'red' && relationships ? (
         <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />
