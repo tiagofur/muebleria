@@ -121,12 +121,10 @@ func CapabilitiesForRelationship(relationshipType RelationshipType) []Relationsh
 	return out
 }
 
-// ConnectedStoreCapabilities is what a store created by its factory can do
-// today. Catalog updates wait for published catalogs (#454).
+// ConnectedStoreCapabilities is what a store created by its factory can do: all
+// of a sales channel.
 func ConnectedStoreCapabilities() []RelationshipCapability {
-	return slices.DeleteFunc(CapabilitiesForRelationship(RelationshipTypeSalesChannel), func(capability RelationshipCapability) bool {
-		return capability == RelationshipCatalogReceiveUpdates
-	})
+	return CapabilitiesForRelationship(RelationshipTypeSalesChannel)
 }
 
 // NormalizeRelationshipCapabilities orders the requested capabilities and drops

@@ -224,6 +224,7 @@ func RegisterRoutes(server *Server) http.Handler {
 	registerOrgRoutes(server, mux, authRL, authMW)
 	registerRelationshipRoutes(server, mux, authMW)
 	registerCatalogPublicationRoutes(server, mux, authMW)
+	registerCatalogSubscriptionRoutes(server, mux, authMW)
 	registerLibraryRoutes(server, mux, authMW)
 	registerCatalogRoutes(server, mux, authMW)
 	registerProjectRoutes(server, mux, authMW)

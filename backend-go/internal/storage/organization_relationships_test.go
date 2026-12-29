@@ -71,7 +71,7 @@ func (fx *relationshipFixture) propose(t *testing.T) *domain.OrganizationRelatio
 	t.Helper()
 	out, err := fx.service.ProposeRelationship(fx.ctx, application.ProposeRelationshipCommand{
 		RelationshipActor: fx.actor(rlsOrgA), Type: domain.RelationshipTypeSalesChannel, CounterpartySlug: "rls-b",
-		Capabilities: domain.ConnectedStoreCapabilities(),
+		Capabilities: withoutCatalogUpdates(),
 	})
 	if err != nil {
 		t.Fatalf("propose: %v", err)
@@ -454,7 +454,7 @@ func TestOrganizationRelationshipAuditFailureRollsBack(t *testing.T) {
 		END $$`)
 	fx.exec(t, `CREATE TRIGGER fail_counterparty_audit BEFORE INSERT ON security_audit_events FOR EACH ROW EXECUTE FUNCTION fail_counterparty_audit()`)
 	_, err := fx.service.ProposeRelationship(fx.ctx, application.ProposeRelationshipCommand{
-		RelationshipActor: fx.actor(rlsOrgA), Type: domain.RelationshipTypeSalesChannel, CounterpartySlug: "rls-b", Capabilities: domain.ConnectedStoreCapabilities(),
+		RelationshipActor: fx.actor(rlsOrgA), Type: domain.RelationshipTypeSalesChannel, CounterpartySlug: "rls-b", Capabilities: withoutCatalogUpdates(),
 	})
 	var rows int
 	if scanErr := fx.admin.QueryRow(fx.ctx, `SELECT (SELECT count(*) FROM organization_relationships) + (SELECT count(*) FROM security_audit_events WHERE event_type LIKE 'relationship_%')`).Scan(&rows); scanErr != nil {
@@ -1064,9 +1064,16 @@ func nullableOrganization(n int, organization func(int) string) *string {
 	return &id
 }
 
+// withoutCatalogUpdates is what the stores connected before #454 were granted.
+func withoutCatalogUpdates() []domain.RelationshipCapability {
+	return slices.DeleteFunc(domain.ConnectedStoreCapabilities(), func(capability domain.RelationshipCapability) bool {
+		return capability == domain.RelationshipCatalogReceiveUpdates
+	})
+}
+
 func connectedStoreCapabilities() []string {
 	out := []string{}
-	for _, capability := range domain.ConnectedStoreCapabilities() {
+	for _, capability := range withoutCatalogUpdates() {
 		out = append(out, string(capability))
 	}
 	return out

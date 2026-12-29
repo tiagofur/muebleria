@@ -585,6 +585,8 @@ const (
 	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
 	ApiErrorCodeFactoryChoiceRequired            ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
 	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
+	ApiErrorCodeCatalogSubscriptionExists        ApiErrorCode = "CATALOG_SUBSCRIPTION_EXISTS"
+	ApiErrorCodeCatalogSubscriptionEnded         ApiErrorCode = "CATALOG_SUBSCRIPTION_ENDED"
 	ApiErrorCodeCatalogDraftExists               ApiErrorCode = "CATALOG_DRAFT_EXISTS"
 	ApiErrorCodeCatalogDraftNotReady             ApiErrorCode = "CATALOG_DRAFT_NOT_READY"
 	ApiErrorCodeCatalogDraftStale                ApiErrorCode = "CATALOG_DRAFT_STALE"
@@ -1445,6 +1447,70 @@ type CatalogPublicationReview struct {
 	Breaking          bool                       `json:"breaking"`
 	Changes           []CatalogPublicationChange `json:"changes"`
 	Issues            []CatalogPublicationIssue  `json:"issues"`
+}
+
+type CatalogOffer struct {
+	PublicationID string `json:"publication_id"`
+	Version       int64  `json:"version"`
+	PublishedAt   string `json:"published_at"`
+	ProductCount  int64  `json:"product_count"`
+}
+
+type CatalogFactoryOffer struct {
+	RelationshipID string                        `json:"relationship_id"`
+	Factory        OrganizationRelationshipParty `json:"factory"`
+	Offer          CatalogOffer                  `json:"offer"`
+}
+
+type CatalogOfferList struct {
+	Items []CatalogFactoryOffer `json:"items"`
+}
+
+type StoreCatalogSubscriptionStatus string
+
+const (
+	StoreCatalogSubscriptionStatusActive    StoreCatalogSubscriptionStatus = "active"
+	StoreCatalogSubscriptionStatusSuspended StoreCatalogSubscriptionStatus = "suspended"
+	StoreCatalogSubscriptionStatusEnded     StoreCatalogSubscriptionStatus = "ended"
+)
+
+type StoreCatalogSubscription struct {
+	ID                string                         `json:"id"`
+	RelationshipID    string                         `json:"relationship_id"`
+	Store             OrganizationRelationshipParty  `json:"store"`
+	Factory           OrganizationRelationshipParty  `json:"factory"`
+	Status            StoreCatalogSubscriptionStatus `json:"status"`
+	PublicationID     string                         `json:"publication_id"`
+	CatalogVersion    int64                          `json:"catalog_version"`
+	PublicationStatus CatalogPublicationStatus       `json:"publication_status"`
+	Update            *CatalogOffer                  `json:"update"`
+	CanUpdate         bool                           `json:"can_update"`
+	CreatedAt         string                         `json:"created_at"`
+	LastAppliedAt     string                         `json:"last_applied_at"`
+	EndedAt           *string                        `json:"ended_at"`
+	Version           int64                          `json:"version"`
+}
+
+type StoreCatalogSubscriptionPage struct {
+	Items      []StoreCatalogSubscription `json:"items"`
+	NextCursor *string                    `json:"next_cursor"`
+}
+
+type CreateCatalogSubscriptionRequest struct {
+	RelationshipID string `json:"relationship_id"`
+	PublicationID  string `json:"publication_id"`
+}
+
+type ApplyCatalogSubscriptionUpdateRequest struct {
+	PublicationID string `json:"publication_id"`
+}
+
+type CatalogSubscriptionUpdate struct {
+	SubscriptionID string                     `json:"subscription_id"`
+	CurrentVersion int64                      `json:"current_version"`
+	Update         *CatalogOffer              `json:"update"`
+	Breaking       bool                       `json:"breaking"`
+	Changes        []CatalogPublicationChange `json:"changes"`
 }
 
 type OrganizationRelationshipPage struct {

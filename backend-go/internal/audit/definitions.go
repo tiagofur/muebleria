@@ -103,6 +103,11 @@ var relationshipFields = fields(
 	hidden(RelationshipKey, "acting_organization_id", "source_organization_id", "target_organization_id", "terms_version", "to_version", "origin"),
 )
 
+var catalogSubscriptionFields = fields(relationshipFields,
+	number("catalog_version", "Versión del catálogo"), number("previous_catalog_version", "Versión anterior"),
+	hidden("subscription_id", "publication_id"),
+)
+
 var releaseIdentity = fields(
 	number("release_number", "Liberación"),
 	hidden("production_release_id", "project_id", "design_revision_id", "manufacturing_fingerprint"),
@@ -266,6 +271,9 @@ var definitions = []Definition{
 	{Type: "relationship_terms_declined", Category: CategoryOrganization, Sentence: "{actor} descartó el cambio de condiciones del vínculo.", Fields: relationshipFields},
 	{Type: "relationship_suspended", Category: CategoryOrganization, Attention: true, Sentence: "{actor} suspendió el vínculo entre los talleres.", Fields: relationshipFields},
 	{Type: "relationship_reactivated", Category: CategoryOrganization, Sentence: "{actor} reactivó el vínculo entre los talleres.", Fields: relationshipFields},
+	{Type: "relationship_catalog_subscribed", Category: CategoryOrganization, Sentence: "{actor} suscribió la tienda al catálogo de la fábrica.", Fields: catalogSubscriptionFields},
+	{Type: "relationship_catalog_updated", Category: CategoryOrganization, Sentence: "{actor} pasó la tienda a una versión nueva del catálogo de la fábrica.", Fields: catalogSubscriptionFields},
+	{Type: "relationship_catalog_ended", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó la suscripción de la tienda al catálogo de la fábrica.", Fields: catalogSubscriptionFields},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---

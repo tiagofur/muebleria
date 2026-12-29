@@ -166,20 +166,25 @@ func (s *Server) HandleReviewCatalogPublication(w http.ResponseWriter, r *http.R
 	}
 	out := openapi.CatalogPublicationReview{
 		PublicationID: review.Publication.ID, ProductCount: int64(review.ProductCount), SourceFingerprint: review.SourceFingerprint, Breaking: review.Breaking(),
-		Changes: make([]openapi.CatalogPublicationChange, 0, len(review.Changes)), Issues: toCatalogPublicationIssueDTOs(review.Issues),
+		Changes: toCatalogPublicationChangeDTOs(review.Changes), Issues: toCatalogPublicationIssueDTOs(review.Issues),
 	}
 	if review.Base != nil {
 		out.BasePublicationID, out.BaseVersion = &review.Base.ID, &review.Base.Version
 	}
-	for _, change := range review.Changes {
+	respondWithJSON(w, http.StatusOK, out)
+}
+
+func toCatalogPublicationChangeDTOs(changes []domain.CatalogPublicationChange) []openapi.CatalogPublicationChange {
+	out := make([]openapi.CatalogPublicationChange, 0, len(changes))
+	for _, change := range changes {
 		dto := openapi.CatalogPublicationChange{Kind: openapi.CatalogPublicationChangeKind(change.Kind), ID: change.ID, Code: change.Code, Name: change.Name,
 			Areas: make([]openapi.CatalogPublicationArea, 0, len(change.Areas)), Breaking: change.Breaking}
 		for _, area := range change.Areas {
 			dto.Areas = append(dto.Areas, openapi.CatalogPublicationArea(area))
 		}
-		out.Changes = append(out.Changes, dto)
+		out = append(out, dto)
 	}
-	respondWithJSON(w, http.StatusOK, out)
+	return out
 }
 
 func (s *Server) HandleCreateCatalogPublicationDraft(w http.ResponseWriter, r *http.Request) {

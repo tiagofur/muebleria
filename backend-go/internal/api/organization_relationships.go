@@ -57,13 +57,14 @@ func relationshipCommandRouter(commands map[string]http.Handler) http.Handler {
 	})
 }
 
+func toRelationshipPartyDTO(p domain.RelationshipOrganization) openapi.OrganizationRelationshipParty {
+	return openapi.OrganizationRelationshipParty{ID: p.ID, Name: p.Name, Slug: p.Slug, Type: openapi.OrganizationType(p.Type)}
+}
+
 func toRelationshipDTO(value domain.OrganizationRelationship, organizationID string) openapi.OrganizationRelationship {
-	party := func(p domain.RelationshipOrganization) openapi.OrganizationRelationshipParty {
-		return openapi.OrganizationRelationshipParty{ID: p.ID, Name: p.Name, Slug: p.Slug, Type: openapi.OrganizationType(p.Type)}
-	}
 	out := openapi.OrganizationRelationship{
 		ID: value.ID, Type: openapi.OrganizationRelationshipType(value.Type), Status: openapi.OrganizationRelationshipStatus(value.Status),
-		Source: party(value.Source), Target: party(value.Target), TermsVersion: int64(value.TermsVersion),
+		Source: toRelationshipPartyDTO(value.Source), Target: toRelationshipPartyDTO(value.Target), TermsVersion: int64(value.TermsVersion),
 		Capabilities: make([]openapi.OrganizationRelationshipCapability, 0, len(value.Capabilities)),
 		Actions:      []openapi.OrganizationRelationshipAction{},
 		ValidFrom:    value.ValidFrom.UTC().Format(time.RFC3339Nano), Usable: value.UsableAt(time.Now()), OpenWorkCount: value.OpenWorkCount,

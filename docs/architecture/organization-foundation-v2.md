@@ -495,11 +495,36 @@ Implemented so far (#454, migration 000219): the factory side.
   coherent view of the catalog, and takes the next number. A trigger repeats the
   rules for the runtime role: nothing published is edited or deleted.
 - **Retiring** needs a reason. The version still resolves.
-- **Pending.** Subscriptions, store overlays, quote pinning, migration of the
-  cloned catalogs, access of a store to the images, and screens. Until then no
-  store reads a publication, and creating a store still clones the catalog with
-  the private data of the factory. A publication records the version and the
-  fingerprint of each recipe, not a copy of it.
+
+And the store side (#454, migration 000220):
+
+- **Subscription.** One open row in `store_catalog_subscriptions` per
+  relationship. It names the version the store uses. `suspended` is not stored:
+  it is derived from the relationship, which is the authority, so a suspension
+  takes effect at once. Only the `manual` update policy exists.
+- **Permissions.** `catalog:consume` lets the store subscribe and
+  `catalog:receive_updates` lets it see and apply newer versions. A store created
+  by its factory gets both. A relationship from before 000220 keeps its terms:
+  adding the second one is a change of terms that the other party accepts.
+- **Who.** The administrator of the store subscribes, applies and ends; every
+  member of the store reads. The factory reads which version each store uses. A
+  support session only reads.
+- **What the store reads.** Never the tables of the factory. The functions
+  `store_catalog_publication` and `store_catalog_publication_items` return what
+  was published, without `source_fingerprint` or the notes of the factory. They
+  answer for the versions the store used (kept in
+  `store_catalog_applied_publications`, also after a retirement, a suspension or
+  the end) and for newer published ones while the relationship brings updates.
+  Before subscribing, a store sees only the number, date and size of the offer.
+- **Applying.** The person names the version they reviewed. One transaction moves
+  the row and writes the audit of both organizations. A trigger repeats the rules
+  and locks relationship and publication, so a suspension or a retirement either
+  came before or waits. There is no way back to an older version.
+- **Pending.** Store overlays, quote pinning, migration of the cloned catalogs,
+  the `auto_non_breaking` policy, access of a store to the images, notices, and
+  screens. Quotes do not use the subscription yet, and creating a store still
+  clones the catalog with the private data of the factory. A publication records
+  the version and the fingerprint of each recipe, not a copy of it.
 
 ### 5.9 Price ownership
 
