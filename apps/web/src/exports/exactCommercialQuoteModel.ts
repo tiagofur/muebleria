@@ -115,6 +115,9 @@ export function buildExactCommercialQuoteExportModel(
       })),
     })),
     saleTotal: snapshot.breakdown.salePrice,
+    ...(snapshot.retail && snapshot.retail.taxPercent > 0
+      ? { taxLabel: `${snapshot.retail.taxIncluded ? 'Impuestos incluidos' : 'Más impuestos'} (${snapshot.retail.taxPercent} %)` }
+      : {}),
   };
 }
 

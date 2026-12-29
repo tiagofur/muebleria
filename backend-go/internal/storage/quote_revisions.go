@@ -106,6 +106,7 @@ func (s *PostgresStore) ListQuoteRevisionsByProject(ctx context.Context, project
 		// misleading 0 dressed as a real price, and never the raw amount.
 		if !saleAmountsVisible && snapshot != nil {
 			snapshot.Breakdown.SalePrice = 0
+			snapshot.Retail = nil
 			for i := range snapshot.Lines {
 				snapshot.Lines[i].Amounts.SalePrice = 0
 			}

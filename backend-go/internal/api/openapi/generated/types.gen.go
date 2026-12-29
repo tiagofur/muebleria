@@ -3481,6 +3481,12 @@ type QuoteRevisionCatalogOption struct {
 	OptionId string `json:"optionId"`
 }
 
+type QuoteCommercialRetail struct {
+	PolicyVersion int64   `json:"policyVersion"`
+	TaxPercent    float64 `json:"taxPercent"`
+	TaxIncluded   bool    `json:"taxIncluded"`
+}
+
 type QuoteCommercialSnapshot struct {
 	Schema       string                       `json:"schema"`
 	CapturedAt   string                       `json:"capturedAt"`
@@ -3490,6 +3496,7 @@ type QuoteCommercialSnapshot struct {
 	Breakdown    QuoteCommercialBreakdown     `json:"breakdown"`
 	Lines        []QuoteCommercialLine        `json:"lines"`
 	Units        []QuoteCommercialUnit        `json:"units"`
+	Retail       *QuoteCommercialRetail       `json:"retail,omitempty"`
 	DesignSource *QuoteCommercialDesignSource `json:"designSource,omitempty"`
 	OpeningBom   []QuoteCommercialOpeningBom  `json:"openingBom,omitempty"`
 	GripRuns     []QuoteCommercialGripRun     `json:"gripRuns,omitempty"`

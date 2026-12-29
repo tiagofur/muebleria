@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"time"
 
@@ -80,40 +81,41 @@ func (t *purchaseTerms) price(unit domain.QuoteCatalogUnit, item CreateQuoteRevi
 // the store charges. A quote without the catalog of a factory, or with nothing
 // decided by either side, or under a stopped relationship, records nothing. A missing price never stops the
 // quote: it says why.
-func (s *PostgresStore) pinQuoteRevisionPrices(ctx context.Context, revision domain.QuoteRevision, catalog *domain.QuoteCatalog, items []CreateQuoteRevisionItemCommand) error {
+// It returns what the snapshot needs: the retail decision and the units.
+func (s *PostgresStore) pinQuoteRevisionPrices(ctx context.Context, revision domain.QuoteRevision, catalog *domain.QuoteCatalog, items []CreateQuoteRevisionItemCommand) (*domain.QuotePrices, error) {
 	if catalog == nil {
-		return nil
+		return nil, nil
 	}
 	// The same rule as the prices of the store: a relationship that stopped has
 	// none to quote with.
 	subscription, err := s.GetCatalogSubscriptionOf(ctx, catalog.RelationshipID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if subscription.Status != domain.CatalogSubscriptionActive {
-		return nil
+		return nil, nil
 	}
 	// A change of either decision happened before or waits, so that both reads
 	// and the database see the same version. The guards of both tables take it.
 	for _, key := range []string{"partner_price_policies:" + catalog.RelationshipID, "store_retail_policies:" + revision.OrganizationID + catalog.FactoryOrganizationID} {
 		if _, err := s.db(ctx).Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))`, key); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	bought, err := s.quotePurchaseTerms(ctx, revision.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	retail, err := s.GetStoreRetailPolicyInForce(ctx, catalog.FactoryOrganizationID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if bought == nil && retail == nil {
-		return nil
+		return nil, nil
 	}
 	units, err := s.quoteUnitPrices(ctx, *catalog, items, bought, retail)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var purchaseID, retailID *string
 	if bought != nil {
@@ -125,7 +127,7 @@ func (s *PostgresStore) pinQuoteRevisionPrices(ctx context.Context, revision dom
 	if _, err := s.db(ctx).Exec(ctx, `
 		INSERT INTO quote_revision_prices (quote_revision_id, project_id, organization_id, purchase_policy_id, retail_policy_id)
 		VALUES ($1, $2, $3, $4, $5)`, revision.ID, revision.ProjectID, revision.OrganizationID, purchaseID, retailID); err != nil {
-		return fmt.Errorf("quote prices: %w", err)
+		return nil, fmt.Errorf("quote prices: %w", err)
 	}
 	for _, unit := range units {
 		var promotion *float64
@@ -138,10 +140,14 @@ func (s *PostgresStore) pinQuoteRevisionPrices(ctx context.Context, revision dom
 			VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), $7, $8, NULLIF($9, ''), $10, NULLIF($11, ''), $12)`,
 			revision.ID, unit.FurnitureInstanceID, revision.ProjectID, revision.OrganizationID, unit.Purchase, string(unit.PurchaseMissing),
 			unit.ListPrice, unit.Price, string(unit.PriceMissing), unit.Fixed, unit.PromotionName, promotion); err != nil {
-			return fmt.Errorf("quote price of unit %s: %w", unit.FurnitureInstanceID, err)
+			return nil, fmt.Errorf("quote price of unit %s: %w", unit.FurnitureInstanceID, err)
 		}
 	}
-	return nil
+	prices := &domain.QuotePrices{RelationshipID: catalog.RelationshipID, Units: units}
+	if retail != nil {
+		prices.Retail = &domain.QuoteRetailDecision{PolicyID: retail.ID, Version: retail.Version, Currency: retail.Currency, TaxPercent: retail.TaxPercent, TaxIncluded: retail.TaxIncluded}
+	}
+	return prices, nil
 }
 
 func (s *PostgresStore) quoteUnitPrices(ctx context.Context, catalog domain.QuoteCatalog, items []CreateQuoteRevisionItemCommand,
@@ -290,4 +296,68 @@ func pricedDims(item domain.ProjectItem, module domain.Module) *domain.ItemCusto
 
 func (o *designOpeningCommercial) hasDemand(instanceID string) bool {
 	return o != nil && len(o.DemandByInstance[instanceID]) > 0
+}
+
+// writeQuoteRevisionAtItsPrices writes the revision sold at the retail prices
+// of the store when it has them for every unit. The prices are only known once
+// the revision exists and a snapshot is written once, so a first writing that
+// turns out to have other prices is undone and written again.
+func (s *PostgresStore) writeQuoteRevisionAtItsPrices(ctx context.Context, tx pgx.Tx, calculated *domain.QuoteCommercialSnapshot,
+	write func(context.Context, *domain.QuoteCommercialSnapshot) (*domain.QuoteRevision, *domain.QuotePrices, error),
+) (*domain.QuoteRevision, error) {
+	snapshot := calculated
+	for range 3 {
+		var revision *domain.QuoteRevision
+		var sold *domain.QuoteCommercialSnapshot
+		err := inSavepoint(ctx, tx, func(ctx context.Context) (bool, error) {
+			written, prices, err := write(ctx, snapshot)
+			if err != nil {
+				return false, err
+			}
+			revision = written
+			sold, err = domain.WithRetailPrices(calculated, prices)
+			return err == nil && reflect.DeepEqual(sold, snapshot), err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if reflect.DeepEqual(sold, snapshot) {
+			return revision, nil
+		}
+		snapshot = sold
+	}
+	return nil, fmt.Errorf("%w: los precios de la tienda cambiaron mientras se cotizaba", domain.ErrQuoteRevisionConflict)
+}
+
+// inSavepoint runs part of a transaction and keeps it only if run says so.
+func inSavepoint(ctx context.Context, tx pgx.Tx, run func(context.Context) (keep bool, err error)) error {
+	savepoint, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	keep, err := run(context.WithValue(ctx, transactionContextKey{}, savepoint))
+	if err != nil || !keep {
+		return errors.Join(err, savepoint.Rollback(ctx))
+	}
+	return savepoint.Commit(ctx)
+}
+
+// sellsAtRetailPrices reports whether the quotes of this project use the prices
+// the store sets for the public.
+func (s *PostgresStore) sellsAtRetailPrices(ctx context.Context, projectID string) (bool, error) {
+	subscriptions, err := s.catalogSubscriptions(ctx, `s.status = 'active' AND s.store_organization_id = app_current_organization_id()
+		AND s.factory_organization_id = (SELECT p.manufacturing_organization_id FROM projects p WHERE p.id = $1 AND p.organization_id = app_current_organization_id())`, projectID)
+	if err != nil {
+		return false, err
+	}
+	for _, subscription := range subscriptions {
+		if subscription.Status != domain.CatalogSubscriptionActive {
+			continue
+		}
+		policy, err := s.GetStoreRetailPolicyInForce(ctx, subscription.Factory().ID)
+		if err != nil || policy != nil {
+			return policy != nil, err
+		}
+	}
+	return false, nil
 }

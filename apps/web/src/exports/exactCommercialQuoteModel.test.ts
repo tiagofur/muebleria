@@ -161,6 +161,15 @@ describe('buildExactCommercialQuoteExportModel (#642)', () => {
     expect(legacy.validityLabel).toBeUndefined();
   });
 
+  it('#455 los impuestos salen sólo de los precios al público congelados', () => {
+    const label = (retail?: QuoteCommercialSnapshot['retail']) =>
+      buildExactCommercialQuoteExportModel({ revision: revisionFixture(), snapshot: snapshotFixture({ retail }) }).taxLabel;
+    expect(label()).toBeUndefined();
+    expect(label({ policyVersion: 1, taxPercent: 0, taxIncluded: false })).toBeUndefined();
+    expect(label({ policyVersion: 1, taxPercent: 16, taxIncluded: false })).toBe('Más impuestos (16 %)');
+    expect(label({ policyVersion: 1, taxPercent: 8, taxIncluded: true })).toBe('Impuestos incluidos (8 %)');
+  });
+
   it('maps line amounts to absence when the actor is not authorized (never a fake 0)', () => {
     const model = buildExactCommercialQuoteExportModel(
       { revision: revisionFixture(), snapshot: snapshotFixture() },

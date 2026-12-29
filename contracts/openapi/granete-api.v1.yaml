@@ -24491,7 +24491,7 @@
       "QuoteRevisionPrices": {
         "type": "object",
         "additionalProperties": false,
-        "description": "What each active unit of a store's quote costs the store and what the store charges, with the versions of both decisions (#455). Written with the revision and never changed. Only the store receives it; purchase is absent for who may not see it. It does not replace the frozen sale price of the quote yet.",
+        "description": "What each active unit of a store's quote costs the store and what the store charges, with the versions of both decisions (#455). Written with the revision and never changed. Only the store receives it; purchase is absent for who may not see it. When every unit has a price in the currency of the quote, retail is the frozen sale price of the quote (commercialSnapshot.retail).",
         "required": [
           "relationshipId",
           "units"
@@ -24773,6 +24773,31 @@
           }
         }
       },
+      "QuoteCommercialRetail": {
+        "type": "object",
+        "description": "The sale prices are the ones the store sets for the public (#455), not the calculation of the breakdown. The costs of the breakdown stay informative and marginFactor was not applied.",
+        "additionalProperties": false,
+        "required": [
+          "policyVersion",
+          "taxPercent",
+          "taxIncluded"
+        ],
+        "properties": {
+          "policyVersion": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "taxPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "taxIncluded": {
+            "type": "boolean"
+          }
+        }
+      },
       "QuoteCommercialSnapshot": {
         "type": "object",
         "description": "Immutable server-owned commercial payload frozen in the same transaction that created the exact QuoteRevision (#642 / digital-thread §16A). Reproduces the revision's commercial meaning WITHOUT mutable Project state, current catalog, settings, legacy priceSnapshot or live pricing. Absent on legacy revisions that never froze one — consumers must fail closed, never recalculate.",
@@ -24825,6 +24850,9 @@
               "$ref": "#/components/schemas/QuoteCommercialUnit"
             },
             "minItems": 1
+          },
+          "retail": {
+            "$ref": "#/components/schemas/QuoteCommercialRetail"
           },
           "designSource": {
             "$ref": "#/components/schemas/QuoteCommercialDesignSource"

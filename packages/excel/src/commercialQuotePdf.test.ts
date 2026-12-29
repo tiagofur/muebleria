@@ -111,6 +111,15 @@ function extractPdfText(bytes: Uint8Array): string {
 }
 
 describe('commercialQuotePdfExport — exact QuoteRevision model (#642)', () => {
+  it('#455 dice cómo van los impuestos cuando la cotización lo sabe', async () => {
+    const withTax = extractPdfText(
+      await commercialQuotePdfExport({ model: { ...q2Model, taxLabel: 'Más impuestos (16 %)' }, variant: 'summary' }),
+    );
+    expect(withTax).toContain('Más impuestos (16 %)');
+    const without = extractPdfText(await commercialQuotePdfExport({ model: q2Model, variant: 'summary' }));
+    expect(without).not.toContain('mpuestos');
+  });
+
   it('#1648 muestra la vigencia en el encabezado cuando la revisión la tiene', async () => {
     const withValidity = extractPdfText(
       await commercialQuotePdfExport({
