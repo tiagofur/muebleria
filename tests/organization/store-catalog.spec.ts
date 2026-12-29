@@ -30,6 +30,8 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
   const login = (email: string, org: string) => api.login({ email, password, transport: 'web', org });
   const owner = required('ORGANIZATION_GATE_A_OWNER_EMAIL');
   const factory = await login(owner, required('ORGANIZATION_GATE_ORG_A_SLUG'));
+  // Antes de crear la tienda: arranca con una copia de estos muebles.
+  await seedPublishableProducts(factory.token);
   await api.provisionOrganization(factory.token, { name: STORE_NAME, slug: STORE_SLUG, type: 'store', license_plan: 'none' });
   // La preparación común fija los límites de la plataforma, sin red de ventas.
   await api.requestMFAStepUp(factory.token, { scope: 'platform_admin', method: 'totp', code: await platformOwnerTotp().nextFresh() });
@@ -43,7 +45,6 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
   await api.acceptInvitation({ token: invitation.invitation_token, password, name: 'Administradora 454' }, 'store-454-accept');
   const store = await login(STORE_ADMIN, STORE_SLUG);
   await releaseFactoryOwner(store.token);
-  await seedPublishableProducts(factory.token);
   const first = await publishCatalog(api, factory.token, [PUBLISHABLE[0].id]);
   const inUse = async () => (await api.listCatalogSubscriptions(store.token)).items.filter((item) => item.status !== 'ended').map((item) => item.catalog_version);
 
@@ -88,6 +89,24 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
     await expect(dialog.getByText('No disponible', { exact: true })).toBeVisible();
     await expect(dialog.getByText(/2,450\.50/)).toBeVisible();
     await capture(page, 'editado');
+    await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
+  });
+
+  await test.step('dice cuáles de sus muebles son los de la fábrica', async () => {
+    await card.getByRole('button', { name: 'Comparar con los míos' }).click();
+    const dialog = page.getByRole('dialog');
+    const same = dialog.getByLabel(`Qué es ${PUBLISHABLE[0].name}`);
+    await expect(dialog.getByText(`Se fabrica igual que ${PUBLISHABLE[0].name}.`)).toBeVisible();
+    await dialog.getByRole('button', { name: /^Marcar como de la fábrica/ }).click();
+    await expect(same).toHaveValue('linked');
+    await dialog.getByLabel(`Qué es ${PUBLISHABLE[1].name}`).selectOption({ label: 'Es propio de la tienda' });
+    await capture(page, 'copias');
+    await dialog.getByRole('button', { name: 'Guardar 2 decisiones' }).click();
+    await expect(dialog.getByText('Guardaste 2 decisiones.')).toBeVisible();
+    await dialog.getByLabel('Ver sólo los que faltan decidir').check();
+    await expect(same).toHaveCount(0);
+    const [subscription] = (await api.listCatalogSubscriptions(store.token)).items;
+    expect((await api.listStoreCatalogCopies(store.token, subscription!.id)).summary).toMatchObject({ linked: 1, own: 1 });
     await dialog.getByRole('button', { name: 'Cerrar' }).last().click();
   });
 

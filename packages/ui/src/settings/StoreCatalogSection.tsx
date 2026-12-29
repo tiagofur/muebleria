@@ -21,6 +21,7 @@ import {
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, SearchInput, submitBusyLabel } from '../common';
 import { CatalogChanges, dateLabel, errorMessage, furnitureCount } from './catalogChanges';
+import { StoreCatalogCopiesDialog } from './StoreCatalogCopies';
 import { StoreCatalogProductForm } from './StoreCatalogProductForm';
 import './catalogPublications.css';
 
@@ -38,7 +39,7 @@ type DialogState =
   | { readonly kind: 'start'; readonly offer: CatalogFactoryOffer }
   | { readonly kind: 'update'; readonly subscription: StoreCatalogSubscription; readonly offer: CatalogOffer; readonly review: CatalogSubscriptionUpdate }
   | { readonly kind: 'end'; readonly subscription: StoreCatalogSubscription }
-  | { readonly kind: 'products'; readonly subscription: StoreCatalogSubscription };
+  | { readonly kind: 'products' | 'copies'; readonly subscription: StoreCatalogSubscription };
 
 export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omit<StoreCatalogConfig, 'organizationId'>): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -155,6 +156,7 @@ export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omi
               busy={busy}
               onReview={() => void review(subscription)}
               onProducts={() => open({ kind: 'products', subscription })}
+              onCopies={() => open({ kind: 'copies', subscription })}
               onEnd={() => open({ kind: 'end', subscription })}
             />
           ))}
@@ -231,16 +233,20 @@ export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omi
       {dialog?.kind === 'products' ? (
         <ProductsDialog api={api} token={token} currency={currency} subscription={dialog.subscription} onClose={close} />
       ) : null}
+      {dialog?.kind === 'copies' ? (
+        <StoreCatalogCopiesDialog api={api} token={token} subscription={dialog.subscription} canManage={canManage} onClose={close} />
+      ) : null}
     </section>
   );
 }
 
-function SubscriptionCard({ subscription, canManage, busy, onReview, onProducts, onEnd }: {
+function SubscriptionCard({ subscription, canManage, busy, onReview, onProducts, onCopies, onEnd }: {
   readonly subscription: StoreCatalogSubscription;
   readonly canManage: boolean;
   readonly busy: boolean;
   readonly onReview: () => void;
   readonly onProducts: () => void;
+  readonly onCopies: () => void;
   readonly onEnd: () => void;
 }): ReactNode {
   const { factory, update } = subscription;
@@ -273,6 +279,7 @@ function SubscriptionCard({ subscription, canManage, busy, onReview, onProducts,
           <button type="button" className="btn btn--primary btn--small" disabled={busy} onClick={onReview}>Ver qué cambia</button>
         ) : null}
         <button type="button" className="btn btn--secondary btn--small" disabled={busy} onClick={onProducts}>Ver muebles</button>
+        <button type="button" className="btn btn--secondary btn--small" disabled={busy} onClick={onCopies}>Comparar con los míos</button>
         {canManage ? <button type="button" className="btn btn--ghost btn--small" disabled={busy} onClick={onEnd}>Dejar de usarlo</button> : null}
       </div>
     </li>

@@ -18,8 +18,10 @@ const AREA_LABELS: Record<CatalogPublicationArea, string> = {
   manufacturing: 'fabricación',
 };
 
+export const areasLabel = (areas: readonly CatalogPublicationArea[]) => areas.map((area) => AREA_LABELS[area]).join(', ');
+
 function changeLabel(change: CatalogPublicationChange): string {
-  const areas = change.areas.map((area) => AREA_LABELS[area]).join(', ');
+  const areas = areasLabel(change.areas);
   switch (change.kind) {
     case 'product_added': return 'mueble nuevo';
     case 'product_removed': return 'ya no se ofrece';

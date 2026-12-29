@@ -1511,6 +1511,11 @@ consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** �
   o lo marcás como oculto o no disponible. Un campo vacío usa el dato de la
   fábrica. La fábrica no ve nada de esto y se conserva al cambiar de versión.
   El precio es una referencia: no entra solo en las cotizaciones.
+- **Comparar con los míos:** muestra los muebles que tu tienda ya tenía junto a
+  los publicados y dice si se fabrican igual. Administración marca cuáles son los
+  de la fábrica y cuáles son propios; hay un botón para marcar juntos todos los
+  que se fabrican igual. Uno que se fabrica distinto no se puede marcar como de
+  la fábrica. Así cada cotización nueva guarda qué mueble publicado se vendió.
 - **Ver qué cambia:** cuando hay una versión nueva, muestra los muebles nuevos,
   los que cambian y los que ya no se ofrecen. Con **Usar la versión N** pasás a
   ella; no se puede volver a la anterior. Hace falta el permiso «Recibir
