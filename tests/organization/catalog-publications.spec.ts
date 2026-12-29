@@ -1,36 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
 import { required } from './support/api';
+import { PUBLISHABLE, seedPublishableProducts } from './support/publishedCatalog';
 
 /**
  * #454 — la fábrica arma, revisa, publica y retira el catálogo de sus tiendas
  * desde Ajustes. Servidor y base reales.
  */
 const FACTORY_NAME = 'Browser Gate A';
-const PRODUCT = { id: 'c4540000-0000-4000-8000-000000000001', code: 'CAT-60', name: 'Bajo para tiendas' };
-const STRUCTURE_ID = 'c4540000-0000-4000-8000-000000000002';
-const BOARD_ID = 'c4540000-0000-4000-8000-000000000004';
-const SIDE_ID = 'c4540000-0000-4000-8000-000000000003';
-
-/** Un mueble con composición: los del gate no la tienen y no se publican. */
-async function seedProduct(token: string): Promise<void> {
-  const base = required('ORGANIZATION_API_BASE');
-  const create = async (path: string, body: unknown) => {
-    const response = await fetch(`${base}${path}`, { method: 'POST', body: JSON.stringify(body),
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Request-ID': crypto.randomUUID() } });
-    if (!response.ok) throw new Error(`POST ${path}: ${response.status} ${await response.text()}`);
-  };
-  await create('/catalog/materials', { id: BOARD_ID, code: 'CAT-MEL', name: 'Melamina para tiendas', manufacturer: 'Fábrica Gate A',
-    width_mm: 1830, length_mm: 2440, thickness_mm: 18, board_price: 1000, waste_percent: 10, active: true });
-  await create('/catalog/option-groups', { code: 'CAT-CUERPO', name: 'Cuerpo para tiendas', kind: 'board', option_ids: [BOARD_ID] });
-  await create('/catalog/components', { id: SIDE_ID, code: 'CAT-LAT', name: 'Lateral para tiendas', placement: 'lateral_izquierdo',
-    geometry_kind: 'rectangular_board', thickness_mm: 18, length_mm: 684, width_mm: 560, length_formula: 'PH - 2*T', width_formula: 'PD',
-    x_formula: '', y_formula: '', z_formula: '', rotate_x: null, rotate_y: null, rotate_z: null, default_edges: [], option_roles: ['CAT-CUERPO'], notes: '', active: true });
-  await create('/catalog/structures', { id: STRUCTURE_ID, code: 'CAT-CUERPO', name: 'Cuerpo para tiendas', components: [{ componentId: SIDE_ID, quantity: 2 }] });
-  await create('/catalog/modules', { ...PRODUCT, base_labor_cost: 0, width_mm: 600, height_mm: 720, depth_mm: 560, categoryId: '',
-    structure_id: STRUCTURE_ID, furniture_type: '', base_mode: '', base_clearance_mm: null, components: [], agregados: [], presets: [],
-    image_url: '', notes: '', hardware_lines: [], parameter_definitions: [] });
-}
+const [PRODUCT] = PUBLISHABLE;
 
 async function openNetwork(page: Page): Promise<void> {
   await page.goto('/');
@@ -67,7 +45,7 @@ test('#454 la fábrica publica y retira el catálogo de sus tiendas', async ({ p
     transport: 'web', org: required('ORGANIZATION_GATE_ORG_A_SLUG') });
   // Otra prueba puede haber publicado antes: cuenta desde ahí.
   const versions = async () => (await api.listCatalogPublications(token)).items;
-  await seedProduct(token);
+  await seedPublishableProducts(token);
   const before = Math.max(0, ...(await versions()).map((item) => item.version ?? 0));
 
   await openNetwork(page);

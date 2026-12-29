@@ -24,6 +24,7 @@ import {
   type LibraryOverlayDetail,
   type OrganizationRelationshipPage,
   type PlanScene,
+  type StoreCatalogProductPage,
 } from './openapi/generated/types';
 import { parsePlanScene } from './planSceneContract';
 import { GeneratedGraneteApiClient, type GeneratedRequestOptions } from './openapi/generated/client';
@@ -169,6 +170,23 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     const query = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
     return this.request<OrganizationRelationshipPage>('GET', `/organization-relationships${query}`, {
       schema: 'OrganizationRelationshipPage',
+      token,
+      signal,
+    });
+  }
+
+  /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */
+  async listStoreCatalogProductsPage(
+    token: string,
+    subscriptionId: string,
+    publicationId: string,
+    cursor: string | null,
+    signal?: AbortSignal,
+  ): Promise<StoreCatalogProductPage> {
+    const query = new URLSearchParams({ publication_id: publicationId, include_hidden: 'true', limit: '100' });
+    if (cursor !== null) query.set('cursor', cursor);
+    return this.request<StoreCatalogProductPage>('GET', `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}/products?${query}`, {
+      schema: 'StoreCatalogProductPage',
       token,
       signal,
     });
