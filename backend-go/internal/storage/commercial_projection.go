@@ -149,6 +149,16 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		return result, nil
 	}
 
+	// #455: this estimate calculates; the store would quote its retail prices.
+	// They are only known by quoting, and another amount would mislead.
+	atRetail, err := s.sellsAtRetailPrices(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if atRetail {
+		result.Issues = append(result.Issues, "retail_prices_need_a_quote")
+	}
+
 	envelope, err := s.loadQuoteCommercialEnvelope(ctx, projectID)
 	if err != nil {
 		return nil, err

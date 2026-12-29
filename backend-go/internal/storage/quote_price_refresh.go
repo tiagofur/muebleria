@@ -130,29 +130,55 @@ func (s *PostgresStore) PriceRefreshQuoteRevision(ctx context.Context, cmd Price
 		BaseRevisionNumber: base.RevisionNumber,
 		Currency:           refreshed.Currency,
 		PreviousSaleTotal:  roundCents(snapshot.Breakdown.SalePrice),
-		NewSaleTotal:       roundCents(refreshed.Breakdown.SalePrice),
 	}
-	result.Changed = result.PreviousSaleTotal != result.NewSaleTotal
+	sold := func(total float64) {
+		result.NewSaleTotal = roundCents(total)
+		result.Changed = result.PreviousSaleTotal != result.NewSaleTotal
+	}
+	sold(refreshed.Breakdown.SalePrice)
+	// #455: the retail prices of a store are only known by writing the quote,
+	// so a preview writes it and undoes it.
+	atRetail, err := s.sellsAtRetailPrices(ctx, cmd.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if !atRetail {
+		if cmd.DryRun {
+			return result, nil
+		}
+		if !result.Changed {
+			return nil, domain.ErrPriceRefreshNoChange
+		}
+	}
+
+	var rev *domain.QuoteRevision
+	err = inSavepoint(ctx, transactionFromContext(ctx), func(ctx context.Context) (bool, error) {
+		var err error
+		rev, err = s.CreateQuoteRevision(ctx, CreateQuoteRevisionCommand{
+			ProjectID:          cmd.ProjectID,
+			OrganizationID:     base.OrganizationID,
+			BaseRevisionID:     base.ID,
+			Status:             "draft",
+			SourceType:         "price_refresh",
+			Notes:              fmt.Sprintf("Borrador con los precios del catálogo vigente (re-cotización por precios desde Q%d).", base.RevisionNumber),
+			CreatedBy:          nonEmptyOrDefault(cmd.ActorUserID, tenantActorUserID(ctx)),
+			Items:              items,
+			CommercialSnapshot: refreshed,
+		})
+		if err != nil {
+			return false, err
+		}
+		sold(rev.CommercialSnapshot.Breakdown.SalePrice)
+		return !cmd.DryRun && result.Changed, nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	if cmd.DryRun {
 		return result, nil
 	}
 	if !result.Changed {
 		return nil, domain.ErrPriceRefreshNoChange
-	}
-
-	rev, err := s.CreateQuoteRevision(ctx, CreateQuoteRevisionCommand{
-		ProjectID:          cmd.ProjectID,
-		OrganizationID:     base.OrganizationID,
-		BaseRevisionID:     base.ID,
-		Status:             "draft",
-		SourceType:         "price_refresh",
-		Notes:              fmt.Sprintf("Borrador con los precios del catálogo vigente (re-cotización por precios desde Q%d).", base.RevisionNumber),
-		CreatedBy:          nonEmptyOrDefault(cmd.ActorUserID, tenantActorUserID(ctx)),
-		Items:              items,
-		CommercialSnapshot: refreshed,
-	})
-	if err != nil {
-		return nil, err
 	}
 	result.Revision = rev
 

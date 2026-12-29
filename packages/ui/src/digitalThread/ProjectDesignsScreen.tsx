@@ -224,8 +224,9 @@ export const PROJECTION_ISSUE_LABELS: Readonly<Record<string, string>> = {
   working_copy_empty: 'el borrador de trabajo no tiene muebles',
   working_copy_incomplete: 'el borrador de trabajo tiene muebles sin precio',
   // Paridad con backend-go/internal/storage/commercial_projection.go
-  // (7 códigos emitidos; los dinámicos van con sufijo `:<motivo>`).
+  // (8 códigos emitidos; los dinámicos van con sufijo `:<motivo>`).
   pricing_inputs_incomplete: 'faltan insumos de precios',
+  retail_prices_need_a_quote: 'esta obra usa los precios al público de la tienda, que se calculan al cotizar',
   commercial_amounts_withheld_for_organization:
     'la organización oculta los importes de venta',
 };

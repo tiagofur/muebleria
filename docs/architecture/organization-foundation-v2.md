@@ -672,7 +672,20 @@ the transaction of the revision and never changes.
   relationship is stopped has none either.
 - Hardware that depends on a profile is not in the costs of the list, so it is
   not in the calculated price either.
-- Pending: these prices do not replace the sale price of the quote yet.
+- When every active unit has a price in the currency of the quote, the retail
+  price is the sale price of the quote: each line adds its units and the total
+  adds the fixed labor of the project. `commercialSnapshot.retail` says so, with
+  the version and how taxes go; the PDF and the workbook print the taxes. It
+  covers the whole quote or nothing: otherwise the sale price is calculated from
+  the store's catalog and margin as before, and `retail` is absent.
+- The prices exist only once the revision is written and a snapshot is written
+  once, so `CreateQuoteRevision` writes in a savepoint, and writes again at the
+  prices it found. A price refresh preview does the same and undoes it.
+- The estimate of a design cannot know them and says `retail_prices_need_a_quote`
+  instead of another amount.
+- Pending: the costs of the breakdown are still those of the store's copy of the
+  catalog (#454), and so are the live totals of the project screen and the price
+  captured when a project is closed.
 
 ### 5.10 Cross-organization work
 

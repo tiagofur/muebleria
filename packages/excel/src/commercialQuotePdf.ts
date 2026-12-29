@@ -490,6 +490,7 @@ export async function commercialQuotePdfExport(
     bold: true,
     color: rgb(0.18, 0.15, 0.45),
   });
+  if (model.taxLabel) drawLine(ctx, model.taxLabel, { size: 10, color: rgb(0.45, 0.47, 0.5) });
 
   drawLine(
     ctx,

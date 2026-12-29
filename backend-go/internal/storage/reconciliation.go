@@ -199,14 +199,43 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		sourceDesignRevID = &d
 	}
 
-	var rev domain.QuoteRevision
-	var insertQuery string
-	var args []any
-	snapshotJSON, err := marshalQuoteCommercialSnapshot(cmd.CommercialSnapshot)
+	rev, err := s.writeQuoteRevisionAtItsPrices(txCtx, tx, cmd.CommercialSnapshot, func(ctx context.Context, snapshot *domain.QuoteCommercialSnapshot) (*domain.QuoteRevision, *domain.QuotePrices, error) {
+		return s.writeQuoteRevision(ctx, cmd, quoteRevisionRow{ID: quoteRevID, OrganizationID: orgID, Number: revNum, Status: status, SourceType: sourceType,
+			CreatedBy: createdBy, BaseRevisionID: baseRevisionID, SourceDesignRevisionID: sourceDesignRevID, Snapshot: snapshot})
+	})
 	if err != nil {
 		return nil, err
 	}
-	if quoteRevID != "" {
+
+	if owned {
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+	}
+
+	return rev, nil
+}
+
+// quoteRevisionRow is what CreateQuoteRevision resolved for the row it writes.
+type quoteRevisionRow struct {
+	ID, OrganizationID                                string
+	Number                                            int
+	Status, SourceType                                string
+	CreatedBy, BaseRevisionID, SourceDesignRevisionID *string
+	Snapshot                                          *domain.QuoteCommercialSnapshot
+}
+
+// writeQuoteRevision writes the revision with its units, the version of the
+// catalog and the prices it was made with.
+func (s *PostgresStore) writeQuoteRevision(ctx context.Context, cmd CreateQuoteRevisionCommand, row quoteRevisionRow) (*domain.QuoteRevision, *domain.QuotePrices, error) {
+	var rev domain.QuoteRevision
+	var insertQuery string
+	var args []any
+	snapshotJSON, err := marshalQuoteCommercialSnapshot(row.Snapshot)
+	if err != nil {
+		return nil, nil, err
+	}
+	if row.ID != "" {
 		insertQuery = `
 			INSERT INTO quote_revisions (
 				id, organization_id, project_id, revision_number,
@@ -218,7 +247,7 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 				COALESCE(base_quote_revision_id::text, ''), COALESCE(source_design_revision_id::text, ''),
 				published_at, accepted_at
 		`
-		args = []any{quoteRevID, orgID, cmd.ProjectID, revNum, status, sourceType, cmd.Notes, createdBy, baseRevisionID, sourceDesignRevID, snapshotJSON}
+		args = []any{row.ID, row.OrganizationID, cmd.ProjectID, row.Number, row.Status, row.SourceType, cmd.Notes, row.CreatedBy, row.BaseRevisionID, row.SourceDesignRevisionID, snapshotJSON}
 	} else {
 		insertQuery = `
 			INSERT INTO quote_revisions (
@@ -231,10 +260,10 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 				COALESCE(base_quote_revision_id::text, ''), COALESCE(source_design_revision_id::text, ''),
 				published_at, accepted_at
 		`
-		args = []any{orgID, cmd.ProjectID, revNum, status, sourceType, cmd.Notes, createdBy, baseRevisionID, sourceDesignRevID, snapshotJSON}
+		args = []any{row.OrganizationID, cmd.ProjectID, row.Number, row.Status, row.SourceType, cmd.Notes, row.CreatedBy, row.BaseRevisionID, row.SourceDesignRevisionID, snapshotJSON}
 	}
 
-	err = s.db(txCtx).QueryRow(txCtx, insertQuery, args...).Scan(
+	err = s.db(ctx).QueryRow(ctx, insertQuery, args...).Scan(
 		&rev.ID,
 		&rev.OrganizationID,
 		&rev.ProjectID,
@@ -248,13 +277,13 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		&rev.AcceptedAt,
 	)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	rev.CommercialSnapshot = cmd.CommercialSnapshot
+	rev.CommercialSnapshot = row.Snapshot
 
 	for _, item := range cmd.Items {
 		if !isValidUUID(item.FurnitureInstanceID) {
-			return nil, domain.ErrInvalidRevisionID
+			return nil, nil, domain.ErrInvalidRevisionID
 		}
 		var defID *string
 		if isValidUUID(item.FurnitureDefinitionID) {
@@ -265,7 +294,7 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		if item.Parameters != nil {
 			p, err := json.Marshal(item.Parameters)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			paramsJSON = p
 		}
@@ -273,7 +302,7 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		if item.MaterialChoices != nil {
 			m, err := json.Marshal(item.MaterialChoices)
 			if err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			matJSON = m
 		}
@@ -282,34 +311,28 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 			lifecycle = "active"
 		}
 
-		_, err = s.db(txCtx).Exec(txCtx, `
+		_, err = s.db(ctx).Exec(ctx, `
 			INSERT INTO quote_revision_items (
 				organization_id, project_id, quote_revision_id,
 				furniture_instance_id, furniture_definition_id,
 				definition_version, parameters, material_choices, lifecycle_status
 			)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-		`, orgID, cmd.ProjectID, rev.ID, item.FurnitureInstanceID, defID, item.DefinitionVersion, paramsJSON, matJSON, lifecycle)
+		`, row.OrganizationID, cmd.ProjectID, rev.ID, item.FurnitureInstanceID, defID, item.DefinitionVersion, paramsJSON, matJSON, lifecycle)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
-	catalog, err := s.pinQuoteRevisionCatalog(txCtx, rev, cmd.Items)
+	catalog, err := s.pinQuoteRevisionCatalog(ctx, rev, cmd.Items)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := s.pinQuoteRevisionPrices(txCtx, rev, catalog, cmd.Items); err != nil {
-		return nil, err
+	prices, err := s.pinQuoteRevisionPrices(ctx, rev, catalog, cmd.Items)
+	if err != nil {
+		return nil, nil, err
 	}
-
-	if owned {
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
-		}
-	}
-
-	return &rev, nil
+	return &rev, prices, nil
 }
 
 // marshalQuoteCommercialSnapshot serializes the frozen commercial payload for

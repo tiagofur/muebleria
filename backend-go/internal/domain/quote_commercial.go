@@ -197,6 +197,17 @@ type QuoteCommercialSnapshot struct {
 	// members' own top-profile lines are left out, so a run is never counted
 	// twice. Absent = no run (every gola furniture quotes its own top).
 	GripRuns []QuoteCommercialGripRun `json:"gripRuns,omitempty"`
+	// Retail (#455): the sale prices are the ones the store sets for the public
+	// and not the calculation of the breakdown. Absent = calculated.
+	Retail *QuoteCommercialRetail `json:"retail,omitempty"`
+}
+
+// QuoteCommercialRetail freezes which retail prices of the store a quote was
+// sold with, and how they treat taxes.
+type QuoteCommercialRetail struct {
+	PolicyVersion int64   `json:"policyVersion"`
+	TaxPercent    float64 `json:"taxPercent"`
+	TaxIncluded   bool    `json:"taxIncluded"`
 }
 
 // QuoteCommercialOpeningBOM freezes the opening BOM one quote line contributed
@@ -376,6 +387,9 @@ func ValidateQuoteCommercialSnapshot(snapshot *QuoteCommercialSnapshot) error {
 			}
 			runMembers[member] = true
 		}
+	}
+	if retail := snapshot.Retail; retail != nil && (retail.PolicyVersion < 1 || !(retail.TaxPercent >= 0 && retail.TaxPercent <= 100)) {
+		return fmt.Errorf("%w: retail prices of the commercial snapshot are invalid", ErrInvalidRevisionSnapshot)
 	}
 	breakdown := snapshot.Breakdown
 	for field, value := range map[string]float64{
@@ -768,4 +782,43 @@ func WithQuoteCommercialGripRuns(snapshot *QuoteCommercialSnapshot, runs []Quote
 		return nil, err
 	}
 	return &withRuns, nil
+}
+
+// WithRetailPrices returns the snapshot sold at the prices the store sets for
+// the public (#455): each line is the sum of its active units, and the fixed
+// labor of the project is added as always. The costs stay as they were. It
+// covers the whole quote or nothing: with a unit without price, or prices in
+// another currency, the snapshot is returned as it came, so a quote never mixes
+// two ways of setting prices.
+func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices) (*QuoteCommercialSnapshot, error) {
+	if snapshot == nil || prices == nil || prices.Retail == nil || prices.Retail.Currency != snapshot.Currency || prices.RetailTotal() == nil {
+		return snapshot, nil
+	}
+	price := make(map[string]float64, len(prices.Units))
+	for _, unit := range prices.Units {
+		price[unit.FurnitureInstanceID] = *unit.Price
+	}
+	sold, byLine := *snapshot, map[string]float64{}
+	for _, unit := range snapshot.Units {
+		if unit.LifecycleStatus != "active" {
+			continue
+		}
+		value, ok := price[unit.FurnitureInstanceID]
+		if !ok {
+			return snapshot, nil
+		}
+		byLine[unit.QuoteLineID] = roundCents(byLine[unit.QuoteLineID] + value)
+	}
+	sold.Lines = append([]QuoteCommercialLine(nil), snapshot.Lines...)
+	total := 0.0
+	for i := range sold.Lines {
+		sold.Lines[i].Amounts.SalePrice = byLine[sold.Lines[i].QuoteLineID]
+		total = roundCents(total + sold.Lines[i].Amounts.SalePrice)
+	}
+	sold.Breakdown.SalePrice = total + sold.Breakdown.LaborFixedCost
+	sold.Retail = &QuoteCommercialRetail{PolicyVersion: prices.Retail.Version, TaxPercent: prices.Retail.TaxPercent, TaxIncluded: prices.Retail.TaxIncluded}
+	if err := ValidateQuoteCommercialSnapshot(&sold); err != nil {
+		return nil, err
+	}
+	return &sold, nil
 }

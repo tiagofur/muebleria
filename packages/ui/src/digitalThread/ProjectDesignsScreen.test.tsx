@@ -2153,7 +2153,7 @@ describe('#1197 P0 — el linaje no fabrica «0 publicaciones» durante la carga
 });
 
 describe('#1197 P2 — paridad de códigos de issue de la proyección (TS<->Go)', () => {
-  // Los 7 códigos que emite backend-go/internal/storage/commercial_projection.go
+  // Los 8 códigos que emite backend-go/internal/storage/commercial_projection.go
   const GO_ISSUE_CODES = [
     'working_item_missing_furniture_definition',
     'working_item_parameters_not_priceable',
@@ -2161,6 +2161,7 @@ describe('#1197 P2 — paridad de códigos de issue de la proyección (TS<->Go)'
     'working_copy_empty',
     'working_copy_incomplete',
     'commercial_amounts_withheld_for_organization',
+    'retail_prices_need_a_quote',
     'pricing_inputs_incomplete:algún motivo técnico',
   ];
 

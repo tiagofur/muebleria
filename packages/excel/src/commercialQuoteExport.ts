@@ -68,6 +68,11 @@ export type ExactCommercialQuoteExportModel = {
   readonly lines: readonly ExactCommercialQuoteExportLine[];
   /** Client-facing total only (frozen snapshot breakdown salePrice). */
   readonly saleTotal: number;
+  /**
+   * #455: how the frozen prices treat taxes («Más impuestos (16 %)»). Absent
+   * when the quote says nothing about them.
+   */
+  readonly taxLabel?: string;
 };
 
 const SHEET_NAME = 'Cotización';
@@ -252,6 +257,10 @@ export async function commercialQuoteExport(
   totalCell.font = { ...DATA_FONT, bold: true, size: 12 };
   totalCell.alignment = { horizontal: 'right' };
   totalCell.numFmt = '#,##0.00';
+  if (input.taxLabel) {
+    sheet.getCell(`A${totalsStart + 2}`).value = input.taxLabel;
+    sheet.getCell(`A${totalsStart + 2}`).font = LABEL_FONT;
+  }
 
   const raw = await workbook.xlsx.writeBuffer();
   return workbookBytes(raw as ArrayBuffer | Uint8Array);

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -267,6 +268,102 @@ func TestStoreQuotePricesNeverMove(t *testing.T) {
 	}
 }
 
+// #455: what the customer pays is what the store set for the public.
+func TestStoreQuoteSellsAtRetailPrices(t *testing.T) {
+	fx := newQuotePriceFixture(t)
+	fx.must(t, fx.buys(0, domain.PartnerPriceTerms{PriceBookID: fx.book.ID}))
+	calculated := fx.piece(t, "BJ-60")
+	fx.mustQuote(t, calculated)
+	before := fx.revisions(t, rlsOrgC, calculated)[0].CommercialSnapshot
+	if before.Retail != nil || before.Breakdown.SalePrice < 60000 {
+		t.Fatalf("without retail prices = %+v", before.Breakdown)
+	}
+	fx.must(t, fx.sells(0, domain.StoreRetailTerms{Currency: "MXN", MarkupPercent: 100, TaxPercent: 16}))
+	fx.number++
+	projectID := fx.project(t, fx.number, rlsOrgA, "BJ-60", "BJ-60")
+	fx.exec(t, `UPDATE projects SET labor_fixed_cost=250, margin_factor=3 WHERE id=$1`, projectID)
+	quoteID := fx.mustQuote(t, projectID)
+	sold := fx.revisions(t, rlsOrgC, projectID)[0]
+	snapshot := sold.CommercialSnapshot
+	// 2 × 328.8, and the fixed labor of the project.
+	if snapshot.Breakdown.SalePrice != 907.6 || snapshot.Retail == nil || *snapshot.Retail != (domain.QuoteCommercialRetail{PolicyVersion: 1, TaxPercent: 16}) ||
+		*sold.Prices.RetailTotal() != 657.6 || snapshot.Breakdown.DirectCost == 0 {
+		t.Fatalf("sold = %+v %+v", snapshot.Breakdown, snapshot.Retail)
+	}
+	for _, line := range snapshot.Lines {
+		if line.Amounts.SalePrice != 328.8 {
+			t.Errorf("line = %+v", line.Amounts)
+		}
+	}
+	for _, theirs := range fx.revisions(t, rlsOrgA, projectID) {
+		if !theirs.CommercialAmountsWithheld || theirs.CommercialSnapshot.Retail != nil || theirs.CommercialSnapshot.Breakdown.SalePrice != 0 {
+			t.Errorf("the factory reads %+v", theirs.CommercialSnapshot)
+		}
+	}
+	if raw := fx.revisions(t, rlsOrgC, calculated)[0].CommercialSnapshot; raw.Retail != nil || raw.Breakdown.SalePrice != before.Breakdown.SalePrice {
+		t.Errorf("the earlier quote moved: %+v", raw.Breakdown)
+	}
+
+	// A preview says the new total and leaves nothing behind.
+	fx.changeStatus(t, quoteID, "published")
+	refresh := func(dryRun bool) (*storage.PriceRefreshQuoteResult, error) {
+		var out *storage.PriceRefreshQuoteResult
+		err := fx.store.WithinTenantTx(fx.ctx, storage.TenantActor{UserID: rlsUserC, OrganizationID: rlsOrgC}, func(ctx context.Context) (err error) {
+			out, err = fx.store.PriceRefreshQuoteRevision(ctx, storage.PriceRefreshQuoteCommand{ProjectID: projectID, BaseQuoteRevisionID: quoteID, ActorUserID: rlsUserC, DryRun: dryRun})
+			return err
+		})
+		return out, err
+	}
+	// The costs of the copy no longer decide the price.
+	fx.exec(t, `UPDATE material_boards SET board_price=board_price*2 WHERE organization_id=$1`, rlsOrgC)
+	if out, err := refresh(true); err != nil || out.Changed || out.NewSaleTotal != 907.6 {
+		t.Fatalf("preview without a change = %+v %v", out, err)
+	}
+	if _, err := refresh(false); !errors.Is(err, domain.ErrPriceRefreshNoChange) {
+		t.Fatalf("refresh without a change: %v", err)
+	}
+	fx.must(t, fx.sells(1, domain.StoreRetailTerms{Currency: "MXN", MarkupPercent: 0, TaxPercent: 16, TaxIncluded: true}))
+	if out, err := refresh(true); err != nil || !out.Changed || out.PreviousSaleTotal != 907.6 || out.Revision != nil || len(fx.revisions(t, rlsOrgC, projectID)) != 1 {
+		t.Fatalf("preview = %+v %v", out, err)
+	}
+	preview, _ := refresh(true)
+	out, err := refresh(false)
+	if err != nil || out.NewSaleTotal != preview.NewSaleTotal {
+		t.Fatalf("refresh = %+v %v, the preview said %v", out, err, preview.NewSaleTotal)
+	}
+	all := fx.revisions(t, rlsOrgC, projectID)
+	if len(all) != 2 || all[1].CommercialSnapshot.Retail.PolicyVersion != 2 || !all[1].CommercialSnapshot.Retail.TaxIncluded ||
+		math.Abs(all[1].CommercialSnapshot.Breakdown.SalePrice-631.42) > 0.001 || out.NewSaleTotal != 631.42 || all[0].CommercialSnapshot.Breakdown.SalePrice != 907.6 {
+		t.Fatalf("%d revisions, sold at %+v %+v, refresh %+v", len(all), all[len(all)-1].CommercialSnapshot.Breakdown, all[len(all)-1].CommercialSnapshot.Retail, out)
+	}
+
+	// The estimate of a design calculates, so it says that it cannot tell.
+	const design = "54000000-0000-0000-0000-0000000000e1"
+	fx.exec(t, `INSERT INTO designs (id, organization_id, project_id, name) VALUES ($1, $2, $3, 'Cocina')`, design, rlsOrgC, projectID)
+	fx.in(t, rlsOrgC, func(ctx context.Context) {
+		projection, err := fx.store.GetDesignCommercialProjection(ctx, projectID, design)
+		if err != nil || projection.Amounts != nil || !slices.Contains(projection.Issues, "retail_prices_need_a_quote") {
+			t.Errorf("projection = %+v %v", projection, err)
+		}
+	})
+
+	// All of the quote or nothing: a unit without price leaves the calculation.
+	copies := fx.copies(t)
+	fx.must(t, fx.decide(rlsOrgC, domain.StoreCatalogCopyDecision{ModuleID: copies["BJ-80"].ModuleID, Decision: domain.CatalogCopyOwn, Version: copies["BJ-80"].Version}))
+	fx.number++
+	mixed := fx.project(t, fx.number, rlsOrgA, "BJ-60", "BJ-80")
+	fx.mustQuote(t, mixed)
+	if got := fx.revisions(t, rlsOrgC, mixed)[0].CommercialSnapshot; got.Retail != nil || got.Breakdown.SalePrice < 60000 {
+		t.Errorf("mixed = %+v", got.Breakdown)
+	}
+	dollars := fx.piece(t, "BJ-60")
+	fx.exec(t, `UPDATE projects SET currency='USD' WHERE id=$1`, dollars)
+	fx.mustQuote(t, dollars)
+	if got := fx.revisions(t, rlsOrgC, dollars)[0].CommercialSnapshot; got.Retail != nil || got.Currency != "USD" {
+		t.Errorf("in dollars = %+v", got)
+	}
+}
+
 func TestStoreQuotePricesDirectSQL(t *testing.T) {
 	fx := newQuotePriceFixture(t)
 	old := fx.piece(t, "BJ-60")
@@ -358,7 +455,11 @@ func TestStoreQuotePricesConcurrencyAndRollback(t *testing.T) {
 		}
 	}
 	for _, id := range projects {
-		prices := fx.revisions(t, rlsOrgC, id)[0].Prices
+		quote := fx.revisions(t, rlsOrgC, id)[0]
+		prices := quote.Prices
+		if quote.CommercialSnapshot.Retail == nil || quote.CommercialSnapshot.Retail.PolicyVersion != prices.Retail.Version || quote.CommercialSnapshot.Breakdown.SalePrice != *prices.RetailTotal() {
+			t.Errorf("sold at other prices: %+v %+v", quote.CommercialSnapshot.Retail, prices.Retail)
+		}
 		cost := map[int64]float64{1: 164.4, 2: 82.2}[prices.Purchase.Version]
 		if *prices.Units[0].Purchase != cost || *prices.Units[0].Price != cost*float64(3-prices.Retail.Version) {
 			t.Errorf("a mixed quote: %+v %+v %s", prices.Purchase, prices.Retail, fx.quoted(t, id))

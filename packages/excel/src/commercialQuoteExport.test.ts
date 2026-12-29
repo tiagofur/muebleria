@@ -64,6 +64,17 @@ async function loadSheet(bytes: Uint8Array): Promise<ExcelJS.Worksheet> {
 }
 
 describe('commercialQuoteExport — exact QuoteRevision model (#642)', () => {
+  it('#455 dice debajo del total cómo van los impuestos', async () => {
+    const labels = async (model: Parameters<typeof commercialQuoteExport>[0]) => {
+      const values: unknown[] = [];
+      (await loadSheet(await commercialQuoteExport(model))).getColumn(1).eachCell((cell) => values.push(cell.value));
+      return values;
+    };
+    const withTax = await labels({ ...q2Model, taxLabel: 'Impuestos incluidos (16 %)' });
+    expect(withTax[withTax.indexOf('Total (precio de venta)') + 1]).toBe('Impuestos incluidos (16 %)');
+    expect((await labels(q2Model)).at(-1)).toBe('Total (precio de venta)');
+  });
+
   it('#1648 escribe la vigencia de la revisión cuando existe, y no la inventa cuando falta', async () => {
     const withValidity = await loadSheet(
       await commercialQuoteExport({ ...q2Model, validityLabel: 'Válida hasta el 05/12/2026' }),
