@@ -117,6 +117,11 @@ var gripStyleFields = fields(
 	hiddenObject("by_furniture_type", "*.mode", "*.handleHardwareId", "*.topProfileId", "*.betweenProfileId", "*.bottomProfileId", "*.overhangMm"),
 )
 
+var catalogPublicationFields = fields(
+	number("version", "Versión"), number("product_count", "Muebles"), boolean("breaking", "Cambia algo que ya se podía elegir"), reason(),
+	hidden("publication_id", "revision", "content_fingerprint"),
+)
+
 var paymentFields = fields(
 	number("amount", "Importe"), text("currency", "Moneda"), enum("kind", "Tipo", paymentKindNames),
 	hidden("project_id", "payment_id", "project_event_id", "project_event"),
@@ -298,6 +303,10 @@ var definitions = []Definition{
 	{Type: "hardware_asset_revision_derived", Category: CategoryCatalog, Sentence: "{actor} generó una nueva versión de un modelo 3D de herraje.",
 		Fields: hidden("asset_id", "revision_id", "revision_number", "source_revision_id", "representation", "sha256", "size_bytes")},
 	{Type: "hardware_asset_retired", Category: CategoryCatalog, Sentence: "{actor} retiró un modelo 3D de herraje.", Fields: hidden("asset_id")},
+	{Type: "catalog_publication_draft_created", Category: CategoryCatalog, Sentence: "{actor} empezó una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
+	{Type: "catalog_publication_draft_updated", Category: CategoryCatalog, Sentence: "{actor} modificó el borrador del catálogo para las tiendas.", Fields: catalogPublicationFields},
+	{Type: "catalog_publication_published", Category: CategoryCatalog, Attention: true, Sentence: "{actor} publicó una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
+	{Type: "catalog_publication_retired", Category: CategoryCatalog, Attention: true, Sentence: "{actor} retiró una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
 	{Type: "grip_style_created", Category: CategoryCatalog, Sentence: "{actor} creó un estilo de jaladera.", Fields: gripStyleFields},
 	{Type: "grip_style_updated", Category: CategoryCatalog, Sentence: "{actor} modificó un estilo de jaladera.", Fields: gripStyleFields},
 	{Type: "grip_style_deleted", Category: CategoryCatalog, Sentence: "{actor} eliminó un estilo de jaladera.", Fields: gripStyleFields},

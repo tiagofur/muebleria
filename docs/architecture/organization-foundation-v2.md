@@ -470,6 +470,37 @@ interface StoreCatalogSubscription {
 Published versions are immutable. Store commercial overlays are separate rows
 and cannot mutate factory manufacturing definitions.
 
+Implemented so far (#454, migration 000219): the factory side.
+
+- **Draft.** A factory has at most one. It keeps only which products were chosen
+  and shows the catalog of today. Administrators and engineers prepare it; only
+  an administrator publishes or retires. A support session reads.
+- **Projection.** `engine.BuildCatalogPublication` copies named fields into
+  separate types: names, images, measures, presets, parameters without their
+  bindings, and the choices of a sale with their active options. Costs, waste,
+  suppliers, recipes, formulas, machining, notes and stock have no field to
+  travel in. A material role without a curated group offers every active board,
+  as in the factory's own screens.
+- **Fingerprints.** `content_fingerprint` identifies what the stores receive.
+  `source_fingerprint` also covers how the products are built; it is private to
+  the factory and is what `review` returns and `publish` must repeat. If the
+  catalog moved in between, publishing answers `CATALOG_DRAFT_STALE`.
+- **Review.** Compares with the last offered version and separates breaking
+  changes: a removed product, preset, parameter, choice or option, a narrower
+  range, or something new that is required. A change only in the recipe is
+  reported as `manufacturing` to the factory and is not breaking. The review also
+  lists what blocks publishing (missing product, measures, definition or options,
+  and a draft equal to the last version).
+- **Publishing.** Freezes manifest and products in one transaction, over one
+  coherent view of the catalog, and takes the next number. A trigger repeats the
+  rules for the runtime role: nothing published is edited or deleted.
+- **Retiring** needs a reason. The version still resolves.
+- **Pending.** Subscriptions, store overlays, quote pinning, migration of the
+  cloned catalogs, access of a store to the images, and screens. Until then no
+  store reads a publication, and creating a store still clones the catalog with
+  the private data of the factory. A publication records the version and the
+  fingerprint of each recipe, not a copy of it.
+
 ### 5.9 Price ownership
 
 ```text

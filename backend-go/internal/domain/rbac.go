@@ -22,6 +22,13 @@ func RoleCanMutateCatalog(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero
 }
 
+// RoleCanPublishCatalog — offer a version of the catalog to the stores, or stop
+// offering it (#454). Whoever edits the catalog prepares the draft; committing
+// the workshop with other organizations stays with its administrator.
+func RoleCanPublishCatalog(role UserRole) bool {
+	return role == RoleAdmin
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero

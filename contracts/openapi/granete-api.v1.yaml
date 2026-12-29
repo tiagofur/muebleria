@@ -1251,6 +1251,371 @@
         }
       }
     },
+    "/catalog-publications": {
+      "get": {
+        "operationId": "listCatalogPublications",
+        "description": "Versions of the catalog the factory offers to its stores, newest first (#454). Factory only.",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CatalogPublicationStatus"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publications",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublicationPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCatalogPublicationDraft",
+        "description": "Starts the next version. A factory has one draft at a time; another one answers CATALOG_DRAFT_EXISTS.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPublicationDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublication"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-publications/{publicationId}": {
+      "get": {
+        "operationId": "getCatalogPublication",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Publication",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublication"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "updateCatalogPublicationDraft",
+        "description": "Replaces the chosen products and the notes of a draft.",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CatalogPublicationDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublication"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-publications/{publicationId}/products": {
+      "get": {
+        "operationId": "listCatalogPublicationProducts",
+        "description": "What the stores receive, with the options and categories these products use. A draft shows the catalog of today.",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Products",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublicationProductPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-publications/{publicationId}/review": {
+      "get": {
+        "operationId": "reviewCatalogPublication",
+        "description": "Differences with the earlier publication and, for a draft, what keeps it from being published.",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublicationReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-publications/{publicationId}:publish": {
+      "post": {
+        "operationId": "publishCatalogPublication",
+        "description": "Administrator only. Freezes the reviewed catalog under the next version. If the catalog changed after the review it answers CATALOG_DRAFT_STALE.",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishCatalogPublicationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Published version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublication"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-publications/{publicationId}:retire": {
+      "post": {
+        "operationId": "retireCatalogPublication",
+        "description": "Administrator only. The version is no longer offered; what already used it still resolves it.",
+        "parameters": [
+          {
+            "name": "publicationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetireCatalogPublicationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retired version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogPublication"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/organization-relationships": {
       "get": {
         "operationId": "listOrganizationRelationships",
@@ -12367,6 +12732,10 @@
           "FACTORY_NOT_AUTHORIZED",
           "FACTORY_CHOICE_REQUIRED",
           "CATALOG_VERSION_UNAVAILABLE",
+          "CATALOG_DRAFT_EXISTS",
+          "CATALOG_DRAFT_NOT_READY",
+          "CATALOG_DRAFT_STALE",
+          "CATALOG_PUBLICATION_STATUS_CONFLICT",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
           "INVITATION_REVOKED",
@@ -14644,6 +15013,672 @@
             "type": "integer",
             "format": "int64",
             "minimum": 1
+          }
+        }
+      },
+      "CatalogPublicationStatus": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "published",
+          "retired"
+        ]
+      },
+      "CatalogPublication": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "version",
+          "revision",
+          "notes",
+          "product_ids",
+          "content_fingerprint",
+          "retire_reason",
+          "created_at",
+          "updated_at",
+          "published_at",
+          "retired_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CatalogPublicationStatus"
+          },
+          "version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1,
+            "description": "Number of the published version; null in a draft."
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "Concurrency token, also sent as ETag."
+          },
+          "notes": {
+            "type": "string"
+          },
+          "product_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "content_fingerprint": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Identifies what the stores receive."
+          },
+          "retire_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "retired_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "CatalogPublicationPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublication"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CatalogPublicationDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_ids"
+        ],
+        "properties": {
+          "product_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "maxItems": 2000
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "PublishCatalogPublicationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_fingerprint"
+        ],
+        "properties": {
+          "source_fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "description": "source_fingerprint of the review the person read."
+          }
+        }
+      },
+      "RetireCatalogPublicationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        }
+      },
+      "CatalogPublicationCategory": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "parent_id",
+          "sort_order"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sort_order": {
+            "type": "integer"
+          }
+        }
+      },
+      "CatalogPublicationOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "code",
+          "name",
+          "grain"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogPublicationChoiceKind"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "thickness_mm": {
+            "type": "number"
+          },
+          "grain": {
+            "type": "boolean"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "preview_color": {
+            "type": "string"
+          },
+          "preview_texture_url": {
+            "type": "string"
+          }
+        }
+      },
+      "CatalogPublicationChoiceKind": {
+        "type": "string",
+        "enum": [
+          "board",
+          "edge",
+          "hardware",
+          "agregado"
+        ]
+      },
+      "CatalogPublicationMeasures": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "width_mm",
+          "height_mm",
+          "depth_mm"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "width_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "height_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "depth_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "CatalogPublicationParameter": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "label",
+          "type",
+          "category",
+          "required"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FurnitureParameterType"
+          },
+          "category": {
+            "$ref": "#/components/schemas/FurnitureParameterCategory"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/FurnitureParameterUnit"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "default_value": {},
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          },
+          "step": {
+            "type": "number"
+          },
+          "integer": {
+            "type": "boolean"
+          },
+          "max_length": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CatalogPublicationChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "name",
+          "kind",
+          "required",
+          "option_ids"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CatalogPublicationChoiceKind"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
+      "CatalogPublicationProduct": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "source_version",
+          "checksum",
+          "code",
+          "name",
+          "category_id",
+          "furniture_type",
+          "width_mm",
+          "height_mm",
+          "depth_mm",
+          "base_mode",
+          "presets",
+          "parameters",
+          "choices"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "checksum": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "category_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "furniture_type": {
+            "type": "string"
+          },
+          "panel_thickness_dim": {
+            "type": "string"
+          },
+          "image_url": {
+            "type": "string"
+          },
+          "width_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "height_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "depth_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "base_mode": {
+            "type": "string"
+          },
+          "base_clearance_mm": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "presets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationMeasures"
+            }
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationParameter"
+            }
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationChoice"
+            }
+          }
+        },
+        "description": "What a store needs to sell the product. Costs, suppliers, recipes, formulas and machining never appear here."
+      },
+      "CatalogPublicationProductPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "options",
+          "categories",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationProduct"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationOption"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationCategory"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CatalogPublicationIssueCode": {
+        "type": "string",
+        "enum": [
+          "no_products",
+          "unchanged",
+          "product_missing",
+          "measures_missing",
+          "definition_incomplete",
+          "choice_without_options"
+        ]
+      },
+      "CatalogPublicationIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "product_id",
+          "product_code",
+          "product_name",
+          "role"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/CatalogPublicationIssueCode"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "product_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "role": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CatalogPublicationChangeKind": {
+        "type": "string",
+        "enum": [
+          "product_added",
+          "product_removed",
+          "product_changed",
+          "option_changed"
+        ]
+      },
+      "CatalogPublicationArea": {
+        "type": "string",
+        "enum": [
+          "name",
+          "category",
+          "appearance",
+          "furniture_type",
+          "measures",
+          "base",
+          "parameters",
+          "choices",
+          "thickness",
+          "manufacturing"
+        ]
+      },
+      "CatalogPublicationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "id",
+          "code",
+          "name",
+          "areas",
+          "breaking"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CatalogPublicationChangeKind"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationArea"
+            }
+          },
+          "breaking": {
+            "type": "boolean",
+            "description": "Something sold with the earlier version may stop being valid."
+          }
+        }
+      },
+      "CatalogPublicationReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id",
+          "base_publication_id",
+          "base_version",
+          "product_count",
+          "source_fingerprint",
+          "breaking",
+          "changes",
+          "issues"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "base_publication_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "base_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 1
+          },
+          "product_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "source_fingerprint": {
+            "type": "string"
+          },
+          "breaking": {
+            "type": "boolean"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationChange"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationIssue"
+            }
           }
         }
       },
