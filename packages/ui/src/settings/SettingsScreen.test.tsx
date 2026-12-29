@@ -323,3 +323,30 @@ describe('SettingsScreen — política de construcción (#1699)', () => {
     expect(onSave).toHaveBeenCalled();
   });
 });
+
+describe('SettingsScreen — vínculos entre talleres (#459)', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('una tienda los ve en «Talleres vinculados», y enviar un cambio no guarda los ajustes', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const fetchMock = vi.fn(async (_url: string | URL, init?: RequestInit) => (init?.method === 'POST'
+      ? new Response(JSON.stringify({ code: 'NOT_FOUND', message: 'No encontramos un taller', fieldErrors: {}, requestId: 'r-459', retryable: false, details: {} }),
+        { status: 404, headers: { 'Content-Type': 'application/json' } })
+      : new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'Content-Type': 'application/json' } })));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<SettingsScreen settings={base} onSave={onSave} relationships={{
+      baseUrl: 'http://api', token: 'token', organization: { id: 'org', slug: 'tienda-sur', type: 'store' }, canManage: true,
+    }} />);
+    await user.click(screen.getByRole('tab', { name: 'Talleres vinculados' }));
+    expect(screen.queryByTestId('settings-save')).toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Proponer vínculo' }));
+    await user.type(screen.getByLabelText('Identificador del otro taller'), 'nadie');
+    await user.click(screen.getByRole('button', { name: 'Enviar propuesta' }));
+    await screen.findByText('No encontramos un taller');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+});

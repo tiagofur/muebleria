@@ -339,6 +339,13 @@ export {
   type HardwareFinish,
   type HardwareFinishId,
 } from './hardwareFinishes';
+export {
+  relationshipCapabilities,
+  relationshipTermsWithin,
+  type RelationshipCapabilityHolder,
+  type RelationshipParty,
+  type RelationshipTerms,
+} from './organizationRelationship';
 
 export {
   previewPartForComponent,

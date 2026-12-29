@@ -1445,6 +1445,28 @@ almacén no entra a estas herramientas.
   arrancar que no envía correos.
 - **Ajustes:** margen/MO/moneda defaults, y si el vendedor ve costos.
 
+### 11.1 Vínculos con otros talleres
+
+**Dónde:** Ajustes → **Red de Ventas** (fábricas) o **Talleres vinculados**
+(tiendas y distribuidores). Administración los maneja; gerencia de ventas los
+consulta. Cada cambio pide el código de tu app de autenticación.
+
+- **Proponer:** elegí qué hace el otro taller (vende lo que fabricás, fabrica
+  para vos o instala para vos) y escribí su **identificador**. Su administrador
+  lo ve en esta misma sección. El vínculo empieza cuando el otro acepta.
+- **Tiendas creadas desde tu fábrica:** ya nacen vinculadas.
+- **Cambiar permisos:** quitar un permiso o acortar el plazo vale al instante.
+  Sumar un permiso o alargar el plazo queda como propuesta hasta que el otro
+  taller acepta. La pantalla te dice cuál de los dos casos es antes de enviar.
+- **Suspender:** nadie empieza nada nuevo con ese vínculo. Sólo lo reactiva el
+  taller que lo suspendió.
+- **Terminar:** pide un motivo y muestra cuántas obras abiertas hay. No se
+  deshace; para volver a trabajar juntos se propone otro vínculo.
+
+Las obras que ya existen no cambian con ninguno de estos pasos. Hoy el permiso
+que ya cambia lo que se puede hacer es **Encargar obras a la fábrica**; los demás
+quedan acordados para cuando esa parte esté disponible.
+
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
 **Quién:** administración e ingeniería. **Dónde:** SketchUp → menú

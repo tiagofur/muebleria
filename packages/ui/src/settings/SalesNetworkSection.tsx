@@ -21,6 +21,8 @@ export type SalesNetworkSectionProps = {
   readonly token: string;
   /** Enter the connected org (org switch) to invite its team. */
   readonly onEnterOrg: (orgId: string, orgName: string) => void;
+  /** The new organization is born with a relationship to the factory (#453). */
+  readonly onCreated?: () => void;
 };
 
 const TYPE_LABELS: Record<FactoryOrganization['type'], string> = {
@@ -41,6 +43,7 @@ export function SalesNetworkSection({
   baseUrl,
   token,
   onEnterOrg,
+  onCreated,
 }: SalesNetworkSectionProps): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [orgs, setOrgs] = useState<readonly FactoryOrganization[]>([]);
@@ -113,6 +116,7 @@ export function SalesNetworkSection({
       };
       setOrgs((prev) => [organization, ...prev]);
       setJustCreated(organization);
+      onCreated?.();
       setName('');
       setSeats('');
     } catch {
@@ -168,8 +172,8 @@ export function SalesNetworkSection({
         />
       ) : orgs.length === 0 ? (
         <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', margin: 0 }}>
-          Todavía no tenés tiendas ni distribuidores conectados. Creá la primera con el
-          formulario de abajo.
+          No hay tiendas ni distribuidores creados por tu fábrica con un vínculo abierto. Creá uno
+          con el formulario de abajo.
         </p>
       ) : (
         <ul

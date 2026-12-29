@@ -1,0 +1,30 @@
+{
+  "schema": "granete.relationship-capabilities.v1",
+  "types": {
+    "sales_channel": [
+      { "capability": "catalog:consume", "holder": "target" },
+      { "capability": "catalog:receive_updates", "holder": "target" },
+      { "capability": "quote:submit", "holder": "target" },
+      { "capability": "quote:view", "holder": "source" },
+      { "capability": "manufacturing_order:create", "holder": "target" },
+      { "capability": "manufacturing_order:view_status", "holder": "target" },
+      { "capability": "manufacturing_order:review", "holder": "source" },
+      { "capability": "commercial_status:share", "holder": "target" }
+    ],
+    "manufacturer": [
+      { "capability": "catalog:consume", "holder": "source" },
+      { "capability": "catalog:receive_updates", "holder": "source" },
+      { "capability": "quote:submit", "holder": "source" },
+      { "capability": "quote:view", "holder": "target" },
+      { "capability": "manufacturing_order:create", "holder": "source" },
+      { "capability": "manufacturing_order:view_status", "holder": "source" },
+      { "capability": "manufacturing_order:review", "holder": "target" },
+      { "capability": "commercial_status:share", "holder": "source" }
+    ],
+    "installation_partner": [
+      { "capability": "installation_order:assign", "holder": "source" },
+      { "capability": "installation_order:execute", "holder": "target" }
+    ],
+    "service_partner": []
+  }
+}

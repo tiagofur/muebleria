@@ -22,6 +22,7 @@ import {
   type HardwareAssetRepresentation,
   type HardwareAssetUploadStaged,
   type LibraryOverlayDetail,
+  type OrganizationRelationshipPage,
   type PlanScene,
 } from './openapi/generated/types';
 import { parsePlanScene } from './planSceneContract';
@@ -157,6 +158,20 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     }
     if (options.schema) return parseGenerated<T>(options.schema, value);
     return value as T;
+  }
+
+  /** Una página de los vínculos del taller (#459); el método generado no lleva cursor. */
+  async listOrganizationRelationshipsPage(
+    token: string,
+    cursor: string | null,
+    signal?: AbortSignal,
+  ): Promise<OrganizationRelationshipPage> {
+    const query = cursor === null ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+    return this.request<OrganizationRelationshipPage>('GET', `/organization-relationships${query}`, {
+      schema: 'OrganizationRelationshipPage',
+      token,
+      signal,
+    });
   }
 
   /**

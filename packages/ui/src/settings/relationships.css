@@ -1,0 +1,160 @@
+/* Vínculos entre talleres (#459) */
+.relationships {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 40rem;
+  margin-top: var(--space-4);
+}
+
+.relationships__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.relationships__head > div {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.relationships__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+}
+
+.relationships__slug {
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  user-select: all;
+}
+
+.relationships__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+details > .relationships__list {
+  margin-top: var(--space-2);
+}
+
+.relationships__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger-700);
+}
+
+.relationship-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.relationship-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.relationship-card__head .status-badge {
+  white-space: normal;
+}
+
+.relationship-card__name {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.relationship-card__line {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.relationship-card__line--pending {
+  color: var(--text-primary);
+}
+
+.relationship-card__details,
+.relationships details > summary {
+  font-size: var(--text-sm);
+}
+
+.relationships details > summary {
+  cursor: pointer;
+}
+
+.relationship-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.relationship-permissions {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.relationship-permissions__title {
+  margin: 0 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.relationship-permissions__list {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.relationship-permissions__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.relationship-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.relationship-form p {
+  margin: 0;
+}
+
+.relationship-form__effect {
+  padding: var(--space-3);
+  font-size: var(--text-sm);
+  background: var(--info-50);
+  border-radius: var(--radius-md);
+}
+
+.relationship-form .catalog-form__field {
+  margin: 0;
+}
+
+.relationship-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

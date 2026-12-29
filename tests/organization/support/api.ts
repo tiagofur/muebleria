@@ -87,6 +87,20 @@ async function enrollMFA(client: GraneteApiClient, token: string): Promise<{ pro
 }
 
 /**
+ * Quita al dueño de la fábrica A del equipo de una tienda que creó un spec.
+ * Quien crea una tienda queda como su admin, y con dos talleres el login de los
+ * specs siguientes cae en «¿En qué taller vas a trabajar?». Lo hace otra
+ * administración de la tienda, por la API, así el último admin nunca falta.
+ */
+export async function releaseFactoryOwner(storeAdminToken: string): Promise<void> {
+  const client = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
+  const email = required('ORGANIZATION_GATE_A_OWNER_EMAIL');
+  const owner = (await client.listMemberships(storeAdminToken)).items.find((member) => member.email === email);
+  if (!owner) throw new Error('the factory owner is not in the store team');
+  await client.suspendMembership(storeAdminToken, owner.membership_id, owner.version, { reason: 'Browser gate: tienda lista' });
+}
+
+/**
  * #1830 A2: specs that provision organizations from the platform console must
  * answer the platform_admin step-up of owner A. The global setup enrolled the
  * factor; this resumes its code provider past the counters already spent.
