@@ -22564,11 +22564,140 @@
             "description": "#642/3: true when the caller's organization reaches the project only as manufacturing organization — the served snapshot copy carries zeroed retail amounts and this flag, so clients render honest absence instead of a misleading 0. Absent (false) means the frozen retail amounts are authorized for this caller.",
             "type": "boolean"
           },
+          "catalog": {
+            "$ref": "#/components/schemas/QuoteRevisionCatalog"
+          },
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuoteRevisionItem"
             }
+          }
+        }
+      },
+      "QuoteRevisionCatalog": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Version of the factory's catalog a quote of a store was made with (#454). Written with the revision and never changed: publishing, retiring or applying another version does not move it. The products it names stay readable through the subscription with publication_id.",
+        "required": [
+          "factoryOrganizationId",
+          "relationshipId",
+          "subscriptionId",
+          "publicationId",
+          "catalogVersion",
+          "complete",
+          "units"
+        ],
+        "properties": {
+          "factoryOrganizationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationshipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "subscriptionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "publicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalogVersion": {
+            "type": "integer"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "Every unit is exactly a product of the version."
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteRevisionCatalogUnit"
+            }
+          }
+        }
+      },
+      "QuoteRevisionCatalogUnit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furnitureInstanceId",
+          "reason",
+          "productId",
+          "sourceVersion",
+          "checksum",
+          "options"
+        ],
+        "properties": {
+          "furnitureInstanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuoteRevisionCatalogReason"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the unit is not a product of the version. null when it is one."
+          },
+          "productId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "sourceVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "checksum": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteRevisionCatalogOption"
+            }
+          }
+        }
+      },
+      "QuoteRevisionCatalogReason": {
+        "type": "string",
+        "enum": [
+          "own_product",
+          "not_linked",
+          "copy_changed",
+          "product_not_published",
+          "option_not_published"
+        ]
+      },
+      "QuoteRevisionCatalogOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "optionId"
+        ],
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "optionId": {
+            "type": "string",
+            "description": "Id of the published option of the factory, or \"none\" when the choice was to leave it out."
           }
         }
       },

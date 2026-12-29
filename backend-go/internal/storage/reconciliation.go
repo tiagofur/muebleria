@@ -288,6 +288,10 @@ func (s *PostgresStore) CreateQuoteRevision(ctx context.Context, cmd CreateQuote
 		}
 	}
 
+	if err := s.pinQuoteRevisionCatalog(txCtx, rev, cmd.Items); err != nil {
+		return nil, err
+	}
+
 	if owned {
 		if err := tx.Commit(ctx); err != nil {
 			return nil, err

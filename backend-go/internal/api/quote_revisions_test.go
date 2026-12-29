@@ -181,3 +181,24 @@ func TestHandleProjectQuoteRevisions_RejectsInvalidProjectID(t *testing.T) {
 		t.Fatalf("store calls = %d, want 0", store.quoteRevisionsCalls)
 	}
 }
+
+// #454: a quote of a store says which version of the factory's catalog it was
+// made with. A quote without one does not carry the field.
+func TestQuoteRevisionCatalogDTO(t *testing.T) {
+	detail := commercialSnapshotTestDetail()
+	if raw, err := json.Marshal(toQuoteRevisionDetailDTO(detail)); err != nil || strings.Contains(string(raw), `"catalog"`) {
+		t.Fatalf("without a catalog = %s %v", raw, err)
+	}
+	detail.Catalog = &domain.QuoteCatalog{PublicationID: "p", CatalogVersion: 3, Units: []domain.QuoteCatalogUnit{
+		{FurnitureInstanceID: "one", ProductID: "bj-60", SourceVersion: 4, Checksum: "c", Options: []domain.QuoteCatalogOption{{Role: "CUERPO", OptionID: "white"}}}}}
+	dto := toQuoteRevisionDetailDTO(detail).Catalog
+	if !dto.Complete || dto.CatalogVersion != 3 || dto.Units[0].Reason != nil || *dto.Units[0].ProductId != "bj-60" || *dto.Units[0].SourceVersion != 4 || dto.Units[0].Options[0].OptionId != "white" {
+		t.Fatalf("complete = %+v", dto)
+	}
+	detail.Catalog.Units = append(detail.Catalog.Units, domain.QuoteCatalogUnit{FurnitureInstanceID: "two", Reason: domain.QuoteCatalogNotLinked})
+	dto = toQuoteRevisionDetailDTO(detail).Catalog
+	raw, err := json.Marshal(dto.Units[1])
+	if err != nil || dto.Complete || string(raw) != `{"furnitureInstanceId":"two","reason":"not_linked","productId":null,"sourceVersion":null,"checksum":null,"options":[]}` {
+		t.Fatalf("incomplete = %s %v", raw, err)
+	}
+}

@@ -542,10 +542,30 @@ And the store side (#454, migration 000220):
   can be linked, and a product is one copy at most. Nothing is decided by the
   system and the copied furniture never changes. A link is not checked again by
   itself: the report shows the class of today next to the decision.
-- **Pending.** Quote pinning, retiring the copies, marketing images of the store
+- **Quotes (migration 000223).** Every `QuoteRevision` of a store with an active
+  subscription to the factory of the project records, when it is created, the
+  relationship, the subscription, the publication and its number
+  (`quote_revision_catalogs`), and for each unit the published product, its
+  source version, its checksum and the published option of each choice
+  (`quote_revision_catalog_items`). The database fills in version and checksum,
+  accepts the rows only in the transaction that creates the revision and refuses
+  any change later: they leave only with the whole project. Publishing, retiring
+  or applying a version never moves a quote; the next revision records the
+  version in use then.
+- **Units that are not a product.** A unit is pinned only when its furniture is
+  linked, still is built like the product of that version and every chosen
+  option is offered with it. Otherwise the quote goes on and the unit says why:
+  `own_product`, `not_linked`, `copy_changed`, `product_not_published` or
+  `option_not_published`. `complete` is true when no unit has a reason. Measures,
+  parameters, hardware finishes and changes inside a unit stay in the frozen
+  commercial snapshot and are not compared. Revisions from before 000223, work
+  that the workshop manufactures itself and stores without a subscription have
+  no catalog; nothing is filled in afterwards.
+- **Pending.** Requiring a complete quote before a manufacturing order (#456),
+  `priceBookVersion` (#455), retiring the copies, marketing images of the store
   and access to the ones of the factory, the `auto_non_breaking` policy, notices,
-  and screens. Quotes do not use the subscription yet, and creating a store still
-  clones the catalog with the private data of the factory.
+  and screens. Creating a store still clones the catalog with the private data of
+  the factory, and the store prices its quotes with that copy.
 
 ### 5.9 Price ownership
 
