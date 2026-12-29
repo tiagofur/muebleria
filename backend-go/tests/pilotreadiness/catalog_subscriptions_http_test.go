@@ -237,6 +237,53 @@ func TestCatalogSubscriptionHTTPLifecycle(t *testing.T) {
 		t.Fatalf("%d visible of %d", visible, all)
 	}
 	products(seller, "?include_hidden=quizas", http.StatusBadRequest)
+
+	// The store was created with a copy of the catalog: it says what each one is.
+	type copyPage struct {
+		Summary struct {
+			PublicationID string `json:"publication_id"`
+			Total         int    `json:"total"`
+			Linked        int    `json:"linked"`
+		} `json:"summary"`
+		Items []struct {
+			ModuleID string `json:"module_id"`
+			Class    string `json:"classification"`
+			Linkable bool   `json:"linkable"`
+			Decision string `json:"decision"`
+		} `json:"items"`
+		Next *string `json:"next_cursor"`
+	}
+	copies := func(query string) (out copyPage) {
+		t.Helper()
+		fx.decode(t, http.MethodGet, "/api/catalog-subscriptions"+path+"/copies"+query, admin, nil, http.StatusOK, &out)
+		return out
+	}
+	page1 := copies("?limit=1")
+	if page1.Summary.Total < 2 || len(page1.Items) != 1 || page1.Next == nil || copies("?limit=1&cursor=" + *page1.Next).Items[0].ModuleID == page1.Items[0].ModuleID {
+		t.Fatalf("copies = %+v", page1)
+	}
+	fx.want(t, http.MethodGet, "/api/catalog-subscriptions"+path+"/copies", seller, nil, http.StatusForbidden)
+	fx.want(t, http.MethodGet, "/api/catalog-subscriptions"+path+"/copies", fx.a.admin.token, nil, http.StatusForbidden)
+	fx.want(t, http.MethodGet, "/api/catalog-subscriptions"+path+"/copies?classification=otra", admin, nil, http.StatusBadRequest)
+	equivalent := copies("?classification=equivalent")
+	if len(equivalent.Items) == 0 || !equivalent.Items[0].Linkable {
+		t.Fatalf("a new store has no faithful copy: %+v", copies("?limit=100"))
+	}
+	decide := func(token, moduleID, decision string, version int, key string, want int) []byte {
+		t.Helper()
+		_, raw := catalogSubscriptionCommand(t, token, path+":decide-copies", map[string]any{"publication_id": page1.Summary.PublicationID,
+			"decisions": []map[string]any{{"module_id": moduleID, "decision": decision, "expected_version": version}}}, 0, key, want)
+		return raw
+	}
+	decide(seller, equivalent.Items[0].ModuleID, "linked", 0, "copies-decide-0001", http.StatusForbidden)
+	decide(admin, equivalent.Items[0].ModuleID, "quizas", 0, "copies-decide-0002", http.StatusBadRequest)
+	decide(admin, equivalent.Items[0].ModuleID, "linked", 0, "copies-decide-0003", http.StatusOK)
+	wantErrorCode(t, decide(admin, equivalent.Items[0].ModuleID, "own", 0, "copies-decide-0004", http.StatusConflict), "VERSION_CONFLICT")
+	if linked := copies("?decision=linked"); linked.Summary.Linked != 1 || len(linked.Items) != 1 {
+		t.Fatalf("linked = %+v", linked)
+	}
+	fx.exec(t, `UPDATE modules SET width_mm=width_mm+1 WHERE id=$1`, equivalent.Items[0].ModuleID)
+	wantErrorCode(t, decide(admin, equivalent.Items[0].ModuleID, "linked", 1, "copies-decide-0005", http.StatusUnprocessableEntity), "CATALOG_COPY_NOT_EQUIVALENT")
 	// Knowing the id does not open the publication of the factory.
 	fx.want(t, http.MethodGet, "/api/catalog-publications/"+first.ID+"/products", admin, nil, http.StatusForbidden)
 

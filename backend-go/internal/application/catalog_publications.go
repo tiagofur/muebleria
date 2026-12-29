@@ -271,12 +271,7 @@ func (s *CatalogPublicationService) publicationFor(ctx context.Context, cmd Cata
 // within opens one coherent view of the catalog: the review and what is
 // published come from the same moment.
 func (s *CatalogPublicationService) within(ctx context.Context, actor RelationshipActor, run func(context.Context) error) error {
-	tenant := actor.tenant()
-	if current, ok := storage.TenantActorFromCtx(ctx); ok && current.UserID == tenant.UserID && current.OrganizationID == tenant.OrganizationID {
-		// The request already knows more about the person, such as a support session.
-		tenant = current
-	}
-	return s.store.WithinTenantTx(storage.WithConsistentCatalogTx(ctx), tenant, run)
+	return s.store.WithinTenantTx(storage.WithConsistentCatalogTx(ctx), tenantOf(ctx, actor), run)
 }
 
 func (s *CatalogPublicationService) command(ctx context.Context, cmd CatalogPublicationCommand,

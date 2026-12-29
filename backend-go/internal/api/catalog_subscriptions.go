@@ -7,6 +7,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,9 +30,12 @@ func registerCatalogSubscriptionRoutes(server *Server, mux *http.ServeMux, authM
 	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}/products", read(server.HandleListCatalogSubscriptionProducts))
 	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}/update", read(server.HandleReviewCatalogSubscriptionUpdate))
 	mux.Handle("PUT /api/catalog-subscriptions/{subscriptionId}/products/{productId}", command("catalog_subscriptions.set_product", server.HandleSetStoreCatalogProduct))
+	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}/copies", consistentReleaseCatalogMiddleware(read(server.HandleListStoreCatalogCopies)))
 	commands := map[string]http.Handler{
 		"apply": command("catalog_subscriptions.apply", server.HandleApplyCatalogSubscriptionUpdate),
 		"end":   command("catalog_subscriptions.end", server.HandleEndCatalogSubscription),
+		// It compares the live catalog, so it needs one coherent view of it.
+		"decide-copies": consistentReleaseCatalogMiddleware(command("catalog_subscriptions.decide_copies", server.HandleDecideStoreCatalogCopies)),
 	}
 	mux.HandleFunc("POST /api/catalog-subscriptions/{subscriptionCommand}", func(w http.ResponseWriter, r *http.Request) {
 		id, name, _ := strings.Cut(r.PathValue("subscriptionCommand"), ":")
@@ -54,6 +58,8 @@ const (
 	catalogSubscriptionStoreMember
 	// Who decides how the store presents the catalog, in person.
 	catalogSubscriptionStoreManager
+	// The same people, also through a support session.
+	catalogSubscriptionStoreReviewer
 	// The administration of the store, in person.
 	catalogSubscriptionStoreAdmin
 )
@@ -78,6 +84,8 @@ func (s *Server) catalogSubscriptionService(w http.ResponseWriter, r *http.Reque
 		allowed = allowed && claims.Support == nil && domain.AnyRole(roles, domain.RoleCanPublishCatalog)
 	case access == catalogSubscriptionStoreManager:
 		allowed = allowed && claims.Support == nil && domain.AnyRole(roles, domain.RoleCanManageStoreCatalog)
+	case access == catalogSubscriptionStoreReviewer:
+		allowed = allowed && domain.AnyRole(roles, domain.RoleCanManageStoreCatalog)
 	case access == catalogSubscriptionParty && !allowed:
 		allowed = domain.AnyRole(roles, domain.RoleCanMutateCatalog)
 	}
@@ -319,6 +327,98 @@ func (s *Server) HandleEndCatalogSubscription(w http.ResponseWriter, r *http.Req
 	respondWithCatalogSubscription(w, http.StatusOK, subscription, err)
 }
 
+func (s *Server) HandleListStoreCatalogCopies(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.catalogSubscriptionService(w, r, catalogSubscriptionStoreReviewer)
+	if !ok {
+		return
+	}
+	limit, ok := catalogPublicationLimit(w, r)
+	if !ok {
+		return
+	}
+	values := r.URL.Query()
+	class, decision := domain.CatalogCopyClass(values.Get("classification")), domain.CatalogCopyDecision(values.Get("decision"))
+	if (class != "" && !slices.Contains(domain.CatalogCopyClasses, class)) || (decision != "" && !domain.IsValidCatalogCopyDecision(decision)) {
+		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "filtro inválido: classification o decision", nil)
+		return
+	}
+	report, err := service.Copies(r.Context(), actor, r.PathValue("subscriptionId"))
+	if err != nil {
+		respondWithCatalogSubscriptionError(w, err)
+		return
+	}
+	out := openapi.StoreCatalogCopyPage{Summary: toCatalogCopySummaryDTO(*report), Items: []openapi.StoreCatalogCopy{}}
+	copies := slices.DeleteFunc(report.Copies, func(item domain.StoreCatalogCopy) bool {
+		return (class != "" && item.Class != class) || (decision != "" && item.Decision != decision)
+	})
+	if cursor := values.Get("cursor"); cursor != "" {
+		at := slices.IndexFunc(copies, func(item domain.StoreCatalogCopy) bool { return item.ModuleID == cursor })
+		if at < 0 {
+			respondWithCatalogSubscriptionError(w, storage.ErrCatalogPublicationCursorInvalid)
+			return
+		}
+		copies = copies[at+1:]
+	}
+	if len(copies) > limit {
+		copies = copies[:limit]
+		out.NextCursor = &copies[limit-1].ModuleID
+	}
+	for _, item := range copies {
+		out.Items = append(out.Items, toStoreCatalogCopyDTO(item))
+	}
+	respondWithJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) HandleDecideStoreCatalogCopies(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.catalogSubscriptionService(w, r, catalogSubscriptionStoreAdmin)
+	if !ok {
+		return
+	}
+	var body openapi.DecideStoreCatalogCopiesRequest
+	if !decodeGeneratedJSONBody(w, r, &body) {
+		return
+	}
+	cmd := application.CatalogCopyCommand{RelationshipActor: actor, SubscriptionID: r.PathValue("subscriptionId"), PublicationID: body.PublicationID}
+	valid := isValidUUID(body.PublicationID)
+	for _, item := range body.Decisions {
+		productID := valueOrZero(item.ProductID)
+		valid = valid && isValidUUID(item.ModuleID) && (productID == "" || isValidUUID(productID))
+		cmd.Decisions = append(cmd.Decisions, domain.StoreCatalogCopyDecision{ModuleID: item.ModuleID, Decision: domain.CatalogCopyDecision(item.Decision),
+			ProductID: productID, Version: item.ExpectedVersion})
+	}
+	if !valid {
+		respondWithCatalogSubscriptionError(w, application.ErrInvalidCatalogCopyDecision)
+		return
+	}
+	report, err := service.DecideCopies(r.Context(), cmd)
+	if err != nil {
+		respondWithCatalogSubscriptionError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toCatalogCopySummaryDTO(*report))
+}
+
+func toCatalogCopySummaryDTO(report application.CatalogCopyReport) openapi.StoreCatalogCopySummary {
+	out := openapi.StoreCatalogCopySummary{PublicationID: report.Subscription.PublicationID, CatalogVersion: report.Subscription.CatalogVersion,
+		Total: int64(len(report.Copies)), ProductsWithoutCopy: int64(report.ProductsWithoutCopy)}
+	for _, item := range report.Copies {
+		*map[domain.CatalogCopyClass]*int64{domain.CatalogCopyEquivalent: &out.Equivalent, domain.CatalogCopyCommercial: &out.Commercial,
+			domain.CatalogCopyManufacturing: &out.Manufacturing, domain.CatalogCopyUnverified: &out.Unverified, domain.CatalogCopyUnmatched: &out.Unmatched}[item.Class]++
+		*map[domain.CatalogCopyDecision]*int64{domain.CatalogCopyPending: &out.Pending, domain.CatalogCopyLinked: &out.Linked, domain.CatalogCopyOwn: &out.Own}[item.Decision]++
+	}
+	return out
+}
+
+func toStoreCatalogCopyDTO(value domain.StoreCatalogCopy) openapi.StoreCatalogCopy {
+	out := openapi.StoreCatalogCopy{ModuleID: value.ModuleID, Code: value.Code, Name: value.Name, ProductID: optionalString(value.ProductID), ProductName: optionalString(value.ProductName),
+		Classification: openapi.StoreCatalogCopyClassification(value.Class), Areas: make([]openapi.CatalogPublicationArea, 0, len(value.Areas)), Linkable: value.Class.Linkable(),
+		Decision: openapi.StoreCatalogCopyDecision(value.Decision), Version: value.Version}
+	for _, area := range value.Areas {
+		out.Areas = append(out.Areas, openapi.CatalogPublicationArea(area))
+	}
+	return out
+}
+
 func respondWithCatalogSubscription(w http.ResponseWriter, status int, subscription *domain.StoreCatalogSubscription, err error) {
 	if err != nil {
 		respondWithCatalogSubscriptionError(w, err)
@@ -351,6 +451,7 @@ func toCatalogSubscriptionDTO(value domain.StoreCatalogSubscription) openapi.Sto
 }
 
 func respondWithCatalogSubscriptionError(w http.ResponseWriter, err error) {
+	var notEquivalent *application.CatalogCopyNotEquivalentError
 	switch {
 	case errors.Is(err, storage.ErrCatalogPublicationCursorInvalid):
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "filtro inválido: cursor", nil)
@@ -362,6 +463,17 @@ func respondWithCatalogSubscriptionError(w http.ResponseWriter, err error) {
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeRelationshipNotActive, "El vínculo con la fábrica no está activo", nil)
 	case errors.Is(err, storage.ErrRelationshipNotFound):
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "No encontramos ese vínculo", nil)
+	case errors.As(err, &notEquivalent):
+		copies := make([]openapi.StoreCatalogCopy, 0, len(notEquivalent.Copies))
+		for _, item := range notEquivalent.Copies {
+			copies = append(copies, toStoreCatalogCopyDTO(item))
+		}
+		respondWithAPIError(w, http.StatusUnprocessableEntity, openapi.ApiErrorCodeCatalogCopyNotEquivalent,
+			"Hay muebles que no se fabrican igual que los de la fábrica; no se guardó ninguna decisión", map[string]any{"copies": copies})
+	case errors.Is(err, storage.ErrCatalogCopyProductTaken):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeCatalogCopyProductTaken, "Otro mueble de la tienda ya es ese mueble de la fábrica", nil)
+	case errors.Is(err, application.ErrInvalidCatalogCopyDecision):
+		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "Revisá los muebles y las decisiones", nil)
 	case errors.Is(err, application.ErrInvalidStoreCatalogProduct):
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "Revisá los textos, el orden, el precio y la moneda del mueble", nil)
 	case errors.Is(err, storage.ErrStoreCatalogProductNotFound):

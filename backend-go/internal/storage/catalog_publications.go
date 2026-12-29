@@ -211,9 +211,9 @@ func (s *PostgresStore) PublishCatalogPublication(ctx context.Context, id string
 		batch := &pgx.Batch{}
 		for i, item := range content.Items {
 			batch.Queue(`INSERT INTO catalog_publication_items
-				(organization_id, publication_id, position, product_id, product, checksum, source_version, source_fingerprint)
-				VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8)`,
-				OrgFromCtx(ctx), id, i, item.Product.ProductID, products[i], item.Checksum, item.SourceVersion, item.SourceFingerprint)
+				(organization_id, publication_id, position, product_id, product, checksum, source_version, source_fingerprint, recipe_fingerprint)
+				VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9)`,
+				OrgFromCtx(ctx), id, i, item.Product.ProductID, products[i], item.Checksum, item.SourceVersion, item.SourceFingerprint, item.RecipeFingerprint)
 		}
 		if err := transactionFromContext(ctx).SendBatch(ctx, batch).Close(); err != nil {
 			return nil, fmt.Errorf("freeze catalog products: %w", err)

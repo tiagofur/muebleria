@@ -2006,6 +2006,118 @@
         }
       }
     },
+    "/catalog-subscriptions/{subscriptionId}/copies": {
+      "get": {
+        "operationId": "listStoreCatalogCopies",
+        "description": "Store administrators and sales managers. Compares the furniture of the store's own catalog with the version it uses. Read only: the system never decides which copy is which product.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "classification",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StoreCatalogCopyClassification"
+            }
+          },
+          {
+            "name": "decision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/StoreCatalogCopyDecision"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "next_cursor of the previous page."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Copies",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogCopyPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}:decide-copies": {
+      "post": {
+        "operationId": "decideStoreCatalogCopies",
+        "description": "Store administrator only. Records all the decisions or none. A copy that is not built like the product answers CATALOG_COPY_NOT_EQUIVALENT. The copied furniture does not change.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecideStoreCatalogCopiesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Summary after the decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogCopySummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/organization-relationships": {
       "get": {
         "operationId": "listOrganizationRelationships",
@@ -13122,6 +13234,8 @@
           "FACTORY_NOT_AUTHORIZED",
           "FACTORY_CHOICE_REQUIRED",
           "CATALOG_VERSION_UNAVAILABLE",
+          "CATALOG_COPY_NOT_EQUIVALENT",
+          "CATALOG_COPY_PRODUCT_TAKEN",
           "CATALOG_SUBSCRIPTION_EXISTS",
           "CATALOG_SUBSCRIPTION_ENDED",
           "CATALOG_DRAFT_EXISTS",
@@ -16533,6 +16647,245 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "StoreCatalogCopyClassification": {
+        "type": "string",
+        "enum": [
+          "equivalent",
+          "commercial",
+          "manufacturing",
+          "unverified",
+          "unmatched"
+        ],
+        "description": "commercial: only name, category, appearance or offered options differ. manufacturing: it is built or measured in another way. unverified: the version does not say how the product is built. unmatched: no product has its code."
+      },
+      "StoreCatalogCopyDecision": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "linked",
+          "own"
+        ],
+        "description": "linked: it is the product of the factory. own: the store keeps it as its own."
+      },
+      "StoreCatalogCopy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "code",
+          "name",
+          "product_id",
+          "product_name",
+          "classification",
+          "areas",
+          "linkable",
+          "decision",
+          "version"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "product_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "product_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "classification": {
+            "$ref": "#/components/schemas/StoreCatalogCopyClassification"
+          },
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationArea"
+            }
+          },
+          "linkable": {
+            "type": "boolean"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/StoreCatalogCopyDecision"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "0 while nobody decided."
+          }
+        }
+      },
+      "StoreCatalogCopySummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id",
+          "catalog_version",
+          "total",
+          "equivalent",
+          "commercial",
+          "manufacturing",
+          "unverified",
+          "unmatched",
+          "pending",
+          "linked",
+          "own",
+          "products_without_copy"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "equivalent": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "commercial": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "manufacturing": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unverified": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "unmatched": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "own": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "products_without_copy": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Published products that the store never had."
+          }
+        }
+      },
+      "StoreCatalogCopyPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/StoreCatalogCopySummary"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCatalogCopy"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StoreCatalogCopyDecisionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "module_id",
+          "decision",
+          "expected_version"
+        ],
+        "properties": {
+          "module_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/StoreCatalogCopyDecision"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Only to link a copy to a product with another code."
+          },
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "DecideStoreCatalogCopiesRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "publication_id",
+          "decisions"
+        ],
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The version the person compared with."
+          },
+          "decisions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCatalogCopyDecisionInput"
+            },
+            "minItems": 1,
+            "maxItems": 500
           }
         }
       },

@@ -320,6 +320,9 @@ var definitions = []Definition{
 	{Type: "catalog_publication_draft_created", Category: CategoryCatalog, Sentence: "{actor} empezó una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
 	{Type: "catalog_publication_draft_updated", Category: CategoryCatalog, Sentence: "{actor} modificó el borrador del catálogo para las tiendas.", Fields: catalogPublicationFields},
 	{Type: "catalog_publication_published", Category: CategoryCatalog, Attention: true, Sentence: "{actor} publicó una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
+	{Type: "store_catalog_copies_decided", Category: CategoryCatalog, Attention: true, Sentence: "{actor} decidió qué muebles copiados son los de la fábrica.", Fields: fields(
+		number("linked", "Son de la fábrica"), number("own", "Propios de la tienda"), number("pending", "Sin decidir"), number("catalog_version", "Versión del catálogo"),
+		hidden("subscription_id", "publication_id", "module_ids"))},
 	{Type: "store_catalog_product_changed", Category: CategoryCatalog, Sentence: "{actor} cambió cómo presenta la tienda un mueble de la fábrica.", Fields: storeCatalogProductFields},
 	{Type: "catalog_publication_retired", Category: CategoryCatalog, Attention: true, Sentence: "{actor} retiró una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
 	{Type: "grip_style_created", Category: CategoryCatalog, Sentence: "{actor} creó un estilo de jaladera.", Fields: gripStyleFields},

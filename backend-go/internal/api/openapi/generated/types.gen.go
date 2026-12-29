@@ -585,6 +585,8 @@ const (
 	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
 	ApiErrorCodeFactoryChoiceRequired            ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
 	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
+	ApiErrorCodeCatalogCopyNotEquivalent         ApiErrorCode = "CATALOG_COPY_NOT_EQUIVALENT"
+	ApiErrorCodeCatalogCopyProductTaken          ApiErrorCode = "CATALOG_COPY_PRODUCT_TAKEN"
 	ApiErrorCodeCatalogSubscriptionExists        ApiErrorCode = "CATALOG_SUBSCRIPTION_EXISTS"
 	ApiErrorCodeCatalogSubscriptionEnded         ApiErrorCode = "CATALOG_SUBSCRIPTION_ENDED"
 	ApiErrorCodeCatalogDraftExists               ApiErrorCode = "CATALOG_DRAFT_EXISTS"
@@ -1552,6 +1554,70 @@ type StoreCatalogProductPage struct {
 	Options    []CatalogPublicationOption   `json:"options"`
 	Categories []CatalogPublicationCategory `json:"categories"`
 	NextCursor *string                      `json:"next_cursor"`
+}
+
+type StoreCatalogCopyClassification string
+
+const (
+	StoreCatalogCopyClassificationEquivalent    StoreCatalogCopyClassification = "equivalent"
+	StoreCatalogCopyClassificationCommercial    StoreCatalogCopyClassification = "commercial"
+	StoreCatalogCopyClassificationManufacturing StoreCatalogCopyClassification = "manufacturing"
+	StoreCatalogCopyClassificationUnverified    StoreCatalogCopyClassification = "unverified"
+	StoreCatalogCopyClassificationUnmatched     StoreCatalogCopyClassification = "unmatched"
+)
+
+type StoreCatalogCopyDecision string
+
+const (
+	StoreCatalogCopyDecisionPending StoreCatalogCopyDecision = "pending"
+	StoreCatalogCopyDecisionLinked  StoreCatalogCopyDecision = "linked"
+	StoreCatalogCopyDecisionOwn     StoreCatalogCopyDecision = "own"
+)
+
+type StoreCatalogCopy struct {
+	ModuleID       string                         `json:"module_id"`
+	Code           string                         `json:"code"`
+	Name           string                         `json:"name"`
+	ProductID      *string                        `json:"product_id"`
+	ProductName    *string                        `json:"product_name"`
+	Classification StoreCatalogCopyClassification `json:"classification"`
+	Areas          []CatalogPublicationArea       `json:"areas"`
+	Linkable       bool                           `json:"linkable"`
+	Decision       StoreCatalogCopyDecision       `json:"decision"`
+	Version        int64                          `json:"version"`
+}
+
+type StoreCatalogCopySummary struct {
+	PublicationID       string `json:"publication_id"`
+	CatalogVersion      int64  `json:"catalog_version"`
+	Total               int64  `json:"total"`
+	Equivalent          int64  `json:"equivalent"`
+	Commercial          int64  `json:"commercial"`
+	Manufacturing       int64  `json:"manufacturing"`
+	Unverified          int64  `json:"unverified"`
+	Unmatched           int64  `json:"unmatched"`
+	Pending             int64  `json:"pending"`
+	Linked              int64  `json:"linked"`
+	Own                 int64  `json:"own"`
+	ProductsWithoutCopy int64  `json:"products_without_copy"`
+}
+
+type StoreCatalogCopyPage struct {
+	Summary    StoreCatalogCopySummary `json:"summary"`
+	Items      []StoreCatalogCopy      `json:"items"`
+	NextCursor *string                 `json:"next_cursor"`
+}
+
+type StoreCatalogCopyDecisionInput struct {
+	ModuleID        string                   `json:"module_id"`
+	Decision        StoreCatalogCopyDecision `json:"decision"`
+	ProductID       *string                  `json:"product_id,omitempty"`
+	ExpectedVersion int64                    `json:"expected_version"`
+}
+
+type DecideStoreCatalogCopiesRequest struct {
+	PublicationID string                          `json:"publication_id"`
+	Decisions     []StoreCatalogCopyDecisionInput `json:"decisions"`
 }
 
 type OrganizationRelationshipPage struct {
