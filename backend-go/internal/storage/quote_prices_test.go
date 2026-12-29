@@ -340,7 +340,6 @@ func TestStoreQuoteSellsAtRetailPrices(t *testing.T) {
 	// The estimate of a design calculates, so it says that it cannot tell.
 	const design = "54000000-0000-0000-0000-0000000000e1"
 	fx.exec(t, `INSERT INTO designs (id, organization_id, project_id, name) VALUES ($1, $2, $3, 'Cocina')`, design, rlsOrgC, projectID)
-	fx.exec(t, `INSERT INTO design_working_copies (design_id, organization_id, project_id, items) VALUES ($1, $2, $3, '[]') ON CONFLICT DO NOTHING`, design, rlsOrgC, projectID)
 	fx.in(t, rlsOrgC, func(ctx context.Context) {
 		projection, err := fx.store.GetDesignCommercialProjection(ctx, projectID, design)
 		if err != nil || projection.Amounts != nil || !slices.Contains(projection.Issues, "retail_prices_need_a_quote") {
