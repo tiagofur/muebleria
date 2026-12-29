@@ -1456,6 +1456,106 @@ type StorePriceList struct {
 	Products []StorePrice      `json:"products"`
 }
 
+type StoreRetailMissing string
+
+const (
+	StoreRetailMissingNoPurchasePrice StoreRetailMissing = "no_purchase_price"
+	StoreRetailMissingOtherCurrency   StoreRetailMissing = "other_currency"
+)
+
+type StoreRetailMarkup struct {
+	ProductID     string  `json:"product_id"`
+	MarkupPercent float64 `json:"markup_percent"`
+}
+
+type StoreRetailPromotion struct {
+	Name            string   `json:"name"`
+	DiscountPercent float64  `json:"discount_percent"`
+	StartsAt        string   `json:"starts_at"`
+	EndsAt          string   `json:"ends_at"`
+	ProductIds      []string `json:"product_ids"`
+}
+
+type StoreRetailPolicyRequest struct {
+	RelationshipID         string                 `json:"relationship_id"`
+	ExpectedVersion        int64                  `json:"expected_version"`
+	Currency               string                 `json:"currency"`
+	MarkupPercent          float64                `json:"markup_percent"`
+	Products               []StoreRetailMarkup    `json:"products,omitempty"`
+	Promotions             []StoreRetailPromotion `json:"promotions,omitempty"`
+	Rounding               *float64               `json:"rounding,omitempty"`
+	TaxPercent             *float64               `json:"tax_percent,omitempty"`
+	TaxIncluded            *bool                  `json:"tax_included,omitempty"`
+	SellerDiscountPercent  *float64               `json:"seller_discount_percent,omitempty"`
+	ManagerDiscountPercent *float64               `json:"manager_discount_percent,omitempty"`
+	EffectiveFrom          *string                `json:"effective_from,omitempty"`
+}
+
+type StoreRetailPolicy struct {
+	ID                     string                 `json:"id"`
+	Version                int64                  `json:"version"`
+	State                  PartnerPriceState      `json:"state"`
+	Currency               string                 `json:"currency"`
+	MarkupPercent          float64                `json:"markup_percent"`
+	Products               []StoreRetailMarkup    `json:"products"`
+	Promotions             []StoreRetailPromotion `json:"promotions"`
+	Rounding               float64                `json:"rounding"`
+	TaxPercent             float64                `json:"tax_percent"`
+	TaxIncluded            bool                   `json:"tax_included"`
+	SellerDiscountPercent  float64                `json:"seller_discount_percent"`
+	ManagerDiscountPercent float64                `json:"manager_discount_percent"`
+	EffectiveFrom          string                 `json:"effective_from"`
+	CreatedAt              string                 `json:"created_at"`
+}
+
+type StoreRetailPolicyPage struct {
+	Items      []StoreRetailPolicy `json:"items"`
+	NextCursor *string             `json:"next_cursor,omitempty"`
+}
+
+type StoreRetailPrice struct {
+	ProductID   string              `json:"product_id"`
+	ProductCode string              `json:"product_code"`
+	ProductName string              `json:"product_name"`
+	Hidden      bool                `json:"hidden"`
+	Unavailable bool                `json:"unavailable"`
+	Missing     *StoreRetailMissing `json:"missing"`
+	ListPrice   *float64            `json:"list_price"`
+	Price       *float64            `json:"price"`
+	Fixed       bool                `json:"fixed"`
+	Promotion   *string             `json:"promotion"`
+}
+
+type StoreRetailPriceList struct {
+	Version            int64              `json:"version"`
+	EffectiveFrom      string             `json:"effective_from"`
+	Currency           string             `json:"currency"`
+	TaxPercent         float64            `json:"tax_percent"`
+	TaxIncluded        bool               `json:"tax_included"`
+	MaxDiscountPercent float64            `json:"max_discount_percent"`
+	Products           []StoreRetailPrice `json:"products"`
+}
+
+type StoreRetailExample struct {
+	ProductID     string              `json:"product_id"`
+	ProductCode   string              `json:"product_code"`
+	ProductName   string              `json:"product_name"`
+	Hidden        bool                `json:"hidden"`
+	Unavailable   bool                `json:"unavailable"`
+	Missing       *StoreRetailMissing `json:"missing"`
+	ListPrice     *float64            `json:"list_price"`
+	Price         *float64            `json:"price"`
+	Fixed         bool                `json:"fixed"`
+	Promotion     *string             `json:"promotion"`
+	PurchasePrice *float64            `json:"purchase_price"`
+	Gain          *float64            `json:"gain"`
+}
+
+type StoreRetailPreview struct {
+	Currency string               `json:"currency"`
+	Products []StoreRetailExample `json:"products"`
+}
+
 type CatalogPublicationStatus string
 
 const (

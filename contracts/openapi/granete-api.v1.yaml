@@ -2120,6 +2120,153 @@
         }
       }
     },
+    "/store-retail-policies": {
+      "get": {
+        "operationId": "listStoreRetailPolicies",
+        "description": "Every version of how the store sets its prices to the public for one factory, newest first (#455). Store only: administration and sales management. The factory never sees them.",
+        "parameters": [
+          {
+            "name": "relationship_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRetailPolicyPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "changeStoreRetailPolicy",
+        "description": "Administrator of the store only. Adds a version that rules from now or from a later date. Earlier versions never change.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreRetailPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRetailPolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/store-retail-policies/preview": {
+      "post": {
+        "operationId": "previewStoreRetailPolicy",
+        "description": "The prices these terms would give, with what the store pays and earns. Saves nothing. Store only: administration and sales management.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreRetailPolicyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRetailPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/store-retail-prices/{relationshipId}": {
+      "get": {
+        "operationId": "getStoreRetailPrices",
+        "description": "What the store charges now for each product of its factory, and the discount the person may give. No answer carries what the store pays or earns.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRetailPriceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/catalog-subscriptions": {
       "get": {
         "operationId": "listCatalogSubscriptions",
@@ -16778,6 +16925,498 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/StorePrice"
+            }
+          }
+        }
+      },
+      "StoreRetailMissing": {
+        "type": "string",
+        "enum": [
+          "no_purchase_price",
+          "other_currency"
+        ],
+        "description": "Why a product has no price to the public."
+      },
+      "StoreRetailMarkup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "markup_percent"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "markup_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000
+          }
+        }
+      },
+      "StoreRetailPromotion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "discount_percent",
+          "starts_at",
+          "ends_at",
+          "product_ids"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "discount_percent": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 100
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "product_ids": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Empty means every product."
+          }
+        }
+      },
+      "StoreRetailPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "expected_version",
+          "currency",
+          "markup_percent"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Last version the person saw; 0 when there is none."
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "markup_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Over what the store pays, without tax."
+          },
+          "products": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailMarkup"
+            },
+            "description": "Products with a markup of their own."
+          },
+          "promotions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailPromotion"
+            }
+          },
+          "rounding": {
+            "type": "number",
+            "enum": [
+              0.01,
+              1,
+              5,
+              10,
+              50,
+              100
+            ],
+            "description": "Calculated prices go up to a multiple of this."
+          },
+          "tax_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "tax_included": {
+            "type": "boolean",
+            "description": "The prices to the public already have the tax."
+          },
+          "seller_discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 100,
+            "description": "Discount a seller may give without asking."
+          },
+          "manager_discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 100,
+            "description": "Discount sales management may give without asking. Not under the one of sellers."
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StoreRetailPolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "state",
+          "currency",
+          "markup_percent",
+          "products",
+          "promotions",
+          "rounding",
+          "tax_percent",
+          "tax_included",
+          "seller_discount_percent",
+          "manager_discount_percent",
+          "effective_from",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "$ref": "#/components/schemas/PartnerPriceState"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "markup_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Over what the store pays, without tax."
+          },
+          "products": {
+            "type": "array",
+            "maxItems": 2000,
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailMarkup"
+            },
+            "description": "Products with a markup of their own."
+          },
+          "promotions": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailPromotion"
+            }
+          },
+          "rounding": {
+            "type": "number",
+            "enum": [
+              0.01,
+              1,
+              5,
+              10,
+              50,
+              100
+            ],
+            "description": "Calculated prices go up to a multiple of this."
+          },
+          "tax_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "tax_included": {
+            "type": "boolean",
+            "description": "The prices to the public already have the tax."
+          },
+          "seller_discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 100,
+            "description": "Discount a seller may give without asking."
+          },
+          "manager_discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 100,
+            "description": "Discount sales management may give without asking. Not under the one of sellers."
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StoreRetailPolicyPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailPolicy"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StoreRetailPrice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "hidden",
+          "unavailable",
+          "missing",
+          "list_price",
+          "price",
+          "fixed",
+          "promotion"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "type": "boolean"
+          },
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreRetailMissing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "list_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null when the product has no price."
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "list_price with the promotion of the moment."
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "The store wrote this price itself."
+          },
+          "promotion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "StoreRetailPriceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "effective_from",
+          "currency",
+          "tax_percent",
+          "tax_included",
+          "max_discount_percent",
+          "products"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "tax_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "max_discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Discount this person may give without asking."
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailPrice"
+            }
+          }
+        }
+      },
+      "StoreRetailExample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "hidden",
+          "unavailable",
+          "missing",
+          "list_price",
+          "price",
+          "fixed",
+          "promotion",
+          "purchase_price",
+          "gain"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "type": "boolean"
+          },
+          "missing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreRetailMissing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "list_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null when the product has no price."
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "list_price with the promotion of the moment."
+          },
+          "fixed": {
+            "type": "boolean",
+            "description": "The store wrote this price itself."
+          },
+          "promotion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "purchase_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "What the store pays, as the factory gives it."
+          },
+          "gain": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Price less purchase price, both without tax."
+          }
+        }
+      },
+      "StoreRetailPreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "products"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreRetailExample"
             }
           }
         }

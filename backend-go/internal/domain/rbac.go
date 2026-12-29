@@ -53,6 +53,12 @@ func RoleCanSeeStorePrices(role UserRole) bool {
 	return RoleCanManageStoreCatalog(role) || role == RoleVendedor
 }
 
+// RoleCanCommitStoreRetail — how the store sets its prices to the public and how
+// much discount each position may give (#455). Sales management previews.
+func RoleCanCommitStoreRetail(role UserRole) bool {
+	return role == RoleAdmin
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero

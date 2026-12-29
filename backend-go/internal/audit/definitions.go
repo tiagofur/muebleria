@@ -142,6 +142,13 @@ var storeCatalogProductFields = fields(
 	hidden("product_id", "subscription_id", "version"),
 )
 
+var storeRetailFields = fields(
+	text("factory_name", "Fábrica"), number("price_version", "Versión de los precios"), dateTime("effective_from", "Rige desde"),
+	number("markup_percent", "Aumento (%)"), number("seller_discount_percent", "Descuento de vendedores (%)"),
+	number("manager_discount_percent", "Descuento de gerencia (%)"), number("promotion_count", "Promociones"),
+	hidden("retail_policy_id", "relationship_id"),
+)
+
 var paymentFields = fields(
 	number("amount", "Importe"), text("currency", "Moneda"), enum("kind", "Tipo", paymentKindNames),
 	hidden("project_id", "payment_id", "project_event_id", "project_event"),
@@ -334,6 +341,7 @@ var definitions = []Definition{
 	{Type: "store_catalog_copies_decided", Category: CategoryCatalog, Attention: true, Sentence: "{actor} decidió qué muebles copiados son los de la fábrica.", Fields: fields(
 		number("linked", "Son de la fábrica"), number("own", "Propios de la tienda"), number("pending", "Sin decidir"), number("catalog_version", "Versión del catálogo"),
 		hidden("subscription_id", "publication_id", "module_ids"))},
+	{Type: "store_retail_prices_changed", Category: CategoryCatalog, Attention: true, Sentence: "{actor} cambió los precios al público de la tienda.", Fields: storeRetailFields},
 	{Type: "store_catalog_product_changed", Category: CategoryCatalog, Sentence: "{actor} cambió cómo presenta la tienda un mueble de la fábrica.", Fields: storeCatalogProductFields},
 	{Type: "catalog_publication_retired", Category: CategoryCatalog, Attention: true, Sentence: "{actor} retiró una versión del catálogo para las tiendas.", Fields: catalogPublicationFields},
 	{Type: "factory_price_book_draft_created", Category: CategoryCatalog, Sentence: "{actor} empezó una lista de precios para las tiendas.", Fields: factoryPriceBookFields},

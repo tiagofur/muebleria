@@ -139,6 +139,71 @@ func TestPartnerPricesHTTPLifecycle(t *testing.T) {
 	send(fx.a.admin.token, "", terms(1, map[string]any{"visible_to_sellers": true}), "partner-assign-3", http.StatusCreated)
 	fx.want(t, http.MethodGet, "/api/store-prices/"+relationship, seller, nil, http.StatusOK)
 
+	// What the store charges is its own decision, and the factory never sees it.
+	retail := func(token, path string, body map[string]any, key string, want int) []byte {
+		t.Helper()
+		status, raw, _ := fx.doWithHeaders(t, http.MethodPost, "/api/store-retail-policies"+path, token, body, map[string]string{"Idempotency-Key": "store-retail-" + key})
+		if status != want {
+			t.Fatalf("POST retail %s = %d want %d: %s", path, status, want, raw)
+		}
+		return raw
+	}
+	charge := func(version int, changes map[string]any) map[string]any {
+		out := map[string]any{"relationship_id": relationship, "expected_version": version, "currency": "MXN", "markup_percent": 60, "rounding": 10,
+			"seller_discount_percent": 5, "manager_discount_percent": 15}
+		for key, value := range changes {
+			out[key] = value
+		}
+		return out
+	}
+	retailPath := "/api/store-retail-prices/" + relationship
+	fx.want(t, http.MethodGet, retailPath, store, nil, http.StatusNotFound)
+	if raw := string(retail(manager, "/preview", charge(0, nil), "0", http.StatusOK)); strings.Count(raw, `"purchase_price":130.5`) != 2 || strings.Count(raw, `"price":210`) != 2 || strings.Count(raw, `"gain":79.5`) != 2 {
+		t.Fatalf("retail preview = %s", raw)
+	}
+	for i, token := range []string{manager, seller, fx.a.admin.token, factoryManager} {
+		retail(token, "", charge(0, nil), fmt.Sprintf("denied-%d", i), http.StatusForbidden)
+	}
+	for _, token := range []string{seller, fx.a.admin.token} {
+		retail(token, "/preview", charge(0, nil), "denied", http.StatusForbidden)
+		fx.want(t, http.MethodGet, "/api/store-retail-policies?relationship_id="+relationship, token, nil, http.StatusForbidden)
+	}
+	for i, wrong := range []map[string]any{{"relationship_id": "x"}, {"currency": "$"}, {"markup_percent": -1}, {"rounding": 3}, {"seller_discount_percent": 20}, {"effective_from": "hoy"},
+		{"products": []any{map[string]any{"product_id": "x", "markup_percent": 1}}}, {"purchase_price": 1},
+		{"promotions": []any{map[string]any{"name": "x", "discount_percent": 5, "starts_at": "x", "ends_at": "2030-01-01T00:00:00Z", "product_ids": []string{}}}}} {
+		retail(store, "", charge(0, wrong), fmt.Sprintf("wrong-%d", i), http.StatusBadRequest)
+	}
+	retail(store, "", charge(0, map[string]any{"products": []any{map[string]any{"product_id": fx.a.id, "markup_percent": 1}}}), "stranger", http.StatusNotFound)
+	saved := retail(store, "", charge(0, nil), "first", http.StatusCreated)
+	if again := retail(store, "", charge(0, nil), "first", http.StatusCreated); string(again) != string(saved) {
+		t.Fatalf("retail replay = %s", again)
+	}
+	wantErrorCode(t, retail(store, "", charge(0, nil), "again", http.StatusConflict), "VERSION_CONFLICT")
+	fx.want(t, http.MethodGet, retailPath, fx.a.admin.token, nil, http.StatusForbidden)
+	for token, limit := range map[string]string{seller: "5", manager: "15", store: "100"} {
+		raw := fx.want(t, http.MethodGet, retailPath, token, nil, http.StatusOK)
+		var document any
+		if err := json.Unmarshal(raw, &document); err != nil {
+			t.Fatal(err)
+		}
+		keys := map[string]bool{}
+		jsonKeys(document, keys)
+		allowed := strings.Fields(`version effective_from currency tax_percent tax_included max_discount_percent products
+			product_id product_code product_name hidden unavailable missing list_price price fixed promotion`)
+		for key := range keys {
+			if !slices.Contains(allowed, key) {
+				t.Errorf("who sells receives %q", key)
+			}
+		}
+		if text := string(raw); strings.Count(text, `"price":210`) != 2 || strings.Contains(text, "130.5") || !strings.Contains(text, `"max_discount_percent":`+limit+",") {
+			t.Errorf("retail prices = %s", text)
+		}
+	}
+	fx.want(t, http.MethodGet, "/api/store-retail-policies", manager, nil, http.StatusBadRequest)
+	if raw := string(fx.want(t, http.MethodGet, "/api/store-retail-policies?relationship_id="+relationship, manager, nil, http.StatusOK)); !strings.Contains(raw, `"state":"in_force"`) {
+		t.Fatalf("retail history = %s", raw)
+	}
+
 	// Support reads both sides and commits nobody.
 	support, sessionID := fx.startSupportSession(t, fx.a.id, "revisar precios de una tienda")
 	var history struct {

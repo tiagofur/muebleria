@@ -90,7 +90,8 @@ type StoreCatalogOverlay struct {
 	// and cannot be sold for now.
 	Hidden      bool
 	Unavailable bool
-	// RetailPrice is a reference of the store. It enters no quote by itself.
+	// RetailPrice is what the store charges, in place of the price its retail
+	// policy calculates (#455). It enters no quote by itself.
 	RetailPrice    *float64
 	RetailCurrency string
 	Notes          string
