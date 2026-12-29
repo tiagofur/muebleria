@@ -15,6 +15,7 @@ import (
 var (
 	ErrCatalogSubscriptionNotOfStore = errors.New("only the store changes its catalog subscription")
 	ErrCatalogSubscriptionEnded      = errors.New("the catalog subscription ended")
+	ErrInvalidStoreCatalogProduct    = errors.New("invalid commercial data of a store product")
 )
 
 type CatalogSubscriptionCommand struct {
@@ -37,6 +38,24 @@ type CatalogUpdateReview struct {
 	Subscription domain.StoreCatalogSubscription
 	Update       *domain.CatalogOffer
 	Changes      []domain.CatalogPublicationChange
+	// CustomizedProductIDs are the products that change or leave and that the
+	// store presents in its own way.
+	CustomizedProductIDs []string
+}
+
+// StoreCatalogContent is a version with what the store says of its products.
+type StoreCatalogContent struct {
+	domain.CatalogPublicationContent
+	Overlays map[string]domain.StoreCatalogOverlay
+}
+
+// StoreCatalogProductCommand replaces what the store says of one product.
+// ExpectedVersion is 0 when it has said nothing yet.
+type StoreCatalogProductCommand struct {
+	RelationshipActor
+	SubscriptionID  string
+	ExpectedVersion int64
+	Overlay         domain.StoreCatalogOverlay
 }
 
 func (r CatalogUpdateReview) Breaking() bool {
@@ -52,6 +71,9 @@ type CatalogSubscriptionStore interface {
 	CreateCatalogSubscription(context.Context, domain.OrganizationRelationship, string) (*domain.StoreCatalogSubscription, error)
 	ApplyCatalogVersion(context.Context, string, string, int64) (*domain.StoreCatalogSubscription, error)
 	EndCatalogSubscription(context.Context, string, int64) (*domain.StoreCatalogSubscription, error)
+	ListStoreCatalogOverlays(context.Context, string) (map[string]domain.StoreCatalogOverlay, error)
+	SaveStoreCatalogOverlay(context.Context, string, domain.StoreCatalogOverlay, int64) (*domain.StoreCatalogOverlay, error)
+	InsertSecurityAuditEvent(context.Context, storage.SecurityAuditEvent) error
 }
 
 type CatalogSubscriptionService struct {
@@ -143,7 +165,7 @@ func (s *CatalogSubscriptionService) ReviewUpdate(ctx context.Context, organizat
 	if err != nil {
 		return nil, err
 	}
-	review := &CatalogUpdateReview{Subscription: *subscription, Changes: []domain.CatalogPublicationChange{}}
+	review := &CatalogUpdateReview{Subscription: *subscription, Changes: []domain.CatalogPublicationChange{}, CustomizedProductIDs: []string{}}
 	if !subscription.CanUpdate() {
 		return review, nil
 	}
@@ -156,13 +178,22 @@ func (s *CatalogSubscriptionService) ReviewUpdate(ctx context.Context, organizat
 		return nil, err
 	}
 	review.Update, review.Changes = subscription.Update, domain.CompareCatalogPublications(*used, *next)
+	overlays, err := s.store.ListStoreCatalogOverlays(ctx, subscription.Factory().ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, change := range review.Changes {
+		if _, ok := overlays[change.ID]; ok && change.Kind != domain.CatalogProductAdded {
+			review.CustomizedProductIDs = append(review.CustomizedProductIDs, change.ID)
+		}
+	}
 	return review, nil
 }
 
 // Content is what the store sells: the version in use, or another one it may
-// read. A version the store cannot read and one that does not exist answer the
-// same.
-func (s *CatalogSubscriptionService) Content(ctx context.Context, organizationID, id, publicationID string) (*domain.CatalogPublicationContent, error) {
+// read, as the store presents it. A version the store cannot read and one that
+// does not exist answer the same.
+func (s *CatalogSubscriptionService) Content(ctx context.Context, organizationID, id, publicationID string, includeHidden bool) (*StoreCatalogContent, error) {
 	subscription, err := s.ownSubscription(ctx, organizationID, id)
 	if err != nil {
 		return nil, err
@@ -170,7 +201,64 @@ func (s *CatalogSubscriptionService) Content(ctx context.Context, organizationID
 	if publicationID == "" {
 		publicationID = subscription.PublicationID
 	}
-	return s.store.GetStoreCatalogContent(ctx, publicationID)
+	content, err := s.store.GetStoreCatalogContent(ctx, publicationID)
+	if err != nil {
+		return nil, err
+	}
+	overlays, err := s.store.ListStoreCatalogOverlays(ctx, subscription.Factory().ID)
+	if err != nil {
+		return nil, err
+	}
+	return &StoreCatalogContent{CatalogPublicationContent: domain.ArrangeStoreCatalog(*content, overlays, includeHidden), Overlays: overlays}, nil
+}
+
+// SetProduct replaces what the store says of a product it has. The product of
+// the factory, and what other stores say of it, stay as they are.
+func (s *CatalogSubscriptionService) SetProduct(ctx context.Context, cmd StoreCatalogProductCommand) (*domain.StoreCatalogOverlay, error) {
+	overlay, ok := cmd.Overlay.Normalized()
+	if !ok {
+		return nil, ErrInvalidStoreCatalogProduct
+	}
+	var out *domain.StoreCatalogOverlay
+	err := s.store.WithinTenantTx(ctx, cmd.tenant(), func(ctx context.Context) error {
+		subscription, err := s.ownSubscription(ctx, cmd.OrganizationID, cmd.SubscriptionID)
+		if err != nil {
+			return err
+		}
+		if subscription.Status == domain.CatalogSubscriptionEnded {
+			return ErrCatalogSubscriptionEnded
+		}
+		content, err := s.store.GetStoreCatalogContent(ctx, subscription.PublicationID)
+		if err != nil {
+			return err
+		}
+		index := slices.IndexFunc(content.Items, func(item domain.CatalogPublicationItem) bool { return item.Product.ProductID == overlay.ProductID })
+		if index < 0 {
+			return storage.ErrStoreCatalogProductNotFound
+		}
+		before, err := s.store.ListStoreCatalogOverlays(ctx, subscription.Factory().ID)
+		if err != nil {
+			return err
+		}
+		if out, err = s.store.SaveStoreCatalogOverlay(ctx, subscription.Factory().ID, overlay, cmd.ExpectedVersion); err != nil {
+			return err
+		}
+		details := map[string]any{"name": content.Items[index].Product.Name, "hidden": out.Hidden, "unavailable": out.Unavailable,
+			"product_id": out.ProductID, "subscription_id": subscription.ID, "version": out.Version}
+		if out.RetailPrice != nil {
+			details["retail_price"], details["retail_currency"] = *out.RetailPrice, out.RetailCurrency
+		}
+		if old := before[out.ProductID].RetailPrice; old != nil && (out.RetailPrice == nil || *old != *out.RetailPrice) {
+			details["previous_retail_price"] = *old
+		}
+		// Only in the trail of the store: the factory does not learn its prices.
+		return s.store.InsertSecurityAuditEvent(ctx, storage.SecurityAuditEvent{EventType: "store_catalog_product_changed",
+			ActorUserID: cmd.UserID, OrganizationID: cmd.OrganizationID, IP: cmd.IP, RequestID: cmd.RequestID, Details: details})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // ApplyUpdate moves the store to the version the person reviewed.

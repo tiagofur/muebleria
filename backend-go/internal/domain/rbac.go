@@ -29,6 +29,12 @@ func RoleCanPublishCatalog(role UserRole) bool {
 	return role == RoleAdmin
 }
 
+// RoleCanManageStoreCatalog is who decides how a store presents the catalog of
+// its factory: administration and sales management (#454).
+func RoleCanManageStoreCatalog(role UserRole) bool {
+	return role == RoleAdmin || role == RoleGerenteVentas
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero
