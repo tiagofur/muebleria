@@ -20,7 +20,8 @@ import (
 // store uses now and which published product each unit is. A workshop that
 // manufactures its own, and a store without a subscription, record nothing.
 // A unit that is not a product of the version never stops the quote: it says why.
-func (s *PostgresStore) pinQuoteRevisionCatalog(ctx context.Context, revision domain.QuoteRevision, items []CreateQuoteRevisionItemCommand) error {
+// It returns nil when it recorded nothing.
+func (s *PostgresStore) pinQuoteRevisionCatalog(ctx context.Context, revision domain.QuoteRevision, items []CreateQuoteRevisionItemCommand) (*domain.QuoteCatalog, error) {
 	var pin domain.QuoteCatalog
 	// An update of the store waits for the quote, and the other way round.
 	err := s.db(ctx).QueryRow(ctx, `
@@ -31,34 +32,35 @@ func (s *PostgresStore) pinQuoteRevisionCatalog(ctx context.Context, revision do
 		 ORDER BY (s.relationship_id = p.manufacturing_relationship_id) DESC NULLS LAST, s.created_at DESC, s.id
 		 LIMIT 1 FOR SHARE OF s`, revision.ProjectID).Scan(&pin.SubscriptionID, &pin.RelationshipID, &pin.FactoryOrganizationID, &pin.PublicationID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	units, err := s.quoteCatalogUnits(ctx, pin, items)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if _, err := s.db(ctx).Exec(ctx, `
 		INSERT INTO quote_revision_catalogs (quote_revision_id, project_id, organization_id, factory_organization_id, relationship_id, subscription_id, publication_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
 		revision.ID, revision.ProjectID, revision.OrganizationID, pin.FactoryOrganizationID, pin.RelationshipID, pin.SubscriptionID, pin.PublicationID); err != nil {
-		return fmt.Errorf("quote catalog: %w", err)
+		return nil, fmt.Errorf("quote catalog: %w", err)
 	}
 	for _, unit := range units {
 		options, err := json.Marshal(unit.Options)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if _, err := s.db(ctx).Exec(ctx, `
 			INSERT INTO quote_revision_catalog_items (quote_revision_id, furniture_instance_id, project_id, organization_id, publication_id, unpinned_reason, product_id, options)
 			VALUES ($1, $2, $3, $4, $5, NULLIF($6, ''), NULLIF($7, '')::uuid, $8)`,
 			revision.ID, unit.FurnitureInstanceID, revision.ProjectID, revision.OrganizationID, pin.PublicationID, string(unit.Reason), unit.ProductID, options); err != nil {
-			return fmt.Errorf("quote catalog unit %s: %w", unit.FurnitureInstanceID, err)
+			return nil, fmt.Errorf("quote catalog unit %s: %w", unit.FurnitureInstanceID, err)
 		}
 	}
-	return nil
+	pin.Units = units
+	return &pin, nil
 }
 
 func (s *PostgresStore) quoteCatalogUnits(ctx context.Context, pin domain.QuoteCatalog, items []CreateQuoteRevisionItemCommand) ([]domain.QuoteCatalogUnit, error) {

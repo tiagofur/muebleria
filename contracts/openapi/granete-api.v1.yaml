@@ -24466,11 +24466,184 @@
           "catalog": {
             "$ref": "#/components/schemas/QuoteRevisionCatalog"
           },
+          "storePrices": {
+            "$ref": "#/components/schemas/QuoteRevisionPrices"
+          },
           "items": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/QuoteRevisionItem"
             }
+          }
+        }
+      },
+      "QuoteRevisionPriceMissing": {
+        "type": "string",
+        "enum": [
+          "not_in_catalog",
+          "no_purchase_price",
+          "needs_factory_quote",
+          "other_currency",
+          "no_retail_prices"
+        ],
+        "description": "Why a quoted unit has no price."
+      },
+      "QuoteRevisionPrices": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "What each active unit of a store's quote costs the store and what the store charges, with the versions of both decisions (#455). Written with the revision and never changed. Only the store receives it; purchase is absent for who may not see it. It does not replace the frozen sale price of the quote yet.",
+        "required": [
+          "relationshipId",
+          "units"
+        ],
+        "properties": {
+          "relationshipId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchase": {
+            "$ref": "#/components/schemas/QuoteRevisionPurchasePrices"
+          },
+          "retail": {
+            "$ref": "#/components/schemas/QuoteRevisionRetailPrices"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuoteRevisionUnitPrice"
+            }
+          }
+        }
+      },
+      "QuoteRevisionPurchasePrices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "currency",
+          "taxIncluded",
+          "total"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "taxIncluded": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null when a unit has no price."
+          }
+        }
+      },
+      "QuoteRevisionRetailPrices": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "currency",
+          "taxPercent",
+          "taxIncluded",
+          "total"
+        ],
+        "properties": {
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "taxPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "taxIncluded": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Null when a unit has no price."
+          }
+        }
+      },
+      "QuoteRevisionUnitPrice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furnitureInstanceId",
+          "listPrice",
+          "price",
+          "priceMissing",
+          "fixed",
+          "promotion",
+          "promotionPercent"
+        ],
+        "properties": {
+          "furnitureInstanceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchasePrice": {
+            "type": "number",
+            "description": "Absent for who may not see it."
+          },
+          "purchaseMissing": {
+            "$ref": "#/components/schemas/QuoteRevisionPriceMissing"
+          },
+          "listPrice": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "listPrice with the promotion of the moment."
+          },
+          "priceMissing": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/QuoteRevisionPriceMissing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fixed": {
+            "type": "boolean"
+          },
+          "promotion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "promotionPercent": {
+            "type": [
+              "number",
+              "null"
+            ]
           }
         }
       },

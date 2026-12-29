@@ -257,6 +257,7 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		// #1627: freeze the insert each mounted insert group resolves to now
 		// (explicit or default), so the quoted release mounts what was priced.
 		items[i].PricingContext.AccessoryChoices = engine.FrozenAccessoryChoices(module, catalog, items[i].MaterialChoices)
+		items[i].PricedDims, items[i].ExtraHardware = pricedDims(projectItem, module), opening.hasDemand(items[i].FurnitureInstanceID)
 	}
 	// #986: the governed resolve's commercial demand joins the frozen price —
 	// same derivation the release freeze persists. Q1 pricing items are the
@@ -437,6 +438,8 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 			InnerEdits:           pricingContext.InnerEdits,
 			Parameters:           domain.TypedFurnitureParameters(item.Parameters),
 		})
+		item.PricedDims = pricedDims(pricingItems[len(pricingItems)-1], moduleByID[item.FurnitureDefinitionID])
+		item.ExtraHardware = opening.hasDemand(item.FurnitureInstanceID)
 	}
 	if len(pricingItems) == 0 {
 		return nil, fmt.Errorf("%w: el borrador no tiene unidades activas para congelar la verdad comercial", domain.ErrInvalidRevisionSnapshot)

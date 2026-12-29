@@ -601,7 +601,8 @@ the published measures with any option; special measures need another rule.
   and freezes its terms. Prices never apply to the past.
 - Activation also freezes the recipes and costs it was reviewed with
   (`factory_price_book_bases`), so an active list always gives the same price.
-  That row is factory-private and no API answer carries it.
+  That row is factory-private and no API answer carries it; the server reads it to
+  price a quote of a store (see "Prices of a store's quote").
 - It is refused if the version of the catalog was retired, if the factory builds
   a product another way than published, if a product has no rule or no price, or
   if a cost changed after the review.
@@ -648,7 +649,30 @@ without asking. The factory never reads any of it.
   sales management see that, in the preview; only administration commits.
 - With the relationship stopped there are no prices to quote with; the history
   stays readable.
-- Pending: pin both versions in the quote, and approval of larger discounts.
+- Pending: approval of larger discounts.
+
+**Prices of a store's quote (#455, migration `000228`, `storePrices` in the quote
+revisions).** Each revision of a store that uses the catalog of a factory keeps
+the version of both decisions, and for each active unit what it costs the store
+and what the store charges, with its own measures and options. It is written in
+the transaction of the revision and never changes.
+
+- Only the store reads it. Inside the store, what it pays is for administration
+  and sales management, and for sellers when the factory allowed it in the
+  version that was used.
+- The server calculates the purchase price with the costs the factory froze in
+  its list. `quote_purchase_terms` returns them only inside the transaction that
+  writes a quote of the store, while the relationship allows the catalog; no
+  answer of the API carries them. The boundary against the store is the server.
+- A unit without a price never stops the quote and says why: `not_in_catalog`,
+  `no_purchase_price`, `needs_factory_quote` (special measures under a fixed
+  price, changes inside, hardware added by the design), `other_currency` or
+  `no_retail_prices`. A total with a missing unit is null.
+- Quotes made before have no prices, and none are invented. A quote made while the
+  relationship is stopped has none either.
+- Hardware that depends on a profile is not in the costs of the list, so it is
+  not in the calculated price either.
+- Pending: these prices do not replace the sale price of the quote yet.
 
 ### 5.10 Cross-organization work
 

@@ -132,6 +132,10 @@ type QuoteRevisionDetail struct {
 	// Catalog (#454) is the version of the factory's catalog the quote of a
 	// store was made with. nil when it was made without one.
 	Catalog *QuoteCatalog `json:"catalog,omitempty"`
+	// Prices (#455) is what each unit costs the store and what it charges. It is
+	// private to the store and each role gets its part, so it is never encoded
+	// as it is.
+	Prices *QuotePrices `json:"-"`
 }
 
 // StructuredDifference captures a specific property difference between quote and design.
