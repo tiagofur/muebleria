@@ -629,8 +629,26 @@ sellers of the store see the prices. Without a list the store has no prices.
   if the factory allows it; nobody else. In the factory, sales management
   previews and only administration commits. The store does not have to accept:
   what it already quoted does not change.
-- Pending: price of other measures and options inside a store quote, territory
-  and approval thresholds.
+- Pending: price of other measures and options inside a store quote, and
+  territory.
+
+**StoreRetailPolicy (#455, migration `000227`, `/api/store-retail-policies`).**
+The store sets its prices to the public, for each factory: a markup over what it
+pays, a markup of its own for some products, rounding up, tax apart or included,
+promotions with dates, and the discount sellers and sales management may give
+without asking. The factory never reads any of it.
+
+- Versions work as those of the factory: only added, from now or later.
+- The price the store wrote for a product (`store_catalog_overlays.retail_price`)
+  wins over the calculated one and is not rounded. A price in another currency
+  leaves the product without price instead of being converted.
+- Promotions do not add up: the best one applies.
+- `/api/store-retail-prices` is what sellers read: price, promotion and their
+  discount limit, never what the store pays or earns. Only administration and
+  sales management see that, in the preview; only administration commits.
+- With the relationship stopped there are no prices to quote with; the history
+  stays readable.
+- Pending: pin both versions in the quote, and approval of larger discounts.
 
 ### 5.10 Cross-organization work
 

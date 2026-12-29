@@ -258,6 +258,11 @@ import type {
   StoreCatalogSubscriptionPage,
   StorePriceList,
   StorePriceSummaryList,
+  StoreRetailPolicy,
+  StoreRetailPolicyPage,
+  StoreRetailPolicyRequest,
+  StoreRetailPreview,
+  StoreRetailPriceList,
   SupportSessionResponse,
   SuspendMembershipRequest,
   SuspendOrganizationRelationshipRequest,
@@ -342,6 +347,10 @@ export abstract class GeneratedGraneteApiClient {
   previewPartnerPrices(token: string, body: PartnerPriceRequest, signal?: AbortSignal): Promise<PartnerPricePreview> { return this.request("POST", "/partner-prices/preview", { schema: "PartnerPricePreview", token, bodySchema: "PartnerPriceRequest", body, signal }); }
   listStorePrices(token: string, signal?: AbortSignal): Promise<StorePriceSummaryList> { return this.request("GET", "/store-prices", { schema: "StorePriceSummaryList", token, signal }); }
   getStorePrices(token: string, relationshipId: string, signal?: AbortSignal): Promise<StorePriceList> { return this.request("GET", `/store-prices/${encodeURIComponent(relationshipId)}`, { schema: "StorePriceList", token, signal }); }
+  listStoreRetailPolicies(token: string, signal?: AbortSignal): Promise<StoreRetailPolicyPage> { return this.request("GET", "/store-retail-policies", { schema: "StoreRetailPolicyPage", token, signal }); }
+  changeStoreRetailPolicy(token: string, body: StoreRetailPolicyRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreRetailPolicy> { return this.request("POST", "/store-retail-policies", { schema: "StoreRetailPolicy", token, bodySchema: "StoreRetailPolicyRequest", body, idempotencyKey: key, signal }); }
+  previewStoreRetailPolicy(token: string, body: StoreRetailPolicyRequest, signal?: AbortSignal): Promise<StoreRetailPreview> { return this.request("POST", "/store-retail-policies/preview", { schema: "StoreRetailPreview", token, bodySchema: "StoreRetailPolicyRequest", body, signal }); }
+  getStoreRetailPrices(token: string, relationshipId: string, signal?: AbortSignal): Promise<StoreRetailPriceList> { return this.request("GET", `/store-retail-prices/${encodeURIComponent(relationshipId)}`, { schema: "StoreRetailPriceList", token, signal }); }
   listCatalogSubscriptions(token: string, signal?: AbortSignal): Promise<StoreCatalogSubscriptionPage> { return this.request("GET", "/catalog-subscriptions", { schema: "StoreCatalogSubscriptionPage", token, signal }); }
   createCatalogSubscription(token: string, body: CreateCatalogSubscriptionRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("POST", "/catalog-subscriptions", { schema: "StoreCatalogSubscription", token, bodySchema: "CreateCatalogSubscriptionRequest", body, idempotencyKey: key, signal }); }
   getCatalogSubscription(token: string, subscriptionId: string, signal?: AbortSignal): Promise<StoreCatalogSubscription> { return this.request("GET", `/catalog-subscriptions/${encodeURIComponent(subscriptionId)}`, { schema: "StoreCatalogSubscription", token, signal }); }
