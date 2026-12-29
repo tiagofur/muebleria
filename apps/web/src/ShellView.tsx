@@ -2075,6 +2075,22 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 }
               : null
           }
+          catalogPublications={
+            orgType === 'factory' && authToken && activeOrg && anyRole(actorRoles, (role) => role === 'admin' || role === 'ingeniero')
+              ? {
+                  baseUrl: DEFAULT_API_BASE,
+                  organizationId: activeOrg.id,
+                  token: authToken,
+                  products: modules.map((module) => ({
+                    id: module.id,
+                    code: module.code,
+                    name: module.name,
+                    category: categories.find((category) => category.id === module.categoryId)?.name ?? 'Sin categoría',
+                  })),
+                  canPublish: actorRoles.includes('admin'),
+                }
+              : null
+          }
           relationships={
             // El servidor sólo muestra los vínculos a administración y gerencia de ventas.
             authToken && activeOrg && anyRole(actorRoles, (role) => role === 'admin' || role === 'gerente_ventas')

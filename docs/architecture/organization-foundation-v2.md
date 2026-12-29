@@ -561,11 +561,17 @@ And the store side (#454, migration 000220):
   commercial snapshot and are not compared. Revisions from before 000223, work
   that the workshop manufactures itself and stores without a subscription have
   no catalog; nothing is filled in afterwards.
+- **Screen of the factory.** Settings → Red de Ventas prepares, reviews, publishes
+  and retires, and says which stores use each version. It publishes the source
+  fingerprint it showed; when the server refuses it as stale the screen reviews
+  again before offering to publish. Migration 000224 only corrects the row
+  estimates of the functions behind the list of subscriptions.
 - **Pending.** Requiring a complete quote before a manufacturing order (#456),
   `priceBookVersion` (#455), retiring the copies, marketing images of the store
   and access to the ones of the factory, the `auto_non_breaking` policy, notices,
-  and screens. Creating a store still clones the catalog with the private data of
-  the factory, and the store prices its quotes with that copy.
+  and the screens of the store. Creating a store still clones the catalog with
+  the private data of the factory, and the store prices its quotes with that copy,
+  so the copies cannot be retired before the prices of #455.
 
 ### 5.9 Price ownership
 
