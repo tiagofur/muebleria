@@ -15,6 +15,7 @@ import { GripStylesSection } from './GripStylesSection';
 import { DraftingCompass, Factory, Network, Settings, SlidersHorizontal } from 'lucide-react';
 import { PageHeader, submitBusyLabel, WorkspaceTabs, type TabDefinition } from '../common';
 import { SalesNetworkSection } from './SalesNetworkSection';
+import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
 import './settings.css';
 import {
@@ -46,6 +47,8 @@ export type SettingsScreenProps = {
     readonly token: string;
     readonly onEnterOrg: (orgId: string, orgName: string) => void;
   } | null;
+  /** Vínculos con otros talleres (#459); null para quien no puede verlos. */
+  readonly relationships?: RelationshipsConfig | null;
   /**
    * Factory construction policy overlay configuration (#875).
    */
@@ -118,19 +121,25 @@ export function SettingsScreen({
   saving = false,
   onOpenOnboardingTour,
   salesNetwork = null,
+  relationships = null,
   machineOutput = null,
   constructionPolicyConfig = null,
   api = null,
   token = null,
 }: SettingsScreenProps): ReactNode {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
+  const showsNetwork = Boolean(salesNetwork || relationships);
+  const [networkRefresh, setNetworkRefresh] = useState(0);
+  // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
+  const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
+    .map((tab) => (tab.id === 'red' && !salesNetwork ? { ...tab, label: 'Talleres vinculados' } : tab));
 
   // F178 N10: never strand the user on the sales-network tab when it disappears.
   useEffect(() => {
-    if (!salesNetwork && activeTab === 'red') {
+    if (!showsNetwork && activeTab === 'red') {
       setActiveTab('general');
     }
-  }, [salesNetwork, activeTab]);
+  }, [showsNetwork, activeTab]);
 
   // Commercial / General state
   const [margin, setMargin] = useState(String(settings.defaultMarginFactor));
@@ -276,7 +285,7 @@ export function SettingsScreen({
 
       <div style={{ marginBottom: 16 }}>
         <WorkspaceTabs
-          tabs={salesNetwork ? SETTINGS_TABS : SETTINGS_TABS.filter((t) => t.id !== 'red')}
+          tabs={tabs}
           activeTab={activeTab}
           onTabChange={setActiveTab}
           ariaLabel="Secciones de ajustes del taller"
@@ -289,6 +298,8 @@ export function SettingsScreen({
         className="catalog-form settings-form"
         onSubmit={onSubmit}
         data-testid="settings-form"
+        // Una tienda no tiene nada para guardar en la pestaña de vínculos.
+        hidden={activeTab === 'red' && !salesNetwork}
         style={{ maxWidth: '40rem' }}
       >
         {error ? (
@@ -506,6 +517,7 @@ export function SettingsScreen({
             baseUrl={salesNetwork.baseUrl}
             token={salesNetwork.token}
             onEnterOrg={salesNetwork.onEnterOrg}
+            onCreated={() => setNetworkRefresh((value) => value + 1)}
           />
         ) : null}
 
@@ -697,20 +709,25 @@ export function SettingsScreen({
           </>
         ) : null}
 
-        <div className="settings-actions">
-          <button
-            type="submit"
-            className="btn btn--primary"
-            disabled={saving}
-            data-testid="settings-save"
-          >
-            {submitBusyLabel(saving, 'Guardar preferencias')}
-          </button>
-        </div>
+        {activeTab === 'red' ? null : (
+          <div className="settings-actions">
+            <button
+              type="submit"
+              className="btn btn--primary"
+              disabled={saving}
+              data-testid="settings-save"
+            >
+              {submitBusyLabel(saving, 'Guardar preferencias')}
+            </button>
+          </div>
+        )}
       </form>
       {/* #1691: its own save, outside the preferences form (one primary each). */}
       {activeTab === 'general' && api && token ? (
         <CustomerNoticesSettingsSection key={token} api={api} token={token} />
+      ) : null}
+      {activeTab === 'red' && relationships ? (
+        <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />
       ) : null}
     </section>
   );

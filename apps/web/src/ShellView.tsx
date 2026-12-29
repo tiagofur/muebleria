@@ -2075,6 +2075,17 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 }
               : null
           }
+          relationships={
+            // El servidor sólo muestra los vínculos a administración y gerencia de ventas.
+            authToken && activeOrg && anyRole(actorRoles, (role) => role === 'admin' || role === 'gerente_ventas')
+              ? {
+                  baseUrl: DEFAULT_API_BASE,
+                  token: authToken,
+                  organization: activeOrg,
+                  canManage: actorRoles.includes('admin'),
+                }
+              : null
+          }
           salesNetwork={
             orgType === 'factory' && authToken && onEnterConnectedOrg
               ? {

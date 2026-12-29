@@ -434,8 +434,12 @@ Implemented by #453 (`organization_relationships`, migration 000216):
   a factory and the stores that keep it from closing come from the relationships
   of the stores it created; an independent workshop connected by proposal does
   not appear there.
+- **Screen** (#459). Settings lists the relationships of the workshop, says what
+  each party may do and runs every command. Administrators act, sales managers
+  read. The names of who holds each capability are pinned between Go and
+  TypeScript by `contracts/relationshipCapabilities.contract.json`.
 - **Pending.** `catalogPolicyId`, `pricePolicyId` and `territoryId` (with #454
-  and #455) and the screens to manage relationships (#459).
+  and #455) and the rest of the network screens (#459).
 
 ### 5.8 CatalogPublication and subscription
 
