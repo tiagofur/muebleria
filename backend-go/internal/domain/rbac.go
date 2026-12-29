@@ -47,6 +47,12 @@ func RoleCanCommitFactoryPrices(role UserRole) bool {
 	return role == RoleAdmin
 }
 
+// RoleCanSeeStorePrices — what the store pays its factory (#455). A seller also
+// needs the factory to show the prices to sellers; nobody else sees them.
+func RoleCanSeeStorePrices(role UserRole) bool {
+	return RoleCanManageStoreCatalog(role) || role == RoleVendedor
+}
+
 // RoleCanMutateModules — module templates (muebles plantilla).
 func RoleCanMutateModules(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero

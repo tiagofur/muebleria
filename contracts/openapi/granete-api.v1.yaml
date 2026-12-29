@@ -1952,6 +1952,174 @@
         }
       }
     },
+    "/partner-prices": {
+      "get": {
+        "operationId": "listPartnerPrices",
+        "description": "Every version of the prices the factory gave to its stores, newest first (#455). Factory only: administration and sales management.",
+        "parameters": [
+          {
+            "name": "relationship_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPricePolicyPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "assignPartnerPrices",
+        "description": "Administrator of the factory only. Adds a version with a price list and terms for one store; without a list the factory stops giving it prices. Earlier versions never change.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPriceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "New version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPricePolicy"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/partner-prices/preview": {
+      "post": {
+        "operationId": "previewPartnerPrices",
+        "description": "What each product would cost the factory and the store with these terms. Saves nothing. Factory only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PartnerPriceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PartnerPricePreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/store-prices": {
+      "get": {
+        "operationId": "listStorePrices",
+        "description": "What the active store pays now, by factory. Sellers only get the lists the factory shows to them.",
+        "responses": {
+          "200": {
+            "description": "Factories with prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePriceSummaryList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/store-prices/{relationshipId}": {
+      "get": {
+        "operationId": "getStorePrices",
+        "description": "What the active store pays now for each product of the catalog it uses. A product the factory changed after setting the price is not listed. No answer carries costs, factors, discounts or minimums.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePriceList"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/catalog-subscriptions": {
       "get": {
         "operationId": "listCatalogSubscriptions",
@@ -16250,6 +16418,366 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FactoryPriceIssue"
+            }
+          }
+        }
+      },
+      "PartnerPriceState": {
+        "type": "string",
+        "enum": [
+          "scheduled",
+          "in_force",
+          "replaced"
+        ]
+      },
+      "PartnerPricePolicy": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "relationship_id",
+          "store",
+          "version",
+          "state",
+          "price_book_id",
+          "price_book_name",
+          "price_book_version",
+          "discount_percent",
+          "minimum_markup_percent",
+          "payment_terms",
+          "tax_included",
+          "visible_to_sellers",
+          "product_count",
+          "effective_from",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "store": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "state": {
+            "$ref": "#/components/schemas/PartnerPriceState"
+          },
+          "price_book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Null: the factory gives no prices to this store."
+          },
+          "price_book_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_book_version": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "discount_percent": {
+            "type": "number"
+          },
+          "minimum_markup_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "No price goes under the cost plus this percentage. The store never learns it."
+          },
+          "payment_terms": {
+            "type": "string"
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "visible_to_sellers": {
+            "type": "boolean"
+          },
+          "product_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerPricePolicyPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerPricePolicy"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "PartnerPriceRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "expected_version"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Last version the person saw; 0 when the store has none."
+          },
+          "price_book_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "discount_percent": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMaximum": 100
+          },
+          "minimum_markup_percent": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "No price goes under the cost plus this percentage. The store never learns it."
+          },
+          "payment_terms": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "visible_to_sellers": {
+            "type": "boolean",
+            "description": "Also show the prices to the sellers of the store."
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PartnerPriceExample": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "cost",
+          "list_price",
+          "store_price",
+          "raised_to_minimum",
+          "below_cost"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "cost": {
+            "type": "number"
+          },
+          "list_price": {
+            "type": "number"
+          },
+          "store_price": {
+            "type": "number"
+          },
+          "raised_to_minimum": {
+            "type": "boolean"
+          },
+          "below_cost": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PartnerPricePreview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "products"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PartnerPriceExample"
+            }
+          }
+        }
+      },
+      "StorePriceSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "factory",
+          "version",
+          "effective_from",
+          "valid_to",
+          "currency",
+          "tax_included",
+          "payment_terms",
+          "product_count"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "factory": {
+            "$ref": "#/components/schemas/OrganizationRelationshipParty"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_to": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$"
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "payment_terms": {
+            "type": "string"
+          },
+          "product_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "StorePriceSummaryList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorePriceSummary"
+            }
+          }
+        }
+      },
+      "StorePrice": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "product_code",
+          "product_name",
+          "price"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "price": {
+            "type": "number",
+            "description": "One unit with its own measures and the first option of each required choice."
+          }
+        }
+      },
+      "StorePriceList": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "summary",
+          "products"
+        ],
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/StorePriceSummary"
+          },
+          "products": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StorePrice"
             }
           }
         }

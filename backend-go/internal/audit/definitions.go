@@ -127,6 +127,11 @@ var catalogPublicationFields = fields(
 	hidden("publication_id", "revision", "content_fingerprint"),
 )
 
+var partnerPriceFields = fields(relationshipFields,
+	number("price_version", "Versión de los precios"), dateTime("effective_from", "Rige desde"), number("product_count", "Muebles con precio"),
+	hidden("price_policy_id"),
+)
+
 var factoryPriceBookFields = fields(
 	text("name", "Lista"), number("version", "Versión"), reason(), hidden("price_book_id", "publication_id", "revision"),
 )
@@ -284,6 +289,8 @@ var definitions = []Definition{
 	{Type: "relationship_catalog_subscribed", Category: CategoryOrganization, Sentence: "{actor} suscribió la tienda al catálogo de la fábrica.", Fields: catalogSubscriptionFields},
 	{Type: "relationship_catalog_updated", Category: CategoryOrganization, Sentence: "{actor} pasó la tienda a una versión nueva del catálogo de la fábrica.", Fields: catalogSubscriptionFields},
 	{Type: "relationship_catalog_ended", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó la suscripción de la tienda al catálogo de la fábrica.", Fields: catalogSubscriptionFields},
+	{Type: "relationship_prices_assigned", Category: CategoryOrganization, Attention: true, Sentence: "{actor} cambió los precios de compra de la tienda.", Fields: partnerPriceFields},
+	{Type: "relationship_prices_withdrawn", Category: CategoryOrganization, Attention: true, Sentence: "{actor} dejó a la tienda sin precios de compra.", Fields: partnerPriceFields},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---

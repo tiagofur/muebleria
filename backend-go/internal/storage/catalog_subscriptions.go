@@ -102,32 +102,43 @@ func (s *PostgresStore) catalogSubscriptions(ctx context.Context, where string, 
 		return nil, err
 	}
 	rows.Close()
-	relationships := map[string]domain.OrganizationRelationship{}
-	related, err := s.db(ctx).Query(ctx, relationshipSelect+` WHERE r.id = ANY($1::uuid[])`, relationshipIDs)
+	relationships, err := s.relationshipsByID(ctx, relationshipIDs)
 	if err != nil {
-		return nil, err
-	}
-	defer related.Close()
-	for related.Next() {
-		relationship, err := scanRelationship(related)
-		if err != nil {
-			return nil, err
-		}
-		relationships[relationship.ID] = *relationship
-	}
-	if err := related.Err(); err != nil {
 		return nil, err
 	}
 	now := time.Now()
 	for i := range items {
-		relationship, ok := relationships[items[i].Relationship.ID]
-		if !ok {
-			return nil, fmt.Errorf("catalog subscription %s has no visible relationship", items[i].ID)
-		}
-		items[i].Relationship = relationship
+		items[i].Relationship = relationships[items[i].Relationship.ID]
 		items[i].ResolveStatus(ended[i], now)
 	}
 	return items, nil
+}
+
+// relationshipsByID reads the relationships the active organization may see. It
+// fails when one is missing: whoever asks holds a row of that relationship.
+func (s *PostgresStore) relationshipsByID(ctx context.Context, ids []string) (map[string]domain.OrganizationRelationship, error) {
+	rows, err := s.db(ctx).Query(ctx, relationshipSelect+` WHERE r.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]domain.OrganizationRelationship{}
+	for rows.Next() {
+		relationship, err := scanRelationship(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[relationship.ID] = *relationship
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, ok := out[id]; !ok {
+			return nil, fmt.Errorf("relationship %s is not visible", id)
+		}
+	}
+	return out, nil
 }
 
 // GetCatalogOffer returns what a relationship offers now, or nil.

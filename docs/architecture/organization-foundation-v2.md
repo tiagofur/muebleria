@@ -607,8 +607,30 @@ the published measures with any option; special measures need another rule.
   if a cost changed after the review.
 - Administration and sales management see and prepare lists, because they show
   costs; only administration activates and retires. Stores have no access yet:
-  they will receive the resulting price through the policy of their
-  relationship, never the cost, the factor or the frozen basis.
+  they receive the resulting price through the policy of their relationship,
+  never the cost, the factor or the frozen basis.
+
+**PartnerPricePolicy (#455, migration `000226`, `/api/partner-prices`).** The
+factory chooses, for each commercial relationship, a price list, a discount, a
+minimum over the cost, payment terms, whether tax is included and whether the
+sellers of the store see the prices. Without a list the store has no prices.
+
+- Each change is a new version with its date, now or later. The last version
+  already started rules; a newer decision replaces one that was waiting. Rows
+  are never edited or deleted.
+- The factory calculates the price of each product when it saves the version
+  (own measures, first option of each required choice) and the row keeps only
+  the result. If the discount goes under the minimum, the minimum rules.
+- The store reads `/api/store-prices`, served by `store_partner_prices()`: the
+  price of the products its version of the catalog has exactly as the list.
+  Costs, factors, discounts, minimums and the name of the list do not travel. A
+  retired or expired list and a stopped relationship leave it without prices.
+- Administration and sales management of the store always see them; sellers, only
+  if the factory allows it; nobody else. In the factory, sales management
+  previews and only administration commits. The store does not have to accept:
+  what it already quoted does not change.
+- Pending: price of other measures and options inside a store quote, territory
+  and approval thresholds.
 
 ### 5.10 Cross-organization work
 
