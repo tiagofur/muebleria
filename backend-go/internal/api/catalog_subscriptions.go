@@ -7,6 +7,7 @@ package api
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -27,6 +28,7 @@ func registerCatalogSubscriptionRoutes(server *Server, mux *http.ServeMux, authM
 	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}", read(server.HandleGetCatalogSubscription))
 	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}/products", read(server.HandleListCatalogSubscriptionProducts))
 	mux.Handle("GET /api/catalog-subscriptions/{subscriptionId}/update", read(server.HandleReviewCatalogSubscriptionUpdate))
+	mux.Handle("PUT /api/catalog-subscriptions/{subscriptionId}/products/{productId}", command("catalog_subscriptions.set_product", server.HandleSetStoreCatalogProduct))
 	commands := map[string]http.Handler{
 		"apply": command("catalog_subscriptions.apply", server.HandleApplyCatalogSubscriptionUpdate),
 		"end":   command("catalog_subscriptions.end", server.HandleEndCatalogSubscription),
@@ -50,6 +52,8 @@ const (
 	// the factory.
 	catalogSubscriptionParty catalogSubscriptionAccess = iota
 	catalogSubscriptionStoreMember
+	// Who decides how the store presents the catalog, in person.
+	catalogSubscriptionStoreManager
 	// The administration of the store, in person.
 	catalogSubscriptionStoreAdmin
 )
@@ -72,6 +76,8 @@ func (s *Server) catalogSubscriptionService(w http.ResponseWriter, r *http.Reque
 	switch {
 	case access == catalogSubscriptionStoreAdmin:
 		allowed = allowed && claims.Support == nil && domain.AnyRole(roles, domain.RoleCanPublishCatalog)
+	case access == catalogSubscriptionStoreManager:
+		allowed = allowed && claims.Support == nil && domain.AnyRole(roles, domain.RoleCanManageStoreCatalog)
 	case access == catalogSubscriptionParty && !allowed:
 		allowed = domain.AnyRole(roles, domain.RoleCanMutateCatalog)
 	}
@@ -153,7 +159,15 @@ func (s *Server) HandleListCatalogSubscriptionProducts(w http.ResponseWriter, r 
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "filtro inválido: publication_id", nil)
 		return
 	}
-	content, err := service.Content(r.Context(), actor.OrganizationID, r.PathValue("subscriptionId"), publicationID)
+	includeHidden := false
+	if raw := r.URL.Query().Get("include_hidden"); raw != "" {
+		var err error
+		if includeHidden, err = strconv.ParseBool(raw); err != nil {
+			respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "filtro inválido: include_hidden", nil)
+			return
+		}
+	}
+	content, err := service.Content(r.Context(), actor.OrganizationID, r.PathValue("subscriptionId"), publicationID, includeHidden)
 	if errors.Is(err, storage.ErrCatalogVersionUnavailable) {
 		// Asking for a version is reading: the same answer as for an unknown one.
 		respondWithCatalogPublicationError(w, storage.ErrCatalogPublicationNotFound)
@@ -168,7 +182,70 @@ func (s *Server) HandleListCatalogSubscriptionProducts(w http.ResponseWriter, r 
 		respondWithCatalogSubscriptionError(w, storage.ErrCatalogPublicationCursorInvalid)
 		return
 	}
-	respondWithJSON(w, http.StatusOK, toCatalogPublicationProductPageDTO(page, more))
+	base := toCatalogPublicationProductPageDTO(page, more)
+	out := openapi.StoreCatalogProductPage{Items: make([]openapi.StoreCatalogProduct, 0, len(base.Items)), Options: base.Options, Categories: base.Categories, NextCursor: base.NextCursor}
+	for _, product := range base.Items {
+		item := openapi.StoreCatalogProduct{Product: product}
+		if overlay, ok := content.Overlays[product.ProductID]; ok {
+			dto := toStoreCatalogOverlayDTO(overlay)
+			item.Overlay = &dto
+		}
+		out.Items = append(out.Items, item)
+	}
+	respondWithJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) HandleSetStoreCatalogProduct(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.catalogSubscriptionService(w, r, catalogSubscriptionStoreManager)
+	if !ok {
+		return
+	}
+	productID := r.PathValue("productId")
+	if !isValidUUID(productID) {
+		respondWithCatalogSubscriptionError(w, storage.ErrStoreCatalogProductNotFound)
+		return
+	}
+	// A field of the product itself is unknown here and refuses the request.
+	var body openapi.StoreCatalogProductRequest
+	if !decodeGeneratedJSONBody(w, r, &body) {
+		return
+	}
+	if body.ExpectedVersion < 0 {
+		respondWithCatalogSubscriptionError(w, application.ErrInvalidStoreCatalogProduct)
+		return
+	}
+	overlay := domain.StoreCatalogOverlay{ProductID: productID, DisplayName: valueOrZero(body.DisplayName), Description: valueOrZero(body.Description),
+		CategoryName: valueOrZero(body.CategoryName), Hidden: valueOrZero(body.Hidden), Unavailable: valueOrZero(body.Unavailable),
+		RetailPrice: body.RetailPrice, RetailCurrency: valueOrZero(body.RetailCurrency), Notes: valueOrZero(body.Notes)}
+	if body.SortOrder != nil {
+		order := int(*body.SortOrder)
+		overlay.SortOrder = &order
+	}
+	saved, err := service.SetProduct(r.Context(), application.StoreCatalogProductCommand{RelationshipActor: actor,
+		SubscriptionID: r.PathValue("subscriptionId"), ExpectedVersion: body.ExpectedVersion, Overlay: overlay})
+	if err != nil {
+		respondWithCatalogSubscriptionError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toStoreCatalogOverlayDTO(*saved))
+}
+
+func valueOrZero[T any](value *T) (out T) {
+	if value != nil {
+		out = *value
+	}
+	return out
+}
+
+func toStoreCatalogOverlayDTO(value domain.StoreCatalogOverlay) openapi.StoreCatalogOverlay {
+	out := openapi.StoreCatalogOverlay{ProductID: value.ProductID, DisplayName: value.DisplayName, Description: value.Description, CategoryName: value.CategoryName,
+		Hidden: value.Hidden, Unavailable: value.Unavailable, RetailPrice: value.RetailPrice, RetailCurrency: optionalString(value.RetailCurrency),
+		Notes: value.Notes, UpdatedAt: value.UpdatedAt.UTC().Format(time.RFC3339Nano), Version: value.Version}
+	if value.SortOrder != nil {
+		order := int64(*value.SortOrder)
+		out.SortOrder = &order
+	}
+	return out
 }
 
 func (s *Server) HandleReviewCatalogSubscriptionUpdate(w http.ResponseWriter, r *http.Request) {
@@ -184,6 +261,7 @@ func (s *Server) HandleReviewCatalogSubscriptionUpdate(w http.ResponseWriter, r 
 	respondWithJSON(w, http.StatusOK, openapi.CatalogSubscriptionUpdate{
 		SubscriptionID: review.Subscription.ID, CurrentVersion: review.Subscription.CatalogVersion, Update: toCatalogOfferDTO(review.Update),
 		Breaking: review.Breaking(), Changes: toCatalogPublicationChangeDTOs(review.Changes),
+		CustomizedProductIds: review.CustomizedProductIDs,
 	})
 }
 
@@ -284,6 +362,10 @@ func respondWithCatalogSubscriptionError(w http.ResponseWriter, err error) {
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeRelationshipNotActive, "El vínculo con la fábrica no está activo", nil)
 	case errors.Is(err, storage.ErrRelationshipNotFound):
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "No encontramos ese vínculo", nil)
+	case errors.Is(err, application.ErrInvalidStoreCatalogProduct):
+		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "Revisá los textos, el orden, el precio y la moneda del mueble", nil)
+	case errors.Is(err, storage.ErrStoreCatalogProductNotFound):
+		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "Ese mueble no está en el catálogo que usa la tienda", nil)
 	case errors.Is(err, storage.ErrCatalogSubscriptionNotFound):
 		respondWithAPIError(w, http.StatusNotFound, openapi.ApiErrorCodeNotFound, "No encontramos esa suscripción al catálogo", nil)
 	case errors.Is(err, storage.ErrVersionConflict):

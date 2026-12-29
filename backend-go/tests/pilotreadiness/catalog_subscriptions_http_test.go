@@ -186,6 +186,57 @@ func TestCatalogSubscriptionHTTPLifecycle(t *testing.T) {
 			t.Errorf("the store receives %q", private)
 		}
 	}
+
+	// The store presents one product in its own way; the factory never reads it.
+	var offered struct {
+		Items []struct {
+			Product struct {
+				ID   string `json:"product_id"`
+				Name string `json:"name"`
+			} `json:"product"`
+			Overlay *struct {
+				DisplayName string   `json:"display_name"`
+				RetailPrice *float64 `json:"retail_price"`
+				Version     int64    `json:"version"`
+			} `json:"overlay"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(products(seller, "?limit=100&publication_id="+second.ID, http.StatusOK), &offered); err != nil {
+		t.Fatal(err)
+	}
+	kept := offered.Items[len(offered.Items)-1].Product
+	set := func(token, productID string, body map[string]any, key string, want int) []byte {
+		t.Helper()
+		return fx.wantWithHeaders(t, http.MethodPut, "/api/catalog-subscriptions"+path+"/products/"+productID, token, body, map[string]string{"Idempotency-Key": key}, want)
+	}
+	mine := map[string]any{"expected_version": 0, "display_name": " Cocina Roma ", "sort_order": 1, "retail_price": 1999.999, "retail_currency": "MXN", "notes": "margen propio"}
+	set(seller, kept.ID, mine, "overlay-set-0001", http.StatusForbidden)
+	set(fx.a.admin.token, kept.ID, mine, "overlay-set-0002", http.StatusForbidden)
+	for i, foreign := range []string{"board_parts", "width_mm", "machining", "code", "factory_organization_id"} {
+		set(admin, kept.ID, map[string]any{"expected_version": 0, foreign: 1}, fmt.Sprintf("overlay-foreign-%04d", i), http.StatusBadRequest)
+	}
+	set(admin, kept.ID, map[string]any{"expected_version": 0, "retail_price": 10}, "overlay-set-0003", http.StatusBadRequest)
+	set(admin, fx.a.id, mine, "overlay-set-0004", http.StatusNotFound)
+	set(admin, kept.ID, mine, "overlay-set-0005", http.StatusOK)
+	wantErrorCode(t, set(admin, kept.ID, mine, "overlay-set-0006", http.StatusConflict), "VERSION_CONFLICT")
+	if err := json.Unmarshal(products(seller, "?limit=1", http.StatusOK), &offered); err != nil {
+		t.Fatal(err)
+	}
+	if first := offered.Items[0]; first.Product.ID != kept.ID || first.Product.Name != kept.Name || first.Overlay == nil ||
+		first.Overlay.DisplayName != "Cocina Roma" || first.Overlay.RetailPrice == nil || *first.Overlay.RetailPrice != 2000 {
+		t.Fatalf("the store presents %+v", offered.Items)
+	}
+	for _, private := range []string{"/api/org/audit", "/api/catalog-subscriptions" + path} {
+		if raw := string(fx.want(t, http.MethodGet, private, fx.a.admin.token, nil, http.StatusOK)); strings.Contains(raw, "Cocina Roma") || strings.Contains(raw, "store_catalog_product_changed") {
+			t.Fatalf("the factory reads the data of the store: %s", raw)
+		}
+	}
+	set(admin, kept.ID, map[string]any{"expected_version": 1, "hidden": true}, "overlay-set-0007", http.StatusOK)
+	visible, all := count(products(seller, "?limit=100", http.StatusOK)), count(products(seller, "?limit=100&include_hidden=true", http.StatusOK))
+	if visible != all-1 {
+		t.Fatalf("%d visible of %d", visible, all)
+	}
+	products(seller, "?include_hidden=quizas", http.StatusBadRequest)
 	// Knowing the id does not open the publication of the factory.
 	fx.want(t, http.MethodGet, "/api/catalog-publications/"+first.ID+"/products", admin, nil, http.StatusForbidden)
 

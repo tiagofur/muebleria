@@ -68,10 +68,10 @@ func (fx *subscriptionFixture) get(t *testing.T, organizationID, id string) (out
 	return out, err
 }
 
-func (fx *subscriptionFixture) content(t *testing.T, organizationID, id, publicationID string) (out *domain.CatalogPublicationContent, err error) {
+func (fx *subscriptionFixture) content(t *testing.T, organizationID, id, publicationID string) (out *application.StoreCatalogContent, err error) {
 	t.Helper()
 	fx.in(t, organizationID, func(ctx context.Context) {
-		out, err = fx.subscriptions.Content(ctx, organizationID, id, publicationID)
+		out, err = fx.subscriptions.Content(ctx, organizationID, id, publicationID, false)
 	})
 	return out, err
 }

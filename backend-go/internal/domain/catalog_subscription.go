@@ -1,6 +1,13 @@
 package domain
 
-import "time"
+import (
+	"cmp"
+	"math"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
 
 // Contrato: la tienda usa una versión publicada del catálogo de su fábrica (#454).
 
@@ -68,4 +75,71 @@ func (s *StoreCatalogSubscription) ResolveStatus(ended bool, now time.Time) {
 	if s.Status != CatalogSubscriptionActive {
 		s.Update = nil
 	}
+}
+
+// StoreCatalogOverlay is how a store presents one product of its factory. It
+// has commercial fields only: no field can change how the product is built.
+type StoreCatalogOverlay struct {
+	ProductID    string
+	DisplayName  string
+	Description  string
+	CategoryName string
+	// SortOrder puts the product before those without one.
+	SortOrder *int
+	// Hidden products are not shown to who sells; Unavailable ones are shown
+	// and cannot be sold for now.
+	Hidden      bool
+	Unavailable bool
+	// RetailPrice is a reference of the store. It enters no quote by itself.
+	RetailPrice    *float64
+	RetailCurrency string
+	Notes          string
+	UpdatedAt      time.Time
+	Version        int64
+}
+
+const (
+	storeCatalogNameMax     = 200
+	storeCatalogTextMax     = 2000
+	storeCatalogCategoryMax = 100
+	storeCatalogOrderMax    = 1_000_000
+	storeCatalogPriceMax    = 1e12
+)
+
+// Normalized trims the texts and rounds the price. It reports false when a
+// value cannot be kept.
+func (o StoreCatalogOverlay) Normalized() (StoreCatalogOverlay, bool) {
+	o.DisplayName, o.Description = strings.TrimSpace(o.DisplayName), strings.TrimSpace(o.Description)
+	o.CategoryName, o.Notes = strings.TrimSpace(o.CategoryName), strings.TrimSpace(o.Notes)
+	valid := utf8.RuneCountInString(o.DisplayName) <= storeCatalogNameMax && utf8.RuneCountInString(o.Description) <= storeCatalogTextMax &&
+		utf8.RuneCountInString(o.CategoryName) <= storeCatalogCategoryMax && utf8.RuneCountInString(o.Notes) <= storeCatalogTextMax &&
+		(o.SortOrder == nil || (*o.SortOrder >= 0 && *o.SortOrder <= storeCatalogOrderMax)) &&
+		(o.RetailPrice == nil) == (o.RetailCurrency == "")
+	if o.RetailPrice != nil {
+		price := math.Round(*o.RetailPrice*100) / 100
+		valid = valid && price >= 0 && price < storeCatalogPriceMax && depositCurrencyPattern.MatchString(o.RetailCurrency)
+		o.RetailPrice = &price
+	}
+	return o, valid
+}
+
+// ArrangeStoreCatalog is the catalog as the store shows it: in its own order,
+// then in the order of the factory, and without the hidden products unless
+// they are asked for.
+func ArrangeStoreCatalog(content CatalogPublicationContent, overlays map[string]StoreCatalogOverlay, includeHidden bool) CatalogPublicationContent {
+	items := make([]CatalogPublicationItem, 0, len(content.Items))
+	for _, item := range content.Items {
+		if includeHidden || !overlays[item.Product.ProductID].Hidden {
+			items = append(items, item)
+		}
+	}
+	order := func(item CatalogPublicationItem) int {
+		if at := overlays[item.Product.ProductID].SortOrder; at != nil {
+			return *at
+		}
+		return math.MaxInt
+	}
+	slices.SortStableFunc(items, func(a, b CatalogPublicationItem) int { return cmp.Compare(order(a), order(b)) })
+	content.Items = items
+	return content
 }

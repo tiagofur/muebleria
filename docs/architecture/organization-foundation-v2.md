@@ -520,11 +520,20 @@ And the store side (#454, migration 000220):
   the row and writes the audit of both organizations. A trigger repeats the rules
   and locks relationship and publication, so a suspension or a retirement either
   came before or waits. There is no way back to an older version.
-- **Pending.** Store overlays, quote pinning, migration of the cloned catalogs,
-  the `auto_non_breaking` policy, access of a store to the images, notices, and
-  screens. Quotes do not use the subscription yet, and creating a store still
-  clones the catalog with the private data of the factory. A publication records
-  the version and the fingerprint of each recipe, not a copy of it.
+- **Overlays (migration 000221).** `store_catalog_overlays` keeps how a store
+  presents a product: name, description, category, order, hidden, not available,
+  a reference price and notes. The row has no field about how the product is
+  built, and the API refuses unknown fields. Administrators and sales managers of
+  the store write it; nobody else reads it, the factory included, and its audit
+  stays in the store. It is keyed by store, factory and product, so it survives
+  every version. The review of an update names the customized products that
+  change or leave. The reference price enters no quote by itself (#455).
+- **Pending.** Quote pinning, migration of the cloned catalogs, marketing images
+  of the store and access to the ones of the factory, the `auto_non_breaking`
+  policy, notices, and screens. Quotes do not use the subscription yet, and
+  creating a store still clones the catalog with the private data of the factory.
+  A publication records the version and the fingerprint of each recipe, not a
+  copy of it.
 
 ### 5.9 Price ownership
 

@@ -1757,7 +1757,7 @@
     "/catalog-subscriptions/{subscriptionId}/products": {
       "get": {
         "operationId": "listCatalogSubscriptionProducts",
-        "description": "Store only. Products of the version in use, or of another one the store used or is offered.",
+        "description": "Store only. Products of the version in use, or of another one the store used or is offered, in the order of the store.",
         "parameters": [
           {
             "name": "subscriptionId",
@@ -1779,6 +1779,15 @@
             "description": "Defaults to the version in use."
           },
           {
+  "name": "include_hidden",
+  "in": "query",
+  "required": false,
+  "schema": {
+    "type": "boolean"
+  },
+  "description": "Also the products the store hides."
+},
+{
             "name": "cursor",
             "in": "query",
             "required": false,
@@ -1804,7 +1813,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CatalogPublicationProductPage"
+                  "$ref": "#/components/schemas/StoreCatalogProductPage"
                 }
               }
             }
@@ -1934,6 +1943,60 @@
             "headers": {
               "ETag": {
                 "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/catalog-subscriptions/{subscriptionId}/products/{productId}": {
+      "put": {
+        "operationId": "setStoreCatalogProduct",
+        "description": "Store administrators and sales managers. Replaces how the store presents a product of the version in use; what is left out goes back to the factory's. Commercial fields only: the product and what other stores say of it do not change.",
+        "parameters": [
+          {
+            "name": "subscriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreCatalogProductRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the store says of the product",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCatalogOverlay"
+                }
               }
             }
           },
@@ -16236,7 +16299,8 @@
           "current_version",
           "update",
           "breaking",
-          "changes"
+          "changes",
+          "customized_product_ids"
         ],
         "properties": {
           "subscription_id": {
@@ -16262,11 +16326,213 @@
           "breaking": {
             "type": "boolean"
           },
-          "changes": {
+          "customized_product_ids": {
+  "type": "array",
+  "items": {
+    "type": "string",
+    "format": "uuid"
+  },
+  "description": "Changed or removed products that the store presents in its own way."
+},
+"changes": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CatalogPublicationChange"
             }
+          }
+        }
+      },
+      "StoreCatalogOverlay": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product_id",
+          "display_name",
+          "description",
+          "category_name",
+          "sort_order",
+          "hidden",
+          "unavailable",
+          "retail_price",
+          "retail_currency",
+          "notes",
+          "updated_at",
+          "version"
+        ],
+        "properties": {
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "category_name": {
+            "type": "string"
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "type": "boolean",
+            "description": "Shown, but not for sale now."
+          },
+          "retail_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Reference of the store. It enters no quote by itself."
+          },
+          "retail_currency": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        },
+        "description": "Commercial data of the store about a product of its factory. An empty text means the one of the factory. The factory does not read it."
+      },
+      "StoreCatalogProductRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_version"
+        ],
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "version of the overlay the person read; 0 when there is none."
+          },
+          "display_name": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "category_name": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "sort_order": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "type": "boolean"
+          },
+          "retail_price": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "retail_currency": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z]{3}$"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "StoreCatalogProduct": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "product",
+          "overlay"
+        ],
+        "properties": {
+          "product": {
+            "$ref": "#/components/schemas/CatalogPublicationProduct"
+          },
+          "overlay": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/StoreCatalogOverlay"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null when the store presents it as the factory does."
+          }
+        }
+      },
+      "StoreCatalogProductPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "options",
+          "categories",
+          "next_cursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCatalogProduct"
+            }
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationOption"
+            }
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogPublicationCategory"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

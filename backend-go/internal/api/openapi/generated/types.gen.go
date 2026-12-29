@@ -1506,11 +1506,52 @@ type ApplyCatalogSubscriptionUpdateRequest struct {
 }
 
 type CatalogSubscriptionUpdate struct {
-	SubscriptionID string                     `json:"subscription_id"`
-	CurrentVersion int64                      `json:"current_version"`
-	Update         *CatalogOffer              `json:"update"`
-	Breaking       bool                       `json:"breaking"`
-	Changes        []CatalogPublicationChange `json:"changes"`
+	SubscriptionID       string                     `json:"subscription_id"`
+	CurrentVersion       int64                      `json:"current_version"`
+	Update               *CatalogOffer              `json:"update"`
+	Breaking             bool                       `json:"breaking"`
+	CustomizedProductIds []string                   `json:"customized_product_ids"`
+	Changes              []CatalogPublicationChange `json:"changes"`
+}
+
+type StoreCatalogOverlay struct {
+	ProductID      string   `json:"product_id"`
+	DisplayName    string   `json:"display_name"`
+	Description    string   `json:"description"`
+	CategoryName   string   `json:"category_name"`
+	SortOrder      *int64   `json:"sort_order"`
+	Hidden         bool     `json:"hidden"`
+	Unavailable    bool     `json:"unavailable"`
+	RetailPrice    *float64 `json:"retail_price"`
+	RetailCurrency *string  `json:"retail_currency"`
+	Notes          string   `json:"notes"`
+	UpdatedAt      string   `json:"updated_at"`
+	Version        int64    `json:"version"`
+}
+
+type StoreCatalogProductRequest struct {
+	ExpectedVersion int64    `json:"expected_version"`
+	DisplayName     *string  `json:"display_name,omitempty"`
+	Description     *string  `json:"description,omitempty"`
+	CategoryName    *string  `json:"category_name,omitempty"`
+	SortOrder       *int64   `json:"sort_order,omitempty"`
+	Hidden          *bool    `json:"hidden,omitempty"`
+	Unavailable     *bool    `json:"unavailable,omitempty"`
+	RetailPrice     *float64 `json:"retail_price,omitempty"`
+	RetailCurrency  *string  `json:"retail_currency,omitempty"`
+	Notes           *string  `json:"notes,omitempty"`
+}
+
+type StoreCatalogProduct struct {
+	Product CatalogPublicationProduct `json:"product"`
+	Overlay *StoreCatalogOverlay      `json:"overlay"`
+}
+
+type StoreCatalogProductPage struct {
+	Items      []StoreCatalogProduct        `json:"items"`
+	Options    []CatalogPublicationOption   `json:"options"`
+	Categories []CatalogPublicationCategory `json:"categories"`
+	NextCursor *string                      `json:"next_cursor"`
 }
 
 type OrganizationRelationshipPage struct {
