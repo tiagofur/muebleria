@@ -15,9 +15,8 @@ import (
 // POSITIONED resolved lines that price through the same catalog validation
 // and unit price as manual lines.
 //
-// Scope: module components + structure components. Agregado instances keep
-// their own TS-side dedupe (resolveAgregadoInstance); extending the Go
-// agregado scope needs the per-instance bulk restructure noted in the ODD.
+// Scope: module components + structure components. Agregado instances have
+// their own walk, bay by bay (agregado_hardware_demand.go).
 //
 // Semantics mirror the #1046 layout resolve and the agregado rule:
 //   - a concrete hardwareId wins; otherwise the optionRole resolves through

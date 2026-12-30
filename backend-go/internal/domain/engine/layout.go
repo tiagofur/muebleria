@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -366,12 +367,10 @@ type layoutBoard struct {
 	// bevels carries the opening's DECLARED door-bevel wedges in the board's
 	// local frame (#1327 slice 3) — the same structured-subtraction channel.
 	bevels []LayoutBevel
-	// hingePattern (#1721): the count-rule pattern this board's door carries
-	// after expansion — EndOffsets + bought count. The opening front pass
-	// (A3) shortens front boards AFTER the pattern froze mm positions; the
-	// marker lets that pass re-distribute the pattern over the final length.
-	// nil = the board carries no expanded pattern.
-	hingePattern *hingePatternExpansion
+	// hingePattern (#1721): the board's hinges come from an expanded count
+	// pattern. The opening front pass (A3) shortens front boards AFTER the
+	// positions were frozen in mm and re-distributes them.
+	hingePattern bool
 	// drawerSystemMember (#1714): the board belongs to a drawer-family
 	// agregado (DrawerSystem marker, #1633) — an obstacle a door's hinges
 	// avoid when it sits behind that door.
@@ -1960,21 +1959,18 @@ func expandLayoutAgregado(agrInst domain.ModuleAgregadoInstance, catalog domain.
 		// #1579 PR2: el patrón countRule se expande a N posiciones con las
 		// medidas reales de ESTA bahía antes del armado de tableros — el
 		// dibujo (hosts) muestra exactamente lo que la cotización compra.
-		unitComponents, hingePattern := expandHingeCountRuleComponentsForUnit(agr, agrInst, catalog, optionChoices, unit)
+		unitComponents, hasHingePattern := expandHingeCountRuleComponentsForUnit(agr, agrInst, catalog, optionChoices, unit)
 		unitBoards, err := expandLayoutInstances(
 			filterInstancesForBaseMode(unitComponents, catalog, baseMode),
 			catalog, unitDims, fmt.Sprintf("agr-%s-%su%d-", effectiveID, instanceTag, unit.index), baseClearance, optionChoices, opts, ruleCtx)
 		if err != nil {
 			return nil, err
 		}
-		// #1721: los tableros de la puerta del patrón recuerdan la expansión
-		// para que el pase de agarres la reparta sobre el largo FINAL del
-		// frente (la gola acorta la puerta después de esta expansión).
-		if hingePattern != nil {
+		// #1721: el pase de agarres reparte las bisagras del patrón sobre el
+		// largo FINAL del frente (la gola lo acorta después de esta expansión).
+		if hasHingePattern {
 			for i := range unitBoards {
-				if unitBoards[i].catalogComponentID == hingePattern.componentID {
-					unitBoards[i].hingePattern = hingePattern
-				}
+				unitBoards[i].hingePattern = slices.ContainsFunc(unitBoards[i].hardware, func(p domain.HardwarePlacement) bool { return p.CountRule != nil })
 			}
 		}
 		for i := range unitBoards {

@@ -467,6 +467,24 @@ de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
 de bisagras refleja la política activada — la cotización del servidor cotiza
 lo mismo.
 
+### Herrajes que ya vienen en la puerta o el cajón
+
+**Para qué sirve:** que el precio, la lista de compra y la fabricación cuenten
+todo lo que trae cada agregado (puerta, par de puertas, frente de cajón).
+
+- En un agregado de **dos puertas** se cuentan las bisagras de las dos, cada una
+  según su propia altura y ancho.
+- Cada jaladera o bisagra **ubicada** en la receta se compra una vez. Si la
+  receta además la declara como línea de herraje, no se cobra dos veces.
+- Si ubicaste bisagras fijas, se compran esas, sin sumar las de la tabla por
+  altura.
+- Si falta elegir el herraje de un grupo obligatorio, el mueble no se calcula y
+  el mensaje nombra el grupo y el agregado: «falta elegir el herraje del grupo
+  "JALADERA" que lleva el agregado…». Elegilo en las opciones y volvé a calcular.
+
+**Cotizaciones anteriores:** las ya emitidas conservan su precio. Al recalcular
+una obra que tenía herrajes sin contar, el total puede subir.
+
 ### Bisagras que esquivan entrepaños y cajones internos
 
 **Para qué sirve:** que una bisagra intermedia no caiga encima de un

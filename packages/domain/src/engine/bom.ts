@@ -30,6 +30,7 @@ import {
   type AssemblyResolutionParams,
   type SelectedAssemblyVariant,
 } from '../agregadoAssembly';
+import { hingeDemandRole } from '../hingeDemand';
 import { envelopeThicknessMm, getComponentThickness, LEGACY_ENVELOPE_THICKNESS_MM } from './envelopeThickness';
 import { agregadoBayKey, effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
 import {
@@ -48,6 +49,8 @@ import { materialBindingRole } from '../materialRole';
 import { resolveStructureForPin } from '../structures/versioning';
 import { placementCopyCount, resolvePlacementHardwareId } from '../hardwarePlacement';
 import type {
+  Agregado,
+  ModuleAgregadoInstance,
   BoardPart,
   Catalog,
   Component,
@@ -83,6 +86,7 @@ import {
   collectHingeBandDemand,
   moduleHardwareWithoutHingeBand,
   withHingeBandDemand,
+  hingePolicyForComponent,
 } from './hingeBandDemand';
 
 /**
@@ -690,6 +694,8 @@ export interface ComposedModuleResult {
   readonly hardwareLines: readonly HardwareLine[];
   /** #1852: bays the resolve could not complete as authored (unique, in order). */
   readonly notices: readonly string[];
+  /** #1969: hardware bought by position, per agregado board id prefix (`agr-<id>-`). */
+  readonly positionedByAgregado: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 /** Warning for a bay where no variant fits. Mirrors Go variantNotFittingNotice byte for byte. */
@@ -766,6 +772,7 @@ export function resolveComposedModule(
 
   // Expand sub-assemblies (agregados) attached to structure or module.
   let agregadosParts: BoardPart[] = [];
+  const positionedByAgregado = new Map<string, Set<string>>();
   let agregadosHardware: HardwareLine[] = [];
   const notices: string[] = [];
   const catalogAgregados = catalog.agregados ?? [];
@@ -966,13 +973,10 @@ export function resolveComposedModule(
       // que expandComponentInstances: PW/PH de la unidad, T efectivo). Sin formulas
       // → la caja de la unidad. Con ellas, la banda no se equivoca de peldaño
       // por 3 mm de repliegue (L=PH-3).
-      const countRuleDoor = (unitAgregado?.components ?? []).find(
-        (c) =>
-          c.placementOverride === 'puerta' &&
-          (c.overrides?.hardwarePlacements ?? []).some((p) => p.countRule),
-      );
-      let countRuleContext: HingeCountRuleContext | undefined;
-      if (countRuleDoor) {
+      // #1969: la receta puede traer varias puertas; cada una con las suyas.
+      const doorDimsAt = (componentIndex: number): { heightMm: number; widthMm: number } | undefined => {
+        const countRuleDoor = unitAgregado?.components?.[componentIndex];
+        if (!countRuleDoor) return undefined;
         // Las fórmulas reales de la puerta viven en la GEOMETRÍA del
         // componente de catálogo (COM-PUE-*: L=PH-3, W=PW-3); los overrides
         // de la instancia pueden reemplazarlas. Mismo marco de evaluación
@@ -1022,16 +1026,18 @@ export function resolveComposedModule(
           catalogDoor?.geometry.widthMm && catalogDoor.geometry.widthMm > 0
             ? catalogDoor.geometry.widthMm
             : unit.width;
-        countRuleContext = {
-          doorDims: {
-            heightMm: evalDim(lenFormula, heightFallback, 'length'),
-            widthMm: evalDim(widthFormula, widthFallback, 'width'),
-          },
-          effectiveChoices: optionChoices,
-          catalogHardware: catalog.hardware,
-          policySource: catalog.constructionPolicy,
+        return {
+          heightMm: evalDim(lenFormula, heightFallback, 'length'),
+          widthMm: evalDim(widthFormula, widthFallback, 'width'),
         };
-      }
+      };
+      const countRuleContext: HingeCountRuleContext = {
+        forDoor: (componentIndex) => ({ doorDims: doorDimsAt(componentIndex) }),
+        effectiveChoices: optionChoices,
+        catalogHardware: catalog.hardware,
+        policySource: catalog.constructionPolicy,
+      };
+      if (unitAgregado) assertAgregadoHardwareChosen(unitAgregado, agrInst, optionChoices, catalog);
       const res = resolveAgregadoInstance(
         unitInst,
         catalogAgregados,
@@ -1043,6 +1049,12 @@ export function resolveComposedModule(
         countRuleContext,
       );
       agregadosHardware.push(...res.hardwareLines);
+      const doorPrefix = `agr-${effectiveAgregadoId}-`;
+      const positioned = positionedByAgregado.get(doorPrefix) ?? new Set<string>();
+      for (const line of res.hardwareLines) {
+        if (line.optionRole === 'POSITIONED' && line.hardwareId) positioned.add(line.hardwareId);
+      }
+      positionedByAgregado.set(doorPrefix, positioned);
 
       // #1502: los accesorios elegidos para ESTE kit se cotizan por bahía —
       // demanda adicional que NO participa del dedupe contra bulk del kit
@@ -1112,7 +1124,76 @@ export function resolveComposedModule(
     boardParts: allParts,
     hardwareLines: agregadosHardware,
     notices,
+    positionedByAgregado,
   };
+}
+
+/**
+ * #1969 — a group the agregado's recipe places hardware by, with nothing
+ * chosen, blocks by name: it never costs zero in silence. A group the workshop
+ * declared optional contributes nothing. Mirrors Go missingAgregadoHardwareChoice.
+ */
+function assertAgregadoHardwareChosen(
+  agregado: Agregado,
+  instance: ModuleAgregadoInstance,
+  optionChoices: OptionChoices | undefined,
+  catalog: Catalog,
+): void {
+  for (const component of agregado.components ?? []) {
+    for (const placement of component.overrides?.hardwarePlacements ?? []) {
+      if (placement.hardwareId?.trim()) continue;
+      if (placement.countRule && component.placementOverride !== 'puerta') continue;
+      const role =
+        placement.optionRole?.trim() ||
+        (placement.countRule
+          ? hingeDemandRole(hingePolicyForComponent(catalog.constructionPolicy, component.componentId))
+          : '');
+      if (!role) {
+        throw new ResolutionError(
+          `Hardware placement on component "${component.componentId}" has neither hardwareId nor optionRole`,
+          { componentId: component.componentId, field: 'hardwarePlacements' },
+        );
+      }
+      if (instance.optionOverrides?.[role]?.trim() || optionChoices?.[role]?.trim()) continue;
+      const group = (catalog.optionGroups ?? []).find(
+        (og) => og.code.toUpperCase() === role.toUpperCase(),
+      );
+      if (group && !group.required) continue;
+      throw new ResolutionError(
+        `falta elegir el herraje del grupo "${role}" que lleva el agregado ${agregado.code}`,
+        { optionRole: role, field: 'hardwarePlacements' },
+      );
+    }
+  }
+}
+
+/**
+ * The doors the module band still has to count: those whose agregado already
+ * bought their hinges (count pattern #1579, fixed positions #1969) stay out,
+ * or the same hinge would be charged twice. Mirrors Go doorsOutsideAgregadoDemand.
+ */
+function doorsOutsideAgregadoDemand(
+  parts: readonly BoardPart[],
+  instances: readonly ModuleAgregadoInstance[],
+  positionedByAgregado: ReadonlyMap<string, ReadonlySet<string>>,
+  optionChoices: OptionChoices,
+  catalog: Catalog,
+): readonly BoardPart[] {
+  const patternPrefixes = instances.flatMap((instance) => {
+    const id = resolveEffectiveAgregadoId(instance, optionChoices);
+    const agregado = (catalog.agregados ?? []).find((a) => a.id === id);
+    return agregado && hasHingeCountRuleDoor(agregado) ? [`agr-${id}-`] : [];
+  });
+  if (patternPrefixes.length === 0 && positionedByAgregado.size === 0) return parts;
+  return parts.filter((part) => {
+    if (patternPrefixes.some((prefix) => part.id.startsWith(prefix))) return false;
+    const role = hingeDemandRole(hingePolicyForComponent(catalog.constructionPolicy, part.catalogComponentId));
+    const hinge = optionChoices?.[role]?.trim();
+    if (!hinge) return true;
+    return ![...positionedByAgregado].some(
+      ([prefix, positioned]) => part.id.startsWith(prefix) && positioned.has(hinge),
+    );
+  });
 }
 
 function missingExternalDimsError(module: Module, purpose: string): ResolutionError {
@@ -1272,19 +1353,14 @@ export function resolveBom(
     // #1579 PR2: las puertas de instancias con countRule cotizan su demanda
     // en la línea del agregado (hingeband-agr-…) — el colector de módulo las
     // excluye para no emitir el mismo herraje dos veces.
-    const countRulePrefixes: string[] = [];
-    for (const agrInst of [...(structure.agregados ?? []), ...(module.agregados ?? [])]) {
-      const effId = resolveEffectiveAgregadoId(agrInst, optionChoices);
-      const agr = (catalog.agregados ?? []).find((a) => a.id === effId);
-      if (agr && hasHingeCountRuleDoor(agr)) countRulePrefixes.push(`agr-${effId}-`);
-    }
     const hingeBand = collectHingeBandDemand({
-      parts:
-        countRulePrefixes.length > 0
-          ? allParts.filter(
-              (p) => !countRulePrefixes.some((pref) => p.id.startsWith(pref)),
-            )
-          : allParts,
+      parts: doorsOutsideAgregadoDemand(
+        allParts,
+        [...(structure.agregados ?? []), ...(module.agregados ?? [])],
+        composed.positionedByAgregado,
+        optionChoices,
+        catalog,
+      ),
       catalogHardware: catalog.hardware,
       policySource: catalog.constructionPolicy,
       optionChoices,
@@ -1362,6 +1438,7 @@ export function resolveBom(
   // The vehicle structure carries NO agregados of its own: they flow through
   // the `module` argument, and listing them twice would double-count the
   // instances (and now trip the repeated-instance id guard).
+  let positionedByAgregado: ReadonlyMap<string, ReadonlySet<string>> = new Map();
   const hasAgregados = module.agregados && module.agregados.length > 0;
   if (hasAgregados) {
     if (!(dimsFallback.width > 0 && dimsFallback.height > 0 && dimsFallback.depth > 0)) {
@@ -1387,6 +1464,7 @@ export function resolveBom(
     });
     allParts = [...composed.boardParts];
     composedHardware = [...composed.hardwareLines];
+    positionedByAgregado = composed.positionedByAgregado;
     notices = composed.notices;
   }
 
@@ -1406,7 +1484,13 @@ export function resolveBom(
   // #1078: band demand on the non-composed arm too (synthetic-agregado parts
   // or none — doorless modules contribute nothing, mirrors the Go resolve).
   const hingeBand = collectHingeBandDemand({
-    parts: allParts,
+    parts: doorsOutsideAgregadoDemand(
+      allParts,
+      module.agregados ?? [],
+      positionedByAgregado,
+      optionChoices,
+      catalog,
+    ),
     catalogHardware: catalog.hardware,
     policySource: catalog.constructionPolicy,
     optionChoices,

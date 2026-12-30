@@ -164,6 +164,7 @@ function doorFixture(doorHeightMm: number, options?: {
         active: true,
         hingeDemand: REINFORCED_TABLE,
       },
+      { id: 'jaladera-1', code: 'JAL', name: 'Jaladera', unit: 'piece', costPerUnit: 30, active: true },
     ],
     optionGroups: [
       { id: 'og-frentes', code: 'FRENTES', name: 'Frentes', kind: 'board', required: true, optionIds: ['mat-1'] },
@@ -183,7 +184,7 @@ function doorFixture(doorHeightMm: number, options?: {
     agregados: [agregado],
     modules: [module],
   };
-  const choices: OptionChoices = { FRENTES: 'mat-1', BISAGRA: hingeId };
+  const choices: OptionChoices = { FRENTES: 'mat-1', BISAGRA: hingeId, JALADERA: 'jaladera-1' };
   const context: HingeCountRuleContext = {
     doorDims: { heightMm: doorHeightMm - 3, widthMm: 597 },
     effectiveChoices: choices,
@@ -324,7 +325,7 @@ describe('resolveBom — puerta-agregado con countRule (extremo a extremo)', () 
     expect(lines.filter((l) => l.startsWith('placement-agr'))).toEqual([]);
   });
 
-  it('sin countRule en la receta el resolve es el de siempre (pins de caracterización)', () => {
+  it('sin countRule las posiciones que puso el autor son lo que se compra (#1969)', () => {
     const { module, catalog, choices } = doorFixture(2100);
     // Quitar el patrón: la receta vuelve a 2 posiciones fijas.
     const agr = catalog.agregados![0]!;
@@ -337,8 +338,7 @@ describe('resolveBom — puerta-agregado con countRule (extremo a extremo)', () 
     );
     const bom = resolveBom(module, choices, catalog);
     const lines = hingeLines(bom.hardwareLines);
-    // La banda de módulo ve la puerta (colector por placement 'puerta') → ×5.
-    expect(lines).toEqual(['hingeband-hw-standard×5']);
+    expect(lines).toEqual(['placement-agr-inst-door-u0-hw-standard×2']);
   });
 });
 

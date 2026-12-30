@@ -16,12 +16,11 @@ import (
 //
 // The pinned values are OBSERVED behavior, not an endorsement of it:
 //   - a door whose material role is FRENTES is not seen as a door by the band
-//     (it keys on FRENTE), and aggregate placements are not demand in Go, so a
-//     recipe with hinge placements only quotes ZERO hinges server-side;
-//   - a door with role FRENTE plus a bulk hinge line is counted twice (bulk +
-//     band).
-// Both predate #1579; fixing either for recipes without countRule would move
-// closed quotes and is the owner's call, not this issue's.
+//     (it keys on FRENTE);
+//   - a door with role FRENTE plus a bulk hinge line and no positions is
+//     counted twice (bulk + band).
+// Both predate #1579. #1969 (owner-approved) moved the recipes that PLACE
+// their hinges: those positions are demand and win over band and bulk.
 
 type pinnedHingeLine struct {
 	id  string
@@ -113,6 +112,7 @@ func TestHingeAgregadoPre1579BehaviorIsPinned(t *testing.T) {
 		return pinnedHingeLine{id: domain.HingeDemandLinePrefix + "hw-bisagra", qty: qty}
 	}
 	bulk := pinnedHingeLine{id: "agr-bulk", qty: 2}
+	placed := []pinnedHingeLine{{id: "placement-agr-inst-door-u0-hw-bisagra", qty: 2}}
 
 	cases := []struct {
 		name   string
@@ -122,19 +122,18 @@ func TestHingeAgregadoPre1579BehaviorIsPinned(t *testing.T) {
 		bulk   *domain.HardwareLine
 		want   []pinnedHingeLine
 	}{
-		// The owner's catalog shape (door role FRENTES, hinge placements only):
-		// zero hinges server-side.
-		{"FRENTES placements 720 quotes zero", 720, "FRENTES", 2, nil, []pinnedHingeLine{}},
-		{"FRENTES placements 2100 quotes zero", 2100, "FRENTES", 2, nil, []pinnedHingeLine{}},
-		{"FRENTES placements+bulk 720 quotes the bulk only", 720, "FRENTES", 2, bulk2(), []pinnedHingeLine{bulk}},
-		{"FRENTES placements+bulk 2100 quotes the bulk only", 2100, "FRENTES", 2, bulk2(), []pinnedHingeLine{bulk}},
+		// The owner's catalog shape: door role FRENTES, hinges placed.
+		{"FRENTES placements 720 buys the positions", 720, "FRENTES", 2, nil, placed},
+		{"FRENTES placements 2100 buys the positions", 2100, "FRENTES", 2, nil, placed},
+		{"FRENTES placements+bulk 720 buys the positions", 720, "FRENTES", 2, bulk2(), placed},
+		{"FRENTES placements+bulk 2100 buys the positions", 2100, "FRENTES", 2, bulk2(), placed},
 		{"FRENTES bulk-only 720 quotes the bulk", 720, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk}},
 		{"FRENTES bulk-only 2100 quotes the bulk", 2100, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk}},
 		// Door role FRENTE: the band sees the aggregate door.
-		{"FRENTE placements 720 bands 2", 720, "FRENTE", 2, nil, []pinnedHingeLine{band(2)}},
-		{"FRENTE placements 2100 bands 5", 2100, "FRENTE", 2, nil, []pinnedHingeLine{band(5)}},
-		{"FRENTE placements+bulk 720 double counts", 720, "FRENTE", 2, bulk2(), []pinnedHingeLine{bulk, band(2)}},
-		{"FRENTE placements+bulk 2100 double counts", 2100, "FRENTE", 2, bulk2(), []pinnedHingeLine{bulk, band(5)}},
+		{"FRENTE placements 720 buys the positions", 720, "FRENTE", 2, nil, placed},
+		{"FRENTE placements 2100 buys the positions", 2100, "FRENTE", 2, nil, placed},
+		{"FRENTE placements+bulk 720 buys the positions", 720, "FRENTE", 2, bulk2(), placed},
+		{"FRENTE placements+bulk 2100 buys the positions", 2100, "FRENTE", 2, bulk2(), placed},
 		{"FRENTE bulk-only 720 double counts", 720, "FRENTE", 0, bulk2(), []pinnedHingeLine{bulk, band(2)}},
 		{"FRENTE bulk-only 2100 double counts", 2100, "FRENTE", 0, bulk2(), []pinnedHingeLine{bulk, band(5)}},
 	}
