@@ -6,8 +6,9 @@
 
 CREATE TABLE manufacturing_orders (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    -- An order is never deleted, so its project is not either.
-    project_id UUID NOT NULL REFERENCES projects(id),
+    -- A project with an order is not deleted: it has an accepted quote, and the
+    -- guard below refuses the cascade too.
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     sales_organization_id UUID NOT NULL REFERENCES organizations(id),
     manufacturing_organization_id UUID NOT NULL REFERENCES organizations(id),
     relationship_id UUID NOT NULL REFERENCES organization_relationships(id),
@@ -30,7 +31,7 @@ CREATE INDEX manufacturing_orders_relationship ON manufacturing_orders (relation
 CREATE TABLE manufacturing_order_submissions (
     order_id UUID NOT NULL,
     number INTEGER NOT NULL CHECK (number >= 1),
-    project_id UUID NOT NULL REFERENCES projects(id),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     sales_organization_id UUID NOT NULL REFERENCES organizations(id),
     manufacturing_organization_id UUID NOT NULL REFERENCES organizations(id),
     quote_revision_id UUID NOT NULL,
@@ -84,7 +85,7 @@ CREATE TABLE manufacturing_order_events (
     order_id UUID NOT NULL,
     -- The version of the order this event left.
     version BIGINT NOT NULL CHECK (version >= 1),
-    project_id UUID NOT NULL REFERENCES projects(id),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     sales_organization_id UUID NOT NULL REFERENCES organizations(id),
     manufacturing_organization_id UUID NOT NULL REFERENCES organizations(id),
     submission_number INTEGER NOT NULL,

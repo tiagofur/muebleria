@@ -420,7 +420,7 @@ func TestManufacturingOrderTablesAreClosed(t *testing.T) {
 	}
 	// Not even the owner of the tables rewrites the history.
 	for _, sql := range []string{`DELETE FROM manufacturing_order_events`, `UPDATE manufacturing_order_items SET price = 1`, `UPDATE manufacturing_order_submissions SET total = 1`,
-		`DELETE FROM manufacturing_orders`, `UPDATE manufacturing_orders SET status='accepted', version=version+1`} {
+		`DELETE FROM manufacturing_orders`, `DELETE FROM projects WHERE id = (SELECT project_id FROM manufacturing_orders)`, `UPDATE manufacturing_orders SET status='accepted', version=version+1`} {
 		if _, err := fx.admin.Exec(fx.ctx, sql); err == nil {
 			t.Errorf("%s ran", sql)
 		}
