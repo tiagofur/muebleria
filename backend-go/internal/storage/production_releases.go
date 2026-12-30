@@ -994,6 +994,8 @@ func (s *PostgresStore) loadSelectedMaterialIDs(ctx context.Context, organizatio
 		SELECT id::text FROM hardwares WHERE organization_id = $1 AND id::text = ANY($2)
 		UNION ALL
 		SELECT id::text FROM edge_bands WHERE organization_id = $1 AND id::text = ANY($2)
+		UNION ALL
+		SELECT id::text FROM agregados WHERE organization_id = $1 AND id::text = ANY($2)
 	`, organizationID, ids)
 	if err != nil {
 		return nil, err

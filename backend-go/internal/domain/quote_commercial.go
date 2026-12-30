@@ -830,3 +830,17 @@ func WithRetailPrices(snapshot *QuoteCommercialSnapshot, prices *QuotePrices, di
 	}
 	return &sold, nil
 }
+
+// QuoteChoiceUnavailableError stops a quote whose furniture chose something the
+// catalog no longer offers (#1962). Its text is for the person who quotes.
+type QuoteChoiceUnavailableError struct{ text string }
+
+func (e *QuoteChoiceUnavailableError) Error() string { return e.text }
+
+func (e *QuoteChoiceUnavailableError) Unwrap() error { return ErrInvalidRevisionSnapshot }
+
+// QuoteChoiceUnavailable names the furniture and the option to choose again.
+func QuoteChoiceUnavailable(furniture, group string) error {
+	return &QuoteChoiceUnavailableError{fmt.Sprintf(
+		"La opción elegida en «%s» para el mueble «%s» ya no está en el catálogo. Elegí otra antes de cotizar.", group, furniture)}
+}
