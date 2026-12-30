@@ -1689,12 +1689,20 @@ algo tuyo. Los precios los ven administración y gerencia de ventas.
    puede aceptar: pedile una aclaración y te manda la nueva.
 3. **Poner fecha** compromete el día. Si cambia, **Cambiar fecha** pide el motivo y
    la anterior queda en el historial.
-4. **Marcar en producción**, **Marcar listo** y **Completar** le cuentan a la tienda
+4. **Liberar a producción**, en el mismo pedido, cuando la tienda aprobó el diseño.
+   Lo hacen administración, gerencia de producción o ingeniería. Queda fija la foto
+   de lo que se fabrica, con tus recetas y materiales de hoy, y **Ver en Ingeniería**
+   abre la obra liberada. Si algo la frena, dice qué mueble y por qué: por ejemplo,
+   materiales distintos a los del pedido, el interior cambiado, o frentes con gola o
+   rebasada, que todavía no se liberan desde un pedido.
+5. **Marcar en producción**, **Marcar listo** y **Completar** le cuentan a la tienda
    cómo va, si el vínculo incluye «Ver el avance de sus obras».
 
 La tienda lee todas las notas que escribas acá. Aceptar o marcar el avance no libera
-la obra ni mueve nada en el taller: es lo que le informás a la tienda. Podés
-**Cancelar pedido**, con motivo, hasta que lo marcás en producción.
+la obra ni mueve nada en el taller: es lo que le informás a la tienda. La tienda ve
+que la obra se liberó, no cómo se fabrica. Podés **Cancelar pedido**, con motivo,
+hasta que lo marcás en producción; si ya la habías liberado, cancelá también el
+trabajo en su orden, en **Control del trabajo**.
 
 La pestaña **Obras sin pedido** muestra lo que las tiendas vendieron o liberaron
 sin mandarte un pedido, también lo de antes de que existieran los pedidos. Dice qué

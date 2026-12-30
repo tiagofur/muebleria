@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -55,16 +56,13 @@ func (s *PostgresStore) orderedReleaseItems(ctx context.Context, designRevisionI
 		productID string
 		sold      map[string]string
 		options   map[string]string
-		fixed     map[string]int
 	}
 	rows, err := s.db(ctx).Query(ctx, `
-		SELECT i.furniture_instance_id, i.product_id, sold.material_choices, used.options,
-		       COALESCE(m.structure_id::text, '') = '', COALESCE(m.width_mm, 0), COALESCE(m.height_mm, 0), COALESCE(m.depth_mm, 0)
+		SELECT i.furniture_instance_id, i.product_id, sold.material_choices, used.options
 		  FROM manufacturing_order_items i
 		  JOIN quote_revision_items sold ON sold.quote_revision_id = $3 AND sold.furniture_instance_id = i.furniture_instance_id
 		  JOIN quote_revision_catalog_items used ON used.quote_revision_id = $3 AND used.furniture_instance_id = i.furniture_instance_id
-		  LEFT JOIN modules m ON m.id = i.product_id AND m.organization_id = $4
-		 WHERE i.order_id = $1 AND i.submission_number = $2`, order.OrderID, order.SubmissionNumber, order.QuoteRevisionID, order.FactoryID)
+		 WHERE i.order_id = $1 AND i.submission_number = $2`, order.OrderID, order.SubmissionNumber, order.QuoteRevisionID)
 	if err != nil {
 		return nil, fmt.Errorf("units of the order: %w", err)
 	}
@@ -75,13 +73,8 @@ func (s *PostgresStore) orderedReleaseItems(ctx context.Context, designRevisionI
 		var sold, options []byte
 		var published []domain.QuoteCatalogOption
 		u := unit{options: map[string]string{}}
-		var fixed bool
-		var width, height, depth int
-		if err := rows.Scan(&id, &u.productID, &sold, &options, &fixed, &width, &height, &depth); err != nil {
+		if err := rows.Scan(&id, &u.productID, &sold, &options); err != nil {
 			return nil, err
-		}
-		if fixed {
-			u.fixed = map[string]int{"widthMm": width, "heightMm": height, "depthMm": depth}
 		}
 		if json.Unmarshal(sold, &u.sold) != nil || json.Unmarshal(options, &published) != nil {
 			return nil, fmt.Errorf("%w: unit %s of the order", domain.ErrInvalidRevisionSnapshot, id)
@@ -111,15 +104,30 @@ func (s *PostgresStore) orderedReleaseItems(ctx context.Context, designRevisionI
 		}
 		item.FurnitureDefinitionID, item.DefinitionVersion = u.productID, nil
 		item.MaterialChoices = u.options
-		// A quote pins the size of every unit, and furniture of fixed parts takes
-		// none. Its own size says nothing new; another one is still refused.
+		out = append(out, item)
+	}
+	return out, nil
+}
+
+// withoutOwnSizes drops the size of furniture of fixed parts when it is its own.
+// A quote pins the size of every unit, and that furniture takes none; another
+// size is still refused.
+func withoutOwnSizes(items []domain.DesignRevisionItem, catalog domain.Catalog) []domain.DesignRevisionItem {
+	fixed := map[string]map[string]int{}
+	for _, module := range catalog.Modules {
+		if strings.TrimSpace(module.StructureID) == "" {
+			fixed[module.ID] = map[string]int{"widthMm": module.WidthMm, "heightMm": module.HeightMm, "depthMm": module.DepthMm}
+		}
+	}
+	out := make([]domain.DesignRevisionItem, 0, len(items))
+	for _, item := range items {
 		item.Parameters = maps.Clone(item.Parameters)
-		for name, size := range u.fixed {
+		for name, size := range fixed[item.FurnitureDefinitionID] {
 			if value, ok := item.Parameters[name].(float64); ok && size > 0 && value == float64(size) {
 				delete(item.Parameters, name)
 			}
 		}
 		out = append(out, item)
 	}
-	return out, nil
+	return out
 }

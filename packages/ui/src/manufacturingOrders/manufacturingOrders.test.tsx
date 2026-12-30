@@ -46,6 +46,8 @@ const show = (node: ReactNode) => render(
 const reads = (current: () => ManufacturingOrder | null): Record<string, Route> => ({
   'GET /manufacturing-orders': () => ({ body: { items: current() ? [current()] : [] } }),
   'GET 000000000001': () => ({ body: current() }),
+  'GET /production-releases': () => ({ body: [] }),
+  'GET /designs': () => ({ body: [] }),
 });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -171,8 +173,9 @@ describe('StoreOrdersInbox', () => {
 describe('la fábrica', () => {
   const ID = '30000000-0000-4000-8000-000000000001';
   const theirs = (extra: Partial<ManufacturingOrder> = {}) => order({ side: 'factory', actions: ['start_review'], ...extra });
-  const screenOf = (orderId: string | null, onOpenOrder = vi.fn()) => (
-    <FactoryOrdersScreen baseUrl="http://test.local/api" token="t" queryKey={['manufacturing-orders']} orderId={orderId} onOpenOrder={onOpenOrder} />);
+  const screenOf = (orderId: string | null, onOpenOrder = vi.fn(), canRelease = true, onOpenEngineering = vi.fn()) => (
+    <FactoryOrdersScreen baseUrl="http://test.local/api" token="t" queryKey={['manufacturing-orders']} orderId={orderId} onOpenOrder={onOpenOrder}
+      canRelease={canRelease} onOpenEngineering={onOpenEngineering} />);
 
   it('pone primero lo que espera una respuesta y abre el pedido', async () => {
     serve({ 'GET /manufacturing-orders': (_, url) => {
@@ -218,6 +221,61 @@ describe('la fábrica', () => {
     fireEvent.change(change.getByLabelText('Fecha comprometida'), { target: { value: '2027-03-11' } });
     expect(save.disabled).toBe(false);
     vi.useRealTimers();
+  });
+
+  describe('libera a producción', () => {
+    const DESIGN = '70000000-0000-4000-8000-000000000001';
+    const revision = (n: number, status = 'approved') => ({ id: `80000000-0000-4000-8000-00000000000${n}`, design_id: DESIGN, revision_number: n, source_type: 'sketchup', status, created_at: '2026-12-30T10:00:00Z', items: [] });
+    const release = (n: number, organization: string) => ({ id: `90000000-0000-4000-8000-00000000000${n}`, project_id: PROJECT, organization_id: organization, release_number: n,
+      design_revision_id: revision(n).id, design_revision_number: n, quote_revision_id: Q1, manufacturing_fingerprint: `sha256-${'0'.repeat(64)}`, status: 'active',
+      released_by: Q1, released_at: '2026-12-30T12:00:00Z', staleness: { manufacturing_stale: false, current_design_revision_id: null, current_design_revision_number: null } });
+    const accepted = theirs({ status: 'accepted', version: 3, actions: ['schedule'] });
+    const designs = { 'GET /designs': () => ({ body: [{ id: DESIGN, project_id: PROJECT, name: 'Cocina', status: 'active', created_at: '2026-12-30T10:00:00Z', updated_at: '2026-12-30T10:00:00Z' }] }) };
+    const section = async () => within(await screen.findByRole('region', { name: 'Liberación a producción' }));
+
+    it('sin un diseño aprobado dice qué falta, y antes de aceptar no aparece', async () => {
+      serve({ ...reads(() => accepted), ...designs, 'GET /revisions': () => ({ body: [revision(1, 'published')] }) });
+      const { unmount } = show(screenOf(ID));
+      expect(await (await section()).findByText('Falta que la tienda publique y apruebe el diseño de la obra.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Liberar a producción' })).toBeNull();
+      unmount();
+      serve(reads(() => theirs()));
+      show(screenOf(ID));
+      await screen.findByRole('region', { name: 'Pedido' });
+      expect(screen.queryByRole('region', { name: 'Liberación a producción' })).toBeNull();
+    });
+
+    it('libera la última revisión aprobada con la cotización del pedido, y dice qué mueble la frena', async () => {
+      const releases: unknown[] = [release(1, accepted.store.id)];
+      let answer: ReturnType<Route> = refused(409, 'CONFLICT', 'La revisión no puede resolverse para fabricación', { blocker: 'release_snapshot_resolution', furnitureInstanceId: UNIT, reason: 'los materiales del diseño no son los del pedido' });
+      const calls = serve({ ...reads(() => accepted), ...designs, 'GET /revisions': () => ({ body: [revision(1), revision(2)] }),
+        'GET /production-releases': () => ({ body: releases }), 'POST /production-releases': () => answer });
+      const onOpenEngineering = vi.fn();
+      show(screenOf(ID, vi.fn(), true, onOpenEngineering));
+      const release1 = await section();
+      expect(await release1.findByText(/La tienda también liberó esta obra/)).toBeTruthy();
+      fireEvent.click(release1.getByRole('button', { name: 'Liberar a producción' }));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(dialog.getByText('Diseño: Cocina, revisión 2.')).toBeTruthy();
+      fireEvent.click(dialog.getByRole('button', { name: 'Liberar a producción' }));
+      expect((await dialog.findByRole('alert')).textContent).toContain('Bajo: los materiales del diseño no son los del pedido');
+      const done = release(2, accepted.factory.id);
+      answer = { status: 201, body: done };
+      releases.push(done);
+      fireEvent.click(dialog.getByRole('button', { name: 'Liberar a producción' }));
+      expect((await screen.findByRole('status')).textContent).toBe('Liberaste la obra a producción. Es la liberación 2.');
+      expect(calls.filter((call) => call.key === 'POST /production-releases').at(-1)!.body).toEqual({ design_revision_id: revision(2).id, quote_revision_id: Q1 });
+      fireEvent.click(await screen.findByRole('button', { name: 'Ver en Ingeniería' }));
+      expect(onOpenEngineering).toHaveBeenCalledWith(PROJECT, done.id);
+      expect(screen.queryByRole('button', { name: 'Liberar a producción' })).toBeNull();
+    });
+
+    it('quien no libera lo lee y no tiene el botón', async () => {
+      serve({ ...reads(() => accepted), ...designs, 'GET /revisions': () => ({ body: [revision(1)] }) });
+      show(screenOf(ID, vi.fn(), false));
+      expect(await screen.findByText('La liberan administración, gerencia de producción o ingeniería.')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Liberar a producción' })).toBeNull();
+    });
   });
 
   it('avisa cuando la tienda no va a ver el avance', async () => {

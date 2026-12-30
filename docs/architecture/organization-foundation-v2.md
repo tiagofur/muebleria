@@ -822,8 +822,9 @@ write authority.
   belong to the factory: the store sees that it was released, never how it is made.
   Inner changes, materials other than the ordered ones and openings of the store
   (recessed grips, rebates) stop the release with a reason.
-- **Pending.** The factory has no screen to release, and until it does the store
-  may still release its own project.
+  The factory releases from the order it accepted; `organization_id` of a release
+  says who released it.
+- **Pending.** The store may still release its own project.
 
 ```ts
 interface InstallationOrder {

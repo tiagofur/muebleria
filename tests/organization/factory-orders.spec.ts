@@ -1,19 +1,19 @@
 import { expect, test } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { required } from './support/api';
+import { putWorkingCopyCurrent, required } from './support/api';
 import { captureWidths, signIn } from './support/browser';
 import { openStoreProject } from './support/publishedCatalog';
 
 /**
  * #456 — la fábrica contesta el pedido de una tienda, le pone fecha y marca su
- * avance hasta completarlo. Servidor y base reales.
+ * avance hasta completarlo; en el medio libera la obra con sus recetas. Servidor y base reales.
  */
 const STORE = { name: 'Tienda Avance 456', slug: 'tienda-avance-456', admin: 'factory-orders-admin@example.test' };
 
 test('#456 la fábrica atiende el pedido de una tienda', async ({ page }) => {
   test.setTimeout(240_000);
   const api = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
-  const { admin, relationship, call, projectId } = await openStoreProject(api, STORE);
+  const { factory, admin, relationship, call, projectId } = await openStoreProject(api, STORE);
   await api.changeStoreRetailPolicy(admin.token, { relationship_id: relationship.id, expected_version: 0, currency: 'MXN', markup_percent: 100, products: [], promotions: [],
     rounding: 1, tax_percent: 0, tax_included: false, seller_discount_percent: 5, manager_discount_percent: 10 });
   const quote = await call('POST', `/projects/${projectId}/quote-revisions`, {}, 'factory-orders-quote-0001') as { id: string };
@@ -57,6 +57,36 @@ test('#456 la fábrica atiende el pedido de una tienda', async ({ page }) => {
   await expect(screen.getByText(`${STORE.name}: Sí, blanco`)).toBeVisible();
   await step('Empezar a revisar', 'Empezaste a revisar el pedido.');
   await step('Aceptar', 'Aceptaste el pedido. Falta ponerle fecha.');
+
+  // Sin el diseño aprobado de la tienda no hay qué liberar.
+  const production = screen.getByRole('region', { name: 'Liberación a producción' });
+  await expect(production).toContainText('Falta que la tienda publique y apruebe el diseño de la obra.');
+  const items = (await api.listProjectQuoteRevisions(admin.token, projectId)).find((item) => item.id === quote.id)!.items;
+  const design = await api.createProjectDesign(admin.token, projectId, { name: 'Cocina' });
+  await putWorkingCopyCurrent(api, admin.token, design.id, { items: items.map((item) => ({ furniture_instance_id: item.furnitureInstanceId,
+    furniture_definition_id: item.furnitureDefinitionId!, parameters: item.parameters, material_choices: item.materialChoices })) });
+  const revision = await api.publishDesignRevision(admin.token, design.id, { source_type: 'manual', base_revision_id: null });
+  await api.approveProjectDesignRevisionForProduction(admin.token, projectId, design.id, revision.id, { quoteRevisionId: quote.id });
+  await page.reload();
+  await expect(production).toContainText('La tienda ya aprobó el diseño.');
+  await captureWidths(page, '456-fabrica-por-liberar');
+  await step('Liberar a producción', 'Liberaste la obra a producción. Es la liberación 1.', async () => {
+    await expect(dialog).toContainText('Diseño: Cocina, revisión 1.');
+    await captureWidths(page, '456-fabrica-liberar');
+  });
+  await captureWidths(page, '456-fabrica-liberada');
+  await production.getByRole('button', { name: 'Ver en Ingeniería' }).click();
+  await expect(page).toHaveURL(new RegExp(`/engineering/${projectId}\\?release=`));
+  await page.getByRole('tab', { name: 'Despiece' }).click();
+  await captureWidths(page, '456-fabrica-despiece');
+  await page.goBack();
+  const cutting = await api.getProjectProductionReleaseCuttingDemand(factory.token, projectId, (await api.listProjectProductionReleases(factory.token, projectId))[0]!.id);
+  expect(cutting.units.map((unit) => unit.module_code).sort()).toEqual(['CAT-60', 'CAT-60', 'CAT-80']);
+  // La tienda sabe que se liberó y no lee cómo se fabrica.
+  const [release] = await api.listProjectProductionReleases(admin.token, projectId);
+  expect(release!.organization_id).toBe(factory.organization!.id);
+  await expect(api.getProjectProductionReleaseCuttingDemand(admin.token, projectId, release!.id)).rejects.toThrow();
+
   await step('Poner fecha', 'Le pusiste fecha al pedido.', async () => {
     await expect(dialog.getByLabel('Fecha comprometida')).toHaveValue('2099-03-04');
     await captureWidths(page, '456-fabrica-fecha');

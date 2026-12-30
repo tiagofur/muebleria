@@ -2204,6 +2204,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
             queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
             orderId={new URLSearchParams(location.search).get('order')}
             onOpenOrder={(orderId) => navigate(storeOrdersPath(orderId))}
+            canRelease={anyRole(actorRoles, roleCanReleaseProduction)}
+            onOpenEngineering={(projectId, releaseId) => navigate(engineeringProjectPath(projectId, { releaseId }))}
           />
         ) : (
           <p className="settings-hint">Esta sección es para fábricas que venden por tiendas.</p>
