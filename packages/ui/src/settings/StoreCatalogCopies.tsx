@@ -14,6 +14,7 @@ import {
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, SearchInput, submitBusyLabel } from '../common';
 import { areasLabel, errorMessage, furnitureCount } from './catalogChanges';
+import { useLiveProjectPricesRefresh } from './liveProjectPrices';
 import './catalogPublications.css';
 
 /** Lo más que el servidor acepta por pedido. */
@@ -76,6 +77,7 @@ export function StoreCatalogCopiesDialog({ api, token, subscription, canManage, 
     return () => controller.abort();
   }, [api, token, subscription.id, attempt]);
 
+  const refreshProjects = useLiveProjectPricesRefresh();
   const reload = () => {
     // Lo elegido se pensó sobre lo que se veía: con otros datos se elige de nuevo.
     setChoices(new Map());
@@ -106,6 +108,7 @@ export function StoreCatalogCopiesDialog({ api, token, subscription, canManage, 
           publication_id: current.summary.publication_id, decisions: decisions.slice(from, from + DECISIONS_MAX) });
       }
       setNotice(decisions.length === 1 ? 'Guardaste 1 decisión.' : `Guardaste ${decisions.length} decisiones.`);
+      refreshProjects();
       reload();
     } catch (cause) {
       setError(errorMessage(cause));

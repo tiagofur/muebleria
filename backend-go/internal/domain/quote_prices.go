@@ -87,6 +87,38 @@ func totalOf(units []QuoteUnitPrice, price func(QuoteUnitPrice) *float64) *float
 	return &total
 }
 
+// ProjectRetailSale is what a store would charge now for a project (#455).
+type ProjectRetailSale struct {
+	// Total is nil when a line has no price: its quote would not use the retail
+	// prices either.
+	Total *float64
+	// Lines is what each line charges with all its units.
+	Lines map[string]float64
+}
+
+// NewProjectRetailSale adds up one priced unit per line, by the same rule as
+// WithRetailPrices: all of the project or nothing, plus its fixed labor.
+func NewProjectRetailSale(project Project, currency string, units []QuoteUnitPrice) *ProjectRetailSale {
+	price := make(map[string]*float64, len(units))
+	for _, unit := range units {
+		price[unit.FurnitureInstanceID] = unit.Price
+	}
+	total, lines := 0.0, make(map[string]float64, len(project.Items))
+	for _, line := range project.Items {
+		unit := price[line.ID]
+		if unit == nil || currency != project.Currency {
+			return &ProjectRetailSale{}
+		}
+		lines[line.ID] = roundCents(*unit * float64(line.Quantity))
+		total = roundCents(total + lines[line.ID])
+	}
+	if len(lines) == 0 {
+		return &ProjectRetailSale{}
+	}
+	total += project.LaborFixedCost
+	return &ProjectRetailSale{Total: &total, Lines: lines}
+}
+
 // WithoutPurchase is what a person who may not see what the store pays gets.
 // No reason of the retail price reveals more than that there is none.
 func (p QuotePrices) WithoutPurchase() QuotePrices {

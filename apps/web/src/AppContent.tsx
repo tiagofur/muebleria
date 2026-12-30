@@ -468,7 +468,7 @@ export function AppContent({
       }
       return repo.commitProjectDeliveryDate(projectId, input, key);
     },
-    saveProject: (p) => getRepository().saveProject(p) as Promise<void>,
+    saveProject: (p) => getRepository().saveProject(p),
     reloadProject: (id) => {
       const repo = getRepository();
       return repo.getProject ? repo.getProject(id) : Promise.resolve(null);
@@ -2153,6 +2153,7 @@ export function AppContent({
     presentId,
     projectActions,
     projectEstimates,
+    projectRetailLines: serverEstimates.retailLines,
     projectQuote,
     projectTemplates,
     projects,

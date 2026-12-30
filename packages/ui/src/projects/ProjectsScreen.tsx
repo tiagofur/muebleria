@@ -319,6 +319,8 @@ export interface ProjectsScreenProps {
    * `null` value = blocked / unavailable.
    */
   readonly projectEstimates?: Readonly<Record<string, number | null>>;
+  /** projectId → price per line at the retail prices of a store (#455). */
+  readonly projectRetailLines?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   /**
    * Open detail for this project id when set (e.g. from Dashboard).
    * Shell owns navigation; screen reacts via effect.
@@ -564,6 +566,7 @@ export function ProjectsScreen({
   exportBusy = false,
   exportBlocked = false,
   projectEstimates = {},
+  projectRetailLines,
   openProjectId = null,
   initialDeliveryRiskOnly = false,
   requestCreateKey = 0,
@@ -1063,6 +1066,7 @@ export function ProjectsScreen({
         project3dCatalog={state.project3dCatalog}
         breakdown={breakdown}
         projectEstimates={projectEstimates}
+        projectRetailLines={projectRetailLines}
         quoteAuthority={quoteAuthority}
         spatialBootstrap={state.spatialBootstrap}
         planActor={planActor}

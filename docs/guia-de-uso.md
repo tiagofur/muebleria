@@ -1583,9 +1583,13 @@ No se convierten monedas: un mueble con precio en otra queda sin precio y lo dic
 La fábrica no ve tus precios, tus promociones ni tu ganancia.
 
 Las cotizaciones nuevas usan estos precios cuando todos sus muebles tienen uno;
-si a alguno le falta, toda la cotización se calcula como antes. El total que ves
-mientras armás la obra todavía sale de tu propio catálogo: el precio al público
-aparece al crear la cotización. Las cotizaciones hechas no cambian.
+si a alguno le falta, toda la cotización se calcula como antes. El total de una
+obra que todavía no cotizaste sale de la misma cuenta, en la obra, en Inicio y en
+la presentación al cliente, y se actualiza cuando cambiás tus precios. Al cerrar
+la obra queda guardado ese precio. Lo ya cotizado o cerrado no cambia.
+
+**Comparar escenario B** no funciona en estas obras: compara costos de tu propio
+catálogo, que no son los que cobrás.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 

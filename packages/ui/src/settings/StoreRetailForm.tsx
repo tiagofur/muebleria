@@ -127,7 +127,6 @@ export function StoreRetailForm({ relationshipId, factoryName, version, policy, 
           <p className="catalog-publication-form__effect">
             Valen para las cotizaciones nuevas; las hechas no cambian. {factoryName} no ve tus precios ni tu ganancia.
           </p>
-          <p className="settings-hint">Se usan al crear la cotización. El total de la obra mientras la armás todavía sale de tu propio catálogo.</p>
           {!canCommit ? <p role="status" className="settings-hint">Guardar estos precios le toca a administración.</p> : null}
           {error ? <p role="alert" className="catalog-publications__error">{error}</p> : null}
           <div className="catalog-publication-form__actions">

@@ -2186,7 +2186,7 @@ function priceSnapshotToApi(
   };
 }
 
-function priceSnapshotFromApi(
+export function priceSnapshotFromApi(
   raw: unknown,
 ): QuotePriceSnapshot | undefined {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
@@ -3879,14 +3879,25 @@ export function workshopSettingsToApi(
 
 // --- Quote breakdown (calculate endpoint) ---
 
+/** The live price of a project as the server calculates it. */
+export interface ServedBreakdown extends QuoteBreakdown {
+  /**
+   * What each line charges with all its units (#455). Present only when the
+   * store sells the project at its retail prices, as `salePrice` then does.
+   */
+  readonly retailLines?: Readonly<Record<string, number>>;
+}
+
 /**
  * Map the Go backend's /projects/{id}/calculate response to the domain
  * QuoteBreakdown. The backend emits snake_case (`materials_cost`...); the FE
  * domain expects camelCase (`materialsCost`...). Both shapes are accepted so a
  * future backend switch to camelCase won't break this.
  */
-export function breakdownFromApi(raw: Record<string, unknown>): QuoteBreakdown {
+export function breakdownFromApi(raw: Record<string, unknown>): ServedBreakdown {
+  const retailLines = raw.retail_lines;
   return {
+    ...(retailLines && typeof retailLines === 'object' ? { retailLines: retailLines as Record<string, number> } : {}),
     materialsCost: num(raw.materials_cost ?? raw.materialsCost),
     edgeTotal: num(raw.edge_total ?? raw.edgeTotal),
     hardwareTotal: num(raw.hardware_total ?? raw.hardwareTotal),

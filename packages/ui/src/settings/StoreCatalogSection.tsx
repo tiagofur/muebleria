@@ -21,6 +21,7 @@ import {
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, SearchInput, submitBusyLabel } from '../common';
 import { CatalogChanges, dateLabel, errorMessage, furnitureCount } from './catalogChanges';
+import { useLiveProjectPricesRefresh } from './liveProjectPrices';
 import { StoreCatalogCopiesDialog } from './StoreCatalogCopies';
 import { StoreCatalogProductForm } from './StoreCatalogProductForm';
 import './catalogPublications.css';
@@ -97,10 +98,12 @@ export function StoreCatalogSection({ baseUrl, token, currency, canManage, onCha
       setBusy(false);
     }
   };
+  const refreshProjects = useLiveProjectPricesRefresh();
   const finish = async (message: string) => {
     setDialog(null);
     setNotice(message);
     onChanged?.();
+    refreshProjects();
     await load();
   };
 
@@ -406,6 +409,7 @@ function ProductsDialog({ api, token, currency, subscription, onClose }: {
     setNotice(null);
     setEditing(row);
   };
+  const refreshProjects = useLiveProjectPricesRefresh();
   const save = async (row: ProductRow, body: StoreCatalogProductRequest) => {
     setBusy(true);
     setError(null);
@@ -413,6 +417,7 @@ function ProductsDialog({ api, token, currency, subscription, onClose }: {
       await api.setStoreCatalogProduct(token, subscription.id, row.item.product.product_id, body);
       setEditing(null);
       setNotice(`Guardaste los datos de ${body.display_name || row.item.product.name}.`);
+      refreshProjects();
       reload();
     } catch (cause) {
       setError(errorMessage(cause));

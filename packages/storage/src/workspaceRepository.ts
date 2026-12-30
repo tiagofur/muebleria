@@ -9,6 +9,7 @@ import type {
   ProjectPhotoStage,
   ProjectTechnicalStatus,
   ProjectTemplate,
+  QuotePriceSnapshot,
   WarrantyPhotoKind,
   WarrantyTicket,
   WarrantyTicketPhoto,
@@ -154,6 +155,12 @@ export interface JobCostingView {
   readonly summary: JobCostSummary;
   readonly material: MaterialCostValuation;
   readonly eventsAppended?: number;
+}
+
+/** What the server decided in a save and the caller has to take back. */
+export interface SavedProject {
+  /** The price the project was closed at: a store's is the server's (#455). */
+  readonly priceSnapshot?: QuotePriceSnapshot;
 }
 
 /** Survey view of a project (OC-040/OC-041): payload + fabrication blockers. */
@@ -381,7 +388,7 @@ export interface WorkspaceRepository {
     idempotencyKey: string,
   ): Promise<DeliveryCommitmentOutcome>;
   /** Update existing project (upsert PUT→POST fallback for other adapters). */
-  saveProject(project: Project): Promise<void>;
+  saveProject(project: Project): Promise<SavedProject | void>;
   /**
    * #1847 W2/W7 (server adapters): true while a project edit has not reached
    * the server — queued, in flight, or left behind by a transport failure.

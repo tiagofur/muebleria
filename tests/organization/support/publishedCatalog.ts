@@ -24,7 +24,9 @@ export async function seedPublishableProducts(token: string): Promise<void> {
   await create('/catalog/option-groups', { code: 'CAT-CUERPO', name: 'Cuerpo para tiendas', kind: 'board', option_ids: [BOARD_ID] });
   await create('/catalog/components', { id: SIDE_ID, code: 'CAT-LAT', name: 'Lateral para tiendas', placement: 'lateral_izquierdo',
     geometry_kind: 'rectangular_board', thickness_mm: 18, length_mm: 684, width_mm: 560, length_formula: 'PH - 2*T', width_formula: 'PD',
-    x_formula: '', y_formula: '', z_formula: '', rotate_x: null, rotate_y: null, rotate_z: null, default_edges: [], option_roles: ['CAT-CUERPO'],
+    x_formula: '', y_formula: '', z_formula: '', rotate_x: null, rotate_y: null, rotate_z: null, option_roles: ['CAT-CUERPO'],
+    // Los cuatro, como los guarda el editor: sin ellos la web no calcula la obra.
+    default_edges: ['L1', 'L2', 'W1', 'W2'].map((side) => ({ side, enabled: false })),
     notes: '', active: true });
   await create('/catalog/structures', { id: STRUCTURE_ID, code: 'CAT-CUERPO', name: 'Cuerpo para tiendas', components: [{ componentId: SIDE_ID, quantity: 2 }] });
   for (const product of PUBLISHABLE) {

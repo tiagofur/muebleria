@@ -646,6 +646,27 @@ describe('ProjectSpatialStudio', () => {
     expect(frozen.textContent).toContain('Modo visor (autoría en SketchUp)');
   });
 
+  it('editing at the retail prices of a store: the line shows the served price or none (#455)', () => {
+    const placed: Project = {
+      ...project,
+      kitchenLayout: {
+        walls: [{ id: 'w1', lengthMm: 3000, angleDeg: 0 }],
+        placements: [
+          { itemId: 'it-a', instanceIndex: 0, wallId: 'w1', offsetMm: 0, elevation: 'floor' },
+        ],
+      },
+    };
+    const studio = (retailLinePrices: Readonly<Record<string, number>>) => (
+      <ProjectSpatialStudio open project={placed} modules={[modA]} catalog={catalog} canEdit retailLinePrices={retailLinePrices} onClose={vi.fn()} onChangeLayout={vi.fn()} />
+    );
+    const { rerender } = render(studio({ 'it-a': 4321 }));
+    fireEvent.click(screen.getByTestId('spatial-studio-placed-it-a-0'));
+    expect(screen.getByTestId('spatial-studio-line-price').textContent).toContain('4,321.00');
+
+    rerender(studio({}));
+    expect(screen.queryByTestId('spatial-studio-line-price')).toBeNull();
+  });
+
   it('read-only: the line shows the quoted price or none, never a local estimate (#1884)', () => {
     const placed: Project = {
       ...project,

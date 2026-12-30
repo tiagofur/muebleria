@@ -97,6 +97,8 @@ export interface ProjectModalsContainerProps {
   };
   readonly breakdown?: QuoteBreakdown | null;
   readonly projectEstimates?: Readonly<Record<string, number | null>>;
+  /** projectId → price per line at the retail prices of a store (#455). */
+  readonly projectRetailLines?: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly quoteAuthority?: ProjectDetailQuoteAuthority;
   readonly spatialBootstrap: {
     listFilter?: 'all' | 'unplaced' | 'placed';
@@ -198,6 +200,7 @@ export function ProjectModalsContainer({
   project3dCatalog,
   breakdown,
   projectEstimates = {},
+  projectRetailLines,
   quoteAuthority,
   spatialBootstrap,
   planActor,
@@ -333,6 +336,7 @@ export function ProjectModalsContainer({
                 : null)
             }
             quotedLinePrices={quotedLinePrices(quoteAuthority, showCosts ?? false)}
+            retailLinePrices={projectRetailLines?.[selectedProject.id]}
             bootstrap={spatialBootstrap}
             onInsertFromCatalog={
               canEditProyectar ? onInsertCatalogItem : undefined

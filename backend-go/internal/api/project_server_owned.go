@@ -112,12 +112,13 @@ func restoreCostsForCostBlindActor(p *domain.Project, existing *domain.Project) 
 	p.LaborFixedCost = existing.LaborFixedCost
 }
 
-// serverOwnedSnapshotForCostBlindActor (A3) decides the price snapshot of a
+// serverOwnedSnapshot (A3) decides the price snapshot of a
 // cost-blind save. A closed quote keeps its stored snapshot; a quote that
 // closes in this save is frozen by the server from the stored costs and the
 // live catalog (the client's copy was built from redacted numbers); a draft
-// has none. Returns false after answering the request.
-func (s *Server) serverOwnedSnapshotForCostBlindActor(w http.ResponseWriter, r *http.Request, p *domain.Project, existing *domain.Project) bool {
+// has none. It also decides for a store that sells at retail prices (#455),
+// whoever saves. Returns false after answering the request.
+func (s *Server) serverOwnedSnapshot(w http.ResponseWriter, r *http.Request, p *domain.Project, existing *domain.Project) bool {
 	if p.Status == "" {
 		p.Status = existing.Status
 	}
@@ -159,6 +160,15 @@ func (s *Server) freezeProjectPrice(w http.ResponseWriter, r *http.Request, p *d
 	if err != nil {
 		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+err.Error())
 		return false
+	}
+	// #455: what a store closes is what its quote charges.
+	sale, err := s.Store.PriceProjectAtRetail(r.Context(), *p, catalog)
+	if err != nil {
+		respondWithInternalError(w, err, "handler: retail prices for price snapshot")
+		return false
+	}
+	if sale != nil && sale.Total != nil {
+		snap.Breakdown.SalePrice = *sale.Total
 	}
 	p.PriceSnapshot = &snap
 	return true

@@ -6,7 +6,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { StoreRetailPolicy } from '@granete/storage';
+import { PROJECT_SERVER_ESTIMATES_QUERY_KEY } from '../digitalThread/ProjectReconciliationScreen';
 import { StorePricesSection } from './StorePricesSection';
 
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -58,8 +60,12 @@ function setup({ used = [subscription()], purchases = [bought], policies = [], p
     if (call.path === '/store-retail-policies') return json(policy({ version: 2 }), 201);
     throw new Error(`sin respuesta: ${call.method} ${call.path}`);
   }));
-  const { container } = render(<StorePricesSection baseUrl="http://api" token="token" currency="MXN" canCommit={canCommit} />);
-  return { container, commands: () => calls.filter((call) => call.method !== 'GET') };
+  const client = new QueryClient();
+  client.setQueryData([...PROJECT_SERVER_ESTIMATES_QUERY_KEY, 'p1'], {});
+  const { container } = render(
+    <QueryClientProvider client={client}><StorePricesSection baseUrl="http://api" token="token" currency="MXN" canCommit={canCommit} /></QueryClientProvider>);
+  const pricedAgain = () => client.getQueryState([...PROJECT_SERVER_ESTIMATES_QUERY_KEY, 'p1'])!.isInvalidated;
+  return { container, pricedAgain, commands: () => calls.filter((call) => call.method !== 'GET') };
 }
 const row = () => screen.findByRole('listitem', { name: 'Precios con Fábrica Norte' });
 const value = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
@@ -72,7 +78,7 @@ afterEach(() => {
 describe('StorePricesSection', () => {
   it('define los precios al público, los muestra y guarda eso mismo', async () => {
     const user = userEvent.setup();
-    const { commands } = setup();
+    const { pricedAgain, commands } = setup();
     expect(within(await row()).getByText('30 días', { exact: false })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Definir lo que cobrás' }));
     await user.type(await screen.findByLabelText('Aumento sobre lo que pagás (%)'), '40');
@@ -86,8 +92,10 @@ describe('StorePricesSection', () => {
     await user.click(screen.getByRole('button', { name: 'Calcular precios' }));
     await screen.findByText('$1,400.00 MXN');
     expect(screen.getByText('Pagás $1,000.00 MXN · ganás $400.00 MXN')).toBeTruthy();
+    expect(pricedAgain()).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Guardar precios' }));
     await screen.findByText('Guardaste tus precios al público. Rigen desde ahora.');
+    expect(pricedAgain()).toBe(true);
     const body = { relationship_id: REL, expected_version: 0, currency: 'MXN', markup_percent: 40, products: [{ product_id: id(21), markup_percent: 25 }], promotions: [],
       rounding: 1, tax_percent: 16, tax_included: false, seller_discount_percent: 8, manager_discount_percent: 10 };
     expect(commands()).toEqual([

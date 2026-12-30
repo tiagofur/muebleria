@@ -1,9 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 import { useQueries } from '@tanstack/react-query';
 
-import { breakdownFromApi } from '@granete/storage';
-import type { Project, QuoteBreakdown } from '@granete/domain';
+import { breakdownFromApi, type ServedBreakdown } from '@granete/storage';
+import type { Project } from '@granete/domain';
 
 import { calcProjectBreakdownWithProfileDemand } from '@granete/domain';
 import { PROJECT_SERVER_ESTIMATES_QUERY_KEY } from '@granete/ui';
@@ -48,11 +48,16 @@ export type ProjectsServerEstimatesStatus = 'idle' | 'loading' | 'ready' | 'part
 
 export interface ProjectsServerEstimates {
   /** projectId → served breakdown. Only successfully fetched projects appear. */
-  readonly estimates: Readonly<Record<string, QuoteBreakdown>>;
+  readonly estimates: Readonly<Record<string, ServedBreakdown>>;
+  /** projectId → price per line of the projects a store sells at its retail
+   * prices (#455). Empty while such a project is being priced again: the local
+   * calculation is not its price. */
+  readonly retailLines: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly status: ProjectsServerEstimatesStatus;
 }
 
-const NO_ESTIMATES: Readonly<Record<string, QuoteBreakdown>> = {};
+const NO_ESTIMATES: Readonly<Record<string, ServedBreakdown>> = {};
+const NO_LINES: ProjectsServerEstimates['retailLines'] = {};
 
 interface ServerEstimatesDeps {
   readonly projects: readonly Project[];
@@ -79,13 +84,30 @@ export function estimateStatus(failures: number, total: number): ProjectsServerE
   return failures === total ? 'error' : 'partial-error';
 }
 
+/** `sold` remembers which projects were last sold at the retail prices of a
+ * store: while one is priced again it has no lines, instead of local ones. */
+export function retailLinesOf(
+  ids: readonly string[],
+  estimates: Readonly<Record<string, ServedBreakdown>>,
+  sold: Set<string>,
+): ProjectsServerEstimates['retailLines'] {
+  const byProject: Record<string, Readonly<Record<string, number>>> = {};
+  for (const id of ids) {
+    const served = estimates[id];
+    if (served?.retailLines) sold.add(id);
+    else if (served) sold.delete(id);
+    if (sold.has(id)) byProject[id] = served?.retailLines ?? {};
+  }
+  return byProject;
+}
+
 export async function fetchProjectBreakdown(
   baseUrl: string,
   token: string,
   projectId: string,
   fetchImpl: typeof fetch,
   signal: AbortSignal,
-): Promise<QuoteBreakdown> {
+): Promise<ServedBreakdown> {
   const res = await fetchImpl(`${baseUrl}/projects/${projectId}/calculate`, {
     method: 'POST',
     headers: {
@@ -131,7 +153,7 @@ export function useProjectsServerEstimates(deps: ServerEstimatesDeps): ProjectsS
   const { data, pending, failures } = results;
   const targetIds = targets.map((project) => project.id).join('|');
   const estimates = useMemo(() => {
-    const byProject: Record<string, QuoteBreakdown> = {};
+    const byProject: Record<string, ServedBreakdown> = {};
     targetIds.split('|').forEach((id, index) => {
       const served = data[index];
       if (served) byProject[id] = served;
@@ -139,7 +161,13 @@ export function useProjectsServerEstimates(deps: ServerEstimatesDeps): ProjectsS
     return byProject;
   }, [targetIds, data]);
 
-  if (!enabled || targets.length === 0) return { estimates: NO_ESTIMATES, status: 'idle' };
-  if (pending) return { estimates, status: 'loading' };
-  return { estimates, status: estimateStatus(failures, targets.length) };
+  const soldAtRetail = useRef(new Set<string>());
+  const retailLines = useMemo(
+    () => retailLinesOf(targetIds.split('|'), estimates, soldAtRetail.current),
+    [targetIds, estimates],
+  );
+
+  if (!enabled || targets.length === 0) return { estimates: NO_ESTIMATES, retailLines: NO_LINES, status: 'idle' };
+  if (pending) return { estimates, retailLines, status: 'loading' };
+  return { estimates, retailLines, status: estimateStatus(failures, targets.length) };
 }

@@ -25,6 +25,8 @@ import (
 // instead of silently passing. This mirrors the httptest.ResponseRecorder style
 // of middleware_test.go and avoids any database dependency.
 type stubStore struct {
+	// #455: the retail price of every project, or nil.
+	retailSale *domain.ProjectRetailSale
 	// #1830 M3 organization-admin device directory.
 	membershipDevices      []storage.MembershipDeviceEntry
 	revokeMembershipDevice func(cmd storage.RevokeMembershipDeviceCommand) (*storage.MembershipDeviceRevocation, error)

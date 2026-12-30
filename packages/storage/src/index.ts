@@ -4,7 +4,7 @@
 
 export const PACKAGE_NAME = '@granete/storage' as const;
 
-export type { PickingCommandResult, PickingDispatchCommand, WorkspaceRepository } from './workspaceRepository';
+export type { PickingCommandResult, PickingDispatchCommand, SavedProject, WorkspaceRepository } from './workspaceRepository';
 export type { JobCostingView, SiteSurveyView } from './workspaceRepository';
 export { ProjectInlineUpdateHttpError } from './workspaceRepository';
 export { APIWorkspaceRepository } from './apiWorkspaceRepository';
@@ -38,6 +38,7 @@ export {
 } from './planSceneContract';
 export {
   breakdownFromApi,
+  type ServedBreakdown,
   catalogFromApi,
   projectToApi,
   projectFromApi,

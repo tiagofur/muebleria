@@ -118,6 +118,7 @@ import {
   ProjectRevisionConflictError,
   GraneteApiError,
   GraneteNetworkError,
+  type SavedProject,
 } from '@granete/storage';
 import type { ProjectDraft } from '@granete/ui';
 
@@ -294,7 +295,7 @@ export interface ProjectStoreDeps {
     idempotencyKey: string,
   ) => Promise<DeliveryCommitmentOutcome>;
   /** Persists a single project (PUT). */
-  readonly saveProject: (project: Project) => Promise<void>;
+  readonly saveProject: (project: Project) => Promise<SavedProject | void>;
   /**
    * #1832 — reads the authoritative copy of one project after a save was
    * refused as stale (ProjectRevisionConflictError). Absent in local mode.
@@ -1005,7 +1006,7 @@ export function createProjectStore(options: InternalOptions) {
     const prevById = new Map(prev.map((p) => [p.id, p]));
     for (const p of nextProjects) {
       if (prevById.get(p.id) !== p) {
-        persistSaveProject(p).catch((err: unknown) => {
+        persistSaveProject(p).then((saved) => adoptServerPrice(set, get, p.id, saved)).catch((err: unknown) => {
           if (err instanceof ProjectRevisionConflictError) {
             recoverFromRevisionConflict(set, get, err);
             return;
@@ -2904,6 +2905,23 @@ export function notifyBackendCalculationFailure(
       : BACKEND_CALCULATION_FAILURE_MESSAGE;
   toast({ type: 'error', message });
   return message;
+}
+
+/**
+ * #455: only the server knows the retail prices of a store, so the price a
+ * project closed at may not be the one this browser calculated.
+ */
+function adoptServerPrice(
+  set: (partial: Partial<ProjectState>) => void,
+  get: () => ProjectState,
+  projectId: string,
+  saved: SavedProject | void,
+): void {
+  const served = saved?.priceSnapshot;
+  if (!served) return;
+  const local = get().projects.find((p) => p.id === projectId)?.priceSnapshot;
+  if (!local || Math.abs(local.breakdown.salePrice - served.breakdown.salePrice) < 0.01) return;
+  set({ projects: get().projects.map((p) => (p.id === projectId ? { ...p, priceSnapshot: served } : p)) });
 }
 
 /**

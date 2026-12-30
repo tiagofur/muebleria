@@ -48,6 +48,8 @@ type ModuleStore interface {
 	// custom dims) so the live estimate prices their exact placed dimensions —
 	// the same authority their design-first Q1 froze.
 	MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error
+	PriceProjectAtRetail(ctx context.Context, project domain.Project, catalog domain.Catalog) (*domain.ProjectRetailSale, error)
+	GetStoreRetailPolicyOfProject(ctx context.Context, projectID string) (*domain.StoreRetailPolicy, error)
 	GetModuleByID(ctx context.Context, id string) (*domain.Module, error)
 	CreateModule(ctx context.Context, m *domain.Module) error
 	UpdateModule(ctx context.Context, id string, expectedVersion int64, m *domain.Module) error

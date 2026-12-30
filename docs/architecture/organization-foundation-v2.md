@@ -689,9 +689,17 @@ the transaction of the revision and never changes.
   prices it found. A price refresh preview does the same and undoes it.
 - The estimate of a design cannot know them and says `retail_prices_need_a_quote`
   instead of another amount.
+- A project that is still open has the same price. `POST /projects/{id}/calculate`
+  prices one unit of each line as its quote would, writes nothing, and answers
+  the total as `sale_price` with `retail_lines` per line; without a price for
+  every line it keeps the calculation and leaves `retail_lines` out.
+  `project_purchase_terms` (migration `000230`) gives the server the purchase
+  terms only for a project of the current store, by the same rule as
+  `quote_purchase_terms`. Hardware that a design adds is known once quoted.
+- Closing such a project stores that price, whoever saves it: the snapshot of the
+  browser is not taken, and the web adopts the one the server answers.
 - Pending: the costs of the breakdown are still those of the store's copy of the
-  catalog (#454), and so are the live totals of the project screen and the price
-  captured when a project is closed.
+  catalog (#454).
 
 **Discounts of a store's quote (#455, migration `000229`,
 `:discount` on a quote revision and `/api/quote-discounts`).** A discount is the

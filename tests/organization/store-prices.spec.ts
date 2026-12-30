@@ -35,6 +35,29 @@ test('#455 la tienda ve lo que paga y define lo que cobra', async ({ page }) => 
   await api.activateFactoryPriceBook(factory.token, draft.id, draft.revision, { basis_fingerprint });
   await api.assignPartnerPrices(factory.token, { relationship_id: relationship.id, expected_version: 0, price_book_id: draft.id, payment_terms: '50 % al pedir' });
 
+  // Una obra de la tienda con sus muebles copiados, que son los de la fábrica.
+  const [subscription] = (await api.listCatalogSubscriptions(admin.token)).items;
+  const report = await api.listStoreCatalogCopies(admin.token, subscription!.id);
+  await api.decideStoreCatalogCopies(admin.token, subscription!.id, { publication_id: catalog.id,
+    decisions: report.items.filter((copy) => copy.code === LOW.code || copy.code === HIGH.code)
+      .map((copy) => ({ module_id: copy.module_id, decision: 'linked' as const, expected_version: copy.version })) });
+  const call = async (method: string, path: string, body?: unknown, key?: string) => {
+    const response = await fetch(`${required('ORGANIZATION_API_BASE')}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admin.token}`, 'X-Request-ID': crypto.randomUUID(), ...(key ? { 'Idempotency-Key': key } : {}) } });
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    return await response.json();
+  };
+  const boards = await call('GET', '/catalog/materials') as { id: string; code: string }[];
+  const board = boards.find((item) => item.code === 'CAT-MEL')!.id;
+  const customer = await call('POST', '/customers', { id: crypto.randomUUID(), name: 'Familia Ríos' }) as { id: string };
+  const line = (code: string, quantity: number) => ({ id: crypto.randomUUID(), module_id: report.items.find((copy) => copy.code === code)!.module_id,
+    quantity, option_choices: { 'CAT-CUERPO': board } });
+  const projectId = crypto.randomUUID();
+  await call('POST', '/projects', { id: projectId, name: 'Cocina Ríos', customer_id: customer.id, currency: 'MXN', margin_factor: 1.35, labor_fixed_cost: 300,
+    status: 'draft', items: [line(LOW.code, 2), line(HIGH.code, 1)] });
+  const live = async () => await call('POST', `/projects/${projectId}/calculate`) as { sale_price: number; retail_lines?: Record<string, number> };
+  expect((await live()).retail_lines).toBeUndefined();
+
   await page.goto('/');
   await page.getByLabel('Email').fill(STORE.admin);
   await page.getByRole('textbox', { name: 'Contraseña', exact: true }).fill(required('ORGANIZATION_GATE_PASSWORD'));
@@ -73,4 +96,23 @@ test('#455 la tienda ve lo que paga y define lo que cobra', async ({ page }) => 
   await capture(page, 'seccion');
   const charged = await api.getStoreRetailPrices(admin.token, relationship.id);
   expect(Object.fromEntries(charged.products.map((item) => [item.product_id, item.price]))).toEqual({ [LOW.id]: 1260, [HIGH.id]: 2500 });
+
+  // El total de la obra sin cotizar es el que va a tener su cotización: 2 × 1260 + 2500 + 300.
+  expect((await live()).sale_price).toBe(5320);
+  await page.goto(`/quotes/${projectId}`);
+  await page.getByTestId('project-detail').getByRole('button', { name: 'Más', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Presentar al cliente' }).click();
+  await expect(page.getByTestId('project-presentation-total')).toHaveText('$5,320.00 MXN');
+  await page.getByText('1. Resumen').click();
+  await capture(page, 'obra');
+  await page.getByTestId('project-presentation-close').click();
+  await call('POST', `/projects/${projectId}/quote-revisions`, {}, 'store-prices-quote-0001');
+  const [quote] = await call('GET', `/projects/${projectId}/quote-revisions`);
+  expect(quote.commercialSnapshot.breakdown.salePrice).toBe(5320);
+
+  // Al cerrarla queda ese precio, aunque el navegador mande otro.
+  const { aggregate_revision, ...stored } = await call('GET', `/projects/${projectId}`);
+  const closed = await call('PUT', `/projects/${projectId}`, { ...stored, status: 'quoted', expected_aggregate_revision: aggregate_revision,
+    price_snapshot: { captured_at: new Date().toISOString(), breakdown: { sale_price: 1, margin_factor: 1 } } });
+  expect(closed.price_snapshot.breakdown.sale_price).toBe(5320);
 });

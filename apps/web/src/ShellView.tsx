@@ -506,6 +506,7 @@ export interface ShellViewCtx {
   readonly presentId: string | null;
   readonly projectActions: ProjectState;
   readonly projectEstimates: Record<string, number | null>;
+  readonly projectRetailLines: Readonly<Record<string, Readonly<Record<string, number>>>>;
   readonly projectQuote: { breakdown: QuoteBreakdown | null; previewBlocked: boolean; missingGroups: readonly string[]; breakdownError: string | null; };
   readonly projectTemplates: readonly ProjectTemplate[];
   readonly projects: readonly Project[];
@@ -841,6 +842,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     presentId,
     projectActions,
     projectEstimates,
+    projectRetailLines,
     projectQuote,
     projectTemplates,
     projects,
@@ -2696,6 +2698,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           exportErrors={exportErrors}
           exportBusy={exportBusy}
           projectEstimates={projectEstimates}
+          projectRetailLines={projectRetailLines}
           openProjectId={routeProjectId}
           initialDeliveryRiskOnly={new URLSearchParams(location.search).get('entregas') === 'riesgo'}
           requestCreateKey={projectsCreateKey}
