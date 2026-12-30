@@ -98,7 +98,12 @@ const STRUCT_ID = '5a170000-0000-4000-8000-000000001078';
 const BODY_COMP_ID = '5a170000-0000-4000-8000-000000001079';
 const BODY_ROLE = 'KDT-1070-BODY';
 const MAT_CODE = 'KDT-1070-TAB';
+const PRESET_ID = '5a170000-0000-4000-8000-000000001080';
 const DEPTH_MM = 560;
+// #1963: the seller picks a measure narrower than the furniture's own. The hole
+// hangs from the width, so with the wrong size it lands outside the panel.
+const MODULE_WIDTH_MM = 600;
+const CHOSEN_WIDTH_MM = 400;
 
 interface Seeded {
   readonly projectId: string;
@@ -197,7 +202,7 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
           code: 'KDT-1070-PANEL',
           name: 'Panel KDT 1070',
           placement: 'interno' as const,
-          geometry: { kind: 'rectangular_board' as const, lengthMm: DEPTH_MM, widthMm: 600, thicknessMm: 18 },
+          geometry: { kind: 'rectangular_board' as const, lengthMm: DEPTH_MM, widthMm: MODULE_WIDTH_MM, thicknessMm: 18, widthFormula: 'PW' },
           defaultEdges: [
             { side: 'L1' as const, enabled: false },
             { side: 'L2' as const, enabled: false },
@@ -212,7 +217,7 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
           code: 'KDT-1070-BODY-PANEL',
           name: 'Base KDT 1070',
           placement: 'interno' as const,
-          geometry: { kind: 'rectangular_board' as const, lengthMm: DEPTH_MM, widthMm: 600, thicknessMm: 18 },
+          geometry: { kind: 'rectangular_board' as const, lengthMm: DEPTH_MM, widthMm: MODULE_WIDTH_MM, thicknessMm: 18, widthFormula: 'PW' },
           defaultEdges: [
             { side: 'L1' as const, enabled: false },
             { side: 'L2' as const, enabled: false },
@@ -252,12 +257,15 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
               hardwarePlacements: [{
                 hardwareId: HW_ID,
                 anchorFace: 'front' as const,
-                relativePosition: { xMm: 300, yMm: 100 },
+                relativePosition: { xMm: 300, yMm: 100, xFormula: 'PW-100' },
               }],
             },
           }],
           hardwareLines: [],
-          externalDims: { width: 600, height: 720, depth: DEPTH_MM },
+          externalDims: { width: MODULE_WIDTH_MM, height: 720, depth: DEPTH_MM },
+          presets: [
+            { id: PRESET_ID, name: 'KDT 400', width: CHOSEN_WIDTH_MM, height: 720, depth: DEPTH_MM },
+          ],
         },
       ],
       customers: [
@@ -277,17 +285,20 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
       status: 'draft' as const,
       createdAt: now,
       updatedAt: now,
-      items: [{ id: QUOTE_LINE_ID, moduleId: MODULE_ID, quantity: 1, optionChoices: { [BODY_ROLE]: MAT_ID } }],
+      items: [{ id: QUOTE_LINE_ID, moduleId: MODULE_ID, quantity: 1, measurePresetId: PRESET_ID, optionChoices: { [BODY_ROLE]: MAT_ID } }],
     });
 
     const materialized = await client.materializeQuoteLineFurniture(token, PROJECT_ID, QUOTE_LINE_ID, 'kdt-1070-materialize-line');
     const instanceIds = materialized.instances.map((instance) => instance.furniture_instance_id);
+    // Like the plugin: the design places the size the server hands it.
+    const placed = (await client.listProjectFurnitureInstances(token, PROJECT_ID))[0]!.display!.dimensions_mm!;
+    expect(placed.width).toBe(CHOSEN_WIDTH_MM);
     const design = await client.createProjectDesign(token, PROJECT_ID, { name: 'Diseño KDT 1070' }, 'kdt-1070-create-design');
     await putWorkingCopyCurrent(client, token, design.id, {
       items: instanceIds.map((furnitureInstanceId) => ({
         furniture_instance_id: furnitureInstanceId,
         furniture_definition_id: MODULE_ID,
-        parameters: { widthMm: 600, heightMm: 720, depthMm: DEPTH_MM },
+        parameters: { widthMm: placed.width, heightMm: placed.height, depthMm: placed.depth },
         material_choices: { [BODY_ROLE]: MAT_ID },
       })),
     });
@@ -315,7 +326,7 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
       status: 'accepted' as const,
       createdAt: now,
       updatedAt: new Date().toISOString(),
-      items: [{ id: QUOTE_LINE_ID, moduleId: MODULE_ID, quantity: 1, optionChoices: { [BODY_ROLE]: MAT_ID } }],
+      items: [{ id: QUOTE_LINE_ID, moduleId: MODULE_ID, quantity: 1, measurePresetId: PRESET_ID, optionChoices: { [BODY_ROLE]: MAT_ID } }],
     });
 
     // Fail fast with the fixture's own truth: the Go release freeze DID
@@ -398,7 +409,7 @@ test.describe.serial('Descarga de programas KDT nunca queda muda (#1070)', () =>
     // Independent readback (same standard as the PTX flow): the downloaded
     // XML carries the FROZEN cup hole — never invented, never live-resolved.
     const program = parseKdtPanelBytes(entries.get(xmlNames[0]!)!);
-    expect(program.panel.lengthMm).toBeGreaterThan(0);
+    expect([program.panel.lengthMm, program.panel.widthMm].sort((a, b) => a - b)).toEqual([CHOSEN_WIDTH_MM, DEPTH_MM]);
     const cups = program.operations.filter(
       (op) => op.kind === 'vertical-hole' && op.fields['Diameter'] === 35,
     );

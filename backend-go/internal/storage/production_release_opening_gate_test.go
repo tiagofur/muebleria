@@ -26,15 +26,21 @@ import (
 // the 8006 gola hardware in the catalog (the hardware the grip's frozen
 // profile declares as BOM members).
 func releaseFixtureWithOpeningHardware(t *testing.T) *releaseFixture {
+	return releaseFixtureWithDoorRole(t, "BODY")
+}
+
+// releaseFixtureWithDoorRole lets the door take its board from its own group,
+// as the workshop's catalog does (FRENTES).
+func releaseFixtureWithDoorRole(t *testing.T, doorRole string) *releaseFixture {
 	t.Helper()
 	return setupReleaseFixtureWithOptions(t, releaseFixtureOptions{
-		choices: map[string]string{"BODY": releaseMaterial},
+		choices: map[string]string{"BODY": releaseMaterial, doorRole: releaseMaterial},
 		seedCatalog: func(t *testing.T, admin *pgxpool.Pool) {
 			multiOrgExec(t, admin, `
 				INSERT INTO components (id, code, name, placement, length_mm, width_mm, thickness_mm, option_roles, construction, organization_id) VALUES
 				('71000000-0000-0000-0000-0000000000a1','OPEN-LAT-L','Lateral apertura','lateral_izquierdo',720,560,18,'{BODY}','{"constructive_role":"lateral"}'::jsonb,'`+rlsOrgA+`'),
 				('71000000-0000-0000-0000-0000000000a2','OPEN-LAT-R','Lateral apertura der','lateral_derecho',720,560,18,'{BODY}','{"constructive_role":"lateral"}'::jsonb,'`+rlsOrgA+`'),
-				('71000000-0000-0000-0000-0000000000a3','OPEN-DOOR','Puerta apertura','puerta',716,560,18,'{BODY}',NULL,'`+rlsOrgA+`');
+				('71000000-0000-0000-0000-0000000000a3','OPEN-DOOR','Puerta apertura','puerta',716,560,18,'{`+doorRole+`}',NULL,'`+rlsOrgA+`');
 				INSERT INTO structure_components (structure_id, component_id, quantity, organization_id) VALUES
 				('71000000-0000-0000-0000-000000000001','71000000-0000-0000-0000-0000000000a1',1,'`+rlsOrgA+`'),
 				('71000000-0000-0000-0000-000000000001','71000000-0000-0000-0000-0000000000a2',1,'`+rlsOrgA+`'),

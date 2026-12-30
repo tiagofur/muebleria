@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -48,14 +50,14 @@ func seedGolaFurniture(t *testing.T, fx *designQuoteFixture) {
 }
 
 // seedItalianGola is a gola made of a board of the workshop: no hardware.
-func seedItalianGola(t *testing.T, fx *designQuoteFixture) {
+func seedItalianGola(t *testing.T, store *storage.PostgresStore, admin *pgxpool.Pool) {
 	t.Helper()
-	multiOrgExec(t, fx.admin, `
+	multiOrgExec(t, admin, `
 		INSERT INTO components (id, code, name, placement, length_mm, width_mm, thickness_mm, option_roles, organization_id)
 		VALUES ('`+golaStrip+`', 'TIRA-1968', 'Tira gola', 'lateral_izquierdo', 600, 70, 18, '{INTERIOR}', '`+rlsOrgA+`');`)
 	height := 70.0
-	if err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
-		return fx.store.CreateOpeningProfile(ctx, &domain.OpeningProfile{
+	if err := fiTx(t, store, fiActorA(), func(ctx context.Context) error {
+		return store.CreateOpeningProfile(ctx, &domain.OpeningProfile{
 			ID: golaItalian, Code: "GOLA-IT", Name: "Gola italiano", GripType: "gola", CrossSectionShape: "flat",
 			Material: domain.GolaMaterialMelamine, Positions: []string{domain.GolaPositionTop},
 			FrontDiscountTopMm: intPtr(30), ProfileHeightMm: floatPtr(70), ProfileDepthMm: floatPtr(18),
@@ -129,7 +131,7 @@ func TestWebQuoteChargesTheGolaTheDesignCharges_1968(t *testing.T) {
 			}
 			seed := func(fx *designQuoteFixture) {
 				seedVerifiedGolaProfile(t, fx.store, openingProfileID)
-				seedItalianGola(t, fx)
+				seedItalianGola(t, fx.store, fx.admin)
 				applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola 1968", tc.profile))
 			}
 			seed(web)
@@ -270,7 +272,7 @@ func TestGolaAddedAfterTheQuoteIsACommercialChange_1968(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fx := webGolaFixture(t)
 			seedVerifiedGolaProfile(t, fx.store, openingProfileID)
-			seedItalianGola(t, fx)
+			seedItalianGola(t, fx.store, fx.admin)
 			quote := webQuote(t, fx)
 			design := designOfWebQuote(t, fx, quote)
 			if result := reconcileGola(t, fx, quote.ID, design); openingChanges(result) != 0 {
@@ -296,7 +298,7 @@ func TestWebQuoteWithGolaMatchesItsDesign_1968(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fx := webGolaFixture(t)
 			seedVerifiedGolaProfile(t, fx.store, openingProfileID)
-			seedItalianGola(t, fx)
+			seedItalianGola(t, fx.store, fx.admin)
 			applyGripStyle(t, fx.store, csProject, golaStyleForAllTypes("Gola inicial", profile))
 			quote := webQuote(t, fx)
 			result := reconcileGola(t, fx, quote.ID, designOfWebQuote(t, fx, quote))
