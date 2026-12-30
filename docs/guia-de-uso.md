@@ -1493,8 +1493,16 @@ cambios se publica otra.
 esa versión; las que ya la usan siguen con ella hasta cambiarla. Las
 cotizaciones hechas no cambian. Cada versión dice qué tiendas la usan.
 
-Las tiendas creadas desde tu fábrica siguen arrancando con una copia del
-catálogo; retirar esas copias queda para más adelante.
+Las tiendas que crees desde ahora arrancan con una copia de tus muebles **sin tus
+costos**: ni el precio de tableros, cantos y herrajes, ni la mano de obra. Por eso
+no pueden cotizar hasta que completes tres pasos:
+
+1. Publicá el catálogo (esta pantalla) y que la tienda empiece a usarlo (11.3).
+2. Asignale una lista de precios (11.2b).
+3. La tienda define lo que cobra (11.3b).
+
+Las tiendas que ya existían no cambian: conservan la copia que recibieron, con
+costos. Retirar las copias queda para más adelante.
 
 ### 11.2b Precios para tus tiendas
 
@@ -1558,7 +1566,8 @@ consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** �
   volver a empezar cuando quieras.
 
 Nada de esto cambia tus muebles, tus precios ni las cotizaciones hechas. Para
-cotizar todavía se usan los muebles de tu propio catálogo.
+cotizar todavía se usan los muebles de tu propio catálogo. Si la fábrica creó tu
+tienda sin sus costos, los catálogos no muestran la columna de costo.
 
 ### 11.3b Lo que pagás y lo que cobrás (tiendas)
 
@@ -1583,7 +1592,9 @@ No se convierten monedas: un mueble con precio en otra queda sin precio y lo dic
 La fábrica no ve tus precios, tus promociones ni tu ganancia.
 
 Las cotizaciones nuevas usan estos precios cuando todos sus muebles tienen uno;
-si a alguno le falta, toda la cotización se calcula como antes. El total de una
+si a alguno le falta, toda la cotización se calcula como antes. Una tienda creada
+sin los costos de la fábrica no tiene cómo calcularla: no se crea la cotización y
+la pantalla dice a qué mueble le falta el precio. El total de una
 obra que todavía no cotizaste sale de la misma cuenta, en la obra, en Inicio y en
 la presentación al cliente, y se actualiza cuando cambiás tus precios. Al cerrar
 la obra queda guardado ese precio. Lo ya cotizado o cerrado no cambia.

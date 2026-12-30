@@ -49,6 +49,7 @@ type ModuleStore interface {
 	// the same authority their design-first Q1 froze.
 	MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error
 	PriceProjectAtRetail(ctx context.Context, project domain.Project, catalog domain.Catalog) (*domain.ProjectRetailSale, error)
+	CatalogCostsWithheld(ctx context.Context) (bool, error)
 	GetStoreRetailPolicyOfProject(ctx context.Context, projectID string) (*domain.StoreRetailPolicy, error)
 	GetModuleByID(ctx context.Context, id string) (*domain.Module, error)
 	CreateModule(ctx context.Context, m *domain.Module) error

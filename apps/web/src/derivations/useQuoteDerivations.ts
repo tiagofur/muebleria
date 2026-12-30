@@ -89,8 +89,13 @@ export function useQuoteDerivations(deps: QuoteDerivationsDeps) {
       vendedorCanViewCosts: workshopSettings.vendedorCanViewCosts,
     });
 
+  /** #455: the zeros of a store's copied catalog are not costs, so nothing
+   * calculated with them is shown. */
+  const costsWithheld = workshopSettings.catalogCostsWithheld === true;
+  const showFactoryCosts = showCosts && !costsWithheld;
+
   const modulePreview = useMemo(() => {
-    if (!editingModuleId || !catalog) {
+    if (!editingModuleId || !catalog || costsWithheld) {
       return {
         costPreview: null as QuoteBreakdown | null,
         previewBlocked: false,
@@ -108,18 +113,18 @@ export function useQuoteDerivations(deps: QuoteDerivationsDeps) {
       };
     }
     return computeModuleCostPreview(mod, catalog);
-  }, [editingModuleId, modules, catalog]);
+  }, [editingModuleId, modules, catalog, costsWithheld]);
 
   /** Sale-price estimates for module cards — domain only in the shell (F021). */
   const moduleEstimates = useMemo(() => {
     const map: Record<string, number | null> = {};
-    if (!catalog) return map;
+    if (!catalog || costsWithheld) return map;
     for (const mod of modules) {
       const preview = computeModuleCostPreview(mod, catalog);
       map[mod.id] = preview.costPreview?.salePrice ?? null;
     }
     return map;
-  }, [modules, catalog]);
+  }, [modules, catalog, costsWithheld]);
 
   const projectQuote = useMemo(
     () =>
@@ -226,6 +231,7 @@ export function useQuoteDerivations(deps: QuoteDerivationsDeps) {
   return {
     workshopSettings,
     showCosts,
+    showFactoryCosts,
     modulePreview,
     moduleEstimates,
     projectQuote,

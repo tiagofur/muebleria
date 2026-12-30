@@ -210,6 +210,10 @@ export interface ProjectDetailContextValue {
   readonly breakdownLoading: boolean;
   /** Live server price; see QuoteScenarioCompare `serverSalePrice` (#1884). */
   readonly serverSalePrice?: number | null;
+  /** Why this store has no price for the project (#455). */
+  readonly priceMissing?: string;
+  /** The factory did not give its costs to this store (#455). */
+  readonly costsWithheld?: boolean;
   readonly breakdownError: string | null;
   readonly previewBlocked: boolean;
   readonly missingGroups: readonly string[];

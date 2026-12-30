@@ -138,6 +138,20 @@ func (s *Server) serverOwnedSnapshot(w http.ResponseWriter, r *http.Request, p *
 	return s.freezeProjectPrice(w, r, p, catalog)
 }
 
+// missingRetailPrice is why a project without a retail price has none at all:
+// the store does not have the costs of its factory (#455). With costs the
+// calculated price stands and there is no reason.
+func (s *Server) missingRetailPrice(r *http.Request, sale *domain.ProjectRetailSale) (reason, err error) {
+	withheld, err := s.Store.CatalogCostsWithheld(r.Context())
+	if err != nil || !withheld {
+		return nil, err
+	}
+	if sale != nil && sale.Missing != nil {
+		return sale.Missing, nil
+	}
+	return domain.MissingRetailPrices(nil, "", ""), nil
+}
+
 // freezeProjectPrice captures the price snapshot with the same inputs as the
 // live estimate (HandleProjectCalculate): design-authoritative dims and the
 // governed profile hardware demand (#1852). Returns false after answering.
@@ -169,6 +183,12 @@ func (s *Server) freezeProjectPrice(w http.ResponseWriter, r *http.Request, p *d
 	}
 	if sale != nil && sale.Total != nil {
 		snap.Breakdown.SalePrice = *sale.Total
+	} else if missing, err := s.missingRetailPrice(r, sale); err != nil {
+		respondWithInternalError(w, err, "handler: costs of the catalog for price snapshot")
+		return false
+	} else if missing != nil {
+		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+missing.Error())
+		return false
 	}
 	p.PriceSnapshot = &snap
 	return true

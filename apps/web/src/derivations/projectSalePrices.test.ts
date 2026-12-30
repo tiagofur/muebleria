@@ -20,6 +20,10 @@ const project = (id: string, extra: Partial<Project> = {}) =>
 const catalog = createSeedWorkspace().catalog;
 
 describe('computeProjectSalePrices (#1884)', () => {
+  it('has no price when the store lacks one (#455)', () => {
+    expect(computeProjectSalePrices([project('a')], catalog, { a: { ...served(0), priceMissing: 'Falta' } }, true)).toEqual({ a: null });
+  });
+
   it('with a server shows the served price, never the local total', () => {
     const prices = computeProjectSalePrices([project('a')], catalog, { a: served(900) }, true);
     expect(prices).toEqual({ a: 900 });

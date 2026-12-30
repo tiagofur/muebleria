@@ -255,6 +255,10 @@ func (s *stubStore) PriceProjectAtRetail(context.Context, domain.Project, domain
 	return s.retailSale, nil
 }
 
+func (s *stubStore) CatalogCostsWithheld(context.Context) (bool, error) {
+	return s.costsWithheld, nil
+}
+
 func (s *stubStore) GetStoreRetailPolicyOfProject(context.Context, string) (*domain.StoreRetailPolicy, error) {
 	if s.retailSale == nil {
 		return nil, nil

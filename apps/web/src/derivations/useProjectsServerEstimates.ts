@@ -53,11 +53,14 @@ export interface ProjectsServerEstimates {
    * prices (#455). Empty while such a project is being priced again: the local
    * calculation is not its price. */
   readonly retailLines: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** projectId → why a store has no price for it (#455). */
+  readonly priceMissing: Readonly<Record<string, string>>;
   readonly status: ProjectsServerEstimatesStatus;
 }
 
 const NO_ESTIMATES: Readonly<Record<string, ServedBreakdown>> = {};
 const NO_LINES: ProjectsServerEstimates['retailLines'] = {};
+const NONE_MISSING: ProjectsServerEstimates['priceMissing'] = {};
 
 interface ServerEstimatesDeps {
   readonly projects: readonly Project[];
@@ -94,7 +97,7 @@ export function retailLinesOf(
   const byProject: Record<string, Readonly<Record<string, number>>> = {};
   for (const id of ids) {
     const served = estimates[id];
-    if (served?.retailLines) sold.add(id);
+    if (served?.retailLines || served?.priceMissing) sold.add(id);
     else if (served) sold.delete(id);
     if (sold.has(id)) byProject[id] = served?.retailLines ?? {};
   }
@@ -161,13 +164,18 @@ export function useProjectsServerEstimates(deps: ServerEstimatesDeps): ProjectsS
     return byProject;
   }, [targetIds, data]);
 
+  const priceMissing = useMemo(
+    () => Object.fromEntries(Object.entries(estimates).flatMap(([id, served]) => (served.priceMissing ? [[id, served.priceMissing]] : []))),
+    [estimates],
+  );
+
   const soldAtRetail = useRef(new Set<string>());
   const retailLines = useMemo(
     () => retailLinesOf(targetIds.split('|'), estimates, soldAtRetail.current),
     [targetIds, estimates],
   );
 
-  if (!enabled || targets.length === 0) return { estimates: NO_ESTIMATES, retailLines: NO_LINES, status: 'idle' };
-  if (pending) return { estimates, retailLines, status: 'loading' };
-  return { estimates, retailLines, status: estimateStatus(failures, targets.length) };
+  if (!enabled || targets.length === 0) return { estimates: NO_ESTIMATES, retailLines: NO_LINES, priceMissing: NONE_MISSING, status: 'idle' };
+  if (pending) return { estimates, retailLines, priceMissing, status: 'loading' };
+  return { estimates, retailLines, priceMissing, status: estimateStatus(failures, targets.length) };
 }

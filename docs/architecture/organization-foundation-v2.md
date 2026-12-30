@@ -574,9 +574,15 @@ And the store side (#454, migration 000220):
 - **Pending.** Requiring a complete quote before a manufacturing order (#456),
   `priceBookVersion` (#455), retiring the copies, marketing images of the store
   and access to the ones of the factory, the `auto_non_breaking` policy and
-  notices. Creating a store still clones the catalog with the private data of the
-  factory, and the store prices its quotes with that copy,
-  so the copies cannot be retired before the prices of #455.
+  notices. Creating a store still clones the recipes of the factory.
+- **Copies without costs (migration 000231).** The clone of a store or dealer
+  gets zero for boards, edges, hardware and labor, and
+  `workshop_settings.catalog_costs_withheld` says that those zeros are not
+  costs. The mark has no way back and no settings request changes it. Such a
+  store has a retail price or none: its quote answers 409 naming the furniture
+  that lacks one, a project does not close, and the live calculation carries
+  `price_missing` instead of an amount. Stores created before keep their costs
+  until their factory retires them, which is pending.
 
 ### 5.9 Price ownership
 

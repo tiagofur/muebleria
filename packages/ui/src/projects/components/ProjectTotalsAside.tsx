@@ -33,7 +33,9 @@ export const ProjectTotalsAside = memo(function ProjectTotalsAside(): ReactNode 
     previewBlocked,
     missingGroups,
     groupLabels,
-    showCosts,
+    showCosts: costsAllowed,
+    costsWithheld,
+    priceMissing,
     exportBlockMessage,
     exportErrors,
     canMutate,
@@ -41,6 +43,8 @@ export const ProjectTotalsAside = memo(function ProjectTotalsAside(): ReactNode 
     onImportNesting,
     quoteAuthority,
   } = useProjectDetail();
+  // #455: the zeros of a store without the costs of its factory are not costs.
+  const showCosts = costsAllowed && costsWithheld !== true;
   if (quoteAuthority) {
     const isReady = quoteAuthority.kind === 'ready';
     return (
@@ -68,6 +72,11 @@ export const ProjectTotalsAside = memo(function ProjectTotalsAside(): ReactNode 
           ) : null}
         </div>
 
+        {priceMissing && !isReady ? (
+          <p className="catalog-form__hint" role="status" data-testid="price-missing">
+            {priceMissing}
+          </p>
+        ) : null}
         {quoteAuthority.kind === 'legacy' ? (
           // #642 legacy recovery: honest unavailability is not an error — the
           // historical total simply cannot be verified. Never 0, never

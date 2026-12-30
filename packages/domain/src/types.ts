@@ -2032,6 +2032,11 @@ export interface WorkshopSettings {
    * (COST-02 / F044). Default false — COST-01 parity (F039).
    */
   readonly vendedorCanViewCosts: boolean;
+  /**
+   * The factory gave this store its catalog without what it costs (#455): the
+   * zeros of that catalog are not costs. Read only, the server decides it.
+   */
+  readonly catalogCostsWithheld?: boolean;
   /** Workshop / business name shown in PDF exports branding. */
   readonly workshopName?: string;
   /** Default saw blade kerf thickness (mm) for 2D guillotine optimization (e.g. 4.4 mm). */
