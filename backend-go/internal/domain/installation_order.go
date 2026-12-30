@@ -207,5 +207,10 @@ var (
 	ErrInstallationOrderNotReady       = errors.New("the project is not ready to be installed")
 	ErrInstallationOrderInstaller      = errors.New("this workshop cannot install the project")
 	ErrInstallationOrderStatusConflict = errors.New("the installation order does not admit this now")
-	ErrInstallationOrderOpenVisits     = errors.New("the installation has open visits")
+	// ErrInstallationByAnother: the workshop reads the project and another one
+	// is in charge, or none accepted yet.
+	ErrInstallationByAnother       = errors.New("another workshop is in charge of the installation")
+	ErrInstallationUnitsNotReady   = errors.New("these units are not ready to be installed")
+	ErrInstallationWorkClosed      = errors.New("the installation does not admit this")
+	ErrInstallationOrderOpenVisits = errors.New("the installation has open visits")
 )

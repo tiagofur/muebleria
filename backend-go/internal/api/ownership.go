@@ -184,6 +184,34 @@ func (s *Server) manufacturingOnly(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// installationParties wraps the installation of a project (#457). Its
+// manufacturer reaches it as before; its seller, only once it said who installs.
+// Which of them may write is decided by the store, with the project locked. A
+// workshop from outside the project works through /api/installation-orders.
+func (s *Server) installationParties(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		claims := claimsFromRequest(r)
+		if claims != nil && claims.OrgID != "" {
+			p, err := s.Store.GetProjectByID(r.Context(), r.PathValue("id"))
+			if err != nil || p == nil || (!orgSeesManufacturing(claims, p) && !s.assignedInstallation(r, p.ID)) {
+				respondWithError(w, http.StatusNotFound, "obra no encontrada")
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+// assignedInstallation fails closed: without an answer there is no assignment.
+func (s *Server) assignedInstallation(r *http.Request, projectID string) bool {
+	store, ok := s.Store.(application.InstallationOrderStore)
+	if !ok {
+		return false
+	}
+	page, err := store.ListInstallationOrders(r.Context(), storage.InstallationOrderQuery{ProjectID: projectID, State: "open", Limit: 1})
+	return err == nil && len(page.Items) > 0
+}
+
 // redactProjectsForCaller applies the sales/manufacturing split (#327) to a
 // project list in place: rows manufactured by another organization lose their
 // manufacturing-internal fields.

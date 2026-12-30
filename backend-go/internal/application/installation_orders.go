@@ -17,6 +17,9 @@ type InstallationOrderStore interface {
 	GetInstallationOrder(context.Context, string) (*domain.InstallationOrder, error)
 	CreateInstallationOrder(context.Context, storage.InstallationOrderCreateCommand) (*domain.InstallationOrder, error)
 	MoveInstallationOrder(context.Context, storage.InstallationOrderMoveCommand) (order *domain.InstallationOrder, left bool, err error)
+	GetInstallationWork(ctx context.Context, orderID string) (*domain.InstallationWork, error)
+	MutateInstallationWork(ctx context.Context, orderID string, mutate func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error)) (*domain.InstallationWork, error)
+	InstallInstallationUnits(ctx context.Context, orderID string, unitIDs []string) (*domain.InstallationWork, error)
 	RecordInstallationAudit(ctx context.Context, orderID string, event storage.SecurityAuditEvent) error
 }
 
@@ -169,4 +172,44 @@ func (s *InstallationOrderService) record(ctx context.Context, actor Installatio
 	}
 	return s.store.RecordInstallationAudit(ctx, order.ID, storage.SecurityAuditEvent{EventType: "installation_order_" + event,
 		ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details})
+}
+
+// ReadWork gives the workshop in charge what it needs to install.
+func (s *InstallationOrderService) ReadWork(ctx context.Context, actor InstallationOrderActor, orderID string) (*domain.InstallationWork, error) {
+	return s.work(ctx, actor, func(ctx context.Context) (*domain.InstallationWork, error) {
+		return s.store.GetInstallationWork(ctx, orderID)
+	})
+}
+
+// ChangeWork changes the job with the same rules as in the project.
+func (s *InstallationOrderService) ChangeWork(ctx context.Context, actor InstallationOrderActor, orderID string,
+	mutate func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error),
+) (*domain.InstallationWork, error) {
+	return s.work(ctx, actor, func(ctx context.Context) (*domain.InstallationWork, error) {
+		return s.store.MutateInstallationWork(ctx, orderID, mutate)
+	})
+}
+
+// InstallUnits marks furniture that left the factory as installed.
+func (s *InstallationOrderService) InstallUnits(ctx context.Context, actor InstallationOrderActor, orderID string, unitIDs []string) (*domain.InstallationWork, error) {
+	return s.work(ctx, actor, func(ctx context.Context) (*domain.InstallationWork, error) {
+		return s.store.InstallInstallationUnits(ctx, orderID, unitIDs)
+	})
+}
+
+func (s *InstallationOrderService) work(ctx context.Context, actor InstallationOrderActor, run func(context.Context) (*domain.InstallationWork, error)) (*domain.InstallationWork, error) {
+	if !domain.AnyRole(actor.Roles, domain.RoleCanWorkInstallation) {
+		return nil, domain.ErrInstallationOrderDenied
+	}
+	var out *domain.InstallationWork
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor.RelationshipActor), func(ctx context.Context) error {
+		var err error
+		out, err = run(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.Order = out.Order.ForReader(actor.OrganizationID)
+	return out, nil
 }

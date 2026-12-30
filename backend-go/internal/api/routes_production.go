@@ -97,9 +97,9 @@ func registerManufacturingRoutes(server *Server, mux *http.ServeMux, authMW func
 
 	// Installation job (OC-070..OC-074, #303): visits, field issues, punch
 	// items and gated closeout — server-authoritative with audit events.
-	mux.Handle("GET /api/projects/{id}/installation", authMW(mfgOnly(http.HandlerFunc(server.HandleProjectInstallation))))
-	mux.Handle("PUT /api/projects/{id}/installation", authMW(mfgOnly(http.HandlerFunc(server.HandleProjectInstallation))))
-	mux.Handle("POST /api/projects/{id}/installation/closeout", authMW(mfgOnly(http.HandlerFunc(server.HandleProjectInstallationCloseout))))
+	mux.Handle("GET /api/projects/{id}/installation", authMW(server.installationParties(http.HandlerFunc(server.HandleProjectInstallation))))
+	mux.Handle("PUT /api/projects/{id}/installation", authMW(server.installationParties(http.HandlerFunc(server.HandleProjectInstallation))))
+	mux.Handle("POST /api/projects/{id}/installation/closeout", authMW(server.installationParties(http.HandlerFunc(server.HandleProjectInstallationCloseout))))
 
 	// Job costing (OC-080..OC-084, #304): baseline frozen from quote snapshot
 	// + release, time entries, other actuals and the estimate vs actual view.

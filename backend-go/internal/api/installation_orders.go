@@ -20,6 +20,10 @@ func registerInstallationOrderRoutes(server *Server, mux *http.ServeMux, authMW 
 	mux.Handle("GET "+base, noStoreMiddleware(authMW(http.HandlerFunc(server.HandleListInstallationOrders))))
 	mux.Handle("POST "+base, noStoreMiddleware(authMW(server.RequireIdempotency("installation_order.create", http.HandlerFunc(server.HandleCreateInstallationOrder)))))
 	mux.Handle("GET "+base+"/{orderId}", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleGetInstallationOrder))))
+	mux.Handle("GET "+base+"/{orderId}/work", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleGetInstallationWork))))
+	mux.Handle("PUT "+base+"/{orderId}/work", noStoreMiddleware(authMW(http.HandlerFunc(server.HandlePutInstallationWork))))
+	mux.Handle("POST "+base+"/{orderId}/work/closeout", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleInstallationWorkCloseout))))
+	mux.Handle("POST "+base+"/{orderId}/work/install-units", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleInstallUnits))))
 	for _, action := range []domain.InstallationOrderAction{domain.InstallationOrderAssign, domain.InstallationOrderAccept,
 		domain.InstallationOrderDecline, domain.InstallationOrderPlan, domain.InstallationOrderCancel} {
 		mux.Handle("POST "+base+"/{orderId}/"+string(action), noStoreMiddleware(authMW(server.RequireIdempotency("installation_order."+string(action), server.moveInstallationOrder(action)))))
@@ -217,6 +221,12 @@ func respondWithInstallationOrderError(w http.ResponseWriter, err error) {
 		conflict(openapi.ApiErrorCodeInstallationOrderExists, "Esta obra ya tiene quien la instale")
 	case errors.Is(err, domain.ErrInstallationOrderNotReady):
 		conflict(openapi.ApiErrorCodeInstallationOrderNotReady, "La obra todavía no se puede instalar: falta que la fábrica acepte el pedido, o la obra ya se cerró o se perdió")
+	case errors.Is(err, domain.ErrInstallationByAnother):
+		conflict(openapi.ApiErrorCodeInstallationNotInCharge, "Tu taller no está a cargo de esta instalación, o todavía no la aceptó")
+	case errors.Is(err, domain.ErrInstallationUnitsNotReady):
+		conflict(openapi.ApiErrorCodeInstallationUnitsNotReady, "Sólo se instalan muebles que ya salieron de la fábrica, en una obra sin cerrar")
+	case errors.Is(err, domain.ErrInstallationWorkClosed):
+		conflict(openapi.ApiErrorCodeInstallationOrderStatusConflict, "La obra ya está cerrada")
 	case errors.Is(err, domain.ErrInstallationOrderOpenVisits):
 		conflict(openapi.ApiErrorCodeInstallationOpenVisits, "Hay visitas agendadas o en curso; completalas o cancelalas antes de cambiar quién instala")
 	case errors.Is(err, domain.ErrInstallationOrderStatusConflict):

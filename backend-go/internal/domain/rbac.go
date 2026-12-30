@@ -85,7 +85,13 @@ func RoleCanTakeInstallationOrders(role UserRole) bool {
 
 // RoleCanReadInstallationOrders — who works an installation also reads who has it.
 func RoleCanReadInstallationOrders(role UserRole) bool {
-	return RoleCanAssignInstallation(role) || RoleCanTakeInstallationOrders(role) || RoleCanAppendProjectEvent(role, "installation_started")
+	return RoleCanAssignInstallation(role) || RoleCanTakeInstallationOrders(role) || RoleCanWorkInstallation(role)
+}
+
+// RoleCanWorkInstallation — the roles that may append installation_* events are
+// the ones that work the installation job.
+func RoleCanWorkInstallation(role UserRole) bool {
+	return RoleCanAppendProjectEvent(role, "installation_started")
 }
 
 // RoleCanDecideQuoteDiscounts — approve or reject a discount over the limit of

@@ -117,6 +117,7 @@ func provesInstallationOrders(t *testing.T, projectID, store, seller string) {
 	if accepted.Status != "accepted" || !accepted.Installs || !slices.Equal(accepted.Actions, []string{"decline"}) {
 		t.Fatalf("accepted = %+v", accepted)
 	}
+	provesInstallationWork(t, projectID, path+"/work", store, installer)
 	raw, _ = post(seller, path+"/plan", map[string]any{"service_scope": "Cocina y baño"}, 1, "stale", http.StatusConflict)
 	wantErrorCode(t, raw, "VERSION_CONFLICT")
 	post(seller, path+"/plan", map[string]any{"service_scope": "Cocina y baño"}, 2, "plan", http.StatusOK)
@@ -143,5 +144,76 @@ func provesInstallationOrders(t *testing.T, projectID, store, seller string) {
 	}
 	if list(installer, "?project_id="+project.ID) != 0 {
 		t.Fatal("the order outlived its project")
+	}
+}
+
+// provesInstallationWork: B works the visits of a project it cannot read.
+func provesInstallationWork(t *testing.T, projectID, path, store, installer string) {
+	t.Helper()
+	read := func() (string, map[string]any) {
+		t.Helper()
+		raw := fx.want(t, http.MethodGet, path, installer, nil, http.StatusOK)
+		var out map[string]any
+		if err := json.Unmarshal(raw, &out); err != nil {
+			t.Fatal(err)
+		}
+		return string(raw), out
+	}
+	text, work := read()
+	for _, private := range []string{"manufactur", "price", "cost", "total", "email", "release", fx.a.id} {
+		if strings.Contains(text, private) {
+			t.Errorf("the installer receives %q: %s", private, text)
+		}
+	}
+	if work["customer_name"] != "Cliente con descuento" || work["job_status"] != "planned" || work["closeout_ready"] != false {
+		t.Fatalf("work = %s", text)
+	}
+	visit := map[string]any{"id": "v1", "date": "2099-04-01", "crew": []string{"Ana"}, "status": "scheduled"}
+	job := map[string]any{"id": "ijob-457", "visits": []any{visit}, "field_issues": []any{}, "punch_items": []any{}}
+	put := func(token string, want int) string {
+		t.Helper()
+		return string(fx.want(t, http.MethodPut, path, token, job, want))
+	}
+	put(fx.a.admin.token, http.StatusConflict)
+	put(store, http.StatusConflict)
+	put(fx.platform.token, http.StatusForbidden)
+	if saved := put(installer, http.StatusOK); !strings.Contains(saved, `"project_id":"`+projectID+`"`) {
+		t.Fatalf("saved = %s", saved)
+	}
+	// Who gave the work follows it from the project, and does not write it.
+	inProject := "/api/projects/" + projectID + "/installation"
+	if seen := string(fx.want(t, http.MethodGet, inProject, store, nil, http.StatusOK)); !strings.Contains(seen, "ijob-457") {
+		t.Fatalf("the store follows %s", seen)
+	}
+	fx.want(t, http.MethodPut, inProject, store, job, http.StatusConflict)
+	fx.want(t, http.MethodPut, inProject, fx.a.admin.token, job, http.StatusConflict)
+	fx.want(t, http.MethodGet, inProject, installer, nil, http.StatusNotFound)
+	job["visits"] = []any{}
+	put(installer, http.StatusBadRequest)
+	visit["status"] = "cancelled"
+	job["visits"] = []any{visit}
+	put(installer, http.StatusOK)
+
+	fx.want(t, http.MethodPost, path+"/closeout", installer, map[string]any{"action": "close"}, http.StatusBadRequest)
+	if gates := string(fx.want(t, http.MethodPost, path+"/closeout", installer, map[string]any{"action": "sign_off", "signed_off_by": "Cliente"}, http.StatusConflict)); !strings.Contains(gates, "closeout_checks") {
+		t.Fatalf("gates = %s", gates)
+	}
+	_, work = read()
+	units := work["units"].([]any)
+	if len(units) == 0 {
+		t.Fatal("no furniture to install")
+	}
+	ids := []string{}
+	for _, unit := range units {
+		ids = append(ids, unit.(map[string]any)["id"].(string))
+	}
+	install := map[string]any{"unit_ids": ids}
+	wantErrorCode(t, fx.want(t, http.MethodPost, path+"/install-units", installer, install, http.StatusConflict), "INSTALLATION_UNITS_NOT_READY")
+	fx.exec(t, `UPDATE project_items SET floor_status='loaded' WHERE project_id=$1`, projectID)
+	fx.want(t, http.MethodPost, path+"/install-units", installer, install, http.StatusOK)
+	fx.want(t, http.MethodPost, path+"/closeout", installer, map[string]any{"action": "complete_installation"}, http.StatusOK)
+	signed := string(fx.want(t, http.MethodPost, path+"/closeout", installer, map[string]any{"action": "sign_off", "signed_off_by": "Cliente"}, http.StatusOK))
+	if !strings.Contains(signed, `"job_status":"completed"`) || !strings.Contains(signed, `"signed_off_by":"Cliente"`) || strings.Contains(signed, "closed_at") {
+		t.Fatalf("signed = %s", signed)
 	}
 }

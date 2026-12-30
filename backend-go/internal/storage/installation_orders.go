@@ -241,6 +241,12 @@ func installationOrderError(err error) error {
 		return domain.ErrInstallationOrderStatusConflict
 	case "installation_orders_version":
 		return ErrVersionConflict
+	case "installation_work_charge":
+		return domain.ErrInstallationByAnother
+	case "installation_work_closed":
+		return domain.ErrInstallationWorkClosed
+	case "installation_work_units":
+		return domain.ErrInstallationUnitsNotReady
 	case "installation_orders_note":
 		return domain.ErrInvalidInstallationOrder
 	}

@@ -2478,6 +2478,162 @@
         }
       }
     },
+    "/installation-orders/{orderId}/work": {
+      "get": {
+        "operationId": "getInstallationWork",
+        "description": "What the workshop in charge needs to install (#457): furniture, place, contact and the job. No prices, manufacturer nor recipes. The contact goes away when the project is closed.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The work after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "put": {
+        "operationId": "saveInstallationWork",
+        "description": "Replaces the job. Visits, issues and punch items are never removed and follow their transitions.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationJob"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The work after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/work/closeout": {
+      "post": {
+        "operationId": "closeoutInstallationWork",
+        "description": "Completes the installation or records the conformity of the customer, behind their gates. Closing the project is not of the installer.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationWorkCloseoutRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The work after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/work/install-units": {
+      "post": {
+        "operationId": "installInstallationUnits",
+        "description": "Marks as installed furniture that left the factory. Repeating it changes nothing.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallUnitsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The work after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationWork"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/manufacturing-orders": {
       "get": {
         "operationId": "listManufacturingOrders",
@@ -15423,6 +15579,8 @@
           "INSTALLATION_ORDER_NOT_READY",
           "INSTALLATION_OPEN_VISITS",
           "INSTALLER_NOT_AUTHORIZED",
+          "INSTALLATION_NOT_IN_CHARGE",
+          "INSTALLATION_UNITS_NOT_READY",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
           "INVITATION_REVOKED",
@@ -18645,6 +18803,455 @@
           "note": {
             "type": "string",
             "maxLength": 1000
+          }
+        }
+      },
+      "InstallationVisit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "date",
+          "crew",
+          "status",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "crew": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "arrival_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "start_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unit_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "in_progress",
+              "completed",
+              "cancelled"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "finished",
+              "partial",
+              "blocked"
+            ]
+          },
+          "result_notes": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstallationFieldIssue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "description",
+          "status",
+          "reported_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "action_required",
+              "blocked",
+              "resolved",
+              "verified"
+            ]
+          },
+          "project_item_id": {
+            "type": "string"
+          },
+          "part_instance_id": {
+            "type": "string"
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "notes": {
+            "type": "string"
+          },
+          "reported_by": {
+            "type": "string"
+          },
+          "reported_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_by": {
+            "type": "string"
+          },
+          "resolution_notes": {
+            "type": "string"
+          },
+          "verified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "verified_by": {
+            "type": "string"
+          }
+        }
+      },
+      "InstallationPunchItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "description",
+          "owner",
+          "severity",
+          "is_blocker",
+          "status",
+          "opened_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "due_date": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "minor",
+              "major",
+              "critical"
+            ]
+          },
+          "is_blocker": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed"
+            ]
+          },
+          "photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "opened_by": {
+            "type": "string"
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closed_by": {
+            "type": "string"
+          },
+          "resolution_notes": {
+            "type": "string"
+          },
+          "resolution_photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "InstallationClientCloseout": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signed_off_by",
+          "signed_off_at"
+        ],
+        "properties": {
+          "signed_off_by": {
+            "type": "string"
+          },
+          "signed_off_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "signed_off_by_user_id": {
+            "type": "string"
+          },
+          "signed_off_notes": {
+            "type": "string"
+          },
+          "signed_off_photo_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "closed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "closed_by_user_id": {
+            "type": "string"
+          }
+        }
+      },
+      "InstallationJob": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "project_id",
+          "visits",
+          "field_issues",
+          "punch_items",
+          "created_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "visits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationVisit"
+            }
+          },
+          "field_issues": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationFieldIssue"
+            }
+          },
+          "punch_items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationPunchItem"
+            }
+          },
+          "closeout": {
+            "$ref": "#/components/schemas/InstallationClientCloseout"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstallationUnit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "quantity",
+          "state"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "not_ready",
+              "ready",
+              "installed"
+            ]
+          }
+        }
+      },
+      "InstallationWorkCheck": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "label",
+          "passed",
+          "required",
+          "details"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "passed": {
+            "type": "boolean"
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "details": {
+            "type": "string"
+          }
+        }
+      },
+      "InstallationWork": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "order",
+          "units",
+          "job_status",
+          "closeout_checks",
+          "closeout_ready"
+        ],
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/InstallationOrder"
+          },
+          "customer_name": {
+            "type": "string"
+          },
+          "customer_phone": {
+            "type": "string"
+          },
+          "site_address": {
+            "type": "string"
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationUnit"
+            }
+          },
+          "installation": {
+            "$ref": "#/components/schemas/InstallationJob"
+          },
+          "job_status": {
+            "type": "string",
+            "enum": [
+              "planned",
+              "in_progress",
+              "completed"
+            ]
+          },
+          "closeout_checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationWorkCheck"
+            }
+          },
+          "closeout_ready": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InstallationWorkCloseoutRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "complete_installation",
+              "sign_off"
+            ]
+          },
+          "signed_off_by": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "InstallUnitsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "unit_ids"
+        ],
+        "properties": {
+          "unit_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 500,
+            "items": {
+              "type": "string"
+            }
           }
         }
       },

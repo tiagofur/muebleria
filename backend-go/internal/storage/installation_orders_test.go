@@ -428,3 +428,111 @@ func TestInstallationOrdersMigration(t *testing.T) {
 	applyMigrationFile(t, pool, up)
 	backfilled()
 }
+
+func TestInstallationWorkByTheWorkshopInCharge(t *testing.T) {
+	fx := newInstallationOrderFixture(t)
+	fx.ready(t)
+	fx.exec(t, `UPDATE customers SET phone='555-1', address='Calle 1', notes='secreto' WHERE id=(SELECT customer_id FROM projects WHERE id=$1)`, fx.projectID)
+	fx.exec(t, `UPDATE projects SET installation=NULL, module_units='[{"id":"u1","status":"loaded","project_item_id":"x","notes":"interno"},{"id":"u2","status":"assembly","project_item_id":"y"}]' WHERE id=$1`, fx.projectID)
+	job := func(status domain.InstallationVisitStatus) func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+		return func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+			return &domain.InstallationMutation{Job: &domain.InstallationJob{ID: "job", ProjectID: fx.projectID, Visits: []domain.InstallationVisit{{ID: "v1", Status: status}}},
+				Events: []domain.ProjectEvent{{ID: "pev-" + string(status), Type: "installation_started", Note: "Visita"}}}, nil
+		}
+	}
+	inProject := func(organizationID string, closes bool) error {
+		var err error
+		fx.in(t, organizationID, func(ctx context.Context) {
+			_, err = fx.store.MutateProjectInstallation(ctx, fx.projectID, func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+				return &domain.InstallationMutation{Job: snap.Job, ClosesProject: closes}, nil
+			})
+		})
+		return err
+	}
+	// Without an order the manufacturer is in charge, and only it.
+	fx.must(t, inProject(rlsOrgA, false))
+	if err := inProject(rlsOrgC, false); !errors.Is(err, domain.ErrInstallationByAnother) {
+		t.Errorf("the store works what the factory installs: %v", err)
+	}
+	order := fx.mustCreate(t, domain.InstallationByPartner, fx.partnership.ID)
+	partner := fx.as(rlsOrgB, runs)
+	if _, err := fx.installations.ReadWork(fx.ctx, partner, order.ID); !errors.Is(err, domain.ErrInstallationByAnother) {
+		t.Errorf("it reads the place before accepting: %v", err)
+	}
+	if err := inProject(rlsOrgA, false); !errors.Is(err, domain.ErrInstallationByAnother) {
+		t.Errorf("the factory keeps working it: %v", err)
+	}
+	order = fx.mustStep(t, rlsOrgB, order, storage.InstallationOrderMoveCommand{Action: domain.InstallationOrderAccept})
+	work, err := fx.installations.ReadWork(fx.ctx, partner, order.ID)
+	fx.must(t, err)
+	if work.CustomerPhone != "555-1" || work.SiteAddress != "Calle 1" || work.CustomerName == "" || len(work.Units) != 2 || work.Snapshot.Job != nil || work.Order.Manufacturer != nil {
+		t.Fatalf("work = %+v", work)
+	}
+	for organization, want := range map[string]error{rlsOrgA: domain.ErrInstallationByAnother, rlsOrgC: domain.ErrInstallationByAnother} {
+		if _, err := fx.installations.ChangeWork(fx.ctx, fx.as(organization, runs), order.ID, job("scheduled")); !errors.Is(err, want) {
+			t.Errorf("%s: %v", organization, err)
+		}
+	}
+	if _, err := fx.installations.ReadWork(fx.ctx, fx.as(rlsOrgB, sells), order.ID); !errors.Is(err, domain.ErrInstallationOrderDenied) {
+		t.Errorf("a seller works it: %v", err)
+	}
+	work, err = fx.installations.ChangeWork(fx.ctx, partner, order.ID, job("scheduled"))
+	fx.must(t, err)
+	if work.Snapshot.Job == nil || len(work.Snapshot.Job.Visits) != 1 || !work.Snapshot.HasInstallationStartedEvent {
+		t.Fatalf("saved = %+v", work.Snapshot)
+	}
+	// The store follows it, with the person that did it.
+	if fx.count(t, `SELECT count(*) FROM project_events WHERE id='pev-scheduled' AND organization_id=$1 AND by_user_id=$2 AND note='Visita'`, rlsOrgC, rlsUserB) != 1 {
+		t.Error("the event of the visit")
+	}
+	if _, err := fx.step(rlsOrgC, order, storage.InstallationOrderMoveCommand{Action: domain.InstallationOrderAssign, Installer: domain.InstallationBySeller, Note: "x"}); !errors.Is(err, domain.ErrInstallationOrderOpenVisits) {
+		t.Errorf("reassigned with its visit open: %v", err)
+	}
+
+	for _, ids := range [][]string{{"u2"}, {"u1", "u2"}, {"nope"}} {
+		if _, err := fx.installations.InstallUnits(fx.ctx, partner, order.ID, ids); !errors.Is(err, domain.ErrInstallationUnitsNotReady) {
+			t.Errorf("installed %v: %v", ids, err)
+		}
+	}
+	for range 2 {
+		work, err = fx.installations.InstallUnits(fx.ctx, partner, order.ID, []string{"u1"})
+		fx.must(t, err)
+	}
+	if fx.count(t, `SELECT count(*) FROM projects WHERE id=$1 AND module_units->0->>'status'='installed' AND module_units->0->>'notes'='interno' AND module_units->1->>'status'='assembly' AND module_units->0 ? 'installed_at'`, fx.projectID) != 1 ||
+		fx.count(t, `SELECT count(*) FROM project_item_floor_events WHERE project_id=$1 AND to_status='installed'`, fx.projectID) != 1 {
+		t.Errorf("installed = %+v", work.Units)
+	}
+
+	// The installer does not close the project; who gave the work does.
+	if _, err := fx.installations.ChangeWork(fx.ctx, partner, order.ID, func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+		return &domain.InstallationMutation{Job: snap.Job, ClosesProject: true}, nil
+	}); !errors.Is(err, domain.ErrInstallationWorkClosed) {
+		t.Errorf("the installer closed the project: %v", err)
+	}
+	fx.must(t, inProject(rlsOrgC, true))
+	if err := inProject(rlsOrgA, true); !errors.Is(err, domain.ErrInstallationByAnother) {
+		t.Errorf("the factory closed it: %v", err)
+	}
+	fx.exec(t, `UPDATE projects SET installation = installation || '{"closeout": {"signed_off_by": "Ana", "closed_at": "2026-12-30T00:00:00Z"}}' WHERE id=$1`, fx.projectID)
+	work, err = fx.installations.ReadWork(fx.ctx, partner, order.ID)
+	fx.must(t, err)
+	if work.CustomerName+work.CustomerPhone+work.SiteAddress != "" {
+		t.Errorf("the contact outlived the work: %+v", work)
+	}
+	if _, err := fx.installations.ChangeWork(fx.ctx, partner, order.ID, job("cancelled")); !errors.Is(err, domain.ErrInstallationWorkClosed) {
+		t.Errorf("changed a closed project: %v", err)
+	}
+}
+
+func TestInstallationWorkMigration(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	identityApplyThrough(t, pool, 237)
+	up, down := "000238_installation_work.up.sql", "000238_installation_work.down.sql"
+	applyMigrationFile(t, pool, up)
+	applyMigrationFile(t, pool, down)
+	var left int
+	if err := pool.QueryRow(context.Background(), `SELECT count(*) FROM pg_proc WHERE proname ~ 'installation_(work|units)'`).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("the way back left %d functions, err=%v", left, err)
+	}
+	applyMigrationFile(t, pool, up)
+}
