@@ -1,6 +1,7 @@
 /**
- * #456 — «Pedidos de tiendas» entra al menú de una fábrica cuando llega el
- * primero: la mayoría de los talleres no vende por tiendas.
+ * #456 — «Pedidos de tiendas» entra al menú de una fábrica cuando una tienda le
+ * mandó un pedido o vendió una obra sin mandarlo: la mayoría de los talleres no
+ * vende por tiendas.
  */
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -20,9 +21,11 @@ export function useHasStoreOrders({ baseUrl, token, sessionScope, enabled }: {
   const active = enabled && token !== null && sessionScope !== null;
   const any = useQuery({
     queryKey: [...manufacturingOrdersQueryKey(sessionScope ? sessionScopeKey(sessionScope) : ['no-session']), 'any-for-factory'],
-    queryFn: async ({ signal }) => (await api.listManufacturingOrdersPage(token!, { side: 'factory', limit: 1 }, signal)).items.length > 0,
+    queryFn: async ({ signal }) =>
+      (await api.listManufacturingOrdersPage(token!, { side: 'factory', limit: 1 }, signal)).items.length > 0 ||
+      (await api.listProjectsWithoutOrderPage(token!, { limit: 1 }, signal)).items.length > 0,
     enabled: active,
-    // El primero no se va: de ahí en más no hace falta volver a preguntar.
+    // Lo que ya apareció en el menú no se va mientras se trabaja.
     refetchInterval: (query) => (query.state.data === true ? false : REFRESH_MS),
   });
   return active && any.data === true;

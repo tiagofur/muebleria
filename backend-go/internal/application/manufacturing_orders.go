@@ -16,6 +16,7 @@ type ManufacturingOrderStore interface {
 	RelationshipStore
 	ListManufacturingOrders(context.Context, storage.ManufacturingOrderQuery) (*storage.ManufacturingOrderPage, error)
 	GetManufacturingOrder(context.Context, string) (*domain.ManufacturingOrder, error)
+	ListProjectsWithoutOrder(ctx context.Context, cursor string, limit int) (*storage.ProjectWithoutOrderPage, error)
 	CheckManufacturingOrderQuote(ctx context.Context, relationshipID, quoteRevisionID string) error
 	SubmitManufacturingOrder(ctx context.Context, relationshipID, quoteRevisionID string, requestedDate *time.Time, note string) (*domain.ManufacturingOrder, error)
 	InsertSecurityAuditEvent(context.Context, storage.SecurityAuditEvent) error
@@ -84,6 +85,20 @@ func (s *ManufacturingOrderService) List(ctx context.Context, actor Manufacturin
 		page.Items[i] = item.ForReader(item.SideOf(actor.OrganizationID), actor.Roles)
 	}
 	return page, nil
+}
+
+// WithoutOrder reports to the factory the projects its stores never ordered.
+func (s *ManufacturingOrderService) WithoutOrder(ctx context.Context, actor ManufacturingOrderActor, cursor string, limit int) (*storage.ProjectWithoutOrderPage, error) {
+	if !domain.AnyRole(actor.Roles, domain.ManufacturingOrderFactory.CanRead) {
+		return nil, domain.ErrManufacturingOrderDenied
+	}
+	var page *storage.ProjectWithoutOrderPage
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor.RelationshipActor), func(ctx context.Context) error {
+		var err error
+		page, err = s.store.ListProjectsWithoutOrder(ctx, cursor, limit)
+		return err
+	})
+	return page, err
 }
 
 func (s *ManufacturingOrderService) Get(ctx context.Context, actor ManufacturingOrderActor, id string) (*domain.ManufacturingOrder, error) {

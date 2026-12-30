@@ -243,6 +243,26 @@ describe('la fábrica', () => {
     expect(screen.queryByRole('button', { name: 'Aceptar' })).toBeNull();
   });
 
+  it('las obras sin pedido dicen qué hay registrado y qué le falta a la tienda', async () => {
+    const project = (name: string, extra: object) => ({ project_id: name, project_name: name, store: { id: 's', name: 'Tienda' }, created_at: '2026-05-04T12:00:00Z', ...extra });
+    serve({
+      'GET /manufacturing-orders': () => ({ body: { items: [] } }),
+      'GET /missing': (_, url) => url.searchParams.get('cursor')
+        ? { body: { items: [project('Vestidor', { evidence: 'sold_without_quote' })] } }
+        : { body: { next_cursor: 'c', items: [project('Cocina', { evidence: 'ready_to_send', quote_revision_number: 2 }),
+          project('Baño', { evidence: 'quote_without_catalog', quote_revision_number: 1 }), project('Placard', { evidence: 'released', quote_revision_number: 1, released_at: '2026-06-10T12:00:00Z' })] } },
+    });
+    show(screenOf(null));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Obras sin pedido' }));
+    const said = async (name: string) => (await screen.findByRole('listitem', { name: `Obra ${name}` })).textContent;
+    expect(await said('Cocina')).toContain('Q2 aceptada');
+    expect(await said('Cocina')).toContain('Falta que la tienda te mande el pedido.');
+    expect(await said('Baño')).toContain('tiene que cotizarla de nuevo');
+    expect(await said('Placard')).toContain('Liberada a producción el');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver más' }));
+    expect(await said('Vestidor')).toContain('no tiene una cotización aceptada');
+  });
+
   it('el Inicio cuenta lo que hay que atender y sin eso no ocupa lugar', async () => {
     let items = [theirs(), theirs({ id: 'b', project_name: 'Placard', status: 'accepted' }), theirs({ id: 'c', status: 'in_production' })];
     const calls = serve({ 'GET /manufacturing-orders': () => ({ body: { items } }) });

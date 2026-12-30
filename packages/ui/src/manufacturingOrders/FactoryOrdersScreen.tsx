@@ -9,6 +9,7 @@ import { ArrowLeft, Inbox } from 'lucide-react';
 import { GraneteApiClient, type ManufacturingOrder } from '@granete/storage';
 import { EmptyState, PageHeader, PageLoading, WorkspaceTabs, formatMoneyDisplay } from '../common';
 import { FACTORY_ACTIONS, FactoryOrderDialog, type FactoryOrderAction } from './FactoryOrderDialog';
+import { ProjectsWithoutOrder } from './ProjectsWithoutOrder';
 import { OrderHistory, OrderSummary } from './OrderSummary';
 import { MANUFACTURING_ORDERS_REFRESH_MS, ORDER_STATUS, orderDay, orderError, orderNeedsFactory } from './manufacturingOrders';
 import './manufacturingOrders.css';
@@ -23,7 +24,8 @@ export interface FactoryOrdersScreenProps {
 }
 
 type State = 'open' | 'closed';
-const TABS = [{ id: 'open', label: 'Abiertos' }, { id: 'closed', label: 'Cerrados' }] as const;
+type Tab = State | 'missing';
+const TABS = [{ id: 'open', label: 'Abiertos' }, { id: 'closed', label: 'Cerrados' }, { id: 'missing', label: 'Obras sin pedido' }] as const;
 
 export function FactoryOrdersScreen({ orderId, ...props }: FactoryOrdersScreenProps): ReactNode {
   return (
@@ -33,9 +35,21 @@ export function FactoryOrdersScreen({ orderId, ...props }: FactoryOrdersScreenPr
   );
 }
 
-function OrderList({ baseUrl, token, queryKey, onOpenOrder }: Omit<FactoryOrdersScreenProps, 'orderId'>): ReactNode {
+function OrderList(props: Omit<FactoryOrdersScreenProps, 'orderId'>): ReactNode {
+  const [tab, setTab] = useState<Tab>('open');
+  return (
+    <>
+      <PageHeader title="Pedidos de tiendas" subtitle="Lo que tus tiendas te mandan a fabricar. Aceptar un pedido no libera nada a producción." icon={<Inbox size={20} />} />
+      <WorkspaceTabs tabs={TABS} activeTab={tab} onTabChange={setTab} ariaLabel="Pedidos de tiendas" idPrefix="factory-orders" ariaControlsPanelId="factory-orders-list" />
+      <div id="factory-orders-list" className="factory-orders">
+        {tab === 'missing' ? <ProjectsWithoutOrder {...props} /> : <Orders key={tab} {...props} state={tab} />}
+      </div>
+    </>
+  );
+}
+
+function Orders({ baseUrl, token, queryKey, state, onOpenOrder }: Omit<FactoryOrdersScreenProps, 'orderId'> & { readonly state: State }): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
-  const [state, setState] = useState<State>('open');
   const orders = useInfiniteQuery({
     queryKey: [...queryKey, 'factory', state],
     initialPageParam: null as string | null,
@@ -52,34 +66,30 @@ function OrderList({ baseUrl, token, queryKey, onOpenOrder }: Omit<FactoryOrders
 
   return (
     <>
-      <PageHeader title="Pedidos de tiendas" subtitle="Lo que tus tiendas te mandan a fabricar. Aceptar un pedido no libera nada a producción." icon={<Inbox size={20} />} />
-      <WorkspaceTabs tabs={TABS} activeTab={state} onTabChange={setState} ariaLabel="Pedidos de tiendas" idPrefix="factory-orders" ariaControlsPanelId="factory-orders-list" />
-      <div id="factory-orders-list" className="factory-orders">
-        {orders.isPending ? <PageLoading label="Cargando pedidos…" /> : null}
-        {orders.isError ? (
-          <p role="alert" className="factory-order__error">
-            {orderError(orders.error)}{' '}
-            <button type="button" className="btn btn--small" onClick={() => void orders.refetch()}>Reintentar</button>
-          </p>
-        ) : null}
-        {orders.isSuccess && items.length === 0 ? (
-          <EmptyState icon={Inbox} title={state === 'open' ? 'No hay pedidos abiertos' : 'Todavía no hay pedidos cerrados'}
-            description="Los pedidos aparecen acá cuando una tienda te manda su cotización aceptada." />
-        ) : null}
-        {groups.map((group) => (
-          <section key={group.title} className="factory-orders" aria-label={group.title}>
-            <h3 className="factory-orders__title">{group.title}</h3>
-            <ul className="factory-orders__list">
-              {group.items.map((order) => <OrderRow key={order.id} order={order} onOpen={() => onOpenOrder(order.id)} />)}
-            </ul>
-          </section>
-        ))}
-        {orders.hasNextPage ? (
-          <button type="button" className="btn" disabled={orders.isFetchingNextPage} onClick={() => void orders.fetchNextPage()}>
-            {orders.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
-          </button>
-        ) : null}
-      </div>
+      {orders.isPending ? <PageLoading label="Cargando pedidos…" /> : null}
+      {orders.isError ? (
+        <p role="alert" className="factory-order__error">
+          {orderError(orders.error)}{' '}
+          <button type="button" className="btn btn--small" onClick={() => void orders.refetch()}>Reintentar</button>
+        </p>
+      ) : null}
+      {orders.isSuccess && items.length === 0 ? (
+        <EmptyState icon={Inbox} title={state === 'open' ? 'No hay pedidos abiertos' : 'Todavía no hay pedidos cerrados'}
+          description="Los pedidos aparecen acá cuando una tienda te manda su cotización aceptada." />
+      ) : null}
+      {groups.map((group) => (
+        <section key={group.title} className="factory-orders" aria-label={group.title}>
+          <h3 className="factory-orders__title">{group.title}</h3>
+          <ul className="factory-orders__list">
+            {group.items.map((order) => <OrderRow key={order.id} order={order} onOpen={() => onOpenOrder(order.id)} />)}
+          </ul>
+        </section>
+      ))}
+      {orders.hasNextPage ? (
+        <button type="button" className="btn" disabled={orders.isFetchingNextPage} onClick={() => void orders.fetchNextPage()}>
+          {orders.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+        </button>
+      ) : null}
     </>
   );
 }

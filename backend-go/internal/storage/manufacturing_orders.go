@@ -213,6 +213,57 @@ func (s *PostgresStore) ListManufacturingOrders(ctx context.Context, q Manufactu
 	})
 }
 
+type ProjectWithoutOrderPage struct {
+	Items      []domain.ProjectWithoutOrder
+	NextCursor string
+}
+
+// ListProjectsWithoutOrder lists for the factory what stores sold or released
+// and never ordered. A project still being quoted, lost or cancelled is not one.
+func (s *PostgresStore) ListProjectsWithoutOrder(ctx context.Context, cursor string, limit int) (*ProjectWithoutOrderPage, error) {
+	return runInTenantTx(s, ctx, func(ctx context.Context) (*ProjectWithoutOrderPage, error) {
+		var before *time.Time
+		var beforeID *string
+		if cursor != "" {
+			at, id, err := decodeAuditCursor(cursor)
+			if err != nil {
+				return nil, ErrManufacturingOrderCursorInvalid
+			}
+			before, beforeID = &at, &id
+		}
+		rows, err := s.db(ctx).Query(ctx, `
+			SELECT p.id, p.name, store.id, store.name, COALESCE(q.revision_number, 0), c.quote_revision_id IS NOT NULL, released.at, p.created_at
+			  FROM projects p
+			  JOIN organizations store ON store.id = p.sales_organization_id
+			  LEFT JOIN quote_revisions q ON q.project_id = p.id AND q.status = 'accepted'
+			  LEFT JOIN quote_revision_catalogs c ON c.quote_revision_id = q.id AND c.factory_organization_id = p.manufacturing_organization_id
+			  LEFT JOIN LATERAL (SELECT max(r.released_at) AS at FROM production_releases r WHERE r.project_id = p.id) released ON TRUE
+			 WHERE p.manufacturing_organization_id = app_current_organization_id() AND p.sales_organization_id <> p.manufacturing_organization_id
+			   AND NOT EXISTS (SELECT 1 FROM manufacturing_orders o WHERE o.project_id = p.id)
+			   AND COALESCE(p.commercial_status, '') NOT IN ('lost', 'cancelled')
+			   AND (q.id IS NOT NULL OR released.at IS NOT NULL OR p.commercial_status = 'won' OR p.status = 'accepted')
+			   AND ($2::timestamptz IS NULL OR (p.created_at, p.id) < ($2, $3::uuid))
+			 ORDER BY p.created_at DESC, p.id DESC LIMIT $1`, limit+1, before, beforeID)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		page := &ProjectWithoutOrderPage{Items: []domain.ProjectWithoutOrder{}}
+		for rows.Next() {
+			var p domain.ProjectWithoutOrder
+			if err := rows.Scan(&p.ProjectID, &p.ProjectName, &p.StoreID, &p.StoreName, &p.QuoteRevisionNumber, &p.UsesFactoryCatalog, &p.ReleasedAt, &p.CreatedAt); err != nil {
+				return nil, err
+			}
+			page.Items = append(page.Items, p)
+		}
+		if len(page.Items) > limit {
+			page.Items = page.Items[:limit]
+			page.NextCursor = encodeAuditCursor(page.Items[limit-1].CreatedAt, page.Items[limit-1].ProjectID)
+		}
+		return page, rows.Err()
+	})
+}
+
 func (s *PostgresStore) GetManufacturingOrder(ctx context.Context, id string) (*domain.ManufacturingOrder, error) {
 	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.ManufacturingOrder, error) {
 		items, err := s.manufacturingOrders(ctx, true, " AND o.id = $1", id)

@@ -2180,6 +2180,45 @@
         }
       }
     },
+    "/manufacturing-orders/missing": {
+      "get": {
+        "operationId": "listProjectsWithoutOrder",
+        "description": "For the factory: projects a store sold or released and never ordered (#456), newest first. It only reports what is recorded; it creates no order.",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Projects",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectWithoutOrderPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/manufacturing-orders/{orderId}": {
       "get": {
         "operationId": "getManufacturingOrder",
@@ -18228,6 +18267,71 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ManufacturingOrder"
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "ProjectWithoutOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project_id",
+          "project_name",
+          "store",
+          "evidence",
+          "created_at"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "store": {
+            "$ref": "#/components/schemas/ManufacturingOrderParty"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "released: it already went to production. ready_to_send: its accepted quote uses the catalog of the factory. quote_without_catalog: its accepted quote does not. sold_without_quote: marked as sold with no accepted quote.",
+            "enum": [
+              "released",
+              "ready_to_send",
+              "quote_without_catalog",
+              "sold_without_quote"
+            ]
+          },
+          "quote_revision_number": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The accepted quote, when there is one."
+          },
+          "released_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last release to production, when there is one."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProjectWithoutOrderPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectWithoutOrder"
             }
           },
           "next_cursor": {

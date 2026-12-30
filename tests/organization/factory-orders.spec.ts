@@ -19,14 +19,22 @@ test('#456 la fábrica atiende el pedido de una tienda', async ({ page }) => {
   const quote = await call('POST', `/projects/${projectId}/quote-revisions`, {}, 'factory-orders-quote-0001') as { id: string };
   await call('POST', `/projects/${projectId}/quote-revisions/${quote.id}:publish`, {}, 'factory-orders-publish-0001');
   await call('POST', `/projects/${projectId}/quote-revisions/${quote.id}:accept`, {}, 'factory-orders-accept-0001');
+
+  // Vendida y sin pedido: el menú ya la muestra, y el informe dice qué falta.
+  await signIn(page, required('ORGANIZATION_GATE_A_OWNER_EMAIL'), 'Browser Gate A');
+  const screen = page.getByTestId('factory-orders-screen');
+  await page.getByRole('link', { name: 'Pedidos de tiendas' }).click();
+  await screen.getByRole('tab', { name: 'Obras sin pedido' }).click();
+  await expect(screen.getByRole('listitem').filter({ hasText: STORE.name })).toContainText('Falta que la tienda te mande el pedido.');
+  await captureWidths(page, '456-fabrica-sin-pedido');
+
   const sent = await api.submitManufacturingOrder(admin.token, { relationship_id: relationship.id, quote_revision_id: quote.id, requested_date: '2099-03-04', note: 'Entrega en planta baja' });
 
-  await signIn(page, required('ORGANIZATION_GATE_A_OWNER_EMAIL'), 'Browser Gate A');
+  await page.goto('/');
   const inbox = page.getByTestId('factory-orders-inbox');
   await expect(inbox.getByRole('listitem').filter({ hasText: STORE.name })).toContainText('3 muebles · $4,000.00 MXN');
   await captureWidths(page, '456-fabrica-inicio');
   await page.getByRole('link', { name: 'Pedidos de tiendas' }).click();
-  const screen = page.getByTestId('factory-orders-screen');
   await expect(screen.getByRole('region', { name: 'Esperan tu respuesta' }).getByRole('listitem').filter({ hasText: STORE.name })).toBeVisible();
   await captureWidths(page, '456-fabrica-lista');
   await screen.getByRole('listitem').filter({ hasText: STORE.name }).getByRole('button', { name: 'Ver pedido' }).click();

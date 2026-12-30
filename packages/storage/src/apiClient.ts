@@ -30,6 +30,7 @@ import {
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
   type ManufacturingOrderPage,
+  type ProjectWithoutOrderPage,
   type ManufacturingOrderSide,
   type QuoteDiscountRequestPage,
   type StoreRetailPolicyPage,
@@ -235,6 +236,17 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     const query = new URLSearchParams({ limit: String(limit) });
     for (const [name, value] of Object.entries(rest)) if (value) query.set(name, value);
     return this.request<ManufacturingOrderPage>('GET', `/manufacturing-orders?${query}`, { schema: 'ManufacturingOrderPage', token, signal });
+  }
+
+  /** Obras que las tiendas vendieron o liberaron sin mandar un pedido (#456). Sólo para la fábrica. */
+  async listProjectsWithoutOrderPage(
+    token: string,
+    filter: { readonly cursor?: string | null; readonly limit?: number },
+    signal?: AbortSignal,
+  ): Promise<ProjectWithoutOrderPage> {
+    const query = new URLSearchParams({ limit: String(filter.limit ?? 100) });
+    if (filter.cursor) query.set('cursor', filter.cursor);
+    return this.request<ProjectWithoutOrderPage>('GET', `/manufacturing-orders/missing?${query}`, { schema: 'ProjectWithoutOrderPage', token, signal });
   }
 
   /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */

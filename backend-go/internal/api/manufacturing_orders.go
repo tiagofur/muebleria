@@ -19,6 +19,7 @@ func registerManufacturingOrderRoutes(server *Server, mux *http.ServeMux, authMW
 	const base = "/api/manufacturing-orders"
 	mux.Handle("GET "+base, noStoreMiddleware(authMW(http.HandlerFunc(server.HandleListManufacturingOrders))))
 	mux.Handle("POST "+base, noStoreMiddleware(authMW(server.RequireIdempotency("manufacturing_order.submit", http.HandlerFunc(server.HandleSubmitManufacturingOrder)))))
+	mux.Handle("GET "+base+"/missing", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleListProjectsWithoutOrder))))
 	mux.Handle("GET "+base+"/{orderId}", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleGetManufacturingOrder))))
 	for path, action := range map[string]domain.ManufacturingOrderAction{
 		"start-review": domain.ManufacturingOrderStartReview, "request-clarification": domain.ManufacturingOrderRequestClarification,
@@ -81,6 +82,38 @@ func (s *Server) HandleListManufacturingOrders(w http.ResponseWriter, r *http.Re
 	out := openapi.ManufacturingOrderPage{Items: make([]openapi.ManufacturingOrder, 0, len(page.Items)), NextCursor: optionalString(page.NextCursor)}
 	for _, item := range page.Items {
 		out.Items = append(out.Items, toManufacturingOrderDTO(item, actor))
+	}
+	respondWithJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) HandleListProjectsWithoutOrder(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.manufacturingOrderService(w, r, false)
+	if !ok {
+		return
+	}
+	limit, ok := catalogPublicationLimit(w, r)
+	if !ok {
+		return
+	}
+	page, err := service.WithoutOrder(r.Context(), actor, r.URL.Query().Get("cursor"), limit)
+	if err != nil {
+		respondWithManufacturingOrderError(w, err)
+		return
+	}
+	out := openapi.ProjectWithoutOrderPage{Items: make([]openapi.ProjectWithoutOrder, 0, len(page.Items)), NextCursor: optionalString(page.NextCursor)}
+	for _, item := range page.Items {
+		dto := openapi.ProjectWithoutOrder{ProjectID: item.ProjectID, ProjectName: item.ProjectName,
+			Store: openapi.ManufacturingOrderParty{ID: item.StoreID, Name: item.StoreName}, Evidence: string(item.Evidence()),
+			CreatedAt: item.CreatedAt.UTC().Format(time.RFC3339Nano)}
+		if item.QuoteRevisionNumber > 0 {
+			number := int64(item.QuoteRevisionNumber)
+			dto.QuoteRevisionNumber = &number
+		}
+		if item.ReleasedAt != nil {
+			at := item.ReleasedAt.UTC().Format(time.RFC3339Nano)
+			dto.ReleasedAt = &at
+		}
+		out.Items = append(out.Items, dto)
 	}
 	respondWithJSON(w, http.StatusOK, out)
 }
