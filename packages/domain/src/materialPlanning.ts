@@ -149,7 +149,24 @@ function holdsStock(planning: MaterialPlanning, r: MaterialReservation): boolean
 
 /** What a requirement line still needs from the warehouse. */
 function pendingQuantity(planning: MaterialPlanning, line: MaterialRequirementLine): number {
-  return isDispatched(planning, line.kind) ? 0 : line.quantity;
+  return isDispatched(planning, line.kind) ? 0 : warehouseQuantity(line.quantity);
+}
+
+/** Absorbs binary float residue, in hundredths; it hides no real one. */
+const QTY_NOISE = 1e-6;
+
+/**
+ * A frozen requirement in the hundredths the warehouse reserves, buys and
+ * hands over, rounded up so it never falls short (#1967). The frozen snapshot
+ * keeps its exact quantity.
+ */
+export function warehouseQuantity(quantity: number): number {
+  return Math.ceil(Math.max(0, quantity) * 100 - QTY_NOISE) / 100;
+}
+
+/** A balance in whole hundredths: a fraction cannot be reserved. */
+function floorQty(n: number): number {
+  return Math.floor(n * 100 + QTY_NOISE) / 100;
 }
 
 /* ── Requirements derivation (OC-050) ─────────────────────────────────────── */
@@ -191,7 +208,7 @@ export function buildMaterialRequirements(
     byKey.set(key, {
       kind,
       materialId: id,
-      quantity: roundQty((prev?.quantity ?? 0) + quantity),
+      quantity: (prev?.quantity ?? 0) + quantity,
     });
   };
 
@@ -202,7 +219,7 @@ export function buildMaterialRequirements(
   if (byKey.size === 0) {
     throw new ValidationError('El BOM liberado no produjo líneas de requerimiento');
   }
-  return [...byKey.values()];
+  return [...byKey.values()].map((line) => ({ ...line, quantity: warehouseQuantity(line.quantity) }));
 }
 
 /**
@@ -357,7 +374,7 @@ export function computeWarehouseAvailability(
     materialId: row.materialId,
     onHand: roundQty(row.onHand),
     reserved: roundQty(row.reserved),
-    available: roundQty(row.onHand - row.reserved),
+    available: floorQty(row.onHand - row.reserved),
     incoming: roundQty(row.incoming),
     required: roundQty(row.required),
     shortage: roundQty(Math.max(0, row.required - row.onHand - row.incoming)),
@@ -434,9 +451,9 @@ export function computeProjectMaterialCoverage(
     return {
       kind: line.kind,
       materialId: line.materialId,
-      required: line.quantity,
+      required: warehouseQuantity(line.quantity),
       reserved,
-      dispatched: roundQty(line.quantity - needed),
+      dispatched: roundQty(warehouseQuantity(line.quantity) - needed),
       pendingReserve,
       available,
       incomingAllocated: allocated,
@@ -672,7 +689,7 @@ export function evaluateMaterialsReleaseReadiness(input: {
   const projectMaterialKeys = new Set(coverage.map((line) => keyOf(line.kind, line.materialId)));
   const overcommitted = [...reservedBy.values()].filter(
     (row) => projectMaterialKeys.has(keyOf(row.kind, row.materialId)) &&
-      row.total > (onHandBy.get(keyOf(row.kind, row.materialId)) ?? 0),
+      row.total > (onHandBy.get(keyOf(row.kind, row.materialId)) ?? 0) + QTY_NOISE,
   );
 
   const checks: MaterialsReleaseCheck[] = [
