@@ -128,7 +128,7 @@ func TestHardwarePlacementResolutionContract(t *testing.T) {
 				HardwareLines: bulkLines,
 			}
 
-			counts, positioned, err := collectPlacementHardwareDemand(module, catalog, testCase.Choices)
+			counts, positioned, err := collectPlacementHardwareDemand(module, catalog, testCase.Choices, false)
 			if err != nil {
 				t.Fatalf("collect placement demand: %v", err)
 			}

@@ -91,6 +91,9 @@ type QuoteCommercialPricingContext struct {
 	// includes. Later comparisons, requotes and price refreshes read them
 	// here; nil = the plain definition was sold.
 	InnerEdits *DesignInnerEdits `json:"innerEdits,omitempty"`
+	// GripRecipe (#1968): the gola this price includes. Nil = no gola, or a
+	// quote frozen before its pieces were priced; a refresh keeps it so.
+	GripRecipe *GripSnapshotRecipe `json:"gripRecipe,omitempty"`
 }
 
 // QuoteCommercialUnit is the frozen customer-facing descriptor of ONE physical

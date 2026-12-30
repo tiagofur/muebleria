@@ -40,9 +40,9 @@ type ModuleStore interface {
 	// projections like the SketchUp furniture definitions endpoint).
 	ListModules(ctx context.Context) ([]domain.Module, error)
 	GetFullCatalog(ctx context.Context) (domain.Catalog, error)
-	// DeriveLiveProfileDemand (#986): per-item profile hardware demand for the
+	// PrepareLivePricing (#986/#1968): the project and per-item hardware demand for the
 	// live pricing truth — the same derivation the release freeze persists.
-	DeriveLiveProfileDemand(ctx context.Context, project *domain.Project, catalog domain.Catalog) ([][]engine.HardwareProfileDemandLine, error)
+	PrepareLivePricing(ctx context.Context, project *domain.Project, catalog domain.Catalog) (domain.Project, [][]engine.HardwareProfileDemandLine, error)
 	// MarkDesignDimsAuthoritative (#1811): flags the quote lines born from the
 	// design (every current unit has origin design, no measure preset, complete
 	// custom dims) so the live estimate prices their exact placed dimensions —

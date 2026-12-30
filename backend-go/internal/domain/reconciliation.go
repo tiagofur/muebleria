@@ -214,6 +214,9 @@ type DesignRevisionSnapshot struct {
 	// InnerEffects (#1863) keys the resolved effect of each unit's inner
 	// edits; a missing entry means it could not be resolved.
 	InnerEffects map[string]*DesignInnerEditsEffect `json:"-"`
+	// OpeningDifferences (#1968) keys the units whose gola is not the one the
+	// quote charged. The grip belongs to the project, not to either snapshot.
+	OpeningDifferences map[string]StructuredDifference `json:"-"`
 }
 
 // Reconcile performs a pure, deterministic comparison between an exact QuoteRevision
@@ -391,6 +394,9 @@ func Reconcile(quote QuoteRevisionSnapshot, design DesignRevisionSnapshot) (*Rec
 
 		diffs := compareItems(qItem, dItem)
 		diffs = append(diffs, compareInnerEdits(qItem, dItem, design.InnerEffects[id])...)
+		if opening, ok := design.OpeningDifferences[id]; ok {
+			diffs = append(diffs, opening)
+		}
 		if len(diffs) > 0 {
 			recItem := ReconciliationItem{
 				FurnitureInstanceID: id,

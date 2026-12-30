@@ -111,7 +111,7 @@ func TestAimedPlacementBuysOneUnit(t *testing.T) {
 		}},
 	}}
 
-	counts, _, err := collectPlacementHardwareDemand(module, catalog, map[string]string{})
+	counts, _, err := collectPlacementHardwareDemand(module, catalog, map[string]string{}, false)
 	if err != nil {
 		t.Fatalf("demand: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestAimedPlacementBuysOneUnit(t *testing.T) {
 	}
 
 	module.Components[0].Overrides.HardwarePlacements[0].CopyIndex = intPtr(5)
-	if _, _, err := collectPlacementHardwareDemand(module, catalog, map[string]string{}); err == nil {
+	if _, _, err := collectPlacementHardwareDemand(module, catalog, map[string]string{}, false); err == nil {
 		t.Fatal("demand for a copy the row does not have must fail closed")
 	}
 }

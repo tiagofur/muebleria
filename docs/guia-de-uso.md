@@ -994,6 +994,17 @@ procedencia; el despiece y la cotización traen el agarre elegido; en el
 modelo 3D cada gola abre el par de frentes que le corresponde y ninguna
 queda flotando en una junta que ya abre otra.
 
+**La gola en el precio (#1968):** el precio en pantalla, la cotización hecha
+desde la web, la hecha desde el diseño y la compra cuentan lo mismo: el
+perfil con sus soportes y tapas, o las tiras de tablero de la gola italiana.
+El mueble que abre con gola **no cobra ni compra la jaladera** que tenga
+elegida; las alacenas con jaladera la conservan. Desde la web cada mueble
+lleva su propio perfil: la corrida entre muebles se calcula en el diseño. Si
+cambiás el agarre **después** de cotizar, la comparación con el diseño lo
+muestra como **Gola del mueble** y pide recotizar antes de liberar. Las
+cotizaciones ya emitidas no cambian: si una obra se cotizó desde la web sin
+cobrar su gola, también va a pedir recotizar.
+
 **Gola en corrida y esquinas (#1584):** los muebles contiguos con la misma
 gola arriba, alineados y a la misma altura, forman una **corrida**: la
 cotización compra el perfil una sola vez en barras enteras (cargá el

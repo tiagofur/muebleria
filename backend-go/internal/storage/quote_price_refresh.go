@@ -119,6 +119,10 @@ func (s *PostgresStore) PriceRefreshQuoteRevision(ctx context.Context, cmd Price
 		}
 	}
 
+	// #1968: a refresh changes prices, not what was sold: each unit keeps the
+	// gola pieces its quote froze.
+	opening = opening.withFrozenRecipes(items)
+
 	refreshed, err := s.buildRequoteCommercialSnapshot(ctx, cmd.ProjectID, items, opening)
 	if err != nil {
 		return nil, err

@@ -36,6 +36,7 @@ func collectPlacementHardwareDemand(
 	module domain.Module,
 	catalog domain.Catalog,
 	optionChoices map[string]string,
+	withoutHandles bool,
 ) (map[string]int, []domain.ResolvedHardwareLine, error) {
 	instances := make([]domain.ComponentInstance, 0, len(module.Components)+2)
 	instances = append(instances, module.Components...)
@@ -43,6 +44,10 @@ func collectPlacementHardwareDemand(
 		if st, ok := findStructure(catalog, module.StructureID); ok {
 			instances = append(instances, st.Components...)
 		}
+	}
+
+	if withoutHandles {
+		instances = withoutHandlePlacements(instances)
 	}
 
 	counts := make(map[string]int)

@@ -152,7 +152,7 @@ func pruneOpeningHandleHardware(board *layoutBoard, front OpeningResolvedFront) 
 	}
 	filtered := make([]domain.HardwarePlacement, 0, len(board.hardware))
 	for _, hp := range board.hardware {
-		if strings.EqualFold(hp.OptionRole, "JALADERA") || strings.EqualFold(hp.OptionRole, "JALADERAS") {
+		if isHandleRole(hp.OptionRole) {
 			continue
 		}
 		filtered = append(filtered, hp)

@@ -298,7 +298,7 @@ func pricedDims(item domain.ProjectItem, module domain.Module) *domain.ItemCusto
 }
 
 func (o *designOpeningCommercial) hasDemand(instanceID string) bool {
-	return o != nil && len(o.DemandByInstance[instanceID]) > 0
+	return o != nil && (len(o.DemandByInstance[instanceID]) > 0 || engine.GripAddsBoards(o.Recipes[instanceID]))
 }
 
 // writeQuoteRevisionAtItsPrices writes the revision sold at the retail prices
@@ -462,6 +462,15 @@ func (s *PostgresStore) liveQuoteItems(ctx context.Context, project domain.Proje
 	opened, err := s.linesQuotedWithOpenings(ctx, project.ID)
 	if err != nil {
 		return nil, err
+	}
+	opening, instances, err := s.liveOpening(ctx, project, catalog)
+	if err != nil {
+		return nil, err
+	}
+	for line, ids := range instances {
+		for _, id := range ids {
+			opened[line] = opened[line] || opening.hasDemand(id)
+		}
 	}
 	modules := make(map[string]domain.Module, len(catalog.Modules))
 	for _, module := range catalog.Modules {

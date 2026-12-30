@@ -278,6 +278,11 @@ func ConsumedOptionRoles(module domain.Module, choices map[string]string, catalo
 	for _, line := range collectAllHardwareLines(module, catalog, choices) {
 		catalogLineIDs[line.ID] = true
 		if line.HardwareID == "" {
+			// #1968: under a gola the chosen handle is answered by the gola;
+			// the choice stays valid for the day the grip changes.
+			if id := choices[line.OptionRole]; id != "" && isHandleRole(line.OptionRole) {
+				consumed[line.OptionRole] = id
+			}
 			for _, resolved := range bom.HardwareLines {
 				if resolved.ID == line.ID {
 					consumed[line.OptionRole] = resolved.HardwareID

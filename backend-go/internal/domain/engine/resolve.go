@@ -259,7 +259,8 @@ func resolveBomCommon(
 	// hardware (single source of truth, mirroring the TS agregado rule) and
 	// the positions become POSITIONED resolved lines appended after the bulk
 	// resolution. Agregado instances keep their own TS-side dedupe.
-	placementCounts, placementLines, err := collectPlacementHardwareDemand(module, catalog, optionChoices)
+	withoutHandles := golaReplacesHandles(openingFronts)
+	placementCounts, placementLines, err := collectPlacementHardwareDemand(module, catalog, optionChoices, withoutHandles)
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}
@@ -324,6 +325,9 @@ func resolveBomCommon(
 	}
 
 	hardware := collectAllHardwareLinesWithCountRule(module, catalog, optionChoices, countRuleCovered)
+	if withoutHandles {
+		hardware = withoutHandleLines(hardware)
+	}
 	// #1493 slice 3: el kit comercial de la variante se cotiza por bahía —
 	// las recetas legacy (sin kits de variante) no aportan líneas nuevas.
 	if moduleDims.W > 0 && moduleDims.H > 0 && moduleDims.D > 0 {
