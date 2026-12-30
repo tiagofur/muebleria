@@ -3,7 +3,7 @@ import type { Project } from '@granete/domain';
 import { fabricProjectCards } from './fabricProjectCards';
 
 const project = {
-  id: 'p1', name: 'Cocina', customerId: 'c1', status: 'accepted', currency: 'MXN',
+  id: 'p1', name: 'Cocina', customerId: 'c1', status: 'accepted', hasDigitalThreadContext: false, currency: 'MXN',
   createdAt: '2026-08-18T00:00:00.000Z', updatedAt: '2026-08-18T00:00:00.000Z',
   items: [{ id: 'i1', moduleId: 'm1', quantity: 2, optionChoices: {} }],
   materialsRelease: { releasedBy: 'alm1', releasedAt: '2026-08-18T08:00:00.000Z' },

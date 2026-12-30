@@ -37,6 +37,7 @@ function obra(releaseWork?: ReleaseWorkState): Project {
     marginFactor: 1.35,
     laborFixedCost: 0,
     status: 'accepted',
+    hasDigitalThreadContext: false,
     items: [{ id: 'i1', moduleId: 'm1', quantity: 1, optionChoices: {} }],
     materialsRelease: { releasedBy: 'u1', releasedAt: '2026-08-18T08:00:00.000Z' },
     createdAt: '2026-07-01T00:00:00.000Z',

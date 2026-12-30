@@ -135,7 +135,7 @@ export function ProjectDetailHeader({
             ) : quoteAuthority ? (
               <span className="badge badge--warning-subtle">Sin autoridad comercial</span>
             ) : (
-              <StatusBadge status={project.status} />
+              <StatusBadge project={project} />
             )}
             <span
               className="badge badge--neutral-subtle"

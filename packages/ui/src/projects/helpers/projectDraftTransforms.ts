@@ -16,7 +16,7 @@ import type {
   Structure,
   WorkshopSettings,
 } from '@granete/domain';
-import { DEFAULT_WORKSHOP_SETTINGS } from '@granete/domain';
+import { DEFAULT_WORKSHOP_SETTINGS, releaseAuthorityOf } from '@granete/domain';
 import { defaultChoicesForNewItem } from './projectOptionHelpers';
 
 export type ProjectDraft = {
@@ -133,6 +133,18 @@ export function projectStatusLabel(status: ProjectStatus): string {
 /** CSS class for colored project status badge (design.md §5.2). */
 export function projectStatusBadgeClass(status: ProjectStatus): string {
   return STATUS_BADGE_CLASS[status] ?? 'status-badge--draft';
+}
+
+/**
+ * What a project badge says (#1966). A released obra is «Liberada»: its legacy
+ * `status` stays `draft` forever and says nothing about it.
+ */
+export function projectBadge(
+  project: Pick<Project, 'status'> & Parameters<typeof releaseAuthorityOf>[0],
+): { readonly label: string; readonly className: string } {
+  return releaseAuthorityOf(project)?.source === 'canonical'
+    ? { label: 'Liberada', className: 'status-badge--accepted' }
+    : { label: projectStatusLabel(project.status), className: projectStatusBadgeClass(project.status) };
 }
 
 /**

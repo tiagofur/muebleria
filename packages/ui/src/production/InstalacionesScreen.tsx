@@ -9,7 +9,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Hammer, MapPin, Phone } from 'lucide-react';
 
 import {
-  normalizeItemFloorStatus,
+  projectFloorLines,
+  projectIsInPlant,
   type Customer,
   type Project,
 } from '@granete/domain';
@@ -31,11 +32,10 @@ function cardFromProject(
   project: Project,
   customer?: Customer,
 ): InstalacionesCard | null {
-  if (project.status !== 'accepted' && project.status !== 'produced') return null;
+  if (!projectIsInPlant(project)) return null;
   let toInstall = 0;
   let installed = 0;
-  for (const item of project.items ?? []) {
-    const status = normalizeItemFloorStatus(item.floorStatus);
+  for (const { status } of projectFloorLines(project)) {
     if (status === 'loaded') toInstall++;
     else if (status === 'installed') installed++;
   }
@@ -78,7 +78,7 @@ export function InstalacionesScreen({
   customerFor,
   testId,
 }: {
-  /** Projects in the factory (accepted/produced), already role-filtered. */
+  /** Projects of the session, already role-filtered. */
   readonly projects: readonly Project[];
   /** Open the per-project installation detail screen. */
   readonly onOpenProject: (projectId: string) => void;

@@ -26,6 +26,7 @@ function project(id: string, name: string, committedDeliveryDate?: string): Proj
     marginFactor: 1.35,
     laborFixedCost: 0,
     status: 'accepted',
+    hasDigitalThreadContext: false,
     items: [{ id: 'i1', moduleId: 'm1', quantity: 1, optionChoices: {} }],
     createdAt: '2026-07-01T00:00:00.000Z',
     updatedAt: '2026-07-10T00:00:00.000Z',

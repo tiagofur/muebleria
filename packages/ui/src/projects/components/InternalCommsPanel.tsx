@@ -43,7 +43,7 @@ export interface InternalCommsPanelProps {
     surveyCompletedAt?: string;
     installationScheduledDate?: string;
     comment?: string;
-  }) => Promise<void> | void;
+  }) => void | Promise<unknown>;
   /**
    * #1831 — engineer assignment and technical status moves are server-gated
    * (not vendedor/almacén). Without it the panel shows the state read-only.

@@ -24,6 +24,7 @@ function makeProject(items: ProjectItem[], status: Project['status'] = 'accepted
     name: 'Cocina Nellly',
     customerId: 'c1',
     status,
+    hasDigitalThreadContext: false,
     currency: 'MXN',
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-17T00:00:00.000Z',

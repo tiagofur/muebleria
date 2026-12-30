@@ -386,7 +386,7 @@ export interface ProjectsScreenProps {
       installationScheduledDate?: string;
       comment?: string;
     },
-  ) => Promise<void> | void;
+  ) => void | Promise<unknown>;
   readonly currentUserId?: string;
 
   // --- CRM & Warranty Desk (CRM Phase 3) ---

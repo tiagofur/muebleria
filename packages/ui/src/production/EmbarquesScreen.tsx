@@ -15,7 +15,8 @@ import { Truck } from 'lucide-react';
 
 import {
   calculateLoadingProgress,
-  normalizeItemFloorStatus,
+  projectFloorLines,
+  projectIsInPlant,
   type Project,
 } from '@granete/domain';
 import { EmptyState, PageHeader } from '../common';
@@ -36,14 +37,13 @@ export function embarquesProjects(
 ): readonly EmbarquesProjectCard[] {
   const result: EmbarquesProjectCard[] = [];
   for (const project of projects) {
-    if (project.status !== 'accepted' && project.status !== 'produced') continue;
+    if (!projectIsInPlant(project)) continue;
     // A project qualifies if it has at least one item in 'packaged' or later
     // manufacturing status (packaged, loaded) — i.e. it has been through
     // embalaje and is relevant to dispatch.
-    const hasRelevantItems = project.items.some((item) => {
-      const status = normalizeItemFloorStatus(item.floorStatus);
-      return status === 'packaged' || status === 'loaded';
-    });
+    const hasRelevantItems = projectFloorLines(project).some(
+      ({ status }) => status === 'packaged' || status === 'loaded',
+    );
     if (!hasRelevantItems) continue;
 
     const progress = calculateLoadingProgress(project);
@@ -68,7 +68,7 @@ export function EmbarquesScreen({
   onOpenProject,
   testId,
 }: {
-  /** Projects in the factory (accepted/produced), already role-filtered. */
+  /** Projects of the session, already role-filtered. */
   readonly projects: readonly Project[];
   readonly customerLabelFor?: (customerId: string) => string;
   /** Navigate to the project's loading detail view. */

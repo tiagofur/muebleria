@@ -28,9 +28,8 @@ import {
 import { ArrowLeft, ExternalLink, Factory } from 'lucide-react';
 import {
   formatIsoDate,
-  projectStatusBadgeClass,
-  projectStatusLabel,
 } from '../projects/projectHelpers';
+import { StatusBadge } from '../projects/components/StatusBadge';
 import { formatMoneyDisplay } from '../common/formatMoneyDisplay';
 import { ProcessStrip } from '../common/ProcessStrip';
 import { WorkspaceTabs } from '../common/Tabs';
@@ -141,21 +140,6 @@ export type ProductionOrderHubProps = {
   readonly productionScopeId?: string;
   readonly onProductionScopeChange?: (scopeId: string) => void;
 };
-
-function StatusBadge({
-  status,
-}: {
-  readonly status: Project['status'];
-}): ReactNode {
-  return (
-    <span className={`status-badge ${projectStatusBadgeClass(status)}`}>
-      <span className="status-badge__dot" aria-hidden>
-        ●
-      </span>
-      {projectStatusLabel(status)}
-    </span>
-  );
-}
 
 /**
  * #768 — durable per-release Engineering state of the obra's canonical
@@ -308,7 +292,7 @@ export function ProductionOrderHub({
               <h2 className="prod-hub__title" data-testid="prod-hub-title">
                 {project.name}
               </h2>
-              <StatusBadge status={project.status} />
+              <StatusBadge project={project} />
             </div>
             <p className="prod-hub__meta">
               {customerLabel || '—'}

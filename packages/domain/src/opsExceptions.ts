@@ -20,6 +20,7 @@ import {
 import { openQualityIssues, reworkCostSummary } from './quality';
 import { computeJobCostSummary } from './jobCosting';
 import { localIsoDate, projectDeliveryInfo } from './projectDelivery';
+import { projectIsInPlant } from './releaseAuthority';
 
 export const OPS_EXCEPTION_KINDS = [
   'delivery_risk',
@@ -355,7 +356,7 @@ export function deriveOpsExceptions(
   const out: OpsException[] = [];
   for (const project of projects) {
     out.push(...deliveryRiskExceptions(project, today));
-    if (project.status !== 'accepted' && project.status !== 'produced') continue;
+    if (!projectIsInPlant(project)) continue;
     out.push(...installationRiskExceptions(project, now));
     out.push(...surveyPreliminaryExceptions(project));
     out.push(...staleRevisionExceptions(project));

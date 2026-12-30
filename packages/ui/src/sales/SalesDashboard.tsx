@@ -19,9 +19,8 @@ import {
 import { formatMoneyDisplay, EmptyState, PageHeader, PageToolbar } from '../common';
 import {
   formatIsoDate,
-  projectStatusLabel,
-  projectStatusBadgeClass,
 } from '../projects/projectHelpers';
+import { StatusBadge } from '../projects/components/StatusBadge';
 import {
   daysSince,
   getSalePrice,
@@ -411,12 +410,7 @@ export function SalesDashboard({
                         {formatMoneyDisplay(row.salePrice, { currency: row.project.currency })}
                       </span>
                     ) : null}
-                    <span className={`status-badge ${projectStatusBadgeClass(row.project.status)}`}>
-                      <span className="status-badge__dot" aria-hidden>
-                        ●
-                      </span>
-                      {projectStatusLabel(row.project.status)}
-                    </span>
+                    <StatusBadge project={row.project} />
                     {row.project.cancelledAt ? (
                       <span className="status-badge status-badge--cancelled">
                         <span className="status-badge__dot" aria-hidden>

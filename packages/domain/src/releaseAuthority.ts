@@ -126,6 +126,18 @@ export function projectAllowsProductionAccess(
 }
 
 /**
+ * #1966 — ONE rule for "this obra is in the plant", consumed by every plant
+ * surface (Órdenes, Producción, Estado de Planta, Embarques, Instalaciones):
+ * production access minus cancelled obras, whose history stays readable but is
+ * never work. How far it got comes from its physical progress, not from here.
+ */
+export function projectIsInPlant(
+  project: ProductionAccessInput & { readonly cancelledAt?: string | null },
+): boolean {
+  return !project.cancelledAt && projectAllowsProductionAccess(project);
+}
+
+/**
  * #682 — where the workshop labels of a project come from:
  * - `release`: the exact canonical release; its frozen content is the only source.
  * - `external`: another workshop manufactures the obra and prints them; its

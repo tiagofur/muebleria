@@ -1,23 +1,23 @@
 /**
- * Status badge for project status (draft/quoted/accepted/produced).
+ * Status badge of a project (draft/quoted/accepted/produced, or its release).
  * Extracted from ProjectsScreen.tsx (F058a).
  */
 
 import type { ReactNode } from 'react';
-import type { Project } from '@granete/domain';
-import { projectStatusBadgeClass, projectStatusLabel } from '../projectHelpers';
+import { projectBadge } from '../helpers/projectDraftTransforms';
 
 export function StatusBadge({
-  status,
+  project,
 }: {
-  readonly status: Project['status'];
+  readonly project: Parameters<typeof projectBadge>[0];
 }): ReactNode {
+  const badge = projectBadge(project);
   return (
-    <span className={`status-badge ${projectStatusBadgeClass(status)}`}>
+    <span className={`status-badge ${badge.className}`}>
       <span className="status-badge__dot" aria-hidden>
         ●
       </span>
-      {projectStatusLabel(status)}
+      {badge.label}
     </span>
   );
 }

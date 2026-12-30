@@ -8,7 +8,11 @@ import {
   compareByCommittedDelivery,
   isDeliveryAttention,
   localIsoDate,
+  buildProjectFloorSummary,
+  PROCESS_STAGE_LABELS_ES,
   projectDeliveryInfo,
+  projectIsInPlant,
+  projectProcessStage,
   RELEASE_WORK_STATUS_LABELS_ES,
   stoppedReleaseWorkOf,
   type Project,
@@ -27,12 +31,10 @@ import { ProductionBoardView } from './ProductionBoardView';
 import { ProjectFloorStageChip } from './ProjectFloorProgressStrip';
 import {
   formatIsoDate,
-  projectStatusBadgeClass,
-  projectStatusLabel,
 } from '../projects/projectHelpers';
+import { StatusBadge } from '../projects/components/StatusBadge';
 import { formatMoneyDisplay } from '../common/formatMoneyDisplay';
 import type { FabricActiveClaim } from './fabricProjectCards';
-import { isProductionQueueStatus } from './productionHelpers';
 import './production.css';
 
 export type ProductionQueueItem = {
@@ -68,17 +70,6 @@ export type ProductionQueueProps = {
   readonly activeClaims?: readonly FabricActiveClaim[];
 };
 
-function StatusBadge({ status }: { readonly status: Project['status'] }): ReactNode {
-  return (
-    <span className={`status-badge ${projectStatusBadgeClass(status)}`}>
-      <span className="status-badge__dot" aria-hidden>
-        ●
-      </span>
-      {projectStatusLabel(status)}
-    </span>
-  );
-}
-
 export function ProductionQueue({
   projects,
   customerLabelFor,
@@ -101,19 +92,25 @@ export function ProductionQueue({
   /** Board preview on cards only when no hub (legacy) or explicit cutRows. */
   const showBoardToggle = Boolean(cutRowsFor) && !hubWired;
 
-  /** IDs of projects that have at least one active claim. */
-  const claimedIds = useMemo(
-    () => new Set(activeClaims.map((c) => c.projectId)),
-    [activeClaims],
+  /** Being made: somebody has it, or its pieces already moved (#1966). */
+  const inWorkIds = useMemo(
+    () =>
+      new Set([
+        ...activeClaims.map((c) => c.projectId),
+        ...projects
+          .filter((p) => p.moduleUnits?.length && buildProjectFloorSummary(p).percentage > 0)
+          .map((p) => p.id),
+      ]),
+    [activeClaims, projects],
   );
 
   const today = localIsoDate(new Date());
   const tabRows = useMemo(
     () =>
       projects
-        .filter((p) => isProductionQueueStatus(p.status))
-        .filter((p) => (tab === 'accepted' ? !claimedIds.has(p.id) : claimedIds.has(p.id))),
-    [projects, tab, claimedIds],
+        .filter(projectIsInPlant)
+        .filter((p) => (tab === 'accepted' ? !inWorkIds.has(p.id) : inWorkIds.has(p.id))),
+    [projects, tab, inWorkIds],
   );
   const deliveryRiskCount = useMemo(
     () => tabRows.filter((p) => isDeliveryAttention(projectDeliveryInfo(p, today))).length,
@@ -143,8 +140,8 @@ export function ProductionQueue({
   const title = 'Órdenes';
   const subtitle =
     tab === 'accepted'
-      ? 'Liberados de Almacén, esperando que arranque el corte.'
-      : 'Con corte activo — ya se está fabricando.';
+      ? 'Obras liberadas a producción que todavía no empezaron a cortarse.'
+      : 'Obras que ya se están fabricando.';
 
   return (
     <section className="prod-queue" aria-label="Cola de producción">
@@ -220,7 +217,7 @@ export function ProductionQueue({
           }
           description={
             tab === 'accepted'
-              ? 'Cuando Almacén libere materiales, aparece acá.'
+              ? 'Cuando liberes una obra a producción, aparece acá.'
               : 'Las obras con corte iniciado se listan en esta pestaña.'
           }
         />
@@ -231,6 +228,7 @@ export function ProductionQueue({
             const lastExport = project.production?.lastExportAt;
             const nestingAt = project.nestingImport?.importedAt;
             const stoppedWork = stoppedReleaseWorkOf(project);
+            const stage = projectProcessStage(project);
             return (
               <li
                 key={project.id}
@@ -254,7 +252,7 @@ export function ProductionQueue({
                       ) : (
                         <h3 className="prod-queue-card__name">{project.name}</h3>
                       )}
-                      <StatusBadge status={project.status} />
+                      <StatusBadge project={project} />
                     </div>
                     <p
                       className="prod-queue-card__client"
@@ -290,6 +288,12 @@ export function ProductionQueue({
                     </p>
                     <p className="prod-queue-card__signals">
                       <ProjectFloorStageChip project={project} />
+                      {/* #1966: released is not ready to cut yet; say who has it. */}
+                      {stage === 'ingenieria' || stage === 'almacen' ? (
+                        <span className="prod-queue-card__signal" data-testid={`prod-signal-stage-${project.id}`}>
+                          En {PROCESS_STAGE_LABELS_ES[stage]}
+                        </span>
+                      ) : null}
                       {stoppedWork ? (
                         <span className="prod-queue-card__signal" data-testid={`prod-signal-work-${project.id}`}>
                           {RELEASE_WORK_STATUS_LABELS_ES[stoppedWork.status]}
@@ -362,7 +366,7 @@ export function ProductionQueue({
                         {exportBusy ? 'Exportando…' : 'Exportar corte'}
                       </button>
                     ) : null}
-                    {project.status === 'accepted' && !claimedIds.has(project.id) ? (
+                    {project.status === 'accepted' && !inWorkIds.has(project.id) ? (
                       <button
                         type="button"
                         className="btn btn--small"

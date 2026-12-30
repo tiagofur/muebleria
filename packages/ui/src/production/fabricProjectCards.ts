@@ -9,6 +9,7 @@ import {
   itemsWaitingForSector,
   normalizeItemFloorStatus,
   physicalStationQueue,
+  projectIsInPlant,
   type BoardSheetEstimate,
   type ItemFloorStatus,
   type MissingPieceInfo,
@@ -124,7 +125,7 @@ export function fabricProjectCards({
   moduleLabelFor,
 }: FabricProjectCardInput): readonly FabricProjectCard[] {
   return projects.flatMap((project) => {
-    if (project.status !== 'accepted' && project.status !== 'produced') return [];
+    if (!projectIsInPlant(project)) return [];
     // Process stage gating — the floor only sees works whose materials were
     // released by Almacén (ventas → ingeniería → almacén → producción).
     if (!project.materialsRelease) return [];

@@ -14,6 +14,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     marginFactor: 1.3,
     laborFixedCost: 10,
     status: 'produced',
+    hasDigitalThreadContext: false,
     createdAt: '2026-08-01T10:00:00Z',
     updatedAt: '2026-08-20T10:00:00Z',
     items: [{ id: 'item-1', moduleId: 'mod-1', quantity: 1, optionChoices: {} }],
@@ -87,6 +88,7 @@ describe('deriveOpsExceptions (OC-090)', () => {
   it('flags an accepted project stalled beyond the window using real events', () => {
     const project = makeProject({
       status: 'accepted',
+      hasDigitalThreadContext: false,
       events: [{ id: 'e1', projectId: 'p-1', type: 'quote_won', at: '2026-08-01T10:00:00Z', source: 'web' }],
     });
     const [exception] = deriveOpsExceptions([project], { now: NOW, stalledDays: 14 });
@@ -97,6 +99,7 @@ describe('deriveOpsExceptions (OC-090)', () => {
   it('does not flag a recently active accepted project', () => {
     const project = makeProject({
       status: 'accepted',
+      hasDigitalThreadContext: false,
       events: [{ id: 'e1', projectId: 'p-1', type: 'engineering_documented', at: '2026-08-20T10:00:00Z', source: 'web' }],
     });
     expect(deriveOpsExceptions([project], { now: NOW })).toEqual([]);
@@ -220,6 +223,7 @@ describe('deriveOpsExceptions (OC-090)', () => {
         id: 'p-all',
         name: 'All signals',
         status: 'accepted',
+        hasDigitalThreadContext: false,
         installationScheduledDate: '2026-08-19',
         committedDeliveryDate: '2026-08-19',
         events: [{ id: 'e1', projectId: 'p-all', type: 'quote_won', at: '2026-08-01T10:00:00Z', source: 'web' }],

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Project } from './types';
 import {
@@ -27,6 +28,17 @@ function project(): Project {
     updatedAt: '2026-01-02T00:00:00.000Z',
   };
 }
+
+const contract = JSON.parse(
+  readFileSync(new URL('../../../contracts/loadingProgressPhysicalUnits.contract.json', import.meta.url), 'utf8'),
+) as {
+  cases: {
+    name: string;
+    items: { quantity: number; floorStatus: string }[];
+    units: string[];
+    expected: { total: number; packaged: number; loaded: number; installed: number; allLoaded: boolean };
+  }[];
+};
 
 describe('productionFloor (PROD-3.1 + Logistics)', () => {
   it('normalizes missing status to pending', () => {
@@ -119,5 +131,21 @@ describe('productionFloor (PROD-3.1 + Logistics)', () => {
     expect(p3.loadedUnits).toBe(3);
     expect(p3.percentage).toBe(100);
     expect(p3.isComplete).toBe(true);
+  });
+
+  it.each(contract.cases)('#1966 parity: $name', ({ items, units, expected }) => {
+    const progress = calculateLoadingProgress({
+      ...project(),
+      items: items.map((item, i) => ({ id: `i${i}`, moduleId: 'm', optionChoices: {}, ...item })),
+      moduleUnits: units.map((status, i) => ({ id: `u${i}`, status })),
+    } as unknown as Project);
+    expect({
+      total: progress.totalPackages,
+      packaged: progress.packagedPackages,
+      loaded: progress.loadedPackages,
+      installed: progress.installedPackages,
+      allLoaded: progress.allLoaded,
+    }).toEqual(expected);
+    expect(progress.canReleaseToDelivery).toBe(expected.allLoaded);
   });
 });
