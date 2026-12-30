@@ -239,9 +239,10 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 	}
 	// #1962: before pricing, so a choice the catalog no longer offers is
 	// reported with its furniture instead of as an unpriceable configuration.
-	units, err := s.buildQuoteCommercialUnits(ctx, items, catalog)
-	if err != nil {
-		return nil, err
+	units, unitsErr := s.buildQuoteCommercialUnits(ctx, items, catalog)
+	var unavailable *domain.QuoteChoiceUnavailableError
+	if errors.As(unitsErr, &unavailable) {
+		return nil, unitsErr
 	}
 	// #986: the governed resolve's commercial demand joins the frozen price —
 	// same derivation the release freeze persists. Q1 pricing items are the
@@ -263,6 +264,9 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 	}
 
+	if unitsErr != nil {
+		return nil, unitsErr
+	}
 	lines, err := buildQuoteCommercialLines(pricingProject, catalog, items, profileDemand)
 	if err != nil {
 		return nil, err
@@ -471,9 +475,10 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 
 	// #1962: before pricing, so a choice the catalog no longer offers is
 	// reported with its furniture instead of as an unpriceable configuration.
-	units, err := s.buildQuoteCommercialUnits(ctx, items, catalog)
-	if err != nil {
-		return nil, err
+	units, unitsErr := s.buildQuoteCommercialUnits(ctx, items, catalog)
+	var unavailable *domain.QuoteChoiceUnavailableError
+	if errors.As(unitsErr, &unavailable) {
+		return nil, unitsErr
 	}
 	// #986: requote pricing items ARE physical units (item.ID =
 	// FurnitureInstanceID); demand resolves per unit and its provenance joins
@@ -499,6 +504,9 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 	}
 
+	if unitsErr != nil {
+		return nil, unitsErr
+	}
 	lines, err := buildQuoteCommercialLines(pricingProject, catalog, items, profileDemand)
 	if err != nil {
 		return nil, err
