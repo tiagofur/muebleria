@@ -24,6 +24,8 @@ func registerManufacturingOrderRoutes(server *Server, mux *http.ServeMux, authMW
 		"start-review": domain.ManufacturingOrderStartReview, "request-clarification": domain.ManufacturingOrderRequestClarification,
 		"respond": domain.ManufacturingOrderRespond, "accept": domain.ManufacturingOrderAccept,
 		"reject": domain.ManufacturingOrderReject, "cancel": domain.ManufacturingOrderCancel,
+		"schedule": domain.ManufacturingOrderSchedule, "reschedule": domain.ManufacturingOrderReschedule,
+		"start-production": domain.ManufacturingOrderStartProduction, "mark-ready": domain.ManufacturingOrderMarkReady, "complete": domain.ManufacturingOrderComplete,
 	} {
 		mux.Handle("POST "+base+"/{orderId}/"+path, noStoreMiddleware(authMW(server.RequireIdempotency("manufacturing_order."+string(action), server.moveManufacturingOrder(action)))))
 	}
@@ -106,7 +108,7 @@ func (s *Server) HandleSubmitManufacturingOrder(w http.ResponseWriter, r *http.R
 	if !decodeGeneratedJSONBody(w, r, &body) {
 		return
 	}
-	requested, valid := requestedDate(body.RequestedDate)
+	requested, valid := calendarDay(body.RequestedDate)
 	if !valid || !isValidUUID(body.RelationshipID) || !isValidUUID(body.QuoteRevisionID) {
 		respondWithManufacturingOrderError(w, domain.ErrInvalidManufacturingOrder)
 		return
@@ -130,18 +132,30 @@ func (s *Server) moveManufacturingOrder(action domain.ManufacturingOrderAction) 
 			respondWithManufacturingOrderError(w, domain.ErrManufacturingOrderNotFound)
 			return
 		}
-		if action == domain.ManufacturingOrderRespond {
+		switch action {
+		case domain.ManufacturingOrderRespond:
 			var body openapi.RespondManufacturingOrderRequest
 			if !decodeGeneratedJSONBody(w, r, &body) {
 				return
 			}
-			requested, valid := requestedDate(body.RequestedDate)
+			requested, valid := calendarDay(body.RequestedDate)
 			if !valid || !isValidUUID(body.QuoteRevisionID) {
 				respondWithManufacturingOrderError(w, domain.ErrInvalidManufacturingOrder)
 				return
 			}
 			cmd.QuoteRevisionID, cmd.RequestedDate, cmd.Note = body.QuoteRevisionID, requested, valueOrZero(body.Note)
-		} else {
+		case domain.ManufacturingOrderSchedule, domain.ManufacturingOrderReschedule:
+			var body openapi.ScheduleManufacturingOrderRequest
+			if !decodeGeneratedJSONBody(w, r, &body) {
+				return
+			}
+			committed, valid := calendarDay(&body.CommittedDate)
+			if !valid {
+				respondWithManufacturingOrderError(w, domain.ErrInvalidManufacturingOrder)
+				return
+			}
+			cmd.CommittedDate, cmd.Note = committed, valueOrZero(body.Note)
+		default:
 			var body openapi.ManufacturingOrderNoteRequest
 			if !decodeGeneratedJSONBody(w, r, &body) {
 				return
@@ -153,8 +167,8 @@ func (s *Server) moveManufacturingOrder(action domain.ManufacturingOrderAction) 
 	}
 }
 
-// requestedDate reads an optional calendar day.
-func requestedDate(value *string) (*time.Time, bool) {
+// calendarDay reads an optional calendar day.
+func calendarDay(value *string) (*time.Time, bool) {
 	if value == nil {
 		return nil, true
 	}
@@ -176,8 +190,12 @@ func toManufacturingOrderDTO(value domain.ManufacturingOrder, actor application.
 	out := openapi.ManufacturingOrder{ID: value.ID, ProjectID: value.ProjectID, ProjectName: value.ProjectName, RelationshipID: value.RelationshipID,
 		Side: openapi.ManufacturingOrderSide(side), Store: openapi.ManufacturingOrderParty{ID: value.StoreID, Name: value.StoreName},
 		Factory: openapi.ManufacturingOrderParty{ID: value.FactoryID, Name: value.FactoryName}, Status: openapi.ManufacturingOrderStatus(value.Status),
-		Version: value.Version, QuoteReplaced: value.QuoteReplaced, Actions: []openapi.ManufacturingOrderAction{}, LastNote: optionalString(value.LastNote),
+		Version: value.Version, QuoteReplaced: value.QuoteReplaced, ProgressShared: value.ProgressShared, Actions: []openapi.ManufacturingOrderAction{}, LastNote: optionalString(value.LastNote),
 		Current: toManufacturingOrderSubmissionDTO(value.Current), CreatedAt: value.CreatedAt.UTC().Format(time.RFC3339Nano), UpdatedAt: value.UpdatedAt.UTC().Format(time.RFC3339Nano)}
+	if value.CommittedDate != nil {
+		day := value.CommittedDate.Format(time.DateOnly)
+		out.CommittedDate = &day
+	}
 	for _, action := range value.ActionsFor(side, actor.Roles) {
 		out.Actions = append(out.Actions, openapi.ManufacturingOrderAction(action))
 	}
@@ -190,6 +208,10 @@ func toManufacturingOrderDTO(value domain.ManufacturingOrder, actor application.
 		if event.From != "" {
 			from := openapi.ManufacturingOrderStatus(event.From)
 			item.FromStatus = &from
+		}
+		if event.CommittedDate != nil {
+			day := event.CommittedDate.Format(time.DateOnly)
+			item.CommittedDate = &day
 		}
 		out.Events = append(out.Events, item)
 	}

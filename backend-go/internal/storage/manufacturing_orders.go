@@ -46,17 +46,27 @@ type ManufacturingOrderMoveCommand struct {
 	Note            string
 	QuoteRevisionID string
 	RequestedDate   *time.Time
+	// CommittedDate only comes with a schedule.
+	CommittedDate *time.Time
 }
+
+// A store that does not follow the progress does not learn from the list that
+// its order was completed.
+const manufacturingOrderClosed = `(o.status IN ('rejected', 'cancelled') OR (o.status = 'completed'
+	AND (o.manufacturing_organization_id = app_current_organization_id() OR 'manufacturing_order:view_status' = ANY (r.capabilities))))`
 
 const manufacturingOrderSelect = `
 	SELECT o.id, o.project_id, p.name, o.relationship_id, o.sales_organization_id, store.name, o.manufacturing_organization_id, factory.name,
-	       o.status, o.version, o.submission_number, q.status <> 'accepted', o.created_at, o.updated_at, COALESCE(last.note, '')
+	       o.status, o.version, o.submission_number, q.status <> 'accepted', o.created_at, o.updated_at, COALESCE(last.note, ''),
+	       o.committed_date, 'manufacturing_order:view_status' = ANY (r.capabilities), COALESCE(said.version, 0), said.created_at, COALESCE(said.note, '')
 	  FROM manufacturing_orders o
 	  JOIN projects p ON p.id = o.project_id
 	  JOIN organizations store ON store.id = o.sales_organization_id
 	  JOIN organizations factory ON factory.id = o.manufacturing_organization_id
 	  JOIN manufacturing_order_submissions s ON s.order_id = o.id AND s.number = o.submission_number
 	  JOIN quote_revisions q ON q.id = s.quote_revision_id
+	  JOIN organization_relationships r ON r.id = o.relationship_id
+	  LEFT JOIN manufacturing_order_events said ON said.order_id = o.id AND said.to_status = 'accepted'
 	  JOIN manufacturing_order_events last ON last.order_id = o.id AND last.version = o.version
 	 WHERE app_current_organization_id() IN (o.sales_organization_id, o.manufacturing_organization_id)`
 
@@ -72,7 +82,8 @@ func (s *PostgresStore) manufacturingOrders(ctx context.Context, whole bool, whe
 	for rows.Next() {
 		var o domain.ManufacturingOrder
 		if err := rows.Scan(&o.ID, &o.ProjectID, &o.ProjectName, &o.RelationshipID, &o.StoreID, &o.StoreName, &o.FactoryID, &o.FactoryName,
-			&o.Status, &o.Version, &o.Current.Number, &o.QuoteReplaced, &o.CreatedAt, &o.UpdatedAt, &o.LastNote); err != nil {
+			&o.Status, &o.Version, &o.Current.Number, &o.QuoteReplaced, &o.CreatedAt, &o.UpdatedAt, &o.LastNote,
+			&o.CommittedDate, &o.ProgressShared, &o.AcceptedVersion, &o.AcceptedAt, &o.AcceptedNote); err != nil {
 			return nil, err
 		}
 		index[o.ID] = len(out)
@@ -138,7 +149,7 @@ func (s *PostgresStore) manufacturingOrders(ctx context.Context, whole bool, whe
 
 	told, err := s.db(ctx).Query(ctx, `
 		SELECT order_id, version, COALESCE(from_status, ''), to_status, submission_number, COALESCE(note, ''),
-		       CASE acting_organization_id WHEN manufacturing_organization_id THEN 'factory' ELSE 'store' END, created_at
+		       CASE acting_organization_id WHEN manufacturing_organization_id THEN 'factory' ELSE 'store' END, created_at, committed_date
 		  FROM manufacturing_order_events WHERE order_id = ANY($1) ORDER BY order_id, version`, ids)
 	if err != nil {
 		return nil, err
@@ -147,7 +158,7 @@ func (s *PostgresStore) manufacturingOrders(ctx context.Context, whole bool, whe
 	for told.Next() {
 		var id string
 		var v domain.ManufacturingOrderEvent
-		if err := told.Scan(&id, &v.Version, &v.From, &v.To, &v.SubmissionNumber, &v.Note, &v.By, &v.At); err != nil {
+		if err := told.Scan(&id, &v.Version, &v.From, &v.To, &v.SubmissionNumber, &v.Note, &v.By, &v.At, &v.CommittedDate); err != nil {
 			return nil, err
 		}
 		out[index[id]].Events = append(out[index[id]].Events, v)
@@ -172,9 +183,9 @@ func (s *PostgresStore) ListManufacturingOrders(ctx context.Context, q Manufactu
 		add("CASE o.manufacturing_organization_id WHEN app_current_organization_id() THEN 'factory' ELSE 'store' END = ANY(?)", sides)
 		switch q.State {
 		case "open":
-			add("o.status NOT IN ('rejected', 'cancelled', 'completed')")
+			add("NOT " + manufacturingOrderClosed)
 		case "closed":
-			add("o.status IN ('rejected', 'cancelled', 'completed')")
+			add(manufacturingOrderClosed)
 		}
 		if q.ProjectID != "" {
 			add("o.project_id = ?", q.ProjectID)
@@ -279,8 +290,8 @@ func (s *PostgresStore) SubmitManufacturingOrder(ctx context.Context, relationsh
 
 func (s *PostgresStore) MoveManufacturingOrder(ctx context.Context, cmd ManufacturingOrderMoveCommand) (*domain.ManufacturingOrder, error) {
 	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.ManufacturingOrder, error) {
-		if _, err := s.db(ctx).Exec(ctx, `SELECT move_manufacturing_order($1, $2, $3, $4, NULLIF($5, '')::uuid, $6::date)`,
-			cmd.OrderID, cmd.ExpectedVersion, string(cmd.To), cmd.Note, cmd.QuoteRevisionID, cmd.RequestedDate); err != nil {
+		if _, err := s.db(ctx).Exec(ctx, `SELECT move_manufacturing_order($1, $2, $3, $4, NULLIF($5, '')::uuid, $6::date, $7::date)`,
+			cmd.OrderID, cmd.ExpectedVersion, string(cmd.To), cmd.Note, cmd.QuoteRevisionID, cmd.RequestedDate, cmd.CommittedDate); err != nil {
 			err = manufacturingOrderError(err)
 			if errors.Is(err, domain.ErrManufacturingOrderQuote) && cmd.To == domain.ManufacturingOrderAccepted {
 				err = domain.ErrManufacturingOrderQuoteReplaced
@@ -307,7 +318,7 @@ func manufacturingOrderError(err error) error {
 		return ErrVersionConflict
 	case "manufacturing_orders_status":
 		return domain.ErrManufacturingOrderStatusConflict
-	case "manufacturing_orders_note":
+	case "manufacturing_orders_note", "manufacturing_orders_date":
 		return domain.ErrInvalidManufacturingOrder
 	case "manufacturing_orders_factory":
 		return ErrManufacturingOrderFactory

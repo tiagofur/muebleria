@@ -793,9 +793,15 @@ write authority.
 - **What the factory reads.** Never what the store charges. Purchase prices go
   to the administration and sales management of the factory, and to the sellers
   of the store only when the factory allows it.
-- **Pending.** Scheduling, progress and the status shared with the store,
-  screens, the report of earlier shared projects, and whether releasing
-  production needs an accepted order. Accepting releases nothing today.
+- **Progress (migration 000234).** The factory commits to a day, changes it
+  saying why, and marks the order in production, ready and completed. It needs no
+  active relationship: what was accepted is finished. It reads and writes nothing
+  of the production releases.
+- **What the store follows.** With `manufacturing_order:view_status` it sees each
+  step, its note and the committed day. Without it the order stays accepted for
+  the store, in the order, the list and the audit trail.
+- **Pending.** Screens, the report of earlier shared projects, cancelling an
+  accepted order, and whether releasing production needs an accepted order.
 
 ```ts
 interface InstallationOrder {

@@ -1449,6 +1449,10 @@ const (
 	ManufacturingOrderStatusAccepted              ManufacturingOrderStatus = "accepted"
 	ManufacturingOrderStatusRejected              ManufacturingOrderStatus = "rejected"
 	ManufacturingOrderStatusCancelled             ManufacturingOrderStatus = "cancelled"
+	ManufacturingOrderStatusScheduled             ManufacturingOrderStatus = "scheduled"
+	ManufacturingOrderStatusInProduction          ManufacturingOrderStatus = "in_production"
+	ManufacturingOrderStatusReadyToShip           ManufacturingOrderStatus = "ready_to_ship"
+	ManufacturingOrderStatusCompleted             ManufacturingOrderStatus = "completed"
 )
 
 type ManufacturingOrderAction string
@@ -1460,6 +1464,11 @@ const (
 	ManufacturingOrderActionAccept               ManufacturingOrderAction = "accept"
 	ManufacturingOrderActionReject               ManufacturingOrderAction = "reject"
 	ManufacturingOrderActionCancel               ManufacturingOrderAction = "cancel"
+	ManufacturingOrderActionSchedule             ManufacturingOrderAction = "schedule"
+	ManufacturingOrderActionReschedule           ManufacturingOrderAction = "reschedule"
+	ManufacturingOrderActionStartProduction      ManufacturingOrderAction = "start_production"
+	ManufacturingOrderActionMarkReady            ManufacturingOrderAction = "mark_ready"
+	ManufacturingOrderActionComplete             ManufacturingOrderAction = "complete"
 )
 
 type ManufacturingOrderItem struct {
@@ -1495,6 +1504,7 @@ type ManufacturingOrderEvent struct {
 	By               ManufacturingOrderSide    `json:"by"`
 	SubmissionNumber int64                     `json:"submission_number"`
 	Note             *string                   `json:"note,omitempty"`
+	CommittedDate    *string                   `json:"committed_date,omitempty"`
 	At               string                    `json:"at"`
 }
 
@@ -1509,6 +1519,8 @@ type ManufacturingOrder struct {
 	Status         ManufacturingOrderStatus       `json:"status"`
 	Version        int64                          `json:"version"`
 	QuoteReplaced  bool                           `json:"quote_replaced"`
+	CommittedDate  *string                        `json:"committed_date,omitempty"`
+	ProgressShared bool                           `json:"progress_shared"`
 	Actions        []ManufacturingOrderAction     `json:"actions"`
 	LastNote       *string                        `json:"last_note,omitempty"`
 	Current        ManufacturingOrderSubmission   `json:"current"`
@@ -1543,6 +1555,11 @@ type RespondManufacturingOrderRequest struct {
 
 type ManufacturingOrderNoteRequest struct {
 	Note *string `json:"note,omitempty"`
+}
+
+type ScheduleManufacturingOrderRequest struct {
+	CommittedDate string  `json:"committed_date"`
+	Note          *string `json:"note,omitempty"`
 }
 
 type StoreCostsState string

@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestManufacturingOrderActionsByStateSideAndRole(t *testing.T) {
@@ -13,7 +14,10 @@ func TestManufacturingOrderActionsByStateSideAndRole(t *testing.T) {
 		ManufacturingOrderFactoryReview: {"cancel", "request_clarification accept reject"},
 		ManufacturingOrderClarification: {"respond cancel", ""},
 		ManufacturingOrderResubmitted:   {"cancel", "start_review"},
-		ManufacturingOrderAccepted:      {"", ""}, ManufacturingOrderRejected: {"", ""}, ManufacturingOrderCancelled: {"", ""},
+		ManufacturingOrderAccepted:      {"", "schedule"}, ManufacturingOrderRejected: {"", ""}, ManufacturingOrderCancelled: {"", ""},
+		ManufacturingOrderScheduled:    {"", "reschedule start_production"},
+		ManufacturingOrderInProduction: {"", "reschedule mark_ready"},
+		ManufacturingOrderReadyToShip:  {"", "complete"}, ManufacturingOrderCompleted: {"", ""},
 	} {
 		order := ManufacturingOrder{Status: status}
 		show := func(side ManufacturingOrderSide, roles []UserRole) string {
@@ -60,6 +64,25 @@ func TestManufacturingOrderPricesByReader(t *testing.T) {
 		}
 		if order.Current.Items[0].Price == nil || order.Submissions[0].Items[0].Price == nil {
 			t.Fatal("reading changed the order")
+		}
+	}
+}
+
+func TestManufacturingOrderProgressNotShared(t *testing.T) {
+	accepted, day := time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC), time.Date(2027, 3, 4, 0, 0, 0, 0, time.UTC)
+	order := ManufacturingOrder{Status: ManufacturingOrderInProduction, Version: 5, CommittedDate: &day, LastNote: "interno", UpdatedAt: day,
+		AcceptedVersion: 3, AcceptedAt: &accepted, AcceptedNote: "Dale",
+		Events: []ManufacturingOrderEvent{{Version: 1}, {Version: 2}, {Version: 3}, {Version: 4, CommittedDate: &day}, {Version: 5}}}
+	admin := []UserRole{RoleAdmin}
+	hidden := order.ForReader(ManufacturingOrderStore, admin)
+	if hidden.Status != ManufacturingOrderAccepted || hidden.Version != 3 || hidden.CommittedDate != nil || hidden.LastNote != "Dale" || !hidden.UpdatedAt.Equal(accepted) || len(hidden.Events) != 3 {
+		t.Errorf("the store reads %+v", hidden)
+	}
+	factory := order.ForReader(ManufacturingOrderFactory, admin)
+	order.ProgressShared = true
+	for _, whole := range []ManufacturingOrder{factory, order.ForReader(ManufacturingOrderStore, admin)} {
+		if whole.Status != ManufacturingOrderInProduction || whole.Version != 5 || whole.CommittedDate == nil || len(whole.Events) != 5 {
+			t.Errorf("reads %+v", whole)
 		}
 	}
 }

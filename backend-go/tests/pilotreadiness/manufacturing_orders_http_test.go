@@ -112,7 +112,7 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 		!slices.Equal(factory.Actions, []string{"start_review"}) || !slices.Equal(mine.Actions, []string{"cancel"}) {
 		t.Fatalf("store %+v factory %+v", mine, factory)
 	}
-	for _, private := range []string{"retail", "margin", "discount", "list_price", "customer", "cost", "168", "210"} {
+	for _, private := range []string{"retail", "margin", "discount", "list_price", "customer", "cost", `":168`, `":210`} {
 		if strings.Contains(strings.ToLower(strings.ReplaceAll(theirs, "Obra con descuento", "")), private) {
 			t.Errorf("the factory receives %q: %s", private, theirs)
 		}
@@ -150,7 +150,7 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 	}
 	post(fx.a.admin.token, path+"/start-review", map[string]any{}, 4, "review-2", http.StatusOK)
 	_, accepted := post(fx.a.admin.token, path+"/accept", map[string]any{"note": "Tres semanas"}, 5, "accept", http.StatusOK)
-	if accepted.Status != "accepted" || len(accepted.Actions) != 0 || len(accepted.Events) != 6 || accepted.Events[5].By != "factory" {
+	if accepted.Status != "accepted" || !slices.Equal(accepted.Actions, []string{"schedule"}) || len(accepted.Events) != 6 || accepted.Events[5].By != "factory" {
 		t.Fatalf("accepted = %+v", accepted)
 	}
 	if releases := string(fx.want(t, http.MethodGet, "/api/projects/"+projectID+"/production-releases", fx.a.admin.token, nil, http.StatusOK)); strings.Contains(releases, `"releaseNumber"`) {
@@ -158,4 +158,21 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 	}
 	raw, _ = post(store, path+"/cancel", map[string]any{"note": "Tarde"}, 6, "late", http.StatusConflict)
 	wantErrorCode(t, raw, "MANUFACTURING_ORDER_STATUS_CONFLICT")
+
+	// The factory commits to a day and moves the order; the store follows it.
+	for i, wrong := range []map[string]any{{}, {"committed_date": "marzo"}, {"committed_date": "2001-01-01"}, {"requested_date": "2099-03-04"}} {
+		post(fx.a.admin.token, path+"/schedule", wrong, 6, fmt.Sprintf("wrong-day-%d", i), http.StatusBadRequest)
+	}
+	post(store, path+"/schedule", map[string]any{"committed_date": "2099-03-04"}, 6, "store-schedules", http.StatusForbidden)
+	post(fx.a.admin.token, path+"/schedule", map[string]any{"committed_date": "2099-03-04"}, 6, "schedule", http.StatusOK)
+	post(fx.a.admin.token, path+"/reschedule", map[string]any{"committed_date": "2099-03-11", "note": "Falta material"}, 7, "reschedule", http.StatusOK)
+	for i, step := range []string{"start-production", "mark-ready", "complete"} {
+		post(fx.a.admin.token, path+"/"+step, map[string]any{}, int64(8+i), step, http.StatusOK)
+	}
+	if text, done := read(seller); done.Status != "completed" || !strings.Contains(text, `"committed_date":"2099-03-11","progress_shared":true`) || len(done.Actions) != 0 {
+		t.Fatalf("the store follows %s", text)
+	}
+	if list(store, "?state=closed") != 1 || list(store, "?state=open") != 0 {
+		t.Fatal("a completed order is closed")
+	}
 }

@@ -24,12 +24,15 @@ import (
 type manufacturingOrderFixture struct {
 	*quoteDiscountFixture
 	orders *application.ManufacturingOrderService
+	// day is what the factory commits to.
+	day time.Time
 }
 
 // The quote of the discounts, with its three units, already accepted.
 func newManufacturingOrderFixture(t *testing.T) *manufacturingOrderFixture {
 	t.Helper()
 	fx := &manufacturingOrderFixture{quoteDiscountFixture: newQuoteDiscountFixture(t)}
+	fx.day = time.Now().UTC().AddDate(0, 1, 0).Truncate(24 * time.Hour)
 	fx.orders = application.NewManufacturingOrderService(fx.store)
 	fx.accept(t, fx.projectID, fx.quoteID)
 	return fx
@@ -79,6 +82,9 @@ func (fx *manufacturingOrderFixture) move(order *domain.ManufacturingOrder, acti
 	}
 	if action == domain.ManufacturingOrderRespond {
 		cmd.QuoteRevisionID = fx.quoteID
+	}
+	if move.NeedsDate {
+		cmd.CommittedDate = &fx.day
 	}
 	return fx.orders.Move(fx.ctx, cmd)
 }
@@ -372,6 +378,94 @@ func TestManufacturingOrderWithAStoppedRelationship(t *testing.T) {
 	}
 }
 
+// What was accepted is finished even when the workshops stop working together,
+// and the store follows it only when the factory shares it.
+func TestManufacturingOrderProgress(t *testing.T) {
+	fx := newManufacturingOrderFixture(t)
+	order := fx.mustMove(t, fx.mustSend(t), domain.ManufacturingOrderStartReview, "")
+	order = fx.mustMove(t, order, domain.ManufacturingOrderAccept, "Dale")
+	if _, err := fx.move(order, domain.ManufacturingOrderStartProduction, ""); !errors.Is(err, domain.ErrManufacturingOrderStatusConflict) {
+		t.Errorf("start without a date: %v", err)
+	}
+	schedule := application.ManufacturingOrderCommand{ManufacturingOrderActor: fx.by(rlsOrgA, "", runs), OrderID: order.ID, ExpectedVersion: order.Version, Action: domain.ManufacturingOrderSchedule}
+	past := time.Now().AddDate(0, 0, -10)
+	for name, day := range map[string]*time.Time{"no date": nil, "a past date": &past} {
+		schedule.CommittedDate = day
+		if _, err := fx.orders.Move(fx.ctx, schedule); !errors.Is(err, domain.ErrInvalidManufacturingOrder) {
+			t.Errorf("schedule with %s: %v", name, err)
+		}
+	}
+	schedule.CommittedDate, schedule.ManufacturingOrderActor = &fx.day, fx.by(rlsOrgC, "", runs)
+	if _, err := fx.orders.Move(fx.ctx, schedule); !errors.Is(err, domain.ErrManufacturingOrderDenied) {
+		t.Errorf("the store schedules: %v", err)
+	}
+	order = fx.mustMove(t, order, domain.ManufacturingOrderSchedule, "")
+	if order.Status != domain.ManufacturingOrderScheduled || order.CommittedDate == nil || !order.CommittedDate.Equal(fx.day) {
+		t.Fatalf("scheduled = %+v", order)
+	}
+	if _, err := fx.move(order, domain.ManufacturingOrderReschedule, "La misma"); !errors.Is(err, domain.ErrInvalidManufacturingOrder) {
+		t.Errorf("the same date again: %v", err)
+	}
+	first := fx.day
+	fx.day = fx.day.AddDate(0, 0, 7)
+	if _, err := fx.move(order, domain.ManufacturingOrderReschedule, ""); !errors.Is(err, domain.ErrInvalidManufacturingOrder) {
+		t.Errorf("another date without saying why: %v", err)
+	}
+	order = fx.mustMove(t, order, domain.ManufacturingOrderReschedule, "Falta material")
+	if last := order.Events[len(order.Events)-1]; order.Status != domain.ManufacturingOrderScheduled || !order.CommittedDate.Equal(fx.day) ||
+		!last.CommittedDate.Equal(fx.day) || !order.Events[len(order.Events)-2].CommittedDate.Equal(first) {
+		t.Fatalf("rescheduled = %+v", order)
+	}
+
+	stores := func() *domain.ManufacturingOrder {
+		t.Helper()
+		out, err := fx.orders.Get(fx.ctx, fx.by(rlsOrgC, "", runs), order.ID)
+		fx.must(t, err)
+		return out
+	}
+	if seen := stores(); !seen.ProgressShared || seen.Status != domain.ManufacturingOrderScheduled || seen.CommittedDate == nil || len(seen.Events) != 5 {
+		t.Fatalf("the store follows %+v", seen)
+	}
+	if fx.count(t, `SELECT count(*) FROM security_audit_events WHERE event_type='relationship_order_rescheduled'`) != 2 {
+		t.Error("the evidence is not in both workshops")
+	}
+
+	// The factory stops sharing the progress, and then the relationship.
+	fx.relationship = &fx.subscription.Relationship
+	fx.allow(t, "catalog:consume,quote:submit,quote:view,manufacturing_order:create,manufacturing_order:review")
+	order = fx.mustMove(t, order, domain.ManufacturingOrderStartProduction, "")
+	if _, err := fx.service.SuspendRelationship(fx.ctx, fx.latest(rlsOrgA)); err != nil {
+		t.Fatal(err)
+	}
+	order = fx.mustMove(t, order, domain.ManufacturingOrderMarkReady, "")
+	order = fx.mustMove(t, order, domain.ManufacturingOrderComplete, "")
+	if order.Status != domain.ManufacturingOrderCompleted || len(order.Events) != 8 {
+		t.Fatalf("completed = %+v", order)
+	}
+	if seen := stores(); seen.ProgressShared || seen.Status != domain.ManufacturingOrderAccepted || seen.Version != 3 || seen.CommittedDate != nil || seen.LastNote != "Dale" || len(seen.Events) != 3 {
+		t.Fatalf("the store reads what is not shared: %+v", seen)
+	}
+	for _, c := range []struct{ organization, state string }{{rlsOrgC, "open"}, {rlsOrgA, "closed"}} {
+		page, err := fx.orders.List(fx.ctx, fx.by(c.organization, "", runs), storage.ManufacturingOrderQuery{State: c.state, Limit: 10})
+		if err != nil || len(page.Items) != 1 {
+			t.Errorf("%s %s = %+v %v", c.organization, c.state, page, err)
+		}
+	}
+	for _, event := range []string{"production_started", "ready", "completed"} {
+		if n := fx.count(t, `SELECT count(*) FROM security_audit_events WHERE event_type='relationship_order_' || $1 AND organization_id=$2`, event, rlsOrgC); n != 0 {
+			t.Errorf("the trail of the store has %s", event)
+		}
+	}
+	if fx.count(t, `SELECT count(*) FROM production_releases`) != 0 {
+		t.Error("the order released to production")
+	}
+	raw, err := os.ReadFile("../../db/migration/000234_manufacturing_order_progress.down.sql")
+	fx.must(t, err)
+	if _, err := fx.admin.Exec(fx.ctx, string(raw)); err == nil || !strings.Contains(err.Error(), "cannot roll back 000234") {
+		t.Fatalf("rolled back over facts: %v", err)
+	}
+}
+
 func wantConstraint(t *testing.T, err error, constraint string) {
 	t.Helper()
 	var refused *pgconn.PgError
@@ -413,7 +507,7 @@ func TestManufacturingOrderTablesAreClosed(t *testing.T) {
 				constraint = "manufacturing_orders_actor"
 			}
 			withRLSActor(t, fx.app, organization, user, func(tx pgx.Tx) {
-				_, err := tx.Exec(context.Background(), `SELECT move_manufacturing_order($1, 1, $2, 'x', NULL, NULL)`, order.ID, to)
+				_, err := tx.Exec(context.Background(), `SELECT move_manufacturing_order($1, 1, $2, 'x', NULL, NULL, NULL)`, order.ID, to)
 				wantConstraint(t, err, constraint)
 			})
 		}
@@ -432,12 +526,17 @@ func TestManufacturingOrderTablesAreClosed(t *testing.T) {
 	}
 
 	// The database and the server have the same steps.
-	statuses := []domain.ManufacturingOrderStatus{"submitted", "factory_review", "clarification_required", "resubmitted", "accepted", "rejected", "cancelled"}
+	statuses := []domain.ManufacturingOrderStatus{"submitted", "factory_review", "clarification_required", "resubmitted", "accepted", "rejected", "cancelled", "scheduled", "in_production", "ready_to_ship", "completed"}
 	server := map[string]string{}
-	for _, action := range []domain.ManufacturingOrderAction{"start_review", "request_clarification", "respond", "accept", "reject", "cancel"} {
+	for _, action := range []domain.ManufacturingOrderAction{"start_review", "request_clarification", "respond", "accept", "reject", "cancel",
+		"schedule", "reschedule", "start_production", "mark_ready", "complete"} {
 		move, _ := domain.ManufacturingOrderMoveOf(action)
 		for _, from := range move.From {
-			server[string(from)+">"+string(move.To)] = string(move.Side)
+			to := move.To
+			if to == "" {
+				to = from
+			}
+			server[string(from)+">"+string(to)] = string(move.Side)
 		}
 	}
 	for _, from := range statuses {
@@ -449,6 +548,28 @@ func TestManufacturingOrderTablesAreClosed(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestManufacturingOrderProgressMigration(t *testing.T) {
+	pool := multiOrgFreshMigrationDB(t)
+	identityApplyThrough(t, pool, 233)
+	functions := func() string {
+		t.Helper()
+		var out string
+		if err := pool.QueryRow(context.Background(), `SELECT string_agg(oid::regprocedure::text || md5(prosrc) || COALESCE(proacl::text, ''), ' ' ORDER BY oid::regprocedure::text)
+			FROM pg_proc WHERE proname LIKE '%manufacturing_order%'`).Scan(&out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	before := functions()
+	up, down := "000234_manufacturing_order_progress.up.sql", "000234_manufacturing_order_progress.down.sql"
+	applyMigrationFile(t, pool, up)
+	applyMigrationFile(t, pool, down)
+	if after := functions(); after != before {
+		t.Fatalf("the way back left\n%s\nwant\n%s", after, before)
+	}
+	applyMigrationFile(t, pool, up)
 }
 
 func TestManufacturingOrdersMigration(t *testing.T) {

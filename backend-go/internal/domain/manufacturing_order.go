@@ -22,6 +22,10 @@ const (
 	ManufacturingOrderAccepted      ManufacturingOrderStatus = "accepted"
 	ManufacturingOrderRejected      ManufacturingOrderStatus = "rejected"
 	ManufacturingOrderCancelled     ManufacturingOrderStatus = "cancelled"
+	ManufacturingOrderScheduled     ManufacturingOrderStatus = "scheduled"
+	ManufacturingOrderInProduction  ManufacturingOrderStatus = "in_production"
+	ManufacturingOrderReadyToShip   ManufacturingOrderStatus = "ready_to_ship"
+	ManufacturingOrderCompleted     ManufacturingOrderStatus = "completed"
 )
 
 // ManufacturingOrderSide is one of the two workshops of an order.
@@ -41,20 +45,28 @@ const (
 	ManufacturingOrderAccept               ManufacturingOrderAction = "accept"
 	ManufacturingOrderReject               ManufacturingOrderAction = "reject"
 	ManufacturingOrderCancel               ManufacturingOrderAction = "cancel"
+	ManufacturingOrderSchedule             ManufacturingOrderAction = "schedule"
+	ManufacturingOrderReschedule           ManufacturingOrderAction = "reschedule"
+	ManufacturingOrderStartProduction      ManufacturingOrderAction = "start_production"
+	ManufacturingOrderMarkReady            ManufacturingOrderAction = "mark_ready"
+	ManufacturingOrderComplete             ManufacturingOrderAction = "complete"
 )
 
 // ManufacturingOrderMove is what an action does: who takes it, from where, what
 // it needs of the relationship and whether it must say why. The database has
-// the same list in manufacturing_order_mover (000233).
+// the same list in manufacturing_order_mover (000234).
 type ManufacturingOrderMove struct {
 	Action ManufacturingOrderAction
 	Side   ManufacturingOrderSide
 	From   []ManufacturingOrderStatus
-	To     ManufacturingOrderStatus
-	// Capability is empty for what closes an order: it needs no active
-	// relationship.
+	// To is empty when the order stays in its state.
+	To ManufacturingOrderStatus
+	// Capability is empty for what closes an order and for what follows an
+	// accepted one: neither needs an active relationship.
 	Capability RelationshipCapability
 	NeedsNote  bool
+	// NeedsDate: the factory commits to a day.
+	NeedsDate bool
 }
 
 var manufacturingOrderMoves = []ManufacturingOrderMove{
@@ -70,6 +82,26 @@ var manufacturingOrderMoves = []ManufacturingOrderMove{
 		From: []ManufacturingOrderStatus{ManufacturingOrderClarification}, Capability: RelationshipQuoteSubmit},
 	{Action: ManufacturingOrderCancel, Side: ManufacturingOrderStore, To: ManufacturingOrderCancelled,
 		From: []ManufacturingOrderStatus{ManufacturingOrderSubmitted, ManufacturingOrderFactoryReview, ManufacturingOrderClarification, ManufacturingOrderResubmitted}, NeedsNote: true},
+	{Action: ManufacturingOrderSchedule, Side: ManufacturingOrderFactory, To: ManufacturingOrderScheduled,
+		From: []ManufacturingOrderStatus{ManufacturingOrderAccepted}, NeedsDate: true},
+	{Action: ManufacturingOrderReschedule, Side: ManufacturingOrderFactory,
+		From: []ManufacturingOrderStatus{ManufacturingOrderScheduled, ManufacturingOrderInProduction}, NeedsNote: true, NeedsDate: true},
+	{Action: ManufacturingOrderStartProduction, Side: ManufacturingOrderFactory, To: ManufacturingOrderInProduction,
+		From: []ManufacturingOrderStatus{ManufacturingOrderScheduled}},
+	{Action: ManufacturingOrderMarkReady, Side: ManufacturingOrderFactory, To: ManufacturingOrderReadyToShip,
+		From: []ManufacturingOrderStatus{ManufacturingOrderInProduction}},
+	{Action: ManufacturingOrderComplete, Side: ManufacturingOrderFactory, To: ManufacturingOrderCompleted,
+		From: []ManufacturingOrderStatus{ManufacturingOrderReadyToShip}},
+}
+
+// Progress says that a state follows an accepted order. The store learns of it
+// only when the factory shares it.
+func (s ManufacturingOrderStatus) Progress() bool {
+	switch s {
+	case ManufacturingOrderScheduled, ManufacturingOrderInProduction, ManufacturingOrderReadyToShip, ManufacturingOrderCompleted:
+		return true
+	}
+	return false
 }
 
 // ManufacturingOrderMoveOf returns the move of an action.
@@ -128,6 +160,7 @@ type ManufacturingOrderEvent struct {
 	SubmissionNumber int
 	Note             string
 	By               ManufacturingOrderSide
+	CommittedDate    *time.Time
 	At               time.Time
 }
 
@@ -145,8 +178,18 @@ type ManufacturingOrder struct {
 	// QuoteReplaced says that the store accepted another quote after sending
 	// this one. The order keeps the one it has.
 	QuoteReplaced bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// CommittedDate is the day the factory committed to.
+	CommittedDate *time.Time
+	// ProgressShared says that the relationship lets the store follow the order
+	// after it is accepted, also when the relationship is stopped.
+	ProgressShared bool
+	// AcceptedVersion, AcceptedAt and AcceptedNote are the order as the factory
+	// left it when it accepted.
+	AcceptedVersion int64
+	AcceptedAt      *time.Time
+	AcceptedNote    string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 	// Current is the last submission.
 	Current ManufacturingOrderSubmission
 	// Submissions and Events only come with one order, not in a list.
@@ -212,7 +255,8 @@ func (s ManufacturingOrderSide) CanSeePrices(role UserRole, visibleToSellers boo
 	return false
 }
 
-// ForReader takes away the prices the person may not see.
+// ForReader takes away the prices the person may not see and, for a store the
+// factory does not share it with, everything after the order was accepted.
 func (o ManufacturingOrder) ForReader(side ManufacturingOrderSide, roles []UserRole) ManufacturingOrder {
 	redact := func(submission ManufacturingOrderSubmission) ManufacturingOrderSubmission {
 		if AnyRole(roles, func(role UserRole) bool { return side.CanSeePrices(role, submission.VisibleToSellers) }) {
@@ -224,6 +268,13 @@ func (o ManufacturingOrder) ForReader(side ManufacturingOrderSide, roles []UserR
 			submission.Items[i].Price = nil
 		}
 		return submission
+	}
+	if side == ManufacturingOrderStore && !o.ProgressShared && o.Status.Progress() {
+		o.Status, o.Version, o.LastNote, o.CommittedDate = ManufacturingOrderAccepted, o.AcceptedVersion, o.AcceptedNote, nil
+		if o.AcceptedAt != nil {
+			o.UpdatedAt = *o.AcceptedAt
+		}
+		o.Events = slices.DeleteFunc(slices.Clone(o.Events), func(event ManufacturingOrderEvent) bool { return event.Version > o.AcceptedVersion })
 	}
 	o.Current = redact(o.Current)
 	o.Submissions = slices.Clone(o.Submissions)

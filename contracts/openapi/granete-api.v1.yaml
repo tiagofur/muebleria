@@ -2535,6 +2535,271 @@
         }
       }
     },
+    "/manufacturing-orders/{orderId}/schedule": {
+      "post": {
+        "operationId": "scheduleManufacturingOrder",
+        "description": "Factory only. Commits to a day for an accepted order. From here on no active relationship is needed: accepted work is finished.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleManufacturingOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/reschedule": {
+      "post": {
+        "operationId": "rescheduleManufacturingOrder",
+        "description": "Factory only, before it is ready. The note says why the day changed.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleManufacturingOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/start-production": {
+      "post": {
+        "operationId": "startManufacturingOrderProduction",
+        "description": "Factory only. It says how the order goes and releases nothing to the workshop floor.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/mark-ready": {
+      "post": {
+        "operationId": "markManufacturingOrderReady",
+        "description": "Factory only.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/complete": {
+      "post": {
+        "operationId": "completeManufacturingOrder",
+        "description": "Factory only.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/partner-prices/{relationshipId}/costs": {
       "get": {
         "operationId": "reviewStoreCosts",
@@ -17657,7 +17922,11 @@
           "resubmitted",
           "accepted",
           "rejected",
-          "cancelled"
+          "cancelled",
+          "scheduled",
+          "in_production",
+          "ready_to_ship",
+          "completed"
         ]
       },
       "ManufacturingOrderAction": {
@@ -17668,7 +17937,12 @@
           "respond",
           "accept",
           "reject",
-          "cancel"
+          "cancel",
+          "schedule",
+          "reschedule",
+          "start_production",
+          "mark_ready",
+          "complete"
         ]
       },
       "ManufacturingOrderItem": {
@@ -17814,6 +18088,10 @@
           "note": {
             "type": "string"
           },
+          "committed_date": {
+            "type": "string",
+            "format": "date"
+          },
           "at": {
             "type": "string",
             "format": "date-time"
@@ -17834,6 +18112,7 @@
           "status",
           "version",
           "quote_replaced",
+          "progress_shared",
           "actions",
           "current",
           "created_at",
@@ -17874,6 +18153,15 @@
           "quote_replaced": {
             "type": "boolean",
             "description": "The store accepted another quote after sending this one. The order keeps its own."
+          },
+          "committed_date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the factory committed to."
+          },
+          "progress_shared": {
+            "type": "boolean",
+            "description": "The relationship lets the store follow the order after it is accepted. Without it the store reads the order as accepted."
           },
           "actions": {
             "type": "array",
@@ -17999,6 +18287,23 @@
         "additionalProperties": false,
         "required": [],
         "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "ScheduleManufacturingOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "committed_date"
+        ],
+        "properties": {
+          "committed_date": {
+            "type": "string",
+            "format": "date"
+          },
           "note": {
             "type": "string",
             "maxLength": 1000
