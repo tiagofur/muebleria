@@ -129,7 +129,7 @@ var catalogPublicationFields = fields(
 
 // What the store pays is not here: not everybody who reads the trail sees it.
 var manufacturingOrderFields = fields(relationshipFields,
-	text("project_name", "Obra"), number("quote_revision_number", "Cotización"), number("submission_number", "Envío"),
+	text("project_name", "Obra"), number("quote_revision_number", "Cotización"), number("submission_number", "Envío"), text("committed_date", "Fecha comprometida"),
 	hidden("manufacturing_order_id", "project_id", "quote_revision_id", "order_version", "order_status"),
 )
 
@@ -318,7 +318,12 @@ var definitions = []Definition{
 	{Type: "relationship_order_resubmitted", Category: CategoryOrganization, Sentence: "{actor} respondió la aclaración y reenvió el pedido.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_accepted", Category: CategoryOrganization, Attention: true, Sentence: "{actor} aceptó un pedido de la tienda.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_rejected", Category: CategoryOrganization, Attention: true, Sentence: "{actor} rechazó un pedido de la tienda.", Fields: manufacturingOrderFields},
-	{Type: "relationship_order_cancelled", Category: CategoryOrganization, Attention: true, Sentence: "{actor} canceló un pedido a la fábrica.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_cancelled", Category: CategoryOrganization, Attention: true, Sentence: "{actor} canceló un pedido de fabricación.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_scheduled", Category: CategoryOrganization, Sentence: "{actor} programó un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_rescheduled", Category: CategoryOrganization, Sentence: "{actor} cambió la fecha comprometida de un pedido.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_production_started", Category: CategoryOrganization, Sentence: "{actor} empezó a fabricar un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_ready", Category: CategoryOrganization, Sentence: "{actor} dejó un pedido listo para entregar.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_completed", Category: CategoryOrganization, Sentence: "{actor} completó un pedido de la tienda.", Fields: manufacturingOrderFields},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---

@@ -18,6 +18,7 @@ type ManufacturingOrderStore interface {
 	GetManufacturingOrder(context.Context, string) (*domain.ManufacturingOrder, error)
 	CheckManufacturingOrderQuote(ctx context.Context, relationshipID, quoteRevisionID string) error
 	SubmitManufacturingOrder(ctx context.Context, relationshipID, quoteRevisionID string, requestedDate *time.Time, note string) (*domain.ManufacturingOrder, error)
+	InsertSecurityAuditEvent(context.Context, storage.SecurityAuditEvent) error
 	MoveManufacturingOrder(context.Context, storage.ManufacturingOrderMoveCommand) (*domain.ManufacturingOrder, error)
 }
 
@@ -43,6 +44,7 @@ type ManufacturingOrderCommand struct {
 	Note            string
 	QuoteRevisionID string
 	RequestedDate   *time.Time
+	CommittedDate   *time.Time
 }
 
 type ManufacturingOrderService struct {
@@ -142,13 +144,23 @@ var manufacturingOrderEventNames = map[domain.ManufacturingOrderAction]string{
 	domain.ManufacturingOrderStartReview: "review_started", domain.ManufacturingOrderRequestClarification: "clarification_requested",
 	domain.ManufacturingOrderRespond: "resubmitted", domain.ManufacturingOrderAccept: "accepted",
 	domain.ManufacturingOrderReject: "rejected", domain.ManufacturingOrderCancel: "cancelled",
+	domain.ManufacturingOrderSchedule: "scheduled", domain.ManufacturingOrderReschedule: "rescheduled",
+	domain.ManufacturingOrderStartProduction: "production_started", domain.ManufacturingOrderMarkReady: "ready", domain.ManufacturingOrderComplete: "completed",
 }
 
 // Move is one step of an order that exists.
 func (s *ManufacturingOrderService) Move(ctx context.Context, cmd ManufacturingOrderCommand) (*domain.ManufacturingOrder, error) {
-	move, known := domain.ManufacturingOrderMoveOf(cmd.Action)
+	// Both sides cancel, each in its time; what an action needs is the same.
+	move, known := domain.ManufacturingOrderMoveOf(cmd.Action, domain.ManufacturingOrderFactory)
+	if !known {
+		move, known = domain.ManufacturingOrderMoveOf(cmd.Action, domain.ManufacturingOrderStore)
+	}
 	note, ok := domain.NormalizeManufacturingOrderNote(cmd.Note)
-	if !known || !ok || (move.NeedsNote && note == "") {
+	if !known || !ok || (move.NeedsNote && note == "") || move.NeedsDate != (cmd.CommittedDate != nil) {
+		return nil, domain.ErrInvalidManufacturingOrder
+	}
+	// A day of margin: the server does not know the time zone of the workshop.
+	if cmd.CommittedDate != nil && cmd.CommittedDate.Before(time.Now().UTC().AddDate(0, 0, -2)) {
 		return nil, domain.ErrInvalidManufacturingOrder
 	}
 	var out *domain.ManufacturingOrder
@@ -157,11 +169,17 @@ func (s *ManufacturingOrderService) Move(ctx context.Context, cmd ManufacturingO
 		if err != nil {
 			return err
 		}
-		if order.SideOf(cmd.OrganizationID) != move.Side || !domain.AnyRole(cmd.Roles, move.Side.CanMove) {
+		side := order.SideOf(cmd.OrganizationID)
+		move, ok := domain.ManufacturingOrderMoveOf(cmd.Action, side)
+		if !ok || !domain.AnyRole(cmd.Roles, side.CanMove) {
 			return domain.ErrManufacturingOrderDenied
 		}
 		if order.Version != cmd.ExpectedVersion {
 			return storage.ErrVersionConflict
+		}
+		to := move.To
+		if to == "" {
+			to = order.Status
 		}
 		var relationship *domain.OrganizationRelationship
 		if move.Capability != "" {
@@ -178,7 +196,7 @@ func (s *ManufacturingOrderService) Move(ctx context.Context, cmd ManufacturingO
 			}
 		}
 		if out, err = s.store.MoveManufacturingOrder(ctx, storage.ManufacturingOrderMoveCommand{OrderID: order.ID, ExpectedVersion: cmd.ExpectedVersion,
-			To: move.To, Note: note, QuoteRevisionID: cmd.QuoteRevisionID, RequestedDate: cmd.RequestedDate}); err != nil {
+			To: to, Note: note, QuoteRevisionID: cmd.QuoteRevisionID, RequestedDate: cmd.RequestedDate, CommittedDate: cmd.CommittedDate}); err != nil {
 			return err
 		}
 		return s.record(ctx, cmd.RelationshipActor, *relationship, *out, manufacturingOrderEventNames[cmd.Action], note)
@@ -211,6 +229,18 @@ func (s *ManufacturingOrderService) record(ctx context.Context, actor Relationsh
 	details["manufacturing_order_id"], details["project_id"], details["project_name"] = order.ID, order.ProjectID, order.ProjectName
 	details["quote_revision_id"], details["quote_revision_number"] = order.Current.QuoteRevisionID, order.Current.QuoteRevisionNumber
 	details["submission_number"], details["order_version"], details["order_status"] = order.Current.Number, order.Version, string(order.Status)
-	return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{EventType: "relationship_order_" + event,
-		ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details})
+	if order.CommittedDate != nil {
+		details["committed_date"] = order.CommittedDate.Format(time.DateOnly)
+	}
+	if order.Status == domain.ManufacturingOrderCancelled && order.AcceptedVersion > 0 && !order.ProgressShared {
+		// The number would tell how many steps the store did not see.
+		delete(details, "order_version")
+	}
+	evidence := storage.SecurityAuditEvent{EventType: "relationship_order_" + event,
+		ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details}
+	if order.Status.Progress() && !order.ProgressShared {
+		// The trail does not tell the store what the factory does not share.
+		return s.store.InsertSecurityAuditEvent(ctx, evidence)
+	}
+	return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, evidence)
 }
