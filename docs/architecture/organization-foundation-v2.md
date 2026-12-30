@@ -846,6 +846,31 @@ The operational `InstallationJob`, visits, issues and punch items remain the
 single implementation from #303. This boundary determines who is assigned and
 which purpose-scoped data that organization may access.
 
+**Implemented so far (#457, migration 000237, `/api/installation-orders`).** Only
+the assignment. The assigned workshop does not work the visits yet: whoever could
+before still does.
+
+- **Without a live order the manufacturer installs**, as before. Every installation
+  that existed is recorded as assigned to it; nobody appears as having done it.
+- **Who decides (2026-12-30).** Whoever sold the project: the store in the project of
+  a store, the workshop itself in its own. `assigning_organization_id` keeps it.
+- **When.** What another workshop makes needs a manufacturing order the factory
+  accepted. A project has one live order; a lost, cancelled or closed one, none.
+- **Who installs.** The seller, the manufacturer, or a workshop with an active
+  `installation_partner` relationship of who decides. The request names the
+  relationship and never an organization. Another workshop has to accept; who
+  decides does not wait for itself.
+- **Taking the work away.** Reassigning, declining and cancelling need a reason and no
+  scheduled or started visit. The work done in `projects.installation` is not touched.
+- **What an installer from outside reads.** Its order: the names of the project and
+  of who gave it, scope and dates. Never the manufacturer, the order to the factory,
+  the project, nor the steps of another installer. Once it gives the work back, or
+  loses it, it reads nothing; its audit trail keeps what it did.
+- **A stopped relationship** does not allow accepting. A live order stays readable and
+  can be declined.
+- **Writing.** Only `create_installation_order` and `move_installation_order`, which
+  lock the project like the visits do. Nobody edits the history.
+
 ---
 
 ## 6. Lifecycle machines
