@@ -289,16 +289,18 @@ func (s *PostgresStore) CreateInitialQuoteRevision(ctx context.Context, cmd Crea
 //
 //  1. the quote line's configured custom dimensions (custom_dims, F144
 //     single-source dims) — the editable commercial state the user quoted;
-//  2. catalog definition dimensions — widthMm/heightMm/depthMm from the quoted
+//  2. the measure chosen from the catalog (measure_preset_id), which is what
+//     the line is priced with (#1963);
+//  3. catalog definition dimensions — widthMm/heightMm/depthMm from the quoted
 //     module (non-null columns only), the honest quoted configuration when
-//     line does not carry custom dimensions.
+//     line carries neither.
 //
 // Identity is never derived from name, position or geometry (I2).
 func (s *PostgresStore) buildInitialQuoteItems(ctx context.Context, projectID string) ([]CreateQuoteRevisionItemCommand, error) {
 	// 4a. Current quote-line ↔ instance links, with each line's configured
-	// custom dimensions (F144 single-source: customDims → module).
+	// custom dimensions (F144 single-source: customDims → preset → module).
 	unitRows, err := s.db(ctx).Query(ctx, `
-		SELECT pi.id::text, pi.module_id::text, COALESCE(pi.custom_dims, 'null'::jsonb),
+		SELECT pi.id::text, pi.module_id::text, COALESCE(`+quoteLineDimsSQL+`, 'null'::jsonb),
 			COALESCE((
 				SELECT jsonb_object_agg(pic.option_group_code, pic.choice_entity_id::text)
 				FROM project_item_choices pic
@@ -313,6 +315,7 @@ func (s *PostgresStore) buildInitialQuoteItems(ctx context.Context, projectID st
 		FROM project_items pi
 		JOIN quote_line_furniture_instances qli ON qli.quote_line_id = pi.id AND qli.state = 'current'
 		JOIN furniture_instances fi ON fi.id = qli.furniture_instance_id
+		`+quoteLinePresetJoinSQL+`
 		WHERE pi.project_id = $1
 		ORDER BY pi.id, fi.created_at, fi.id
 	`, projectID)
@@ -322,7 +325,7 @@ func (s *PostgresStore) buildInitialQuoteItems(ctx context.Context, projectID st
 	type quotedUnit struct {
 		LineID          string
 		ModuleID        string
-		LineCustomDims  map[string]any
+		LineDims        map[string]any
 		LineOptions     map[string]string
 		LineFinishes    map[string]string
 		InstanceID      string
@@ -342,7 +345,7 @@ func (s *PostgresStore) buildInitialQuoteItems(ctx context.Context, projectID st
 				unitRows.Close()
 				return nil, fmt.Errorf("%w: custom_dims de la línea de cotización", domain.ErrInvalidRevisionSnapshot)
 			}
-			unit.LineCustomDims = dims
+			unit.LineDims = dims
 		}
 		if len(optionsJSON) > 0 && string(optionsJSON) != "null" {
 			choices := map[string]string{}
@@ -397,8 +400,8 @@ func (s *PostgresStore) buildInitialQuoteItems(ctx context.Context, projectID st
 		if unit.ModuleID != "" {
 			item.FurnitureDefinitionID = unit.ModuleID
 		}
-		if len(unit.LineCustomDims) > 0 {
-			item.Parameters = unit.LineCustomDims
+		if len(unit.LineDims) > 0 {
+			item.Parameters = unit.LineDims
 		} else if dims, ok := moduleDims[unit.ModuleID]; ok {
 			item.Parameters = dims
 		}

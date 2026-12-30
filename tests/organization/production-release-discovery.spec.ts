@@ -12,10 +12,14 @@ const BODY_GROUP_ID = '89800000-0000-4000-8000-000000000006';
 const ZOCLO_GROUP_ID = '89800000-0000-4000-8000-000000000007';
 const PATAS_GROUP_ID = '89800000-0000-4000-8000-000000000008';
 const PRESET_ID = '89800000-0000-4000-8000-000000000009';
+const PRESET_WIDE_ID = '89800000-0000-4000-8000-000000000011';
 const MODULE_ID = '89800000-0000-4000-8000-000000000010';
 const MODULE_CODE = 'DISCOVERY-P1';
 const BODY_ROLE = 'DISCOVERY-P1-BODY';
 const WIDTH_R1_MM = 600;
+// #1963: the module's own size differs from the measure the seller picks, as in
+// most of the real catalog. Everything downstream must follow the measure.
+const WIDTH_MODULE_MM = 900;
 const WIDTH_R2_MM = 650;
 const HEIGHT_MM = 720;
 const BASE_CLEARANCE_MM = 100;
@@ -136,9 +140,10 @@ async function prepareCatalog(): Promise<number> {
         baseClearanceMm: BASE_CLEARANCE_MM,
         components: [],
         hardwareLines: [{ id: 'discovery-p1-legs-line', quantity: 1, optionRole: 'PATAS' }],
-        externalDims: dimensions,
+        externalDims: { ...dimensions, width: WIDTH_MODULE_MM },
         presets: [
           { id: PRESET_ID, name: 'Discovery P1 600', width: WIDTH_R1_MM, height: HEIGHT_MM, depth: depthMm },
+          { id: PRESET_WIDE_ID, name: 'Discovery P1 900', width: WIDTH_MODULE_MM, height: HEIGHT_MM, depth: depthMm },
         ],
       },
     ],
@@ -149,7 +154,7 @@ async function prepareCatalog(): Promise<number> {
   expect(persisted.modules.find((module) => module.id === MODULE_ID)).toMatchObject({
     id: MODULE_ID,
     code: MODULE_CODE,
-    presets: [expect.objectContaining({ id: PRESET_ID, name: 'Discovery P1 600' })],
+    presets: expect.arrayContaining([expect.objectContaining({ id: PRESET_ID, name: 'Discovery P1 600' })]),
   });
   expect(persisted.edges.find((edge) => edge.id === EDGE_ID)).toMatchObject({ id: EDGE_ID, code: 'DISCOVERY-P1-EDGE' });
   expect(persisted.materials.find((material) => material.id === MATERIAL_ID)).toMatchObject({
@@ -319,6 +324,10 @@ test('#642 discovers one UI-created draft project with canonical P1 on the produ
       lifecycle_status: 'active',
     }),
   ]));
+  // The size the SketchUp plugin places is the one the seller chose.
+  for (const instance of instances) {
+    expect(instance.display?.dimensions_mm).toEqual({ width: WIDTH_R1_MM, height: HEIGHT_MM, depth: depthMm });
+  }
   const instanceIds = instances.map((instance) => instance.id).sort();
   expect(new Set(instanceIds).size).toBe(2);
   const emptyWorkingCopy = await client.getDesignWorkingCopy(owner.token, design.id);
