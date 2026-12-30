@@ -804,8 +804,11 @@ write authority.
   starts (decided on 2026-12-30). The project can then send another order. A store
   that does not follow the progress learns of the cancellation and its reason,
   and not of the schedule before it.
-- **Pending.** Screens, the report of earlier shared projects, and whether
-  releasing production needs an accepted order.
+- **Screens.** The store sends, answers, follows and cancels from the quote of the
+  project, and its home shows what the factory asked or answered in the last week.
+  The server says which actions are possible and names the units that stop it.
+- **Pending.** Screens of the factory, the report of earlier shared projects, and
+  whether releasing production needs an accepted order.
 
 ```ts
 interface InstallationOrder {

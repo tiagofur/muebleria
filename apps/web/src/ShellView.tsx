@@ -119,6 +119,8 @@ import {
   ProjectDesignsScreen,
   projectDesignsQueryKeys,
   ProjectReconciliationScreen,
+  StoreOrdersInbox,
+  manufacturingOrdersQueryKey,
   projectReconciliationQueryKeys,
   Modal,
   OnboardingTourModal,
@@ -1280,6 +1282,17 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onboardingOffered={onboardingOffered}
           onDismissOnboardingOffer={dismissOnboardingOffer}
           isDemoWorkspace={session === 'guest'}
+          factoryOrders={
+            (orgType === 'store' || orgType === 'dealer') && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanMutateProjects) ? (
+              <StoreOrdersInbox
+                key={JSON.stringify(sessionScopeKey(sessionScope))}
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
+                onOpenQuote={(projectId, quoteRevisionId) => navigate(projectReconciliationPath(projectId, { quoteRevisionId, designId: null, designRevisionId: null }))}
+              />
+            ) : null
+          }
           quoteDiscounts={
             (orgType === 'store' || orgType === 'dealer') && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanMutateProjects) ? (
               <QuoteDiscountsHome
@@ -2516,6 +2529,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               canMutateQuote={canMutateQuoteRevisionsHint}
               canAcceptQuote={canAcceptQuoteRevisionsHint}
               canDecideDiscounts={anyRole(actorRoles, roleCanDecideQuoteDiscounts)}
+              canOrderFromFactory={(orgType === 'store' || orgType === 'dealer') && anyRole(actorRoles, roleCanMutateProjects)}
               onBack={() => {
                 const target = projectPath(projectReconciliationRoute.projectId);
                 if (location.pathname !== target) navigate(target);

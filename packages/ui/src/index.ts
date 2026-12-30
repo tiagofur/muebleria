@@ -432,6 +432,7 @@ export {
   type QuoteSendPdfResult,
   type QuoteSendRevision,
 } from './quoteSend';
+export { ManufacturingOrderPanel, StoreOrdersInbox, manufacturingOrdersQueryKey } from './manufacturingOrders';
 export { QuoteDiscountPanel, QuoteDiscountsInbox, quoteDiscountsQueryKey } from './quoteDiscounts';
 export {
   CustomerNoticesPanel,

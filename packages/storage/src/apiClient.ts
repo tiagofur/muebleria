@@ -29,6 +29,8 @@ import {
   type PartnerPricePolicyPage,
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
+  type ManufacturingOrderPage,
+  type ManufacturingOrderSide,
   type QuoteDiscountRequestPage,
   type StoreRetailPolicyPage,
 } from './openapi/generated/types';
@@ -221,6 +223,18 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     const query = new URLSearchParams({ limit: '100' });
     for (const [name, value] of Object.entries(filter)) if (value) query.set(name, value);
     return this.request<QuoteDiscountRequestPage>('GET', `/quote-discounts?${query}`, { schema: 'QuoteDiscountRequestPage', token, signal });
+  }
+
+  /** Una página de los pedidos entre una tienda y su fábrica (#456), del más nuevo al más viejo. */
+  async listManufacturingOrdersPage(
+    token: string,
+    filter: { readonly side?: ManufacturingOrderSide; readonly state?: 'open' | 'closed'; readonly project_id?: string; readonly cursor?: string | null; readonly limit?: number },
+    signal?: AbortSignal,
+  ): Promise<ManufacturingOrderPage> {
+    const { limit = 100, ...rest } = filter;
+    const query = new URLSearchParams({ limit: String(limit) });
+    for (const [name, value] of Object.entries(rest)) if (value) query.set(name, value);
+    return this.request<ManufacturingOrderPage>('GET', `/manufacturing-orders?${query}`, { schema: 'ManufacturingOrderPage', token, signal });
   }
 
   /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */

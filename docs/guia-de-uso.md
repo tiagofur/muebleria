@@ -1655,6 +1655,26 @@ vence y hay que pedirlo sobre esa. La fábrica no ve nada de esto.
 **Comparar escenario B** no funciona en estas obras: compara costos de tu propio
 catálogo, que no son los que cobrás.
 
+#### Mandar el pedido a la fábrica
+
+**Quién:** ventas, gerencia de ventas y administración de la tienda. **Dónde:** en
+la obra, **Gestionar Q1** → «Pedido a la fábrica», al lado de la cotización.
+
+1. Cuando la cotización está aceptada, tocá **Enviar a la fábrica**. Podés decir
+   para cuándo lo querés y dejar una nota. Si algún mueble no está en el catálogo
+   de la fábrica o no tiene precio de compra, el pedido no sale y te dice cuál.
+2. La fábrica lo revisa. Si pregunta algo, lo ves en tu **Inicio**: tocá
+   **Responder**. La respuesta manda la cotización que esté aceptada en ese momento.
+3. Cuando lo acepta y le pone fecha, ves la fecha comprometida y cómo avanza. Para
+   eso el vínculo tiene que incluir «Ver el avance de sus obras».
+
+La fábrica ve los muebles y lo que le comprás, nunca lo que le cobrás al cliente.
+
+Una obra tiene un solo pedido a la vez. Podés **Cancelar pedido** hasta que la
+fábrica lo acepta. Después sólo lo cancela la fábrica, y antes de empezar a
+producir. Si se rechaza o se cancela, podés mandar otro. Lo que contestó la fábrica
+queda una semana en tu Inicio.
+
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
 **Quién:** administración e ingeniería. **Dónde:** SketchUp → menú
