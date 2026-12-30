@@ -321,7 +321,7 @@ type FurnitureInstanceSummary struct {
 	// instance has no catalog provenance.
 	DisplayName string
 	// DisplayDims are the quoted dimensions when the unit is currently linked
-	// to a quote line (project_items.custom_dims wins), else the module's
+	// to a quote line (its own, else its chosen measure), else the module's
 	// default dimensions. nil when neither source knows any dimension.
 	DisplayDims *domain.ItemCustomDims
 	// DisplayMaterialChoices are the frozen quoted catalog choices (option
@@ -335,9 +335,10 @@ type FurnitureInstanceSummary struct {
 }
 
 // ListFurnitureInstanceSummariesByProject lists the project's identities with
-// their presentation summary in one consistent snapshot. Quote-line custom
-// dimensions win over module defaults because they are the commercial truth
-// the physical unit was materialized from (#386); the module defaults are the
+// their presentation summary in one consistent snapshot. The size of the quote
+// line (its own or the chosen catalog measure, #1963) wins over module defaults
+// because it is the commercial truth the physical unit was materialized from
+// (#386); the module defaults are the
 // fallback for definition-less or unlinked units. Material choices seed from
 // the frozen authority-revision snapshot (#821) with the live current-link
 // choices as the legacy fallback (#620).
@@ -395,15 +396,17 @@ func (s *PostgresStore) ListFurnitureInstanceSummariesByProject(ctx context.Cont
 		) fi
 		LEFT JOIN modules m ON m.id = NULLIF(fi.furniture_definition_id, '')::uuid
 		LEFT JOIN LATERAL (
-			SELECT (pi.custom_dims->>'widthMm')::int AS width_mm,
-			       (pi.custom_dims->>'heightMm')::int AS height_mm,
-			       (pi.custom_dims->>'depthMm')::int AS depth_mm,
+			SELECT (dims.quoted->>'widthMm')::int AS width_mm,
+			       (dims.quoted->>'heightMm')::int AS height_mm,
+			       (dims.quoted->>'depthMm')::int AS depth_mm,
 			       CASE WHEN so.furniture_instance_id IS NOT NULL THEN so.option_choices ELSE
 			       (SELECT jsonb_object_agg(pic.option_group_code, pic.choice_entity_id::text)
 			        FROM project_item_choices pic
 			        WHERE pic.project_item_id = pi.id) END AS option_choices
 			FROM quote_line_furniture_instances ql
 			JOIN project_items pi ON pi.id = ql.quote_line_id
+			`+quoteLinePresetJoinSQL+`
+			CROSS JOIN LATERAL (SELECT `+quoteLineDimsSQL+` AS quoted) dims
 			LEFT JOIN snapshot_options so ON so.furniture_instance_id = fi.id::text
 			WHERE ql.furniture_instance_id = fi.id
 			  AND ql.project_id = fi.project_id
