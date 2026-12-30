@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/tiagofur/muebles-backend/internal/domain"
 )
 
@@ -21,6 +23,22 @@ import (
  */
 
 var ErrInstallationProjectNotFound = errors.New("project not found")
+
+// installationCharge says whether this workshop is in charge of installing a
+// project it takes part in, and whether it decides who is (#457). The project
+// row is locked, so neither changes meanwhile.
+func installationCharge(ctx context.Context, tx pgx.Tx, projectID string) (inCharge, assigns bool, err error) {
+	err = tx.QueryRow(ctx, `
+		SELECT CASE WHEN o.id IS NULL THEN COALESCE(p.manufacturing_organization_id, p.organization_id) = $2
+		            ELSE o.status = 'accepted' AND o.installer_organization_id = $2 END,
+		       COALESCE(o.assigning_organization_id, p.manufacturing_organization_id, p.organization_id) = $2
+		  FROM projects p LEFT JOIN installation_orders o ON o.project_id = p.id AND o.status <> 'cancelled'
+		 WHERE p.id = $1`, projectID, OrgFromCtx(ctx)).Scan(&inCharge, &assigns)
+	if err != nil {
+		return false, false, fmt.Errorf("error reading who installs: %w", err)
+	}
+	return inCharge, assigns, nil
+}
 
 // MutateProjectInstallation loads the installation job plus the state the
 // closeout gates depend on (physical units, legacy item statuses, lifecycle
@@ -43,6 +61,11 @@ func (s *PostgresStore) MutateProjectInstallation(
 	`, projectID, OrgFromCtx(ctx)).Scan(&installationRaw, &unitsRaw)
 	if err != nil {
 		return nil, ErrInstallationProjectNotFound
+	}
+
+	inCharge, assigns, err := installationCharge(ctx, tx, projectID)
+	if err != nil {
+		return nil, err
 	}
 
 	snap := &domain.InstallationSnapshot{}
@@ -92,6 +115,9 @@ func (s *PostgresStore) MutateProjectInstallation(
 	mutation, err := mutate(snap)
 	if err != nil {
 		return nil, err
+	}
+	if !inCharge && !(assigns && mutation.ClosesProject) {
+		return nil, domain.ErrInstallationByAnother
 	}
 
 	if _, err := tx.Exec(ctx, `

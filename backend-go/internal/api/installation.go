@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -77,7 +78,7 @@ func buildInstallationView(project *domain.Project, job *domain.InstallationJob)
 // to append installation_* lifecycle events are the roles that may work the
 // installation job. Punch events are stricter (no produccion).
 func roleCanManageInstallation(role domain.UserRole) bool {
-	return domain.RoleCanAppendProjectEvent(role, "installation_started")
+	return domain.RoleCanWorkInstallation(role)
 }
 
 // closeoutFactsEqual compares the recorded closeout facts (sign-off + close).
@@ -151,6 +152,30 @@ func installationDiffEvents(roles []domain.UserRole, claims *auth.Claims, snap *
 	return events, nil
 }
 
+// replaceInstallationJob validates a whole job against the stored one and
+// derives its events.
+func replaceInstallationJob(roles []domain.UserRole, claims *auth.Claims, next *domain.InstallationJob) func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+	return func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+		domain.StampInstallationServerFields(snap.Job, next, time.Now().UTC())
+		if err := domain.ValidateInstallationJobTransition(snap.Job, next); err != nil {
+			return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
+		}
+		// Closeout facts are only produced by the closeout endpoint.
+		var prevCloseout *domain.ClientCloseout
+		if snap.Job != nil {
+			prevCloseout = snap.Job.Closeout
+		}
+		if !closeoutFactsEqual(prevCloseout, next.Closeout) {
+			return nil, fmt.Errorf("CONFLICT:conformidad/cierre sólo vía POST /installation/closeout")
+		}
+		events, err := installationDiffEvents(roles, claims, snap, next)
+		if err != nil {
+			return nil, err
+		}
+		return &domain.InstallationMutation{Job: next, Events: events}, nil
+	}
+}
+
 // HandleProjectInstallation handles:
 // - GET /api/projects/{id}/installation (job + derived closeout view)
 // - PUT /api/projects/{id}/installation (validated job replace + audit events)
@@ -185,32 +210,9 @@ func (s *Server) HandleProjectInstallation(w http.ResponseWriter, r *http.Reques
 		}
 		next.ProjectID = projectID
 
-		mutation, err := s.Store.MutateProjectInstallation(r.Context(), projectID, func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
-			domain.StampInstallationServerFields(snap.Job, &next, time.Now().UTC())
-			if err := domain.ValidateInstallationJobTransition(snap.Job, &next); err != nil {
-				return nil, fmt.Errorf("BAD_REQUEST:%s", err.Error())
-			}
-			// Closeout facts are only produced by the closeout endpoint.
-			var prevCloseout *domain.ClientCloseout
-			if snap.Job != nil {
-				prevCloseout = snap.Job.Closeout
-			}
-			if !closeoutFactsEqual(prevCloseout, next.Closeout) {
-				return nil, fmt.Errorf("CONFLICT:conformidad/cierre sólo vía POST /installation/closeout")
-			}
-			events, err := installationDiffEvents(roles, claims, snap, &next)
-			if err != nil {
-				return nil, err
-			}
-			return &domain.InstallationMutation{Job: &next, Events: events}, nil
-		})
+		mutation, err := s.Store.MutateProjectInstallation(r.Context(), projectID, replaceInstallationJob(roles, claims, &next))
 		if err != nil {
-			if strings.HasPrefix(err.Error(), "FORBIDDEN_EVENTS:") {
-				eventType := strings.TrimPrefix(err.Error(), "FORBIDDEN_EVENTS:")
-				respondWithError(w, http.StatusForbidden, "no tenés permiso para registrar eventos de punch ("+eventType+")")
-				return
-			}
-			respondWithMutationError(w, err)
+			respondWithInstallationError(w, err)
 			return
 		}
 
@@ -235,42 +237,35 @@ type installationCloseoutRequest struct {
 	PhotoIDs    []string `json:"photo_ids,omitempty"`
 }
 
-// HandleProjectInstallationCloseout handles
-// POST /api/projects/{id}/installation/closeout — server-authoritative
-// client sign-off and project close behind the OC-074 gates.
-func (s *Server) HandleProjectInstallationCloseout(w http.ResponseWriter, r *http.Request) {
-	projectID := r.PathValue("id")
-	if projectID == "" {
-		respondWithError(w, http.StatusBadRequest, "missing project id")
-		return
-	}
-	claims := claimsFromRequest(r)
-	roles := actorRoles(claims)
+var installationCloseoutEvents = map[string]string{
+	"complete_installation": "installation_completed",
+	"sign_off":              "client_signed_off",
+	"close":                 "project_closed",
+}
 
-	var body installationCloseoutRequest
-	if !decodeJSONBody(w, r, &body) {
-		return
-	}
-	// Each action carries its own RBAC: completing the installation is a
-	// plant milestone (produccion may do it); sign-off/close are gerente calls.
-	actionEvent := map[string]string{
-		"complete_installation": "installation_completed",
-		"sign_off":              "client_signed_off",
-		"close":                 "project_closed",
-	}[body.Action]
-	if actionEvent == "" {
-		respondWithError(w, http.StatusBadRequest, "action debe ser complete_installation, sign_off o close")
-		return
-	}
-	if !requirePermission(w,
-		domain.AnyRole(roles, func(rr domain.UserRole) bool { return domain.RoleCanAppendProjectEvent(rr, actionEvent) }),
-		"no tenés permiso para esta acción de instalación ("+body.Action+")") {
-		return
-	}
+// closeoutGateError carries what is still missing (OC-074).
+type closeoutGateError struct{ checks []domain.CloseoutCheck }
 
-	var gateChecks []domain.CloseoutCheck
-	gateBlocked := false
-	mutation, err := s.Store.MutateProjectInstallation(r.Context(), projectID, func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+func (*closeoutGateError) Error() string { return "CLOSEOUT_GATE" }
+
+func respondWithInstallationError(w http.ResponseWriter, err error) {
+	var gate *closeoutGateError
+	switch {
+	case errors.As(err, &gate):
+		respondWithJSON(w, http.StatusConflict, map[string]interface{}{"error": "gates de cierre pendientes", "closeout_checks": gate.checks})
+	case errors.Is(err, domain.ErrInstallationByAnother):
+		respondWithError(w, http.StatusConflict, "la instalación está a cargo de otro taller, o el elegido todavía no la aceptó")
+	case strings.HasPrefix(err.Error(), "FORBIDDEN_EVENTS:"):
+		respondWithError(w, http.StatusForbidden, "no tenés permiso para registrar eventos de punch ("+strings.TrimPrefix(err.Error(), "FORBIDDEN_EVENTS:")+")")
+	default:
+		respondWithMutationError(w, err)
+	}
+}
+
+// installationCloseout completes the installation, records the conformity of the
+// customer or closes the project, behind the gates of each one.
+func installationCloseout(body installationCloseoutRequest, projectID string, claims *auth.Claims) func(*domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
+	return func(snap *domain.InstallationSnapshot) (*domain.InstallationMutation, error) {
 		job := snap.Job
 		if job == nil {
 			job = &domain.InstallationJob{
@@ -285,10 +280,8 @@ func (s *Server) HandleProjectInstallationCloseout(w http.ResponseWriter, r *htt
 
 		if body.Action != "complete_installation" {
 			checks, ready := domain.EvaluateCloseoutReadiness(snap.Units, snap.Items, job, body.Action == "close")
-			gateChecks = checks
 			if !ready {
-				gateBlocked = true
-				return nil, fmt.Errorf("CLOSEOUT_GATE")
+				return nil, &closeoutGateError{checks: checks}
 			}
 		}
 
@@ -360,22 +353,47 @@ func (s *Server) HandleProjectInstallationCloseout(w http.ResponseWriter, r *htt
 			closeout.ClosedByUserID = *byUserID
 		}
 		next.Closeout = &closeout
-		return &domain.InstallationMutation{Job: &next, Events: []domain.ProjectEvent{{
+		return &domain.InstallationMutation{Job: &next, ClosesProject: true, Events: []domain.ProjectEvent{{
 			ID: newProjectEventID(), ProjectID: projectID,
 			Type: "project_closed", At: now, ByUserID: byUserID, Source: "web",
 			Note:    "Proyecto cerrado tras conformidad",
 			Payload: installationPayload(map[string]interface{}{"closed_at": now, "signed_off_by": job.Closeout.SignedOffBy}),
 		}}}, nil
-	})
+	}
+}
+
+// HandleProjectInstallationCloseout handles
+// POST /api/projects/{id}/installation/closeout — server-authoritative
+// client sign-off and project close behind the OC-074 gates.
+func (s *Server) HandleProjectInstallationCloseout(w http.ResponseWriter, r *http.Request) {
+	projectID := r.PathValue("id")
+	if projectID == "" {
+		respondWithError(w, http.StatusBadRequest, "missing project id")
+		return
+	}
+	claims := claimsFromRequest(r)
+	roles := actorRoles(claims)
+
+	var body installationCloseoutRequest
+	if !decodeJSONBody(w, r, &body) {
+		return
+	}
+	// Each action carries its own RBAC: completing the installation is a
+	// plant milestone (produccion may do it); sign-off/close are gerente calls.
+	actionEvent := installationCloseoutEvents[body.Action]
+	if actionEvent == "" {
+		respondWithError(w, http.StatusBadRequest, "action debe ser complete_installation, sign_off o close")
+		return
+	}
+	if !requirePermission(w,
+		domain.AnyRole(roles, func(rr domain.UserRole) bool { return domain.RoleCanAppendProjectEvent(rr, actionEvent) }),
+		"no tenés permiso para esta acción de instalación ("+body.Action+")") {
+		return
+	}
+
+	mutation, err := s.Store.MutateProjectInstallation(r.Context(), projectID, installationCloseout(body, projectID, claims))
 	if err != nil {
-		if gateBlocked {
-			respondWithJSON(w, http.StatusConflict, map[string]interface{}{
-				"error":           "gates de cierre pendientes",
-				"closeout_checks": gateChecks,
-			})
-			return
-		}
-		respondWithMutationError(w, err)
+		respondWithInstallationError(w, err)
 		return
 	}
 

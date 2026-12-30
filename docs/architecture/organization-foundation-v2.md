@@ -846,9 +846,8 @@ The operational `InstallationJob`, visits, issues and punch items remain the
 single implementation from #303. This boundary determines who is assigned and
 which purpose-scoped data that organization may access.
 
-**Implemented so far (#457, migration 000237, `/api/installation-orders`).** Only
-the assignment. The assigned workshop does not work the visits yet: whoever could
-before still does.
+**Implemented so far (#457, migrations 000237 and 000238, `/api/installation-orders`).**
+The assignment, and the work of the assigned workshop. It has no screens yet.
 
 - **Without a live order the manufacturer installs**, as before. Every installation
   that existed is recorded as assigned to it; nobody appears as having done it.
@@ -868,6 +867,18 @@ before still does.
   loses it, it reads nothing; its audit trail keeps what it did.
 - **A stopped relationship** does not allow accepting. A live order stays readable and
   can be declined.
+- **Who works it.** Only the workshop in charge: the one that accepted, or the
+  manufacturer without a live order. While nobody accepted, nobody writes. The two
+  workshops of the project keep reading it at `/projects/{id}/installation`; the
+  store, from when it says who installs.
+- **How one from outside works it.** At `/installation-orders/{id}/work`, over the same
+  job and with the same rules. It reads furniture by name and whether it is ready,
+  the customer, phone and address, and marks as installed what left the factory. The
+  contact is there from accepting until the project is closed. Its events go to the
+  history of who gave it the work, with the person.
+- **Closing.** The installer completes the installation and records the conformity of
+  the customer. Closing the project is of who assigned it, or of the one in charge
+  when it is a workshop of the project.
 - **Writing.** Only `create_installation_order` and `move_installation_order`, which
   lock the project like the visits do. Nobody edits the history.
 

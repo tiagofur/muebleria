@@ -606,6 +606,8 @@ const (
 	ApiErrorCodeInstallationOrderNotReady          ApiErrorCode = "INSTALLATION_ORDER_NOT_READY"
 	ApiErrorCodeInstallationOpenVisits             ApiErrorCode = "INSTALLATION_OPEN_VISITS"
 	ApiErrorCodeInstallerNotAuthorized             ApiErrorCode = "INSTALLER_NOT_AUTHORIZED"
+	ApiErrorCodeInstallationNotInCharge            ApiErrorCode = "INSTALLATION_NOT_IN_CHARGE"
+	ApiErrorCodeInstallationUnitsNotReady          ApiErrorCode = "INSTALLATION_UNITS_NOT_READY"
 	ApiErrorCodeIdempotencyConflict                ApiErrorCode = "IDEMPOTENCY_CONFLICT"
 	ApiErrorCodeInvitationNotFound                 ApiErrorCode = "INVITATION_NOT_FOUND"
 	ApiErrorCodeInvitationRevoked                  ApiErrorCode = "INVITATION_REVOKED"
@@ -1529,6 +1531,113 @@ type PlanInstallationOrderRequest struct {
 
 type InstallationOrderNoteRequest struct {
 	Note *string `json:"note,omitempty"`
+}
+
+type InstallationVisit struct {
+	ID          string   `json:"id"`
+	Date        string   `json:"date"`
+	Crew        []string `json:"crew"`
+	ArrivalAt   *string  `json:"arrival_at,omitempty"`
+	StartAt     *string  `json:"start_at,omitempty"`
+	EndAt       *string  `json:"end_at,omitempty"`
+	Notes       *string  `json:"notes,omitempty"`
+	PhotoIds    []string `json:"photo_ids,omitempty"`
+	UnitIds     []string `json:"unit_ids,omitempty"`
+	Status      string   `json:"status"`
+	Result      *string  `json:"result,omitempty"`
+	ResultNotes *string  `json:"result_notes,omitempty"`
+	CreatedAt   string   `json:"created_at"`
+}
+
+type InstallationFieldIssue struct {
+	ID              string   `json:"id"`
+	Description     string   `json:"description"`
+	Status          string   `json:"status"`
+	ProjectItemID   *string  `json:"project_item_id,omitempty"`
+	PartInstanceID  *string  `json:"part_instance_id,omitempty"`
+	PhotoIds        []string `json:"photo_ids,omitempty"`
+	Notes           *string  `json:"notes,omitempty"`
+	ReportedBy      *string  `json:"reported_by,omitempty"`
+	ReportedAt      string   `json:"reported_at"`
+	ResolvedAt      *string  `json:"resolved_at,omitempty"`
+	ResolvedBy      *string  `json:"resolved_by,omitempty"`
+	ResolutionNotes *string  `json:"resolution_notes,omitempty"`
+	VerifiedAt      *string  `json:"verified_at,omitempty"`
+	VerifiedBy      *string  `json:"verified_by,omitempty"`
+}
+
+type InstallationPunchItem struct {
+	ID                 string   `json:"id"`
+	Description        string   `json:"description"`
+	Owner              string   `json:"owner"`
+	DueDate            *string  `json:"due_date,omitempty"`
+	Severity           string   `json:"severity"`
+	IsBlocker          bool     `json:"is_blocker"`
+	Status             string   `json:"status"`
+	PhotoIds           []string `json:"photo_ids,omitempty"`
+	OpenedBy           *string  `json:"opened_by,omitempty"`
+	OpenedAt           string   `json:"opened_at"`
+	ClosedAt           *string  `json:"closed_at,omitempty"`
+	ClosedBy           *string  `json:"closed_by,omitempty"`
+	ResolutionNotes    *string  `json:"resolution_notes,omitempty"`
+	ResolutionPhotoIds []string `json:"resolution_photo_ids,omitempty"`
+}
+
+type InstallationClientCloseout struct {
+	SignedOffBy       string   `json:"signed_off_by"`
+	SignedOffAt       string   `json:"signed_off_at"`
+	SignedOffByUserID *string  `json:"signed_off_by_user_id,omitempty"`
+	SignedOffNotes    *string  `json:"signed_off_notes,omitempty"`
+	SignedOffPhotoIds []string `json:"signed_off_photo_ids,omitempty"`
+	ClosedAt          *string  `json:"closed_at,omitempty"`
+	ClosedByUserID    *string  `json:"closed_by_user_id,omitempty"`
+}
+
+type InstallationJob struct {
+	ID          string                      `json:"id"`
+	ProjectID   string                      `json:"project_id"`
+	Visits      []InstallationVisit         `json:"visits"`
+	FieldIssues []InstallationFieldIssue    `json:"field_issues"`
+	PunchItems  []InstallationPunchItem     `json:"punch_items"`
+	Closeout    *InstallationClientCloseout `json:"closeout,omitempty"`
+	CreatedAt   string                      `json:"created_at"`
+}
+
+type InstallationUnit struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Quantity int64  `json:"quantity"`
+	State    string `json:"state"`
+}
+
+type InstallationWorkCheck struct {
+	Code     string `json:"code"`
+	Label    string `json:"label"`
+	Passed   bool   `json:"passed"`
+	Required bool   `json:"required"`
+	Details  string `json:"details"`
+}
+
+type InstallationWork struct {
+	Order          InstallationOrder       `json:"order"`
+	CustomerName   *string                 `json:"customer_name,omitempty"`
+	CustomerPhone  *string                 `json:"customer_phone,omitempty"`
+	SiteAddress    *string                 `json:"site_address,omitempty"`
+	Units          []InstallationUnit      `json:"units"`
+	Installation   *InstallationJob        `json:"installation,omitempty"`
+	JobStatus      string                  `json:"job_status"`
+	CloseoutChecks []InstallationWorkCheck `json:"closeout_checks"`
+	CloseoutReady  bool                    `json:"closeout_ready"`
+}
+
+type InstallationWorkCloseoutRequest struct {
+	Action      string  `json:"action"`
+	SignedOffBy *string `json:"signed_off_by,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+}
+
+type InstallUnitsRequest struct {
+	UnitIds []string `json:"unit_ids"`
 }
 
 type ManufacturingOrderSide string

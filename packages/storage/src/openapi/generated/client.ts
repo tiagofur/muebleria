@@ -111,9 +111,13 @@ import type {
   HardwareProfile,
   HardwareProfileWrite,
   HardwareWrite,
+  InstallUnitsRequest,
+  InstallationJob,
   InstallationOrder,
   InstallationOrderNoteRequest,
   InstallationOrderPage,
+  InstallationWork,
+  InstallationWorkCloseoutRequest,
   Invitation,
   InvitationPreviewRequest,
   InvitationPreviewResponse,
@@ -375,6 +379,10 @@ export abstract class GeneratedGraneteApiClient {
   declineInstallationOrder(token: string, orderId: string, version: number, body: InstallationOrderNoteRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<InstallationOrder> { return this.request("POST", `/installation-orders/${encodeURIComponent(orderId)}/decline`, { schema: "InstallationOrder", token, ifMatch: version, bodySchema: "InstallationOrderNoteRequest", body, idempotencyKey: key, signal }); }
   planInstallationOrder(token: string, orderId: string, version: number, body: PlanInstallationOrderRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<InstallationOrder> { return this.request("POST", `/installation-orders/${encodeURIComponent(orderId)}/plan`, { schema: "InstallationOrder", token, ifMatch: version, bodySchema: "PlanInstallationOrderRequest", body, idempotencyKey: key, signal }); }
   cancelInstallationOrder(token: string, orderId: string, version: number, body: InstallationOrderNoteRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<InstallationOrder> { return this.request("POST", `/installation-orders/${encodeURIComponent(orderId)}/cancel`, { schema: "InstallationOrder", token, ifMatch: version, bodySchema: "InstallationOrderNoteRequest", body, idempotencyKey: key, signal }); }
+  getInstallationWork(token: string, orderId: string, signal?: AbortSignal): Promise<InstallationWork> { return this.request("GET", `/installation-orders/${encodeURIComponent(orderId)}/work`, { schema: "InstallationWork", token, signal }); }
+  saveInstallationWork(token: string, orderId: string, body: InstallationJob, signal?: AbortSignal): Promise<InstallationWork> { return this.request("PUT", `/installation-orders/${encodeURIComponent(orderId)}/work`, { schema: "InstallationWork", token, bodySchema: "InstallationJob", body, signal }); }
+  closeoutInstallationWork(token: string, orderId: string, body: InstallationWorkCloseoutRequest, signal?: AbortSignal): Promise<InstallationWork> { return this.request("POST", `/installation-orders/${encodeURIComponent(orderId)}/work/closeout`, { schema: "InstallationWork", token, bodySchema: "InstallationWorkCloseoutRequest", body, signal }); }
+  installInstallationUnits(token: string, orderId: string, body: InstallUnitsRequest, signal?: AbortSignal): Promise<InstallationWork> { return this.request("POST", `/installation-orders/${encodeURIComponent(orderId)}/work/install-units`, { schema: "InstallationWork", token, bodySchema: "InstallUnitsRequest", body, signal }); }
   listManufacturingOrders(token: string, signal?: AbortSignal): Promise<ManufacturingOrderPage> { return this.request("GET", "/manufacturing-orders", { schema: "ManufacturingOrderPage", token, signal }); }
   submitManufacturingOrder(token: string, body: SubmitManufacturingOrderRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ManufacturingOrder> { return this.request("POST", "/manufacturing-orders", { schema: "ManufacturingOrder", token, bodySchema: "SubmitManufacturingOrderRequest", body, idempotencyKey: key, signal }); }
   listProjectsWithoutOrder(token: string, signal?: AbortSignal): Promise<ProjectWithoutOrderPage> { return this.request("GET", "/manufacturing-orders/missing", { schema: "ProjectWithoutOrderPage", token, signal }); }

@@ -721,4 +721,26 @@ type InstallationSnapshot struct {
 type InstallationMutation struct {
 	Job    *InstallationJob
 	Events []ProjectEvent
+	// ClosesProject is what the workshop that assigned the installation decides
+	// even when another one is in charge (#457).
+	ClosesProject bool
+}
+
+// InstallationUnit is a piece of furniture as its installer reads it (#457).
+type InstallationUnit struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity"`
+	Status   string `json:"status"`
+}
+
+// InstallationWork is what the workshop in charge needs to install (#457).
+type InstallationWork struct {
+	Order    InstallationOrder
+	Snapshot InstallationSnapshot
+	Units    []InstallationUnit
+	// The contact is empty once the project is closed.
+	CustomerName  string
+	CustomerPhone string
+	SiteAddress   string
 }
