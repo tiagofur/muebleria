@@ -140,4 +140,5 @@ func provesQuoteDiscounts(t *testing.T, subscription, publication, store, manage
 	if theirs := string(fx.want(t, http.MethodGet, quotes, fx.a.admin.token, nil, http.StatusOK)); strings.Contains(theirs, "discountPercent") || strings.Contains(theirs, "discountAmount") {
 		t.Fatalf("the factory reads the discount: %s", theirs)
 	}
+	provesManufacturingOrders(t, project.ID, approved.Result, store, manager, seller)
 }

@@ -127,6 +127,12 @@ var catalogPublicationFields = fields(
 	hidden("publication_id", "revision", "content_fingerprint"),
 )
 
+// What the store pays is not here: not everybody who reads the trail sees it.
+var manufacturingOrderFields = fields(relationshipFields,
+	text("project_name", "Obra"), number("quote_revision_number", "Cotización"), number("submission_number", "Envío"),
+	hidden("manufacturing_order_id", "project_id", "quote_revision_id", "order_version", "order_status"),
+)
+
 var partnerPriceFields = fields(relationshipFields,
 	number("price_version", "Versión de los precios"), dateTime("effective_from", "Rige desde"), number("product_count", "Muebles con precio"),
 	hidden("price_policy_id"),
@@ -306,6 +312,13 @@ var definitions = []Definition{
 	{Type: "relationship_prices_withdrawn", Category: CategoryOrganization, Attention: true, Sentence: "{actor} dejó a la tienda sin precios de compra.", Fields: partnerPriceFields},
 	{Type: "relationship_store_costs_removed", Category: CategoryOrganization, Attention: true, Sentence: "{actor} quitó a la tienda los costos de la fábrica.",
 		Fields: fields(relationshipFields, number("removed_count", "Costos quitados"), number("unpriced_count", "Muebles sin precio de compra"))},
+	{Type: "relationship_order_submitted", Category: CategoryOrganization, Sentence: "{actor} envió un pedido a la fábrica.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_review_started", Category: CategoryOrganization, Sentence: "{actor} empezó a revisar un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_clarification_requested", Category: CategoryOrganization, Sentence: "{actor} pidió una aclaración sobre un pedido.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_resubmitted", Category: CategoryOrganization, Sentence: "{actor} respondió la aclaración y reenvió el pedido.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_accepted", Category: CategoryOrganization, Attention: true, Sentence: "{actor} aceptó un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_rejected", Category: CategoryOrganization, Attention: true, Sentence: "{actor} rechazó un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "relationship_order_cancelled", Category: CategoryOrganization, Attention: true, Sentence: "{actor} canceló un pedido a la fábrica.", Fields: manufacturingOrderFields},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---
