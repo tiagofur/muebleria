@@ -56,6 +56,7 @@ import {
   isHistoricalComparison,
   isIncorporableChange,
 } from './reconciliationWorkspace';
+import { InstallationOrderPanel, installationOrdersQueryKey } from '../installationOrders';
 import { ManufacturingOrderPanel, manufacturingOrdersQueryKey } from '../manufacturingOrders';
 import { QuoteDiscountPanel, quoteDiscountsQueryKey } from '../quoteDiscounts';
 import './digitalThread.css';
@@ -98,6 +99,8 @@ export interface ProjectReconciliationQueryKeys {
   readonly quoteDiscounts: QueryKey;
   /** #456: orders to the factory, shared with the home screen. */
   readonly manufacturingOrders: QueryKey;
+  /** #457: who installs, shared with Instalaciones. */
+  readonly installationOrders: QueryKey;
   readonly quoteRevisions: QueryKey;
   readonly designs: QueryKey;
   readonly designRevisions: (designId: string) => QueryKey;
@@ -123,6 +126,7 @@ export function projectReconciliationQueryKeys(
     commercialSummaries: ['project-commercial-summaries', ...scopeKey],
     quoteDiscounts: quoteDiscountsQueryKey(scopeKey),
     manufacturingOrders: manufacturingOrdersQueryKey(scopeKey),
+    installationOrders: installationOrdersQueryKey(scopeKey),
     quoteRevisions: [...root, 'quote-revisions'],
     designs: [...root, 'designs'],
     designRevisions: (designId: string) => [...root, 'designs', designId, 'revisions'],
@@ -185,6 +189,8 @@ export interface ProjectReconciliationScreenProps {
   readonly canDecideDiscounts?: boolean;
   /** #456: a store that may give its accepted quote to a factory. */
   readonly canOrderFromFactory?: boolean;
+  /** #457: our workshop, when it sold this project and the person chooses who installs it. */
+  readonly installationAssignedBy?: string;
   /** #456: another workshop makes this project, so only that workshop releases it. */
   readonly manufacturedByFactory?: boolean;
 }
@@ -217,6 +223,7 @@ export function ProjectReconciliationScreen({
   canAcceptQuote = false,
   canDecideDiscounts = false,
   canOrderFromFactory = false,
+  installationAssignedBy,
   manufacturedByFactory = false,
 }: ProjectReconciliationScreenProps): ReactNode {
   const queryClient = useQueryClient();
@@ -882,6 +889,17 @@ export function ProjectReconciliationScreen({
           projectId={projectId}
           quoteRevisions={quoteRevisions}
           queryKey={queryKeys.manufacturingOrders}
+        />
+      ) : null}
+      {installationAssignedBy !== undefined ? (
+        <InstallationOrderPanel
+          baseUrl={baseUrl}
+          token={token}
+          projectId={projectId}
+          organizationId={installationAssignedBy}
+          factoryMakesIt={manufacturedByFactory}
+          sold={quoteRevisions.some((quote) => quote.status === 'accepted')}
+          queryKey={queryKeys.installationOrders}
         />
       ) : null}
     </>

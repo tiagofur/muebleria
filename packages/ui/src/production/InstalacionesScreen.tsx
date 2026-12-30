@@ -76,6 +76,7 @@ export function InstalacionesScreen({
   projects,
   onOpenProject,
   customerFor,
+  renderAssigned = (empty) => empty,
   testId,
 }: {
   /** Projects in the factory (accepted/produced), already role-filtered. */
@@ -84,6 +85,8 @@ export function InstalacionesScreen({
   readonly onOpenProject: (projectId: string) => void;
   /** Existing customer data for the installation destination and contact. */
   readonly customerFor?: (customerId: string) => Customer | undefined;
+  /** Lo que otros talleres nos encargaron (#457); sin nada de eso muestra `empty`. */
+  readonly renderAssigned?: (empty: ReactNode) => ReactNode;
   readonly testId?: string;
 }): ReactNode {
   const cards = useMemo(
@@ -118,12 +121,13 @@ export function InstalacionesScreen({
         }
       />
 
-      {cards.length === 0 ? (
+      {renderAssigned(cards.length === 0 ? (
         <EmptyState
           title="Nada para instalar"
           description="Cuando cargues muebles desde Embarques, las obras aparecen acá para instalar en obra."
         />
-      ) : (
+      ) : null)}
+      {cards.length === 0 ? null : (
         <>
           {cards.length > 1 || hasClosedWorks ? (
             <div
