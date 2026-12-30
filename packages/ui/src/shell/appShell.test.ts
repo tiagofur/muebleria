@@ -89,6 +89,7 @@ describe('AppShell nav model (F017)', () => {
       'quotes',
       'customers',
       'showcase',
+      'storeOrders',
     ]);
 
     expect(ingenieria.items.map((i) => i.id)).toEqual([
@@ -578,7 +579,7 @@ describe('AppShell tonal area context (F100)', () => {
   it('resolveNavSections reduced surface for small workshops (OC-092)', () => {
     const simplified = resolveNavSections({ navMode: 'simplified' });
     const ids = simplified.flatMap((s) => s.items.map((i) => i.id));
-    expect(ids).toEqual(['home', 'quotes', 'orders', 'installations', 'warehouse', 'settings']);
+    expect(ids).toEqual(['home', 'quotes', 'storeOrders', 'orders', 'installations', 'warehouse', 'settings']);
     // Advanced capabilities (dashboards, library, catalogs) leave the sidebar —
     // they live inside each job or behind departmental mode.
     expect(ids).not.toContain('salesDashboard');

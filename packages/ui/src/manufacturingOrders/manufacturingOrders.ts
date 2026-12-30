@@ -61,3 +61,13 @@ export const orderNews = (orders: readonly ManufacturingOrder[], now = Date.now(
   orders.filter((order) => !['submitted', 'factory_review', 'clarification_required', 'resubmitted'].includes(order.status)
     && now - Date.parse(order.updated_at) < NEWS_DAYS * 86_400_000)
     .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+
+const TO_REVIEW: readonly ManufacturingOrderStatus[] = ['submitted', 'resubmitted', 'factory_review'];
+
+/** Lo que la fábrica tiene que hacer: contestar primero, ponerle fecha después. */
+export const orderNeedsFactory = (order: ManufacturingOrder): 'review' | 'schedule' | null =>
+  TO_REVIEW.includes(order.status) ? 'review' : order.status === 'accepted' ? 'schedule' : null;
+
+/** Cómo se nombra cada taller para quien mira. */
+export const orderPartyName = (order: ManufacturingOrder, side: ManufacturingOrder['side']): string =>
+  side === order.side ? (side === 'store' ? 'Tu tienda' : 'Tu fábrica') : order[side].name;

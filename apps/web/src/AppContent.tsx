@@ -30,6 +30,7 @@ import type {
   StockMovementType,
 } from '@granete/domain';
 import { useWorkspaceLoad } from './shared/query/useWorkspaceLoad';
+import { useHasStoreOrders } from './manufacturingOrders/useHasStoreOrders';
 import {
   generateCutRows,
   navIdsForRoles,
@@ -38,6 +39,7 @@ import {
   rolesCanAssignOwner,
   rolesOfUser,
   roleCanDeleteProject,
+  roleCanReadStoreOrders,
   roleCanExportProduction,
   manufacturesProject,
   roleCanReleaseProduction,
@@ -627,6 +629,10 @@ export function AppContent({
   }, [session, hydrateSessionInfo]);
   const enterSupportSession = useWorkspaceStore((st) => st.enterSupportSession);
   const isPlatformAdmin = Boolean(authUser?.platform_admin);
+  const hasStoreOrders = useHasStoreOrders({
+    baseUrl: DEFAULT_API_BASE, token: authToken, sessionScope,
+    enabled: session === 'auth' && activeOrg?.type === 'factory' && anyRole(actorRoles, roleCanReadStoreOrders),
+  });
   const allowedNavIds = useMemo(() => {
     const ids = new Set(
       navIdsForRoles(session === 'auth' ? rolesOfUser(authUser ?? { role: null }) : [], {
@@ -638,8 +644,9 @@ export function AppContent({
       // #1184: el hub Biblioteca también es del bibliotecario.
       ids.add('library');
     }
+    if (!hasStoreOrders) ids.delete('storeOrders');
     return ids;
-  }, [session, authUser, activeOrg?.library_type]);
+  }, [session, authUser, activeOrg?.library_type, hasStoreOrders]);
   // F094 — own station assignments (Mi Estación). Loaded for scoped
   // operator roles; null = unrestricted / local mode.
   const isSectorScoped = rolesAllScopedBySector(actorRoles);

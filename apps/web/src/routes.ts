@@ -12,6 +12,7 @@ export const NAV_PATHS: Readonly<Record<AppNavId, string>> = {
   quotes: '/quotes',
   customers: '/customers',
   showcase: '/showcase',
+  storeOrders: '/store-orders',
   plantBoard: '/plant-board',
   production: '/production',
   shipments: '/shipments',
@@ -78,6 +79,7 @@ export type EntitySection = Exclude<
   | 'library'
   | 'settings'
   | 'showcase'
+  | 'storeOrders'
   | 'plantBoard'
   | 'production'
   | 'shipments'
@@ -151,6 +153,11 @@ const ENTITY_SECTIONS: readonly EntitySection[] = [
 
 export function pathForNav(id: AppNavId): string {
   return NAV_PATHS[id];
+}
+
+/** Los pedidos de las tiendas (#456); el que está abierto viaja en la dirección. */
+export function storeOrdersPath(orderId: string | null): string {
+  return orderId === null ? NAV_PATHS.storeOrders : `${NAV_PATHS.storeOrders}?order=${encodeURIComponent(orderId)}`;
 }
 
 export function isEntitySection(id: AppNavId): id is EntitySection {

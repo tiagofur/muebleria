@@ -807,8 +807,10 @@ write authority.
 - **Screens.** The store sends, answers, follows and cancels from the quote of the
   project, and its home shows what the factory asked or answered in the last week.
   The server says which actions are possible and names the units that stop it.
-- **Pending.** Screens of the factory, the report of earlier shared projects, and
-  whether releasing production needs an accepted order.
+  The factory has its own list, `/store-orders`, in the menu once a store has
+  ordered, and its home shows the orders waiting for it.
+- **Pending.** The report of earlier shared projects, and whether releasing
+  production needs an accepted order.
 
 ```ts
 interface InstallationOrder {

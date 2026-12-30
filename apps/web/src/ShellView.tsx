@@ -61,6 +61,7 @@ import {
   roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanReadStoreOrders,
   roleCanSeeStorePrices,
   type AnalyticsPeriodDays,
   type WarrantyTicket,
@@ -119,6 +120,8 @@ import {
   ProjectDesignsScreen,
   projectDesignsQueryKeys,
   ProjectReconciliationScreen,
+  FactoryOrdersInbox,
+  FactoryOrdersScreen,
   StoreOrdersInbox,
   manufacturingOrdersQueryKey,
   projectReconciliationQueryKeys,
@@ -182,6 +185,7 @@ import {
   projectFurniturePath,
   projectDesignsPath,
   projectReconciliationPath,
+  storeOrdersPath,
   installationDetailPath,
   shipmentDetailPath,
   projectPath,
@@ -1291,6 +1295,14 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
                 onOpenQuote={(projectId, quoteRevisionId) => navigate(projectReconciliationPath(projectId, { quoteRevisionId, designId: null, designRevisionId: null }))}
               />
+            ) : orgType === 'factory' && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanReadStoreOrders) ? (
+              <FactoryOrdersInbox
+                key={JSON.stringify(sessionScopeKey(sessionScope))}
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
+                onOpenOrder={(orderId) => navigate(storeOrdersPath(orderId))}
+              />
             ) : null
           }
           quoteDiscounts={
@@ -2181,6 +2193,20 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           <SecurityScreen baseUrl={DEFAULT_API_BASE} token={authToken} />
         ) : (
           <p className="settings-hint">Iniciá sesión para administrar tu seguridad.</p>
+        )
+      ) : null}
+      {navId === 'storeOrders' ? (
+        orgType === 'factory' && authToken && sessionScope ? (
+          <FactoryOrdersScreen
+            key={JSON.stringify(sessionScopeKey(sessionScope))}
+            baseUrl={DEFAULT_API_BASE}
+            token={authToken}
+            queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
+            orderId={new URLSearchParams(location.search).get('order')}
+            onOpenOrder={(orderId) => navigate(storeOrdersPath(orderId))}
+          />
+        ) : (
+          <p className="settings-hint">Esta sección es para fábricas que venden por tiendas.</p>
         )
       ) : null}
       {navId === 'showcase' ? (
