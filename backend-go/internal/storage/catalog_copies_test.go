@@ -34,6 +34,9 @@ func newCopyFixture(t *testing.T) *copyFixture {
 	fx.exec(t, `ALTER TABLE workshop_settings DISABLE TRIGGER guard_catalog_costs_withheld`)
 	fx.exec(t, `UPDATE workshop_settings SET catalog_costs_withheld=FALSE WHERE organization_id=$1`, rlsOrgC)
 	fx.exec(t, `ALTER TABLE workshop_settings ENABLE TRIGGER guard_catalog_costs_withheld`)
+	for table, cost := range map[string]string{"material_boards": "board_price", "edge_bands": "cost_per_ml", "hardwares": "cost_per_unit", "modules": "base_labor_cost"} {
+		fx.exec(t, `UPDATE `+table+` mine SET `+cost+`=theirs.`+cost+` FROM `+table+` theirs WHERE mine.organization_id=$1 AND theirs.organization_id=$2 AND theirs.code=mine.code`, rlsOrgC, rlsOrgA)
+	}
 	return fx
 }
 
