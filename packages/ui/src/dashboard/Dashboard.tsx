@@ -139,6 +139,8 @@ export type DashboardProps = {
   readonly onDismissOnboardingOffer?: () => void;
   /** Guest/local demo workspace: brand recent cards so demo data is explicit. */
   readonly isDemoWorkspace?: boolean;
+  /** #455: discounts waiting for a decision (stores only). */
+  readonly quoteDiscounts?: ReactNode;
 };
 
 type GettingStartedStep = {
@@ -183,6 +185,7 @@ export function Dashboard({
   onboardingOffered = false,
   onDismissOnboardingOffer,
   isDemoWorkspace = false,
+  quoteDiscounts,
 }: DashboardProps): ReactNode {
   if (loading) {
     return (
@@ -313,6 +316,8 @@ export function Dashboard({
           </>
         }
       />
+
+      {quoteDiscounts}
 
       {/* #1116 §4.9: el tour es opt-in — card descartable, nunca modal auto-abierto. */}
       {onboardingOffered && onOpenTour ? (

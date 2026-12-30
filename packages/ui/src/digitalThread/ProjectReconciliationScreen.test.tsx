@@ -764,6 +764,22 @@ describe('ProjectReconciliationScreen (#502 / WEB-DT-3)', () => {
     });
   });
 
+  it('sigue con la cotización cuando la obra no tiene diseños', async () => {
+    setupFetchMock({ designs: [] });
+    renderScreen({ canMutateQuote: true });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('quote-lifecycle-panel')).toBeVisible();
+    });
+    expect(screen.getByTestId('quote-without-design-hint')).toBeVisible();
+    expect(screen.getByTestId('quote-revision-select')).toBeVisible();
+    // Sin diseño no hay nada para comparar, aprobar ni liberar.
+    expect(screen.queryByTestId('design-select')).toBeNull();
+    expect(screen.queryByTestId('release-panel')).toBeNull();
+    // El descuento es sólo de las cotizaciones hechas a los precios de la tienda.
+    expect(screen.queryByTestId('quote-discount-panel')).toBeNull();
+  });
+
   it('distinguishes reconciliation loading and error states with retry', async () => {
     // Error path with retry available.
     const fetchMock = setupFetchMock({ reconciliationFail: true });

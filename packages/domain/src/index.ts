@@ -190,6 +190,7 @@ export {
   roleCanMutateModules,
   roleCanMutateProjects,
   roleCanAcceptQuoteRevisions,
+  roleCanDecideQuoteDiscounts,
   roleCanApproveDesignRevisions,
   roleCanReleaseProduction,
   roleCanCancelReleaseWork,

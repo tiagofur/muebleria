@@ -1588,6 +1588,31 @@ obra que todavía no cotizaste sale de la misma cuenta, en la obra, en Inicio y 
 la presentación al cliente, y se actualiza cuando cambiás tus precios. Al cerrar
 la obra queda guardado ese precio. Lo ya cotizado o cerrado no cambia.
 
+#### Dar un descuento
+
+**Quién:** ventas, gerencia de ventas y administración. **Dónde:** en la obra,
+**Gestionar Q1** (el número de la cotización) → «Descuento», al lado de donde se publica. Aparece en la
+última cotización de la obra cuando se hizo con tus precios al público. No hace
+falta que la obra tenga un diseño.
+
+1. **Dar descuento**, escribí el porcentaje y tocá **Calcular**: ves el total de
+   ahora y cómo quedaría. La mano de obra fija no lleva descuento.
+2. Si está dentro de tu límite, **Aplicar descuento** crea otra cotización en
+   borrador. La anterior no cambia. Publicala para enviarla.
+3. Si pasa tu límite, escribí el motivo y tocá **Pedir aprobación**. La cotización
+   queda igual hasta que alguien decida, y podés **Retirar pedido**.
+
+Un descuento nuevo reemplaza al anterior, no se suma. **Quitar descuento** vuelve
+al precio completo. Si actualizás los precios o volvés a cotizar desde el diseño,
+la cotización nueva sale sin descuento.
+
+**Aprobar o rechazar:** administración y gerencia de ventas ven en su **Inicio**
+«Descuentos por aprobar», con la cantidad; también se decide desde la cotización.
+Gerencia aprueba hasta su límite y administración cualquiera. Nadie decide lo que
+pidió. Para rechazar hay que decir por qué. Quien pidió ve la respuesta en su
+Inicio durante una semana. Si la obra ya tiene una cotización más nueva, el pedido
+vence y hay que pedirlo sobre esa. La fábrica no ve nada de esto.
+
 **Comparar escenario B** no funciona en estas obras: compara costos de tu propio
 catálogo, que no son los que cobrás.
 

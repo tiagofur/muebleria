@@ -725,7 +725,10 @@ the PDF and the workbook print them.
   Losing the discount alone is not a change of prices.
 - Sellers see their own requests, administration and sales management all of
   them. The factory sees neither the requests nor the discount.
-- Pending: screens.
+- The web gives and asks for discounts next to the commercial cycle of the last
+  quote, which no longer needs a design. The home screen lists what waits for a
+  decision and, for a week, the answers to who asked. It polls every minute;
+  there are no notices outside the application.
 
 ### 5.10 Cross-organization work
 

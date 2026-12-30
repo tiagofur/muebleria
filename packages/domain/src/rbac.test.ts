@@ -21,6 +21,7 @@ import {
   roleCanMutateProjects,
   roleCanApproveDesignRevisions,
   roleCanAcceptQuoteRevisions,
+  roleCanDecideQuoteDiscounts,
   roleCanReleaseProduction,
   roleCanReopenProject,
   roleCanViewCosts,
@@ -149,6 +150,10 @@ describe('rbac (F035 / OC-004)', () => {
     expect(roleCanAcceptQuoteRevisions('gerente_produccion')).toBe(false);
     // The sales editor still publishes quote revisions.
     expect(roleCanMutateProjects('vendedor')).toBe(true);
+  });
+
+  it('leaves discounts over the limit to administration and sales management (#455)', () => {
+    expect(['admin', 'gerente_ventas', 'vendedor', 'ingeniero', 'gerente_produccion'].filter(roleCanDecideQuoteDiscounts)).toEqual(['admin', 'gerente_ventas']);
   });
 
   it('denies project delete to vendedor', () => {
