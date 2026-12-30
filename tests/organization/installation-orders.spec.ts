@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
 import { Client } from 'pg';
-import { required } from './support/api';
+import { releaseFactoryOwner, required } from './support/api';
 import { captureWidths, signIn } from './support/browser';
 import { openStoreProject } from './support/publishedCatalog';
 import { secretFromProvisioningUri, TotpProvider } from './support/totp';
@@ -39,6 +39,8 @@ test('#457 un taller de afuera instala la obra de una tienda', async ({ browser 
   const invitation = await api.createInvitation(ownerThere.token, { email: PARTNER.admin, roles: ['admin'] }, 'installer-457-invite');
   await api.acceptInvitation({ token: invitation.invitation_token, password, name: 'Administradora de Montajes' }, 'installer-457-accept');
   const installer = await login(PARTNER.admin, PARTNER.slug);
+  // Las pruebas que siguen entran con esa cuenta y esperan un solo taller.
+  await releaseFactoryOwner(installer.token);
   const confirm = async (token: string) => {
     const factor = await api.beginMFAEnrollment(token, {});
     const totp = new TotpProvider(secretFromProvisioningUri(factor.provisioning_uri));
