@@ -40,7 +40,8 @@ export function InstallationDialog({ api, token, step, order, projectId, organiz
   readonly onDone: (message: string) => void;
   readonly onStale: (message: string) => void;
 }): ReactNode {
-  const texts = INSTALLATION_STEPS[step];
+  // Volver a encargar una que devolvieron se dice como la primera vez.
+  const texts = INSTALLATION_STEPS[step === 'assign' && order?.status === 'planning' ? 'create' : step];
   const chooses = step === 'create' || step === 'assign';
   const plans = step === 'create' || step === 'plan';
   const needsNote = step === 'cancel' || step === 'decline' || (step === 'assign' && order?.status !== 'planning');
@@ -127,7 +128,7 @@ export function InstallationDialog({ api, token, step, order, projectId, organiz
           </>
         ) : null}
         <div className="catalog-form__field">
-          <label htmlFor="installation-note">{step === 'assign' && !needsNote ? 'Nota (opcional)' : texts.note}</label>
+          <label htmlFor="installation-note">{texts.note}</label>
           <textarea id="installation-note" className="input" rows={2} maxLength={1000} required={needsNote} value={note} disabled={busy} onChange={(event) => setNote(event.target.value)} />
         </div>
         {error ? <p role="alert" className="factory-order__error">{error}</p> : null}

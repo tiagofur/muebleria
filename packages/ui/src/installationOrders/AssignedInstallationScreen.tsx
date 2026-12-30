@@ -130,7 +130,7 @@ export function AssignedInstallationScreen({ baseUrl, token, queryKey, orderId, 
       {open !== null ? (
         <InstallationDialog key={open} api={api} token={token} step={open} order={order} projectId={order.project_id} organizationId={organizationId} factoryMakesIt={false}
           onClose={() => setOpen(null)} onStale={done}
-          onDone={() => { if (open === 'decline') { void queryClient.invalidateQueries({ queryKey: [...queryKey, 'assigned'] }); onBack(); } else done(INSTALLATION_STEPS[open].done); }} />
+          onDone={(message) => { if (open === 'decline') { void queryClient.invalidateQueries({ queryKey: [...queryKey, 'assigned'] }); onBack(); } else done(message); }} />
       ) : null}
     </div>
   );

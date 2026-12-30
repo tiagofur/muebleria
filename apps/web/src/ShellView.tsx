@@ -128,6 +128,7 @@ import {
   manufacturingOrdersQueryKey,
   AssignedInstallations,
   AssignedInstallationScreen,
+  InstallationOrdersInbox,
   installationOrdersQueryKey,
   projectReconciliationQueryKeys,
   Modal,
@@ -1309,6 +1310,19 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 token={authToken}
                 queryKey={manufacturingOrdersQueryKey(sessionScopeKey(sessionScope))}
                 onOpenOrder={(orderId) => navigate(storeOrdersPath(orderId))}
+              />
+            ) : null
+          }
+          installationOrders={
+            session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanAssignInstallation) ? (
+              <InstallationOrdersInbox
+                key={JSON.stringify(sessionScopeKey(sessionScope))}
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                queryKey={installationOrdersQueryKey(sessionScopeKey(sessionScope))}
+                canAnswer={canAccessShipping}
+                onOpenOrder={(orderId) => navigate(assignedInstallationPath(orderId))}
+                onOpenProject={(projectId) => navigate(projectReconciliationPath(projectId, { quoteRevisionId: null, designId: null, designRevisionId: null }))}
               />
             ) : null
           }

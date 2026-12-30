@@ -7,7 +7,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Hammer } from 'lucide-react';
 import { GraneteApiClient, type InstallationOrder } from '@granete/storage';
-import { INSTALLATION_STEPS, InstallationDialog, useInstallationPartners, type InstallationStep } from './InstallationDialog';
+import { InstallationDialog, useInstallationPartners, type InstallationStep } from './InstallationDialog';
 import { InstallationHistory, InstallationOrderFacts } from './InstallationOrderFacts';
 import { INSTALLATION_ORDERS_REFRESH_MS, INSTALLATION_STATUS } from './installationOrders';
 import '../manufacturingOrders/manufacturingOrders.css';
@@ -89,7 +89,7 @@ export function InstallationOrderPanel({ baseUrl, token, projectId, organization
       </div>
       {open !== null ? (
         <InstallationDialog key={open} api={api} token={token} step={open} order={open === 'create' ? null : order} projectId={projectId} organizationId={organizationId}
-          factoryMakesIt={factoryMakesIt} onClose={() => setOpen(null)} onStale={done} onDone={() => done(INSTALLATION_STEPS[open].done)} />
+          factoryMakesIt={factoryMakesIt} onClose={() => setOpen(null)} onStale={done} onDone={done} />
       ) : null}
     </section>
   );

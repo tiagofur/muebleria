@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InstallationOrder, InstallationWork } from '@granete/storage';
-import { AssignedInstallations, AssignedInstallationScreen, InstallationOrderPanel } from './index';
+import { AssignedInstallations, AssignedInstallationScreen, InstallationOrderPanel, InstallationOrdersInbox } from './index';
 
 const PROJECT = '10000000-0000-4000-8000-000000000001';
 const ORDER = '30000000-0000-4000-8000-000000000001';
@@ -128,6 +128,31 @@ describe('AssignedInstallations', () => {
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect(await screen.findByText('vacío')).toBeTruthy();
     expect(screen.queryByTestId('assigned-installations')).toBeNull();
+  });
+});
+
+describe('InstallationOrdersInbox', () => {
+  const inbox = (extra = {}) => (
+    <InstallationOrdersInbox baseUrl="http://test.local/api" token="t" queryKey={['installation-orders']} canAnswer onOpenOrder={vi.fn()} onOpenProject={vi.fn()} {...extra} />
+  );
+
+  it('avisa lo que nos encargaron y lo que nos devolvieron', async () => {
+    const onOpenOrder = vi.fn();
+    const onOpenProject = vi.fn();
+    serve({ 'GET /installation-orders': () => ({ body: { items: [mine(), order({ id: UNIT, project_name: 'Devuelta', status: 'planning', installer: undefined }), order({ id: LINK, project_name: 'Esperando' })] } }) });
+    show(inbox({ onOpenOrder, onOpenProject }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver y contestar' }));
+    expect(onOpenOrder).toHaveBeenCalledWith(ORDER);
+    fireEvent.click(within(screen.getByRole('listitem', { name: 'Instalación de Devuelta' })).getByRole('button', { name: 'Elegir quién instala' }));
+    expect(onOpenProject).toHaveBeenCalledWith(PROJECT);
+    expect(screen.queryByText('Esperando')).toBeNull();
+  });
+
+  it('no ocupa lugar sin nada que hacer', async () => {
+    const calls = serve({ 'GET /installation-orders': () => ({ body: { items: [mine()] } }) });
+    const { container } = show(inbox({ canAnswer: false }));
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(container.textContent).toBe('');
   });
 });
 

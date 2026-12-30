@@ -79,6 +79,29 @@ test('#457 un taller de afuera instala la obra de una tienda', async ({ browser 
 
   const page = await (await browser.newContext()).newPage();
   await signIn(page, PARTNER.admin, PARTNER.name);
+  await captureWidths(page, '457-instalador-inicio');
+  await page.getByTestId('installation-orders-inbox').getByRole('button', { name: 'Ver y contestar' }).click();
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+
+  // La devuelve, la tienda se entera en su Inicio y se la vuelve a encargar.
+  const back = page.getByTestId('assigned-installation');
+  await back.getByRole('button', { name: 'Devolver instalación' }).click();
+  await page.getByRole('dialog').getByLabel('Por qué').fill('Esa semana no llegamos');
+  await page.getByRole('dialog').getByRole('button', { name: 'Devolver instalación' }).click();
+  await expect(page.getByText('Nada para instalar')).toBeVisible();
+  await storePage.goto('/');
+  const inbox = storePage.getByTestId('installation-orders-inbox');
+  await expect(inbox).toContainText('Falta elegir quién instala');
+  await captureWidths(storePage, '457-tienda-inicio');
+  await inbox.getByRole('button', { name: 'Elegir quién instala' }).click();
+  await card.getByText('Ver historial').click();
+  await expect(card).toContainText('Esa semana no llegamos');
+  await card.getByRole('button', { name: 'Elegir quién instala' }).click();
+  await dialog.getByLabel('Quién instala').selectOption({ label: PARTNER.name });
+  await dialog.getByRole('button', { name: 'Encargar instalación' }).click();
+  await expect(card).toContainText('Falta que acepte');
+
+  await page.goto('/');
   await page.getByRole('link', { name: 'Instalaciones' }).click();
   await captureWidths(page, '457-instalador-lista');
   await page.getByRole('listitem', { name: 'Instalación de Cocina Ríos' }).getByRole('button', { name: 'Ver instalación' }).click();

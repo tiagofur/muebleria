@@ -1731,7 +1731,7 @@ nosotros» (Ajustes, vínculos con otros talleres).
    pueden usar después. Cambiar o cancelar pide el motivo y no se puede con visitas
    agendadas o en curso.
 
-Si no elegís a nadie, instala el taller que fabrica la obra. Cerrar la obra es del
+Si el taller la devuelve, te lo avisa el **Inicio**. Si no elegís a nadie, instala el taller que fabrica la obra. Cerrar la obra es del
 taller que encargó la instalación.
 
 #### Instalar para otro taller
@@ -1748,8 +1748,8 @@ que aparece cuando te encargan la primera.
 4. **Completar instalación** y **Registrar conformidad** cuando está todo puesto. La
    obra la cierra el taller que te la encargó.
 
-Todavía no se pueden subir fotos en una instalación encargada por otro taller, ni
-llega un aviso cuando te encargan una.
+El **Inicio** te avisa cuando te encargan una instalación, y le avisa al taller que
+vendió la obra cuando se la devuelven.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
