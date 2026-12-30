@@ -73,7 +73,7 @@ export function StoreCatalogProductForm({ name, category, overlay, currency, bus
           <label htmlFor="store-product-price">Precio de referencia ({priceCurrency})</label>
           <input id="store-product-price" className="input" type="number" inputMode="decimal" min={0} step="0.01" value={price} onChange={(event) => setPrice(event.target.value)}
             aria-describedby="store-product-price-hint" />
-          <p id="store-product-price-hint" className="settings-hint">No entra solo en las cotizaciones.</p>
+          <p id="store-product-price-hint" className="settings-hint">Si definiste lo que cobrás, este precio manda sobre el calculado.</p>
         </div>
         <div className="catalog-form__field">
           <label htmlFor="store-product-order">Orden</label>

@@ -17,6 +17,7 @@ import { PageHeader, submitBusyLabel, WorkspaceTabs, type TabDefinition } from '
 import { SalesNetworkSection } from './SalesNetworkSection';
 import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
 import { FactoryPricesSection, type FactoryPricesConfig } from './FactoryPricesSection';
+import { StorePricesSection } from './StorePricesSection';
 import { StoreCatalogSection, type StoreCatalogConfig } from './StoreCatalogSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
@@ -142,6 +143,7 @@ export function SettingsScreen({
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications || factoryPrices || storeCatalog);
   const [networkRefresh, setNetworkRefresh] = useState(0);
+  const [catalogRefresh, setCatalogRefresh] = useState(0);
   // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
   const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
     .map((tab) => (tab.id === 'red' && !salesNetwork ? { ...tab, label: 'Talleres vinculados' } : tab));
@@ -746,7 +748,12 @@ export function SettingsScreen({
         <FactoryPricesSection key={factoryPrices.organizationId} {...factoryPrices} currency={settings.defaultCurrency} />
       ) : null}
       {activeTab === 'red' && storeCatalog ? (
-        <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} currency={settings.defaultCurrency} />
+        <>
+          <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} currency={settings.defaultCurrency}
+            onChanged={() => setCatalogRefresh((value) => value + 1)} />
+          <StorePricesSection key={`${storeCatalog.organizationId}:${catalogRefresh}`} baseUrl={storeCatalog.baseUrl} token={storeCatalog.token}
+            canCommit={storeCatalog.canManage} currency={settings.defaultCurrency} />
+        </>
       ) : null}
       {activeTab === 'red' && relationships ? (
         <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />
