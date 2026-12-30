@@ -190,7 +190,22 @@ func setupReleaseFixtureWithOptions(t *testing.T, opts releaseFixtureOptions) *r
 	if err != nil {
 		t.Fatalf("setup release fixture: %v", err)
 	}
+	manufacturedBy(t, fx.admin, rlsOrgA)
 	return out
+}
+
+// manufacturedBy says who manufactures the shared project. A releases only what
+// it manufactures (#456); B manufacturing what A had released is the history of
+// before that rule, so a test hands the project over after releasing it.
+func manufacturedBy(t *testing.T, admin *pgxpool.Pool, organizationID string) {
+	t.Helper()
+	// No command moves a project between workshops: the guard is off only here.
+	if _, err := admin.Exec(context.Background(), `
+		BEGIN; SET LOCAL session_replication_role = replica;
+		UPDATE projects SET manufacturing_organization_id = '`+organizationID+`' WHERE id = '`+fiSharedProject+`';
+		COMMIT`); err != nil {
+		t.Fatalf("manufacturer of the shared project: %v", err)
+	}
 }
 
 func releaseRowJSON(t *testing.T, pool *pgxpool.Pool, releaseID string) string {
@@ -682,6 +697,7 @@ func TestProductionRelease_Gates(t *testing.T) {
 		t.Fatalf("expected invalid_parameters issue, got %+v", preflight.Result.Issues)
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// 4. Cross-project revision: org B's actor cannot release org A's revision.
 	err = releaseTx(t, fx.store, fiActorB(), func(ctx context.Context) error {
 		_, err := fx.store.CreateProductionRelease(ctx, storage.CreateProductionReleaseCommand{
@@ -695,6 +711,7 @@ func TestProductionRelease_Gates(t *testing.T) {
 		t.Fatalf("releasing another project's revision must fail closed, got %v", err)
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgA)
 	// 5. Design-first release without commercial baseline succeeds.
 	var pFirst *storage.ProductionReleaseReadback
 	err = releaseTx(t, fx.store, actorA, func(ctx context.Context) error {
@@ -749,6 +766,7 @@ func TestProductionRelease_ApprovalLifecycleAndIdempotency(t *testing.T) {
 		t.Fatalf("idempotent replay must not write a second approval audit")
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// Org B must not see org A's revision (uniform 404).
 	err = fiTx(t, fx.store, fiActorB(), func(ctx context.Context) error {
 		_, err := fx.store.ApproveDesignRevision(ctx, storage.ApproveDesignRevisionCommand{
@@ -827,6 +845,7 @@ func TestProductionRelease_MultiOrgRLS(t *testing.T) {
 		t.Fatalf("create release: %v", err)
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// Reads follow project organizations exactly like every digital-thread
 	// table (explicitly-shared): the sharing manufacturer org B can READ the
 	// release pinned to the shared project…

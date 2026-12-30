@@ -57,6 +57,7 @@ import {
   roleCanExportProduction,
   roleCanMutateProjects,
   roleCanApproveDesignRevisions,
+  manufacturesProject,
   roleCanReleaseProduction,
   roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
@@ -2554,6 +2555,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               canRequote={canRequoteDesignChanges}
               canApprove={canApproveDesignRevisionsHint}
               canRelease={canReleaseProductionHint}
+              manufacturedByFactory={projects.some((project) => project.id === projectReconciliationRoute.projectId
+                && project.organizationId !== undefined && !manufacturesProject(project, project.organizationId))}
               canMutateQuote={canMutateQuoteRevisionsHint}
               canAcceptQuote={canAcceptQuoteRevisionsHint}
               canDecideDiscounts={anyRole(actorRoles, roleCanDecideQuoteDiscounts)}

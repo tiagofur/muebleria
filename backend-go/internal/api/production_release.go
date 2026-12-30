@@ -891,6 +891,9 @@ func respondWithProductionReleaseError(w http.ResponseWriter, err error) {
 			map[string]any{"blocker": "release_snapshot_resolution"})
 	case errors.Is(err, domain.ErrDesignRevisionNotApproved):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la revisión de diseño no está aprobada para producción", nil)
+	case errors.Is(err, domain.ErrReleaseByManufacturer):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "La libera la fábrica que la hace, cuando acepta tu pedido",
+			map[string]any{"blocker": "released_by_manufacturer"})
 	case errors.Is(err, domain.ErrReleaseOrderRequired):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "Para liberar la obra de una tienda hay que aceptar antes su pedido",
 			map[string]any{"blocker": "manufacturing_order_required"})

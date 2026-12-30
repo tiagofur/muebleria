@@ -146,6 +146,7 @@ func TestReleaseCuttingDemand_UnavailableAndIsolated(t *testing.T) {
 		t.Fatalf("unknown release must fail with ErrReleaseSnapshotUnavailable, got %v", err)
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// Cross-org actor sees nothing (organization_id-scoped read, no leak).
 	err := releaseTx(t, fx.store, fiActorB(), func(ctx context.Context) error {
 		_, err := fx.store.GetProjectProductionReleaseCuttingDemand(ctx, fx.projectID, demand.ReleaseID)

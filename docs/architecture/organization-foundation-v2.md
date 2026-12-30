@@ -824,7 +824,8 @@ write authority.
   (recessed grips, rebates) stop the release with a reason.
   The factory releases from the order it accepted; `organization_id` of a release
   says who released it.
-- **Pending.** The store may still release its own project.
+- **The store does not release** what another workshop manufactures, in the server
+  and in the row policy; what it released before stays. It still approves its design.
 
 ```ts
 interface InstallationOrder {

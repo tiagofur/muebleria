@@ -1670,6 +1670,10 @@ la obra, **Gestionar Q1** → «Pedido a la fábrica», al lado de la cotizació
 
 La fábrica ve los muebles y lo que le comprás, nunca lo que le cobrás al cliente.
 
+La obra la **libera a producción la fábrica**, no la tienda: vos aprobás el diseño y
+mandás el pedido, y ella la libera cuando lo acepta. Vale para toda obra que fabrica
+otro taller. Lo que ya habías liberado queda como está.
+
 Una obra tiene un solo pedido a la vez. Podés **Cancelar pedido** hasta que la
 fábrica lo acepta. Después sólo lo cancela la fábrica, y antes de empezar a
 producir. Si se rechaza o se cancela, podés mandar otro. Lo que contestó la fábrica

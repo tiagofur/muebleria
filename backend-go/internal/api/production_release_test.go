@@ -200,6 +200,7 @@ func TestHandleProjectProductionReleases_GateErrorMapping(t *testing.T) {
 	}{
 		{"unapproved revision", domain.ErrDesignRevisionNotApproved, http.StatusConflict, ""},
 		{"quote not accepted", domain.ErrReleaseQuoteNotAccepted, http.StatusConflict, ""},
+		{"project another workshop manufactures (#456)", domain.ErrReleaseByManufacturer, http.StatusConflict, "blocker"},
 		{"store project without an accepted order (#456)", domain.ErrReleaseOrderRequired, http.StatusConflict, "blocker"},
 		{"not the quote of the order (#456)", domain.ErrReleaseOrderQuote, http.StatusConflict, "blocker"},
 		{"opening of the store (#456)", domain.ErrReleaseOrderOpening, http.StatusConflict, "blocker"},

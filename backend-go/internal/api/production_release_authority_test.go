@@ -47,6 +47,26 @@ func TestProjectUpdate_CannotRewriteReleaseOnceCanonicalExists(t *testing.T) {
 	}
 }
 
+// What another workshop manufactures only that workshop releases (#456): its
+// owner cannot write the legacy release either.
+func TestProjectUpdate_CannotReleaseWhatAnotherWorkshopManufactures(t *testing.T) {
+	for manufacturer, want := range map[string]bool{"factory": false, "store": true, "": true} {
+		store := &stubStore{projectReturnedByID: &domain.Project{ID: "p1", Name: "Obra", CustomerID: "c1", Status: domain.StatusAccepted, OwnerUserID: "u1",
+			OrganizationID: "store", ManufacturingOrganizationID: manufacturer}}
+		body := `{"id":"p1","name":"Obra","customer_id":"30000000-0000-0000-0000-00000000000a","status":"accepted","owner_user_id":"u1","production_release":{"id":"client","project_id":"p1"}}`
+		req := withClaims(httptest.NewRequest(http.MethodPut, "/api/projects/p1", strings.NewReader(body)), "u1", string(domain.RoleAdmin))
+		req.SetPathValue("id", "p1")
+		rr := httptest.NewRecorder()
+		(&Server{Store: store}).HandleProjectByID(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("status %d body=%s", rr.Code, rr.Body.String())
+		}
+		if got := store.lastUpdatedProject.ProductionRelease != nil; got != want {
+			t.Errorf("manufacturer %q: release written = %v", manufacturer, got)
+		}
+	}
+}
+
 func TestProjectUpdate_ReadsBackDigitalThreadContextProjection(t *testing.T) {
 	existing := &domain.Project{
 		ID: "p1", Name: "Obra", CustomerID: "30000000-0000-0000-0000-00000000000a",

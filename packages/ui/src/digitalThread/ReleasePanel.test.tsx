@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { ReleasePanel, type ReleasePanelProps } from './ReconciliationCommandPanels';
+import { FactoryReleasePanel, ReleasePanel, type ReleasePanelProps } from './ReconciliationCommandPanels';
 
 // #1820 — the release panel recognises an already-released pair.
 
@@ -21,6 +21,16 @@ function props(overrides: Partial<ReleasePanelProps> = {}): ReleasePanelProps {
     ...overrides,
   };
 }
+
+describe('FactoryReleasePanel (#456)', () => {
+  it('la tienda lee quién la libera y no tiene con qué hacerlo', () => {
+    const { rerender } = render(<FactoryReleasePanel pairRelease={null} />);
+    expect(screen.getByText(/La libera la fábrica, cuando acepta tu pedido/)).toBeTruthy();
+    rerender(<FactoryReleasePanel pairRelease={{ releaseNumber: 1, releasedAtLabel: '30 dic 2026' }} />);
+    expect(screen.getByText(/Liberada · liberación 1/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});
 
 describe('ReleasePanel — par ya liberado (#1820)', () => {
   it('sin liberación del par, crear la liberación es la acción principal', () => {

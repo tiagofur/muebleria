@@ -33,6 +33,7 @@ import {
   PreflightPanel,
   QuoteLifecyclePanel,
   ReleaseHistoryList,
+  FactoryReleasePanel,
   ReleasePanel,
   ReleaseReviewModal,
   RequoteReviewModal,
@@ -184,6 +185,8 @@ export interface ProjectReconciliationScreenProps {
   readonly canDecideDiscounts?: boolean;
   /** #456: a store that may give its accepted quote to a factory. */
   readonly canOrderFromFactory?: boolean;
+  /** #456: another workshop makes this project, so only that workshop releases it. */
+  readonly manufacturedByFactory?: boolean;
 }
 
 function formatWhen(iso: string | null | undefined): string {
@@ -214,6 +217,7 @@ export function ProjectReconciliationScreen({
   canAcceptQuote = false,
   canDecideDiscounts = false,
   canOrderFromFactory = false,
+  manufacturedByFactory = false,
 }: ProjectReconciliationScreenProps): ReactNode {
   const queryClient = useQueryClient();
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -1483,6 +1487,15 @@ export function ProjectReconciliationScreen({
                   error={approveError}
                   onApprove={() => void handleApprove()}
                 />
+                {manufacturedByFactory ? (
+                <FactoryReleasePanel
+                  pairRelease={
+                    pairRelease
+                      ? { releaseNumber: pairRelease.release_number, releasedAtLabel: formatWhen(pairRelease.released_at) }
+                      : null
+                  }
+                />
+                ) : (
                 <ReleasePanel
                   canRelease={canRelease}
                   revisionApproved={selectedDesignRevision?.status === 'approved'}
@@ -1506,6 +1519,7 @@ export function ProjectReconciliationScreen({
                     ? { onOpenPairRelease: () => onOpenInEngineering(projectId, pairRelease.id) }
                     : {})}
                 />
+                )}
               </div>
 
               {/* Release history (exact pins, durable) */}

@@ -399,6 +399,10 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 			}
 			p.FloorEvents = nil
 		}
+		// #456: what another workshop manufactures only that workshop releases.
+		if existing.ManufacturingOrganizationID != "" && existing.ManufacturingOrganizationID != existing.OrganizationID {
+			p.ProductionRelease = existing.ProductionRelease
+		}
 
 		// #327: organization ownership is server-authoritative. It is
 		// assigned once at create (validated against the caller's

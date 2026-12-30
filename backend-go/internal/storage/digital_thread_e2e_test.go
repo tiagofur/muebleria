@@ -22,6 +22,7 @@ const dtCanonicalMaterial = "70000000-0000-0000-0000-000000000001"
 // -----------------------------------------------------------------------------
 func TestDigitalThreadE2E_ScenarioA_QuoteFirst(t *testing.T) {
 	fx := setupDesignsTestFixture(t)
+	manufacturedBy(t, fx.admin, rlsOrgA)
 	actorA := fiActorA()
 	ctx := context.Background()
 
