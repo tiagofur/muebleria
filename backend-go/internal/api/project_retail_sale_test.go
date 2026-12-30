@@ -82,3 +82,32 @@ func TestProjectSave_ClosesAtTheRetailPrice(t *testing.T) {
 		t.Errorf("already closed = %+v", got)
 	}
 }
+
+// A store without the costs of its factory has a retail price or none: neither
+// the zeros of its catalog nor the browser's number is one.
+func TestStoreWithoutCosts_NoInventedPrice(t *testing.T) {
+	store := &snapshotCaptureStore{}
+	store.projectReturnedByID, store.costsWithheld = integrityProject(), true
+	srv := &Server{Store: store}
+	store.retailSale = &domain.ProjectRetailSale{Missing: domain.MissingRetailPrices([]string{"Bajo"}, "MXN", "MXN")}
+	if got, raw := calculated(t, srv, "vendedor"); got["sale_price"] != 0.0 || !strings.Contains(raw, "Falta el precio al público de Bajo") {
+		t.Errorf("calculated = %s", raw)
+	}
+	store.retailSale = nil
+	if _, raw := calculated(t, srv, "admin"); !strings.Contains(raw, "todavía no tiene precios al público") {
+		t.Errorf("without prices = %s", raw)
+	}
+	theirs := map[string]any{"captured_at": "2026-12-10T10:00:00Z", "breakdown": map[string]any{"sale_price": 1, "margin_factor": 1}}
+	for _, role := range []string{"admin", "vendedor"} {
+		body := withJSONField(t, withJSONField(t, integrityGet(t, srv, role), "status", "quoted"), "price_snapshot", theirs)
+		if rr := integrityPut(srv, role, body); rr.Code != http.StatusUnprocessableEntity || store.saved != nil {
+			t.Errorf("closed by %s: %d %s", role, rr.Code, rr.Body.String())
+		}
+	}
+	total := 907.6
+	store.retailSale = &domain.ProjectRetailSale{Total: &total}
+	body := withJSONField(t, withJSONField(t, integrityGet(t, srv, "admin"), "status", "quoted"), "price_snapshot", theirs)
+	if rr := integrityPut(srv, "admin", body); rr.Code != http.StatusOK || store.saved.Breakdown.SalePrice != total {
+		t.Errorf("with a price: %d %+v", rr.Code, store.saved)
+	}
+}

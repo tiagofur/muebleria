@@ -279,6 +279,9 @@ type WorkshopSettings struct {
 	// (a client that predates the fields omits them).
 	DefaultSawKerfMm   *float64             `json:"default_saw_kerf_mm,omitempty"`
 	DefaultTrimMargins *WorkshopTrimMargins `json:"default_trim_margins,omitempty"`
+	// CatalogCostsWithheld: the factory gave this store its catalog without
+	// what it costs (#455). Read only: no settings request changes it.
+	CatalogCostsWithheld bool `json:"catalog_costs_withheld,omitempty"`
 }
 
 // WorkshopTrimMargins matches TS WorkshopTrimMargins (mm per board side).

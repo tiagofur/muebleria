@@ -308,6 +308,11 @@ func (o *designOpeningCommercial) hasDemand(instanceID string) bool {
 func (s *PostgresStore) writeQuoteRevisionAtItsPrices(ctx context.Context, tx pgx.Tx, calculated *domain.QuoteCommercialSnapshot,
 	write func(context.Context, *domain.QuoteCommercialSnapshot) (*domain.QuoteRevision, *domain.QuotePrices, error),
 ) (*domain.QuoteRevision, error) {
+	// Without the costs of the factory what was calculated is not a price.
+	withheld, err := s.CatalogCostsWithheld(ctx)
+	if err != nil {
+		return nil, err
+	}
 	snapshot := calculated
 	for range 3 {
 		var revision *domain.QuoteRevision
@@ -319,6 +324,9 @@ func (s *PostgresStore) writeQuoteRevisionAtItsPrices(ctx context.Context, tx pg
 			}
 			revision = written
 			sold, err = domain.WithRetailPrices(calculated, prices, 0)
+			if err == nil && withheld && (sold == nil || sold.Retail == nil) {
+				err = missingRetailPrices(calculated, prices)
+			}
 			return err == nil && reflect.DeepEqual(sold, snapshot), err
 		})
 		if err != nil {
@@ -345,11 +353,47 @@ func inSavepoint(ctx context.Context, tx pgx.Tx, run func(context.Context) (keep
 	return savepoint.Commit(ctx)
 }
 
-// sellsAtRetailPrices reports whether the quotes of this project use the prices
-// the store sets for the public.
+// missingRetailPrices names the furniture without a price to the public.
+func missingRetailPrices(snapshot *domain.QuoteCommercialSnapshot, prices *domain.QuotePrices) error {
+	if snapshot == nil || prices == nil || prices.Retail == nil {
+		return domain.MissingRetailPrices(nil, "", "")
+	}
+	names := make(map[string]string, len(snapshot.Units))
+	for _, unit := range snapshot.Units {
+		names[unit.FurnitureInstanceID] = unit.ModuleName
+	}
+	return domain.MissingRetailPrices(unpriced(prices.Units, names), snapshot.Currency, prices.Retail.Currency)
+}
+
+// missingLivePrices is missingRetailPrices for a project without a quote.
+func missingLivePrices(project domain.Project, catalog domain.Catalog, currency string, units []domain.QuoteUnitPrice) error {
+	names, modules := make(map[string]string, len(project.Items)), make(map[string]string, len(catalog.Modules))
+	for _, module := range catalog.Modules {
+		modules[module.ID] = module.Name
+	}
+	for _, item := range project.Items {
+		names[item.ID] = modules[item.ModuleID]
+	}
+	return domain.MissingRetailPrices(unpriced(units, names), project.Currency, currency)
+}
+
+func unpriced(units []domain.QuoteUnitPrice, names map[string]string) (missing []string) {
+	for _, unit := range units {
+		if unit.Price == nil {
+			missing = append(missing, names[unit.FurnitureInstanceID])
+		}
+	}
+	return missing
+}
+
+// sellsAtRetailPrices reports whether the quotes of this project can only use
+// the prices the store sets for the public: it has them, or it has no costs.
 func (s *PostgresStore) sellsAtRetailPrices(ctx context.Context, projectID string) (bool, error) {
 	policy, err := s.GetStoreRetailPolicyOfProject(ctx, projectID)
-	return policy != nil, err
+	if err != nil || policy != nil {
+		return policy != nil, err
+	}
+	return s.CatalogCostsWithheld(ctx)
 }
 
 // GetStoreRetailPolicyOfProject is how the store prices now what it quotes in a
@@ -404,7 +448,11 @@ func (s *PostgresStore) PriceProjectAtRetail(ctx context.Context, project domain
 		if err != nil {
 			return nil, err
 		}
-		return domain.NewProjectRetailSale(project, retail.Currency, units), nil
+		sale := domain.NewProjectRetailSale(project, retail.Currency, units)
+		if sale.Total == nil {
+			sale.Missing = missingLivePrices(project, catalog, retail.Currency, units)
+		}
+		return sale, nil
 	})
 }
 

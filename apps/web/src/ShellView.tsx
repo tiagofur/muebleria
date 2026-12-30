@@ -511,6 +511,7 @@ export interface ShellViewCtx {
   readonly projectActions: ProjectState;
   readonly projectEstimates: Record<string, number | null>;
   readonly projectRetailLines: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  readonly projectPriceMissing: Readonly<Record<string, string>>;
   readonly projectQuote: { breakdown: QuoteBreakdown | null; previewBlocked: boolean; missingGroups: readonly string[]; breakdownError: string | null; };
   readonly projectTemplates: readonly ProjectTemplate[];
   readonly projects: readonly Project[];
@@ -568,6 +569,8 @@ export interface ShellViewCtx {
   readonly setStructureActive: (id: string, active: boolean) => void;
   readonly showAdminUsers: boolean;
   readonly showCosts: boolean;
+  /** `showCosts`, unless the factory did not give its costs to this store (#455). */
+  readonly showFactoryCosts: boolean;
   readonly showOnboardingTour: boolean;
   readonly onboardingOffered: boolean;
   readonly dismissOnboardingOffer: () => void;
@@ -847,6 +850,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     projectActions,
     projectEstimates,
     projectRetailLines,
+    projectPriceMissing,
     projectQuote,
     projectTemplates,
     projects,
@@ -897,6 +901,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     onboardingOffered,
     showAdminUsers,
     showCosts,
+    showFactoryCosts,
     showOnboardingTour,
     showcasePhotos,
     startEngineering,
@@ -1565,7 +1570,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           materialIdByCode={stockCatalog.materialIdByCode}
           edgeIdByCode={stockCatalog.edgeIdByCode}
           stockPrices={stockCatalog.prices}
-          showStockCosts={showCosts}
+          showStockCosts={showFactoryCosts}
           currency={workshopSettings.defaultCurrency ?? undefined}
           onRecordStockMovement={handleRecordStockMovement}
           onUpsertStockMin={handleUpsertStockMin}
@@ -1797,7 +1802,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           }
           resolveMediaUrl={resolveMediaUrl}
           loading={workspaceLoading}
-          hideHardwareCosts={!showCosts}
+          hideHardwareCosts={!showFactoryCosts}
           onImportNesting={importNestingResult}
           canImportNesting={canMutateProjects || canMarkProduced}
           onSetFloorStatus={(projectId, itemId, status) => {
@@ -1840,7 +1845,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onSelectionChange={(id) => onEntitySelectionChange('materials', id)}
           requestCreateKey={materialsCreateKey}
           canMutate={canMutateCatalog}
-          showCosts={showCosts}
+          showCosts={showFactoryCosts}
           resolveImageUrl={resolveMediaUrl}
           onUploadImage={
             canMutateCatalog && session === 'auth' && authToken
@@ -1860,7 +1865,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           openEntityId={routeEntityId}
           onSelectionChange={(id) => onEntitySelectionChange('edges', id)}
           canMutate={canMutateCatalog}
-          showCosts={showCosts}
+          showCosts={showFactoryCosts}
         />
       ) : null}
       {navId === 'hardware' ? (
@@ -1884,7 +1889,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           openEntityId={routeEntityId}
           onSelectionChange={(id) => onEntitySelectionChange('hardware', id)}
           canMutate={canMutateCatalog}
-          showCosts={showCosts}
+          showCosts={showFactoryCosts}
           resolveImageUrl={resolveMediaUrl}
           assetService={hardwareAssetService}
           hardwareCategories={hardwareCategories}
@@ -2205,7 +2210,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           openModuleId={routeModuleId}
           openModuleEditId={routeModuleEditId}
           onRequestEdit={(id) => onEntityEditRequest('modules', id)}
-          costPreview={showCosts ? modulePreview.costPreview : null}
+          costPreview={showFactoryCosts ? modulePreview.costPreview : null}
           previewBlocked={modulePreview.previewBlocked}
           previewError={modulePreview.previewError}
           missingGroups={modulePreview.missingGroups}
@@ -2720,6 +2725,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           exportBusy={exportBusy}
           projectEstimates={projectEstimates}
           projectRetailLines={projectRetailLines}
+          projectPriceMissing={projectPriceMissing}
           openProjectId={routeProjectId}
           initialDeliveryRiskOnly={new URLSearchParams(location.search).get('entregas') === 'riesgo'}
           requestCreateKey={projectsCreateKey}

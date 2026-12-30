@@ -1177,6 +1177,7 @@ export function AppContent({
   const {
     workshopSettings,
     showCosts,
+    showFactoryCosts,
     modulePreview,
     moduleEstimates,
     projectQuote,
@@ -1489,7 +1490,7 @@ export function AppContent({
     costingHandlers,
     costingServerViews,
     setCostingServerViews,
-  } = useJobCosting({ authUser, showCosts });
+  } = useJobCosting({ authUser, showCosts: showFactoryCosts });
 
   // R5 #1082 — site survey actions live in ./survey/useSiteSurvey (verbatim move).
   const { surveyHandlers } = useSiteSurvey({ authUser });
@@ -1519,7 +1520,7 @@ export function AppContent({
   // already have a costing payload — the baseline capture responses keep them
   // fresh afterwards.
   useEffect(() => {
-    if (!showCosts) return;
+    if (!showFactoryCosts) return;
     const repo = getRepository();
     if (!repo.getJobCosting) return;
     for (const project of projectActions.projects) {
@@ -1529,9 +1530,9 @@ export function AppContent({
         .then((view) => setCostingServerViews((prev) => ({ ...prev, [project.id]: view })))
         .catch(() => undefined);
     }
-  }, [showCosts, getRepository, projectActions.projects, costingServerViews]);
+  }, [showFactoryCosts, getRepository, projectActions.projects, costingServerViews]);
 
-  const costingView = showCosts;
+  const costingView = showFactoryCosts;
   const canManageCosting =
     costingView &&
     session === 'auth' &&
@@ -2154,6 +2155,7 @@ export function AppContent({
     projectActions,
     projectEstimates,
     projectRetailLines: serverEstimates.retailLines,
+    projectPriceMissing: serverEstimates.priceMissing,
     projectQuote,
     projectTemplates,
     projects,
@@ -2214,6 +2216,7 @@ export function AppContent({
     onboardingOffered,
     showAdminUsers,
     showCosts,
+    showFactoryCosts,
     showOnboardingTour,
     showcasePhotos,
     startEngineering,

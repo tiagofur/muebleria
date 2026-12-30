@@ -22,7 +22,7 @@ func (s *PostgresStore) GetWorkshopSettings(ctx context.Context) (domain.Worksho
 	err := s.db(ctx).QueryRow(ctx, `
 		SELECT default_margin_factor, default_labor_fixed_cost, default_currency, vendedor_can_view_costs, default_cut_strategy, nav_mode,
 			quote_validity_days, time_zone,
-			default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm
+			default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm, catalog_costs_withheld
 		FROM workshop_settings
 		WHERE organization_id = $1
 	`, OrgFromCtx(ctx)).Scan(
@@ -34,7 +34,7 @@ func (s *PostgresStore) GetWorkshopSettings(ctx context.Context) (domain.Worksho
 		&navMode,
 		&ws.QuoteValidityDays,
 		&ws.TimeZone,
-		&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm,
+		&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm, &ws.CatalogCostsWithheld,
 	)
 	if err != nil {
 		// Table empty or not migrated yet — safe defaults (COST-01: hide costs).
@@ -104,7 +104,7 @@ func (s *PostgresStore) UpsertWorkshopSettingsForOrganization(ctx context.Contex
 			default_trim_left_mm = COALESCE($13::double precision, workshop_settings.default_trim_left_mm),
 			default_trim_right_mm = COALESCE($14::double precision, workshop_settings.default_trim_right_mm),
 			updated_at = NOW()
-		RETURNING default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm
+		RETURNING default_saw_kerf_mm, default_trim_top_mm, default_trim_bottom_mm, default_trim_left_mm, default_trim_right_mm, catalog_costs_withheld
 	`,
 		organizationID,
 		ws.DefaultMarginFactor,
@@ -118,13 +118,22 @@ func (s *PostgresStore) UpsertWorkshopSettingsForOrganization(ctx context.Contex
 		ws.DefaultSawKerfMm, topMm, bottomMm, leftMm, rightMm,
 		*def.DefaultSawKerfMm, def.DefaultTrimMargins.TopMm, def.DefaultTrimMargins.BottomMm,
 		def.DefaultTrimMargins.LeftMm, def.DefaultTrimMargins.RightMm,
-	).Scan(&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm)
+	).Scan(&sawKerfMm, &trim.TopMm, &trim.BottomMm, &trim.LeftMm, &trim.RightMm, &ws.CatalogCostsWithheld)
 	if err != nil {
 		return domain.WorkshopSettings{}, fmt.Errorf("upsert workshop_settings: %w", err)
 	}
 	ws.DefaultSawKerfMm = &sawKerfMm
 	ws.DefaultTrimMargins = &trim
 	return ws, nil
+}
+
+// CatalogCostsWithheld reports whether the catalog of the active organization
+// came without the costs of its factory (#455). Unlike GetWorkshopSettings it
+// fails when it cannot know: a zero taken for a cost would become a price.
+func (s *PostgresStore) CatalogCostsWithheld(ctx context.Context) (withheld bool, err error) {
+	err = s.db(ctx).QueryRow(ctx, `SELECT COALESCE((SELECT catalog_costs_withheld FROM workshop_settings WHERE organization_id = $1), FALSE)`,
+		OrgFromCtx(ctx)).Scan(&withheld)
+	return withheld, err
 }
 
 func normalizeWorkshopSettings(ws domain.WorkshopSettings) domain.WorkshopSettings {

@@ -101,6 +101,11 @@ describe('fetchProjectBreakdown', () => {
 });
 
 describe('retailLinesOf (#455)', () => {
+  it('has no lines, instead of local ones, when the store lacks a price', () => {
+    const served = { p1: { priceMissing: 'Falta' } } as unknown as Parameters<typeof retailLinesOf>[1];
+    expect(retailLinesOf(['p1'], served, new Set())).toEqual({ p1: {} });
+  });
+
   it('knows a project of a store while it is priced again, until the server says otherwise', () => {
     const sold = new Set<string>();
     const served = { p1: { ...breakdown(907.6), retailLines: { a: 657.6 } }, p2: breakdown(10) };

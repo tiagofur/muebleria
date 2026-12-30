@@ -19,6 +19,7 @@ import {
   resolvedHardwareNotices,
   type ProfileDemandLine,
 } from '@granete/domain';
+import type { ServedBreakdown } from '@granete/storage';
 import {
   canShowPricePreview,
   canShowProjectPricePreview,
@@ -216,7 +217,7 @@ export function computeSelectedProjectBreakdown(
 export function computeProjectSalePrices(
   projects: readonly Project[],
   catalog: Workspace['catalog'],
-  served: Readonly<Record<string, QuoteBreakdown>>,
+  served: Readonly<Record<string, ServedBreakdown>>,
   hasServer: boolean,
 ): Record<string, number | null> {
   const prices: Record<string, number | null> = {};
@@ -224,7 +225,8 @@ export function computeProjectSalePrices(
     if (project.priceSnapshot) {
       prices[project.id] = project.priceSnapshot.breakdown.salePrice;
     } else if (hasServer) {
-      prices[project.id] = served[project.id]?.salePrice ?? null;
+      const price = served[project.id];
+      prices[project.id] = price && !price.priceMissing ? price.salePrice : null;
     } else {
       prices[project.id] =
         computeSelectedProjectBreakdown(project, catalog).breakdown?.salePrice ?? null;

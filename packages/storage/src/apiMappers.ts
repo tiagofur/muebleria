@@ -3823,6 +3823,7 @@ export function workshopSettingsFromApi(raw: unknown): WorkshopSettings {
     vendedorCanViewCosts: bool(
       row.vendedor_can_view_costs ?? row.vendedorCanViewCosts,
     ),
+    catalogCostsWithheld: row.catalog_costs_withheld === true,
     workshopName: str(
       row.workshop_name ?? row.workshopName,
     ),
@@ -3886,6 +3887,11 @@ export interface ServedBreakdown extends QuoteBreakdown {
    * store sells the project at its retail prices, as `salePrice` then does.
    */
   readonly retailLines?: Readonly<Record<string, number>>;
+  /**
+   * Why a store without the costs of its factory has no price for the project
+   * (#455). Then `salePrice` is not one.
+   */
+  readonly priceMissing?: string;
 }
 
 /**
@@ -3898,6 +3904,7 @@ export function breakdownFromApi(raw: Record<string, unknown>): ServedBreakdown 
   const retailLines = raw.retail_lines;
   return {
     ...(retailLines && typeof retailLines === 'object' ? { retailLines: retailLines as Record<string, number> } : {}),
+    ...(typeof raw.price_missing === 'string' && raw.price_missing ? { priceMissing: raw.price_missing } : {}),
     materialsCost: num(raw.materials_cost ?? raw.materialsCost),
     edgeTotal: num(raw.edge_total ?? raw.edgeTotal),
     hardwareTotal: num(raw.hardware_total ?? raw.hardwareTotal),

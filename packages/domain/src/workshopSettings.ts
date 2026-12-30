@@ -54,6 +54,7 @@ export function resolveWorkshopSettings(
   const deductEdge = settings.defaultDeductEdgeBand;
 
   return {
+    ...(settings.catalogCostsWithheld === true ? { catalogCostsWithheld: true } : {}),
     defaultMarginFactor:
       typeof margin === 'number' && Number.isFinite(margin) && margin > 0
         ? margin

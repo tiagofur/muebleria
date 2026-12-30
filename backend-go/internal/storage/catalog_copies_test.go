@@ -27,7 +27,18 @@ type copyFixture struct {
 
 // newCopyFixture makes C a store with a real copy of the catalog of A: the one
 // that creating a store makes.
+// Its store was created before 000231: it kept the costs of the copy.
 func newCopyFixture(t *testing.T) *copyFixture {
+	t.Helper()
+	fx := newStoreCopyFixture(t)
+	fx.exec(t, `ALTER TABLE workshop_settings DISABLE TRIGGER guard_catalog_costs_withheld`)
+	fx.exec(t, `UPDATE workshop_settings SET catalog_costs_withheld=FALSE WHERE organization_id=$1`, rlsOrgC)
+	fx.exec(t, `ALTER TABLE workshop_settings ENABLE TRIGGER guard_catalog_costs_withheld`)
+	return fx
+}
+
+// newStoreCopyFixture is the store as it is created now.
+func newStoreCopyFixture(t *testing.T, before ...string) *copyFixture {
 	t.Helper()
 	fx := &copyFixture{subscriptionFixture: newSubscriptionFixture(t)}
 	const component, structure = "54000000-0000-0000-0000-000000000011", "54000000-0000-0000-0000-000000000012"
@@ -39,6 +50,10 @@ func newCopyFixture(t *testing.T) *copyFixture {
 	fx.exec(t, `INSERT INTO module_presets (module_id, name, width_mm, height_mm, depth_mm, organization_id) VALUES ($1, '60', 600, 720, 560, $2), ($1, '45', 450, 720, 560, $2)`, publicationModule, rlsOrgA)
 	fx.published = fx.publish(t, publicationModule, publicationSecond)
 	fx.subscription = fx.secondStore(t, fx.published.ID)
+	for _, sql := range before {
+		fx.exec(t, sql, rlsOrgA)
+	}
+	fx.exec(t, `INSERT INTO workshop_settings (organization_id) VALUES ($1) ON CONFLICT DO NOTHING`, rlsOrgC)
 	cloner := &storage.PostgresStore{Pool: fx.admin}
 	if err := cloner.CloneCatalog(fx.ctx, rlsOrgA, rlsOrgC); err != nil {
 		t.Fatalf("clone: %v", err)

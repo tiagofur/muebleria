@@ -42,6 +42,15 @@ export function CostPreviewPanel({
     );
   }
 
+  // Nothing blocks it: this person, or this store, does not get the costs.
+  if (!costPreview && !previewBlocked) {
+    return (
+      <p className="catalog-empty catalog-empty--flush" data-testid="module-cost-hidden">
+        Los costos de este mueble no están disponibles para vos.
+      </p>
+    );
+  }
+
   const notices = costPreview?.notices ?? [];
 
   return (

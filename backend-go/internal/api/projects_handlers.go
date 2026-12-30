@@ -492,7 +492,12 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 				respondWithInternalError(w, err, "handler: retail prices of the project")
 				return
 			}
-			serverPriced = retail != nil
+			withheld, err := s.Store.CatalogCostsWithheld(r.Context())
+			if err != nil {
+				respondWithInternalError(w, err, "handler: costs of the catalog")
+				return
+			}
+			serverPriced = retail != nil || withheld
 		}
 		if serverPriced && !s.serverOwnedSnapshot(w, r, &p, existing) {
 			return
@@ -617,6 +622,9 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 type projectCalculation struct {
 	domain.QuoteBreakdown
 	RetailLines map[string]float64 `json:"retail_lines,omitempty"`
+	// PriceMissing says why a store without the costs of its factory has no
+	// price for the project: then the sale price is not one.
+	PriceMissing string `json:"price_missing,omitempty"`
 }
 
 // Endpoint para calcular el breakdown financiero de un proyecto usando el motor de Go
@@ -694,6 +702,11 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 		}
 		if sale != nil && sale.Total != nil {
 			response.SalePrice, response.RetailLines = *sale.Total, sale.Lines
+		} else if missing, err := s.missingRetailPrice(r, sale); err != nil {
+			respondWithInternalError(w, err, "calculate: costs of the catalog")
+			return
+		} else if missing != nil {
+			response.SalePrice, response.PriceMissing = 0, missing.Error()
 		}
 	}
 	if !s.actorCanViewCosts(r) {

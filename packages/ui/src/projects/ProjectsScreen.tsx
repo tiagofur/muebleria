@@ -321,6 +321,8 @@ export interface ProjectsScreenProps {
   readonly projectEstimates?: Readonly<Record<string, number | null>>;
   /** projectId → price per line at the retail prices of a store (#455). */
   readonly projectRetailLines?: Readonly<Record<string, Readonly<Record<string, number>>>>;
+  /** projectId → why a store without the costs of its factory has no price (#455). */
+  readonly projectPriceMissing?: Readonly<Record<string, string>>;
   /**
    * Open detail for this project id when set (e.g. from Dashboard).
    * Shell owns navigation; screen reacts via effect.
@@ -567,6 +569,7 @@ export function ProjectsScreen({
   exportBlocked = false,
   projectEstimates = {},
   projectRetailLines,
+  projectPriceMissing,
   openProjectId = null,
   initialDeliveryRiskOnly = false,
   requestCreateKey = 0,
@@ -806,6 +809,8 @@ export function ProjectsScreen({
               ? (projectEstimates?.[state.selectedProject.id] ?? null)
               : undefined
           }
+          priceMissing={projectPriceMissing?.[state.selectedProject.id]}
+          costsWithheld={workshopSettings?.catalogCostsWithheld === true}
           breakdownError={breakdownError}
           previewBlocked={previewBlocked}
           missingGroups={missingGroups}

@@ -1,6 +1,10 @@
 package domain
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // Contrato: lo que cada mueble de una cotización de tienda le cuesta a la
 // tienda y lo que cobra, con las versiones usadas (#455). No cambia nunca.
@@ -94,6 +98,31 @@ type ProjectRetailSale struct {
 	Total *float64
 	// Lines is what each line charges with all its units.
 	Lines map[string]float64
+	// Missing says why there is no total.
+	Missing error
+}
+
+// MissingRetailPricesError stops the quote of a store that does not have the
+// costs of its factory and lacks a price to the public (#455). Its text is for
+// the person who quotes.
+type MissingRetailPricesError struct{ text string }
+
+func (e *MissingRetailPricesError) Error() string { return e.text }
+
+// MissingRetailPrices explains it with the furniture that has no price, or the
+// two currencies that differ. Without either, the store has no prices yet.
+func MissingRetailPrices(furniture []string, project, retail string) error {
+	if len(furniture) > 0 {
+		names := slices.Clone(furniture)
+		slices.Sort(names)
+		return &MissingRetailPricesError{"Falta el precio al público de " + strings.Join(slices.Compact(names), ", ") +
+			". La administración de la tienda puede pedírselo a la fábrica o escribirlo en Ajustes, Talleres vinculados."}
+	}
+	if project != retail {
+		return &MissingRetailPricesError{fmt.Sprintf("La obra está en %s y los precios al público de la tienda en %s: tienen que usar la misma moneda.", project, retail)}
+	}
+	return &MissingRetailPricesError{"La tienda todavía no tiene precios al público para esta obra. La administración los define en Ajustes, Talleres vinculados, " +
+		"cuando la fábrica publica su catálogo y le asigna precios."}
 }
 
 // NewProjectRetailSale adds up one priced unit per line, by the same rule as

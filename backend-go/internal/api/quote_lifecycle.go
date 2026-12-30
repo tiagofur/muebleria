@@ -265,6 +265,7 @@ func (s *Server) HandleQuoteRevisionAccept(w http.ResponseWriter, r *http.Reques
 // 403. The command discriminates only the conflict copy.
 func respondWithQuoteLifecycleError(w http.ResponseWriter, err error, command string) {
 	var unpriceable *engine.UnitParametersError
+	var missing *domain.MissingRetailPricesError
 	switch {
 	case errors.Is(err, domain.ErrInvalidRevisionID):
 		respondWithAPIError(w, http.StatusBadRequest, openapi.ApiErrorCodeBadRequest, "revision ID inválido", nil)
@@ -297,6 +298,9 @@ func respondWithQuoteLifecycleError(w http.ResponseWriter, err error, command st
 	case errors.As(err, &unpriceable):
 		// #1884: the text names the furniture and the parameter to correct.
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, unpriceable.Error(), nil)
+	case errors.As(err, &missing):
+		// #455: the text names the furniture and who gives it a price.
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, missing.Error(), nil)
 	case errors.Is(err, domain.ErrQuoteUnitUnfreezable):
 		// #1312: a specific unit cannot get its pricing context frozen — the
 		// wrapped detail names the unit and the fix, unlike a corrupt payload.

@@ -233,6 +233,8 @@ func jsonbRemapParameterDefinitionComponents(col, mapTable string) string {
 // full FK/JSONB id remapping (ADR-0005 §4: cloned catalogs, every row owned).
 // structure_revisions history is intentionally NOT cloned — the current
 // revision travels with the structures row.
+// A store or dealer never gets what the furniture costs its factory (#455):
+// its copy has no costs and its settings say so.
 func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string) error {
 	tx, owned, err := s.beginOrUseTx(ctx)
 	if err != nil {
@@ -244,6 +246,17 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 	}
 	if err := authorizeTenantOrganizations(ctx, srcOrg, dstOrg); err != nil {
 		return err
+	}
+
+	withoutCosts, err := s.withholdCatalogCosts(ctx, dstOrg)
+	if err != nil {
+		return err
+	}
+	cost := func(column string) string {
+		if withoutCosts {
+			return "0"
+		}
+		return column
 	}
 
 	maps := []struct{ name, table string }{
@@ -351,16 +364,16 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 			FROM ambient_categories s
 			JOIN tmp_ambcat m ON m.old_id = s.id
 			LEFT JOIN tmp_ambcat pm ON pm.old_id = s.parent_id`},
-		{"edge_bands", 1, `INSERT INTO edge_bands (id, organization_id, code, name, thickness_mm, cost_per_ml, notes, active, preview_color)
-			SELECT m.new_id, $2, s.code, s.name, s.thickness_mm, s.cost_per_ml, s.notes, s.active, s.preview_color
-			FROM edge_bands s JOIN tmp_edges m ON m.old_id = s.id`},
-		{"hardwares", 1, `INSERT INTO hardwares (id, organization_id, code, name, unit, cost_per_unit, notes, active, image_url, package_size,
+		{"edge_bands", 1, fmt.Sprintf(`INSERT INTO edge_bands (id, organization_id, code, name, thickness_mm, cost_per_ml, notes, active, preview_color)
+			SELECT m.new_id, $2, s.code, s.name, s.thickness_mm, %s, s.notes, s.active, s.preview_color
+			FROM edge_bands s JOIN tmp_edges m ON m.old_id = s.id`, cost("s.cost_per_ml"))},
+		{"hardwares", 1, fmt.Sprintf(`INSERT INTO hardwares (id, organization_id, code, name, unit, cost_per_unit, notes, active, image_url, package_size,
 				preview_shape, preview_size_mm, preview_projection_mm, preview_diameter_mm, dimensions, preview_color, preview_roughness,
 				preview_metalness, preview_clearcoat, part_finishes, machining)
-			SELECT m.new_id, $2, s.code, s.name, s.unit, s.cost_per_unit, s.notes, s.active, s.image_url, s.package_size,
+			SELECT m.new_id, $2, s.code, s.name, s.unit, %s, s.notes, s.active, s.image_url, s.package_size,
 				s.preview_shape, s.preview_size_mm, s.preview_projection_mm, s.preview_diameter_mm, s.dimensions, s.preview_color, s.preview_roughness,
 				s.preview_metalness, s.preview_clearcoat, s.part_finishes, s.machining
-			FROM hardwares s JOIN tmp_hw m ON m.old_id = s.id`},
+			FROM hardwares s JOIN tmp_hw m ON m.old_id = s.id`, cost("s.cost_per_unit"))},
 		{"components", 1, `INSERT INTO components (id, organization_id, code, name, placement, geometry_kind, length_mm, width_mm, thickness_mm,
 				default_edges, option_roles, notes, active, length_formula, width_formula, x_formula, y_formula, z_formula,
 				rotate_x, rotate_y, rotate_z)
@@ -384,18 +397,18 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 			FROM ambient_materials s
 			LEFT JOIN tmp_ambcat cm ON cm.old_id = s.category_id
 			WHERE s.organization_id = $1`},
-		{"material_boards", 1, `INSERT INTO material_boards (id, organization_id, code, name, width_mm, length_mm, thickness_mm, board_price,
+		{"material_boards", 1, fmt.Sprintf(`INSERT INTO material_boards (id, organization_id, code, name, width_mm, length_mm, thickness_mm, board_price,
 				waste_percent, notes, active, default_edge_band_id, grain_default, image_url, preview_color, preview_texture_url,
 				preview_texture_tile_width_mm, preview_texture_tile_length_mm, preview_roughness, preview_metalness,
 				preview_clearcoat, manufacturer, category_id)
-			SELECT m.new_id, $2, s.code, s.name, s.width_mm, s.length_mm, s.thickness_mm, s.board_price,
+			SELECT m.new_id, $2, s.code, s.name, s.width_mm, s.length_mm, s.thickness_mm, %s,
 				s.waste_percent, s.notes, s.active, em.new_id, s.grain_default, s.image_url, s.preview_color, s.preview_texture_url,
 				s.preview_texture_tile_width_mm, s.preview_texture_tile_length_mm, s.preview_roughness, s.preview_metalness,
 				s.preview_clearcoat, s.manufacturer, cm.new_id
 			FROM material_boards s
 			JOIN tmp_boards m ON m.old_id = s.id
 			LEFT JOIN tmp_edges em ON em.old_id = s.default_edge_band_id
-			LEFT JOIN tmp_matcat cm ON cm.old_id = s.category_id`},
+			LEFT JOIN tmp_matcat cm ON cm.old_id = s.category_id`, cost("s.board_price"))},
 		{"option_groups", 1, `INSERT INTO option_groups (id, organization_id, code, name, kind, required, default_choice)
 			SELECT m.new_id, $2, s.code, s.name, s.kind, s.required, s.default_choice
 			FROM option_groups s JOIN tmp_optgrp m ON m.old_id = s.id`},
@@ -425,12 +438,13 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 			FROM structure_presets s JOIN tmp_struct sm ON sm.old_id = s.structure_id`},
 		{"modules", 1, fmt.Sprintf(`INSERT INTO modules (id, organization_id, code, name, base_labor_cost, width_mm, height_mm, depth_mm,
 				notes, category_id, image_url, structure_id, furniture_type, panel_thickness_dim, base_mode, base_clearance_mm, agregados, parameter_definitions)
-			SELECT m.new_id, $2, s.code, s.name, s.base_labor_cost, s.width_mm, s.height_mm, s.depth_mm,
+			SELECT m.new_id, $2, s.code, s.name, %s, s.width_mm, s.height_mm, s.depth_mm,
 				s.notes, cm.new_id, s.image_url, st.new_id, s.furniture_type, s.panel_thickness_dim, s.base_mode, s.base_clearance_mm, %s, %s
 			FROM modules s
 			JOIN tmp_modules m ON m.old_id = s.id
 			LEFT JOIN tmp_modcat cm ON cm.old_id = s.category_id
 			LEFT JOIN tmp_struct st ON st.old_id = s.structure_id`,
+			cost("s.base_labor_cost"),
 			jsonbRemapKey("agregados", "agregado_id", "tmp_agr"),
 			jsonbRemapParameterDefinitionComponents("parameter_definitions", "tmp_comp"))},
 		{"board_parts", 1, `INSERT INTO board_parts (id, organization_id, module_id, code, description, quantity, length_mm, width_mm, option_role,
@@ -472,6 +486,27 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 		return tx.Commit(ctx)
 	}
 	return nil
+}
+
+// withholdCatalogCosts marks the destination of a clone as a store without
+// costs, if it is one. The settings exist before the catalog: without them the
+// zeros of the copy could be taken for costs, so there is no copy.
+func (s *PostgresStore) withholdCatalogCosts(ctx context.Context, organizationID string) (bool, error) {
+	var kind domain.OrganizationType
+	if err := s.db(ctx).QueryRow(ctx, `SELECT type FROM organizations WHERE id = $1`, organizationID).Scan(&kind); err != nil {
+		return false, fmt.Errorf("destination of the catalog: %w", err)
+	}
+	if kind != domain.OrganizationTypeStore && kind != domain.OrganizationTypeDealer {
+		return false, nil
+	}
+	marked, err := s.db(ctx).Exec(ctx, `UPDATE workshop_settings SET catalog_costs_withheld = TRUE WHERE organization_id = $1`, organizationID)
+	if err != nil {
+		return false, fmt.Errorf("withhold the costs of the catalog: %w", err)
+	}
+	if marked.RowsAffected() != 1 {
+		return false, errors.New("withhold the costs of the catalog: the store has no settings")
+	}
+	return true, nil
 }
 
 // UpdateOrganization persists mutable metadata. Lifecycle mutations must use
