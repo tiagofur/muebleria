@@ -237,6 +237,13 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		items[i].PricingContext.AccessoryChoices = engine.FrozenAccessoryChoices(module, catalog, items[i].MaterialChoices)
 		items[i].PricedDims, items[i].ExtraHardware = pricedDims(projectItem, module), opening.hasDemand(items[i].FurnitureInstanceID)
 	}
+	// #1962: before pricing, so a choice the catalog no longer offers is
+	// reported with its furniture instead of as an unpriceable configuration.
+	units, unitsErr := s.buildQuoteCommercialUnits(ctx, items, catalog)
+	var unavailable *domain.QuoteChoiceUnavailableError
+	if errors.As(unitsErr, &unavailable) {
+		return nil, unitsErr
+	}
 	// #986: the governed resolve's commercial demand joins the frozen price —
 	// same derivation the release freeze persists. Q1 pricing items are the
 	// project's quote-line-backed items: item.ID IS the stable line identity.
@@ -257,9 +264,8 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 	}
 
-	units, err := s.buildQuoteCommercialUnits(ctx, items, catalog)
-	if err != nil {
-		return nil, err
+	if unitsErr != nil {
+		return nil, unitsErr
 	}
 	lines, err := buildQuoteCommercialLines(pricingProject, catalog, items, profileDemand)
 	if err != nil {
@@ -467,6 +473,13 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		Items:          pricingItems,
 	}
 
+	// #1962: before pricing, so a choice the catalog no longer offers is
+	// reported with its furniture instead of as an unpriceable configuration.
+	units, unitsErr := s.buildQuoteCommercialUnits(ctx, items, catalog)
+	var unavailable *domain.QuoteChoiceUnavailableError
+	if errors.As(unitsErr, &unavailable) {
+		return nil, unitsErr
+	}
 	// #986: requote pricing items ARE physical units (item.ID =
 	// FurnitureInstanceID); demand resolves per unit and its provenance joins
 	// the item's stable quote line.
@@ -491,9 +504,8 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
 	}
 
-	units, err := s.buildQuoteCommercialUnits(ctx, items, catalog)
-	if err != nil {
-		return nil, err
+	if unitsErr != nil {
+		return nil, unitsErr
 	}
 	lines, err := buildQuoteCommercialLines(pricingProject, catalog, items, profileDemand)
 	if err != nil {
@@ -762,7 +774,7 @@ func (s *PostgresStore) buildQuoteCommercialUnits(ctx context.Context, items []C
 				choiceLabel, ok = domain.AccessoryNoneLabel, true
 			}
 			if !ok || strings.TrimSpace(choiceLabel) == "" {
-				return nil, fmt.Errorf("%w: la opción %s no tiene label comercial; corregí el catálogo antes de cotizar", domain.ErrInvalidRevisionSnapshot, choiceID)
+				return nil, domain.QuoteChoiceUnavailable(unit.ModuleName, groupLabel)
 			}
 			option := domain.QuoteCommercialOption{
 				GroupCode:   groupCode,
@@ -864,22 +876,17 @@ func (s *PostgresStore) loadCatalogLabels(ctx context.Context, orgID string, tab
 	return labels, rows.Err()
 }
 
-// loadChoiceLabels resolves choice entity ids across the three catalog entity
-// tables (materials, edges, hardware) of the owning organization.
+// loadChoiceLabels resolves choice entity ids across the catalog entity tables
+// an option group can offer (materials, edges, hardware and, since #1472,
+// agregados) of the owning organization. agregados.id is TEXT, hence the cast.
 func (s *PostgresStore) loadChoiceLabels(ctx context.Context, orgID string, choiceIDs []string) (map[string]string, error) {
 	labels := map[string]string{}
-	validIDs := make([]string, 0, len(choiceIDs))
-	for _, id := range choiceIDs {
-		if isValidUUID(id) {
-			validIDs = append(validIDs, id)
-		}
-	}
-	if len(validIDs) == 0 {
+	if len(choiceIDs) == 0 {
 		return labels, nil
 	}
-	for _, table := range []string{"material_boards", "edge_bands", "hardwares"} {
+	for _, table := range []string{"material_boards", "edge_bands", "hardwares", "agregados"} {
 		rows, err := s.db(ctx).Query(ctx, fmt.Sprintf(`
-			SELECT id::text, name FROM %s WHERE organization_id = $1 AND id = ANY($2::uuid[])`, table), orgID, validIDs)
+			SELECT id::text, name FROM %s WHERE organization_id = $1 AND id::text = ANY($2::text[])`, table), orgID, choiceIDs)
 		if err != nil {
 			return nil, err
 		}

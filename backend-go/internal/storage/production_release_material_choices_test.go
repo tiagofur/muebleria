@@ -6,15 +6,32 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
+
+const releaseDrawer = "70000000-0000-0000-0000-000000000004"
+
+// seedReleaseDrawer adds an agregado and makes the fixture furniture mount the
+// one its DRAWER option chooses, with another one by default, as the real drawer
+// cabinets do (#1962).
+func seedReleaseDrawer(t *testing.T, admin *pgxpool.Pool) {
+	t.Helper()
+	multiOrgExec(t, admin, `INSERT INTO agregados (id, code, name, organization_id)
+		VALUES ('`+releaseDrawer+`', 'RELEASE-DRAWER', 'Cajón de prueba', '`+rlsOrgA+`'),
+		       ('70000000-0000-0000-0000-000000000005', 'RELEASE-DRAWER-STD', 'Cajón base', '`+rlsOrgA+`');
+		UPDATE modules SET agregados = '[{"id":"drawer","agregado_id":"70000000-0000-0000-0000-000000000005","option_role":"DRAWER","quantity":1}]'
+		WHERE id = '`+fiModuleA+`';`)
+}
 
 func TestProductionRelease_SelectedMaterialAuthority(t *testing.T) {
 	for _, catalog := range []struct{ table, id string }{
 		{"material_boards", releaseMaterial},
 		{"hardwares", "70000000-0000-0000-0000-000000000002"},
 		{"edge_bands", "70000000-0000-0000-0000-000000000003"},
+		{"agregados", releaseDrawer},
 	} {
 		for _, scenario := range []string{"valid", "empty", "missing", "foreign", "unavailable"} {
 			t.Run(catalog.table+"/"+scenario, func(t *testing.T) {
@@ -22,11 +39,12 @@ func TestProductionRelease_SelectedMaterialAuthority(t *testing.T) {
 					"legacy-body":  releaseMaterial,
 					"custom-hinge": "70000000-0000-0000-0000-000000000002",
 					"EDGE":         "70000000-0000-0000-0000-000000000003",
+					"DRAWER":       releaseDrawer,
 				}
 				if scenario == "empty" {
 					choices = nil
 				}
-				fx := setupReleaseFixtureWithChoices(t, choices)
+				fx := setupReleaseFixtureWithOptions(t, releaseFixtureOptions{choices: choices, seedCatalog: seedReleaseDrawer})
 				switch scenario {
 				case "missing":
 					multiOrgExec(t, fx.admin, fmt.Sprintf("DELETE FROM %s WHERE id = '%s'", catalog.table, catalog.id))

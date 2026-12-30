@@ -200,6 +200,16 @@ func TestHandleCreateInitialQuoteRevision_InvalidProjectAndTypedErrors(t *testin
 	}
 }
 
+// #1962: the 409 tells which furniture and option to correct.
+func TestHandleCreateInitialQuoteRevision_NamesUnavailableChoice(t *testing.T) {
+	server := &Server{Store: &stubStore{createInitialQuoteRevisionErr: domain.QuoteChoiceUnavailable("Bajo 2 cajones", "Cajón")}}
+	w := httptest.NewRecorder()
+	server.HandleCreateInitialQuoteRevision(w, newCreateQuoteRevisionRequest("user-1", []domain.UserRole{domain.RoleAdmin}, `{}`))
+	if body := w.Body.String(); w.Code != http.StatusConflict || !strings.Contains(body, "Bajo 2 cajones") || !strings.Contains(body, "«Cajón»") {
+		t.Fatalf("expected a 409 naming furniture and option, got %d: %s", w.Code, body)
+	}
+}
+
 func TestHandleCreateInitialQuoteRevision_Success(t *testing.T) {
 	store := &stubStore{}
 	server := &Server{Store: store}
