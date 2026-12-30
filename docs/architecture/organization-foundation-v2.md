@@ -814,9 +814,16 @@ write authority.
   an accepted quote with or without the published catalog, or only marked as sold.
   It creates no order: those quotes pin neither a catalog version nor purchase
   prices, and inventing them would falsify the history.
-- **Pending.** Decided on 2026-12-30: the factory releases the projects of its
-  stores to production, and only with an accepted order. Today the row policy of
-  `production_releases` and the recipes of the store let only the store do it.
+- **Release (decided 2026-12-30).** The factory releases the project of a store,
+  only while its order is accepted, scheduled or in production, and for the exact
+  quote of the order. The design stays the one the store approved; its units are
+  resolved as the products of the order, with the live recipes and materials of
+  the factory. The release, its manufacturing snapshot, engineering and work
+  belong to the factory: the store sees that it was released, never how it is made.
+  Inner changes, materials other than the ordered ones and openings of the store
+  (recessed grips, rebates) stop the release with a reason.
+- **Pending.** The factory has no screen to release, and until it does the store
+  may still release its own project.
 
 ```ts
 interface InstallationOrder {

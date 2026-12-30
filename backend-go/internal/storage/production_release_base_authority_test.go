@@ -509,7 +509,8 @@ func TestProductionRelease_FrozenBaseAuthority_ForeignQuoteRejected(t *testing.T
 		_, err := fx.store.EvaluateDesignRevisionPreflight(ctx, fx.designID, fx.revR3, orgBQuoteID)
 		return err
 	})
-	if !errors.Is(err, domain.ErrCrossProjectRelease) {
+	// Without an order it accepted it does not even reach the quote (#456).
+	if !errors.Is(err, domain.ErrReleaseOrderRequired) {
 		t.Fatalf("org B's own quote must never ground org A's shared revision, got %v", err)
 	}
 }

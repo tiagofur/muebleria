@@ -144,7 +144,7 @@ func (s *PostgresStore) approveDesignRevision(ctx context.Context, designID, rev
 		return nil, domain.ErrCrossProjectRelease
 	}
 	if rev.Status == domain.DesignRevisionStatusPublished && quoteRevisionID != "" {
-		if _, err := s.enforceProductionGates(txCtx, rev.OrganizationID, rev.ProjectID, quoteRevisionID, cmd.DesignRevisionID); err != nil {
+		if _, err := s.enforceProductionGates(txCtx, rev.OrganizationID, rev.ProjectID, quoteRevisionID, cmd.DesignRevisionID, nil); err != nil {
 			return nil, err
 		}
 	}
