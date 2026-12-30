@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Module, ModuleCategory, ShowcasePhotoItem } from '@granete/domain';
-import { Sparkles, Boxes, Store } from 'lucide-react';
+import { Sparkles, Boxes, Store, Tags } from 'lucide-react';
 import { PageHeader, PageToolbar } from '../common';
 import { WorkspaceTabs } from '../common/Tabs';
 import { ModuleShowcase } from '../modules/ModuleShowcase';
@@ -17,6 +17,8 @@ export interface ShowcaseScreenProps {
   /** #1142: fallo de carga del portafolio — estado explícito con salida. */
   readonly photosError?: string | null;
   readonly onRetryPhotos?: () => void;
+  /** #455: precios al público de la tienda; sin esto no hay pestaña. */
+  readonly retailPrices?: ReactNode;
 }
 
 export function ShowcaseScreen({
@@ -29,8 +31,9 @@ export function ShowcaseScreen({
   isLoadingPhotos = false,
   photosError,
   onRetryPhotos,
+  retailPrices,
 }: ShowcaseScreenProps): ReactNode {
-  const [activeTab, setActiveTab] = useState<'portfolio' | 'modules'>('portfolio');
+  const [activeTab, setActiveTab] = useState<'portfolio' | 'modules' | 'prices'>('portfolio');
 
   return (
     <div className="showcase-screen" data-testid="showcase-screen">
@@ -57,6 +60,7 @@ export function ShowcaseScreen({
                 count: modules.length,
                 icon: <Boxes size={16} aria-hidden />,
               },
+              ...(retailPrices ? [{ id: 'prices' as const, label: 'Precios', icon: <Tags size={16} aria-hidden /> }] : []),
             ]}
             activeTab={activeTab}
             onTabChange={setActiveTab}
@@ -82,7 +86,7 @@ export function ShowcaseScreen({
             photosError={photosError}
             onRetryPhotos={onRetryPhotos}
           />
-        ) : (
+        ) : activeTab === 'prices' ? retailPrices : (
           <ModuleShowcase
             modules={modules}
             categories={categories}

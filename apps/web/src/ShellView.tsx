@@ -61,6 +61,7 @@ import {
   roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanSeeStorePrices,
   type AnalyticsPeriodDays,
   type WarrantyTicket,
   type ItemFloorStatus,
@@ -84,6 +85,7 @@ import {
   LibraryDraftContextLine,
   LibraryWorkspaceScreen,
   ModulesScreen,
+  RetailPriceLookup,
   ShowcaseScreen,
   OptionGroupsScreen,
 
@@ -2172,6 +2174,11 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           isLoadingPhotos={isLoadingShowcase}
           photosError={projectActions.showcasePhotosError}
           onRetryPhotos={() => void projectActions.loadShowcasePhotos()}
+          retailPrices={
+            (orgType === 'store' || orgType === 'dealer') && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanSeeStorePrices) ? (
+              <RetailPriceLookup baseUrl={DEFAULT_API_BASE} token={authToken} queryKey={['store-retail-prices', ...sessionScopeKey(sessionScope)]} />
+            ) : null
+          }
           onUseModuleInQuote={
             canMutateProjects ? onShowcaseUseInQuote : undefined
           }

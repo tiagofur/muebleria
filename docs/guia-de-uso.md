@@ -1588,6 +1588,17 @@ obra que todavía no cotizaste sale de la misma cuenta, en la obra, en Inicio y 
 la presentación al cliente, y se actualiza cuando cambiás tus precios. Al cerrar
 la obra queda guardado ese precio. Lo ya cotizado o cerrado no cambia.
 
+#### Consultar los precios al público
+
+**Quién:** ventas, gerencia de ventas y administración. **Dónde:** **Vitrina** →
+**Precios**. Muestra lo que cobra tu tienda por cada mueble del catálogo que usa,
+con la promoción del momento, si lleva impuesto y cuánto descuento podés dar sin
+pedir permiso. Se busca por nombre o código. No muestra lo que la tienda paga ni
+lo que gana, ni los muebles que tu tienda ocultó.
+
+Son los precios de las medidas publicadas. Con otras medidas u opciones, el precio
+lo da la cotización.
+
 #### Dar un descuento
 
 **Quién:** ventas, gerencia de ventas y administración. **Dónde:** en la obra,

@@ -53,6 +53,7 @@ describe('ShowcaseScreen', () => {
     expect(modulesTab.getAttribute('tabIndex')).toBe('-1');
 
     // Panel linkage: aria-controls ↔ tabpanel id ↔ aria-labelledby
+    expect(screen.queryByTestId('showcase-tab-prices')).toBeNull();
     expect(portfolioTab.getAttribute('aria-controls')).toBe(
       'showcase-panel-portfolio',
     );

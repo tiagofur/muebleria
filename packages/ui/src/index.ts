@@ -201,6 +201,7 @@ export {
   ShowcaseScreen,
   type ShowcaseScreenProps,
 } from './showcase/ShowcaseScreen';
+export { RetailPriceLookup, type RetailPriceLookupProps } from './showcase/RetailPriceLookup';
 export {
   ProjectsPortfolioView,
   type ProjectsPortfolioViewProps,
