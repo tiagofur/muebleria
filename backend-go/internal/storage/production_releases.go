@@ -624,7 +624,7 @@ func (s *PostgresStore) resolveReleaseOpenings(ctx context.Context, gripCtx *rel
 				Placement:              placement,
 			})
 			if bomErr != nil {
-				return nil, fmt.Errorf("el BOM de la apertura no puede resolverse (%s) para %s", bomErr.Code, item.FurnitureInstanceID)
+				return nil, errors.New(golaUnresolvedReason(catalog, item.FurnitureDefinitionID, interiorWidth, bomErr))
 			}
 			lines = resolvedLines
 			if inRun && run.MemberIDs[0] == item.FurnitureInstanceID {

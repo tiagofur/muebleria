@@ -174,7 +174,7 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 			Placement:              placement,
 		})
 		if bomErr != nil {
-			return nil, fmt.Errorf("%w: el BOM de apertura del diseño no puede resolverse (%s)", domain.ErrInvalidRevisionSnapshot, bomErr.Code)
+			return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, golaUnresolvedReason(catalog, unit.FurnitureDefinitionID, state.interiorWidth, bomErr))
 		}
 		if run != nil && run.MemberIDs[0] == unit.FurnitureInstanceID {
 			runBOM, runErr := engine.ResolveGripRunBOM(run.LengthMm, frozenBOMProfile(recipe.TopProfile),
@@ -424,6 +424,23 @@ func catalogModuleType(catalog domain.Catalog, definitionID string) string {
 		}
 	}
 	return "inferior"
+}
+
+// golaUnresolvedReason tells which furniture cannot take its gola and why
+// (#1964). The code stays for support.
+func golaUnresolvedReason(catalog domain.Catalog, definitionID string, interiorWidthMm int, bomErr *engine.OpeningResolutionError) string {
+	furniture := definitionID
+	for _, module := range catalog.Modules {
+		if module.ID == definitionID {
+			furniture = module.Name
+			break
+		}
+	}
+	reason := bomErr.Message
+	if interiorWidthMm <= 0 {
+		reason = "no se puede calcular su ancho interior; revisá que la estructura tenga costados y que sean del mismo espesor"
+	}
+	return fmt.Sprintf("la gola de «%s» no se puede resolver: %s (%s)", furniture, reason, bomErr.Code)
 }
 
 // openingQuoteInteriorWidth derives the run input from the unit's structure
