@@ -141,7 +141,7 @@ export type DashboardProps = {
   readonly isDemoWorkspace?: boolean;
   /** #455: discounts waiting for a decision (stores only). */
   readonly quoteDiscounts?: ReactNode;
-  /** #456: what the factory answered to the orders of this store. */
+  /** #456: orders between a store and its factory waiting for this workshop. */
   readonly factoryOrders?: ReactNode;
 };
 

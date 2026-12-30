@@ -22,6 +22,7 @@ import {
   roleCanApproveDesignRevisions,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanReadStoreOrders,
   roleCanSeeStorePrices,
   roleCanReleaseProduction,
   roleCanReopenProject,
@@ -155,6 +156,7 @@ describe('rbac (F035 / OC-004)', () => {
 
   it('leaves discounts over the limit to administration and sales management (#455)', () => {
     expect(['admin', 'gerente_ventas', 'vendedor', 'ingeniero', 'gerente_produccion'].filter(roleCanDecideQuoteDiscounts)).toEqual(['admin', 'gerente_ventas']);
+    expect(['admin', 'gerente_ventas', 'vendedor', 'ingeniero', 'gerente_produccion', 'produccion', 'almacen'].filter(roleCanReadStoreOrders)).toEqual(['admin', 'gerente_ventas', 'ingeniero', 'gerente_produccion']);
   });
 
   it('shows the prices of the store to who sells (#455)', () => {

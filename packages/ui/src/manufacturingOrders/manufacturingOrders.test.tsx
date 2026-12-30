@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ManufacturingOrder, QuoteRevisionDetail } from '@granete/storage';
-import { ManufacturingOrderPanel, StoreOrdersInbox } from './index';
+import { FactoryOrdersInbox, FactoryOrdersScreen, ManufacturingOrderPanel, StoreOrdersInbox } from './index';
 
 const PROJECT = '10000000-0000-4000-8000-000000000001';
 const Q1 = '20000000-0000-4000-8000-000000000001';
@@ -162,6 +162,95 @@ describe('StoreOrdersInbox', () => {
 
   it('sin novedades no ocupa lugar', async () => {
     const calls = serve({ 'GET /manufacturing-orders': () => ({ body: { items: [order()] } }) });
+    const { container } = show(inbox());
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(container.textContent).toBe('');
+  });
+});
+
+describe('la fábrica', () => {
+  const ID = '30000000-0000-4000-8000-000000000001';
+  const theirs = (extra: Partial<ManufacturingOrder> = {}) => order({ side: 'factory', actions: ['start_review'], ...extra });
+  const screenOf = (orderId: string | null, onOpenOrder = vi.fn()) => (
+    <FactoryOrdersScreen baseUrl="http://test.local/api" token="t" queryKey={['manufacturing-orders']} orderId={orderId} onOpenOrder={onOpenOrder} />);
+
+  it('pone primero lo que espera una respuesta y abre el pedido', async () => {
+    serve({ 'GET /manufacturing-orders': (_, url) => {
+      expect(url.searchParams.get('side')).toBe('factory');
+      return { body: { items: [theirs({ id: 'c', project_name: 'Baño', status: 'in_production', committed_date: '2027-04-10' }), theirs({ id: 'b', project_name: 'Placard', status: 'accepted' }), theirs()] } };
+    } });
+    const onOpenOrder = vi.fn();
+    show(screenOf(null, onOpenOrder));
+    const first = within(await screen.findByRole('region', { name: 'Esperan tu respuesta' }));
+    expect(first.getByRole('listitem').textContent).toContain('Tienda · 1 mueble · $4,000.00 MXN · lo piden para el 04/03/2027');
+    expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Pedido de Cocina Ríos', 'Pedido de Placard', 'Pedido de Baño']);
+    fireEvent.click(first.getByRole('button', { name: 'Ver pedido' }));
+    expect(onOpenOrder).toHaveBeenCalledWith(ID);
+  });
+
+  it('ofrece sólo lo que dice el servidor, con el paso que sigue primero', async () => {
+    serve(reads(() => theirs({ status: 'factory_review', version: 2, quote_replaced: true, actions: ['request_clarification', 'reject'] })));
+    show(screenOf(ID));
+    expect(await screen.findByText(/Pedile una aclaración/)).toBeTruthy();
+    const actions = within(screen.getByRole('region', { name: 'Pedido' })).getAllByRole('button').map((button) => button.textContent);
+    expect(actions).toEqual(['Pedir aclaración', 'Rechazar']);
+  });
+
+  it('compromete la fecha que pidió la tienda y avisa cuando quedó', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-30T12:00:00Z'), toFake: ['Date'] });
+    let current = theirs({ status: 'accepted', version: 3, actions: ['cancel', 'schedule'] });
+    const calls = serve({ ...reads(() => current), 'POST /schedule': () => { current = theirs({ status: 'scheduled', version: 4, committed_date: '2027-03-04', actions: ['cancel', 'reschedule', 'start_production'] }); return { body: current }; } });
+    show(screenOf(ID));
+    fireEvent.click(await screen.findByRole('button', { name: 'Poner fecha' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect((dialog.getByLabelText('Fecha comprometida') as HTMLInputElement).value).toBe('2027-03-04');
+    fireEvent.click(dialog.getByRole('button', { name: 'Poner fecha' }));
+    expect((await screen.findByRole('status')).textContent).toBe('Le pusiste fecha al pedido.');
+    expect(calls.find((call) => call.key === 'POST /schedule')).toMatchObject({ body: { committed_date: '2027-03-04' } });
+    expect(await screen.findByRole('button', { name: 'Marcar en producción' })).toBeTruthy();
+    // Otra fecha necesita ser otra, y un motivo.
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar fecha' }));
+    const change = within(screen.getByRole('dialog'));
+    const save = change.getByRole('button', { name: 'Cambiar fecha' }) as HTMLButtonElement;
+    fireEvent.change(change.getByLabelText('Fecha comprometida'), { target: { value: '2027-03-04' } });
+    fireEvent.change(change.getByLabelText('Por qué cambia'), { target: { value: 'Falta material' } });
+    expect(save.disabled).toBe(true);
+    fireEvent.change(change.getByLabelText('Fecha comprometida'), { target: { value: '2027-03-11' } });
+    expect(save.disabled).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('avisa cuando la tienda no va a ver el avance', async () => {
+    serve(reads(() => theirs({ status: 'accepted', version: 3, progress_shared: false, actions: ['cancel', 'schedule'] })));
+    show(screenOf(ID));
+    expect(await screen.findByText(/La tienda no ve la fecha ni el avance/)).toBeTruthy();
+  });
+
+  it('un rechazo del servidor queda en el diálogo; si la tienda se adelantó, muestra cómo quedó', async () => {
+    let current = theirs({ status: 'factory_review', version: 2, actions: ['accept', 'reject'] });
+    let answer = refused(409, 'RELATIONSHIP_NOT_ACTIVE', 'El vínculo no está activo');
+    serve({ ...reads(() => current), 'POST /accept': () => answer });
+    show(screenOf(ID));
+    fireEvent.click(await screen.findByRole('button', { name: 'Aceptar' }));
+    const accept = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Aceptar' }));
+    accept();
+    expect((await screen.findByRole('alert')).textContent).toBe('El vínculo no está activo');
+    answer = refused(409, 'VERSION_CONFLICT', 'El pedido cambió');
+    current = theirs({ status: 'cancelled', version: 3, last_note: 'El cliente desistió', actions: [] });
+    accept();
+    expect((await screen.findByRole('status')).textContent).toBe('El pedido cambió');
+    expect(await screen.findByText(/El cliente desistió/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Aceptar' })).toBeNull();
+  });
+
+  it('el Inicio cuenta lo que hay que atender y sin eso no ocupa lugar', async () => {
+    let items = [theirs(), theirs({ id: 'b', project_name: 'Placard', status: 'accepted' }), theirs({ id: 'c', status: 'in_production' })];
+    const calls = serve({ 'GET /manufacturing-orders': () => ({ body: { items } }) });
+    const inbox = () => <FactoryOrdersInbox baseUrl="http://test.local/api" token="t" queryKey={['manufacturing-orders']} onOpenOrder={vi.fn()} />;
+    const { unmount } = show(inbox());
+    expect((await screen.findByRole('heading', { name: /Pedidos de tiendas por atender/ })).textContent).toContain('2');
+    unmount();
+    items = [items[2]!];
     const { container } = show(inbox());
     await waitFor(() => expect(calls).toHaveLength(2));
     expect(container.textContent).toBe('');

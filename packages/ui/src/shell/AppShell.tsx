@@ -15,6 +15,7 @@ import {
 import {
   FileText,
   Factory,
+  Inbox,
   KanbanSquare,
   LayoutDashboard,
   Library,
@@ -67,6 +68,7 @@ export type AppNavId =
   | 'quotes'
   | 'customers'
   | 'showcase'
+  | 'storeOrders'
   | 'plantBoard'
   | 'production'
   | 'shipments'
@@ -233,6 +235,8 @@ export const APP_NAV_SECTIONS: readonly NavSectionDef[] = [
       { id: 'customers', label: 'Clientes', icon: Users },
       /** Commercial catalog — not engineering ABM. */
       { id: 'showcase', label: 'Vitrina', icon: Store },
+      /** #456: only for a factory whose stores already ordered. */
+      { id: 'storeOrders', label: 'Pedidos de tiendas', icon: Inbox },
     ],
   },
   {
@@ -418,6 +422,7 @@ export type ResolveNavOptions = {
 const SIMPLIFIED_NAV_IDS: ReadonlySet<string> = new Set([
   'home',
   'quotes',
+  'storeOrders',
   'orders',
   'warehouse',
   'installations',

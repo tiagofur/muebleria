@@ -203,6 +203,11 @@ export function roleCanDecideQuoteDiscounts(role: string | null | undefined): bo
   return role === 'admin' || role === 'gerente_ventas';
 }
 
+/** Read what stores order from the factory (#456). Parity with Go ManufacturingOrderSide.CanRead; the server says who decides. */
+export function roleCanReadStoreOrders(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'gerente_ventas' || role === 'gerente_produccion' || role === 'ingeniero';
+}
+
 export function roleCanDeleteProject(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'gerente_ventas';
 }
@@ -671,6 +676,8 @@ export function navIdsForRole(role: string | null | undefined): ReadonlySet<stri
   if (roleCanAccessProjects(role)) ids.add('quotes');
   if (roleCanAccessCustomers(role)) ids.add('customers');
   if (roleCanAccessShowcaseNav(role)) ids.add('showcase');
+  // #456: the shell also asks that a store has ordered from this factory.
+  if (roleCanReadStoreOrders(role)) ids.add('storeOrders');
   // Ingeniería: Muebles + Estructuras + Componentes + Agregados + Acabados (admin / ingeniero)
   if (roleCanAccessModulesNav(role)) ids.add('modules');
   if (roleCanMutateModules(role)) {

@@ -7,10 +7,10 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { Factory } from 'lucide-react';
 import { GraneteApiClient, type ManufacturingOrder, type QuoteRevisionDetail } from '@granete/storage';
-import { formatMoneyDisplay } from '../common';
 import { CancelOrderDialog } from './CancelOrderDialog';
+import { OrderHistory, OrderSummary } from './OrderSummary';
 import { SendOrderDialog } from './SendOrderDialog';
-import { MANUFACTURING_ORDERS_REFRESH_MS, ORDER_STATUS, orderDay, orderIsOver } from './manufacturingOrders';
+import { MANUFACTURING_ORDERS_REFRESH_MS, ORDER_STATUS, orderIsOver } from './manufacturingOrders';
 import './manufacturingOrders.css';
 
 export interface ManufacturingOrderPanelProps {
@@ -67,7 +67,15 @@ export function ManufacturingOrderPanel({ baseUrl, token, projectId, quoteRevisi
         </p>
       ) : null}
 
-      {order ? <OrderSummary order={order} /> : null}
+      {order ? (
+        <>
+          <OrderSummary order={order} />
+          <details className="factory-order__history">
+            <summary>Ver historial y muebles</summary>
+            <OrderHistory order={order} />
+          </details>
+        </>
+      ) : null}
       {canSend ? (
         <p className="pr-panel__hint">
           {accepted === null ? 'Cuando el cliente acepte la cotización vas a poder mandársela a la fábrica.'
@@ -94,56 +102,5 @@ export function ManufacturingOrderPanel({ baseUrl, token, projectId, quoteRevisi
         <CancelOrderDialog api={api} token={token} order={order} onClose={() => setOpen(null)} onStale={done} onCancelled={() => done('Cancelaste el pedido.')} />
       ) : null}
     </section>
-  );
-}
-
-function OrderSummary({ order }: { readonly order: ManufacturingOrder }): ReactNode {
-  const { current } = order;
-  const last = order.events?.at(-1);
-  return (
-    <>
-      <dl className="factory-order__facts">
-        <div><dt>Fábrica</dt><dd>{order.factory.name}</dd></div>
-        <div><dt>Cotización</dt><dd>Q{current.quote_revision_number}</dd></div>
-        {current.total !== undefined ? <div><dt>Compra</dt><dd>{formatMoneyDisplay(current.total, { currency: current.currency })}</dd></div> : null}
-        {current.requested_date ? <div><dt>La pediste para</dt><dd>{orderDay(current.requested_date)}</dd></div> : null}
-        {order.committed_date ? <div><dt>La fábrica se comprometió para</dt><dd><strong>{orderDay(order.committed_date)}</strong></dd></div> : null}
-      </dl>
-      {order.last_note ? (
-        <p className={order.status === 'clarification_required' ? 'pd-alert pd-alert--warning' : 'pr-panel__hint'}>
-          {last?.by === 'factory' ? order.factory.name : 'Tu tienda'}: {order.last_note}
-        </p>
-      ) : null}
-      {order.quote_replaced && !orderIsOver(order) ? (
-        <p className="pr-panel__hint">
-          {order.status === 'clarification_required' ? 'Aceptaste otra cotización después de enviarlo. Al responder se manda la nueva.'
-            : `Aceptaste otra cotización después de enviarlo. El pedido sigue con Q${current.quote_revision_number}.`}
-        </p>
-      ) : null}
-      {!order.progress_shared && order.status === 'accepted' ? (
-        <p className="pr-panel__hint">El avance no se ve acá porque el vínculo con la fábrica no incluye «Ver el avance de sus obras».</p>
-      ) : null}
-      <details className="factory-order__history">
-        <summary>Ver historial y muebles</summary>
-        <ol>
-          {(order.events ?? []).map((event, index) => (
-            <li key={index}>
-              <strong>{event.from_status === event.to_status ? 'Cambio de fecha' : ORDER_STATUS[event.to_status].label}</strong>
-              {' · '}{event.by === 'factory' ? order.factory.name : 'Tu tienda'}{' · '}{new Date(event.at).toLocaleDateString('es')}
-              {event.committed_date ? <span>Para el {orderDay(event.committed_date)}</span> : null}
-              {event.note ? <span>{event.note}</span> : null}
-            </li>
-          ))}
-        </ol>
-        <p className="factory-order__units">Muebles</p>
-        <ul>
-          {current.items.map((item) => (
-            <li key={item.furniture_instance_id}>
-              {item.product_name} ({item.product_code}){item.price !== undefined ? ` · ${formatMoneyDisplay(item.price, { currency: current.currency })}` : ''}
-            </li>
-          ))}
-        </ul>
-      </details>
-    </>
   );
 }

@@ -191,6 +191,7 @@ export {
   roleCanMutateProjects,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanReadStoreOrders,
   roleCanSeeStorePrices,
   roleCanApproveDesignRevisions,
   roleCanReleaseProduction,

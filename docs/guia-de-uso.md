@@ -1675,6 +1675,27 @@ fábrica lo acepta. Después sólo lo cancela la fábrica, y antes de empezar a
 producir. Si se rechaza o se cancela, podés mandar otro. Lo que contestó la fábrica
 queda una semana en tu Inicio.
 
+#### Atender los pedidos de tus tiendas
+
+**Quién:** administración, gerencia de ventas y gerencia de producción de la
+fábrica; ingeniería sólo los lee. **Dónde:** **Ventas → Pedidos de tiendas**, que
+aparece en el menú cuando llega el primero. El **Inicio** muestra los que esperan
+algo tuyo. Los precios los ven administración y gerencia de ventas.
+
+1. Abrí el pedido y tocá **Empezar a revisar**. Ves los muebles, para cuándo lo
+   piden y la nota de la tienda.
+2. **Aceptar**, **Pedir aclaración** o **Rechazar**. Para preguntar o rechazar hay
+   que escribir algo. Si la tienda aceptó otra cotización después de enviarlo, no se
+   puede aceptar: pedile una aclaración y te manda la nueva.
+3. **Poner fecha** compromete el día. Si cambia, **Cambiar fecha** pide el motivo y
+   la anterior queda en el historial.
+4. **Marcar en producción**, **Marcar listo** y **Completar** le cuentan a la tienda
+   cómo va, si el vínculo incluye «Ver el avance de sus obras».
+
+La tienda lee todas las notas que escribas acá. Aceptar o marcar el avance no libera
+la obra ni mueve nada en el taller: es lo que le informás a la tienda. Podés
+**Cancelar pedido**, con motivo, hasta que lo marcás en producción.
+
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
 **Quién:** administración e ingeniería. **Dónde:** SketchUp → menú
