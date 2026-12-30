@@ -29,6 +29,7 @@ import {
   type PartnerPricePolicyPage,
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
+  type StoreRetailPolicyPage,
 } from './openapi/generated/types';
 import { parsePlanScene } from './planSceneContract';
 import { GeneratedGraneteApiClient, type GeneratedRequestOptions } from './openapi/generated/client';
@@ -202,6 +203,12 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     const query = new URLSearchParams({ limit: '100' });
     if (cursor !== null) query.set('cursor', cursor);
     return this.request<PartnerPricePolicyPage>('GET', `/partner-prices?${query}`, { schema: 'PartnerPricePolicyPage', token, signal });
+  }
+
+  /** Los últimos cambios de la tienda a sus precios al público con una fábrica (#455). */
+  async listStoreRetailPoliciesOf(token: string, relationshipId: string, signal?: AbortSignal): Promise<StoreRetailPolicyPage> {
+    const query = new URLSearchParams({ relationship_id: relationshipId, limit: '100' });
+    return this.request<StoreRetailPolicyPage>('GET', `/store-retail-policies?${query}`, { schema: 'StoreRetailPolicyPage', token, signal });
   }
 
   /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */

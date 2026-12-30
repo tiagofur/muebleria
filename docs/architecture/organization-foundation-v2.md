@@ -654,6 +654,8 @@ without asking. The factory never reads any of it.
 - With the relationship stopped there are no prices to quote with; the history
   stays readable.
 - Discounts over those limits need somebody else: see "Discounts of a store's quote".
+- **Screen of the store.** Settings → Talleres vinculados shows what the store pays
+  and defines what it charges, after a preview with the gain of each product.
 
 **Prices of a store's quote (#455, migration `000228`, `storePrices` in the quote
 revisions).** Each revision of a store that uses the catalog of a factory keeps

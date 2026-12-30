@@ -33,6 +33,8 @@ export type StoreCatalogConfig = {
   readonly currency: string;
   /** Sólo administración empieza, actualiza o deja de usar un catálogo. */
   readonly canManage: boolean;
+  /** Empezó, actualizó o dejó de usar un catálogo: cambian los precios que valen. */
+  readonly onChanged?: () => void;
 };
 
 type DialogState =
@@ -41,7 +43,7 @@ type DialogState =
   | { readonly kind: 'end'; readonly subscription: StoreCatalogSubscription }
   | { readonly kind: 'products' | 'copies'; readonly subscription: StoreCatalogSubscription };
 
-export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omit<StoreCatalogConfig, 'organizationId'>): ReactNode {
+export function StoreCatalogSection({ baseUrl, token, currency, canManage, onChanged }: Omit<StoreCatalogConfig, 'organizationId'>): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [data, setData] = useState<{ readonly offers: readonly CatalogFactoryOffer[]; readonly used: readonly StoreCatalogSubscription[] } | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -98,6 +100,7 @@ export function StoreCatalogSection({ baseUrl, token, currency, canManage }: Omi
   const finish = async (message: string) => {
     setDialog(null);
     setNotice(message);
+    onChanged?.();
     await load();
   };
 

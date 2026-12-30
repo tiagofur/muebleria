@@ -1523,8 +1523,7 @@ costos. Hace falta haber publicado una versión del catálogo (11.2).
 
 La tienda recibe el precio de los muebles que comparte con la versión del
 catálogo que usa. No ve tu costo, el descuento, el mínimo ni el nombre de la
-lista. Por ahora recibe los precios en sus cotizaciones nuevas; la pantalla para
-consultarlos llega después.
+lista. Los consulta en Ajustes → **Talleres vinculados** (11.3b).
 
 **Retirar** una lista pide un motivo y no se deshace: las tiendas que la tienen
 quedan sin precios hasta que les asignes otra. **Quitar los precios** a una sola
@@ -1544,7 +1543,8 @@ consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** �
   ponés tu nombre, categoría, descripción, precio de referencia, orden y notas,
   o lo marcás como oculto o no disponible. Un campo vacío usa el dato de la
   fábrica. La fábrica no ve nada de esto y se conserva al cambiar de versión.
-  El precio es una referencia: no entra solo en las cotizaciones.
+  Si tu tienda definió lo que cobra (11.3b), el precio que pongas acá manda
+  sobre el calculado.
 - **Comparar con los míos:** muestra los muebles que tu tienda ya tenía junto a
   los publicados y dice si se fabrican igual. Administración marca cuáles son los
   de la fábrica y cuáles son propios; hay un botón para marcar juntos todos los
@@ -1559,6 +1559,33 @@ consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** �
 
 Nada de esto cambia tus muebles, tus precios ni las cotizaciones hechas. Para
 cotizar todavía se usan los muebles de tu propio catálogo.
+
+### 11.3b Lo que pagás y lo que cobrás (tiendas)
+
+**Quién:** administración decide; gerencia de ventas ve todo y puede probar sin
+guardar. **Dónde:** Ajustes → **Talleres vinculados** → «Precios de compra y de
+venta». Aparece cuando tu tienda usa el catálogo de una fábrica.
+
+- **Pagás:** los precios que te dio la fábrica, desde cuándo valen, si llevan
+  impuestos y las condiciones de pago. **Ver precios** los muestra mueble por
+  mueble.
+- **Definir lo que cobrás:** un aumento sobre lo que pagás, con uno propio para
+  los muebles que quieras; el redondeo, siempre hacia arriba; el impuesto,
+  incluido o aparte; y el descuento que ventas y gerencia pueden dar sin pedir
+  permiso. Administración no tiene límite.
+- **Promociones:** una rebaja entre dos fechas, para todos los muebles o para
+  algunos. El último día vale entero. No se suman: vale la mejor para el cliente.
+- **Calcular precios:** muestra lo que pagás, lo que cobrás y lo que ganás con
+  cada mueble antes de guardar. Podés hacer que rijan desde otro día.
+
+El precio que le pusiste a un mueble en «Ver muebles» manda sobre el calculado.
+No se convierten monedas: un mueble con precio en otra queda sin precio y lo dice.
+La fábrica no ve tus precios, tus promociones ni tu ganancia.
+
+Las cotizaciones nuevas usan estos precios cuando todos sus muebles tienen uno;
+si a alguno le falta, toda la cotización se calcula como antes. El total que ves
+mientras armás la obra todavía sale de tu propio catálogo: el precio al público
+aparece al crear la cotización. Las cotizaciones hechas no cambian.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 

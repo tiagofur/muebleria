@@ -57,3 +57,23 @@
     flex: 1 1 100%;
   }
 }
+
+/* Precios al público de la tienda (#455). */
+.store-promotions,
+.store-promotion {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.store-promotion {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.store-promotion__products {
+  max-height: 30vh;
+  overflow-y: auto;
+}
