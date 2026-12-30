@@ -68,9 +68,9 @@ const canonicalPilot = JSON.parse(readFileSync(canonicalPilotPath, 'utf8')) as {
  *    test-injected CSS before capture, so baselines contain WebGL pixels only
  *  - networkidle + bounded render settle before every capture
  *
- * Known external input: lighting mode "present" (product default) loads the
- * drei `warehouse` HDR from the pmndrs assets CDN; baselines bake those bytes,
- * and a CDN change shows up as an intentional diff to review.
+ * No external input (#1960): the environment map of the default lighting is
+ * served by the app, and every request to another host is blocked and fails
+ * the scenario.
  *
  * Baselines: committed in `tests/visual/proyectar-webgl.spec.ts-snapshots/`.
  *
@@ -257,6 +257,23 @@ async function insertFirstLibraryCard(
 
 // ── Scenario 1 — Empty room ─────────────────────────────────────────────────
 
+const externalRequests: string[] = [];
+
+test.beforeEach(async ({ page }) => {
+  externalRequests.length = 0;
+  await page.route(
+    (url) => url.protocol.startsWith('http') && url.hostname !== 'localhost',
+    (route) => {
+      externalRequests.push(route.request().url());
+      return route.abort();
+    },
+  );
+});
+
+test.afterEach(() => {
+  expect(externalRequests, 'the 3D view must not depend on another host (#1960)').toEqual([]);
+});
+
 test.describe('Proyectar visual regression (WebGL)', () => {
   test('empty room — baseline of the canonical seed scene', async ({ page }) => {
     test.setTimeout(120_000);
@@ -268,6 +285,18 @@ test.describe('Proyectar visual regression (WebGL)', () => {
   });
 
   // ── Scenario 2 — Inserted cabinet ─────────────────────────────────────────
+
+  test('missing environment map — the scene still renders (#1960)', async ({ page }) => {
+    let blocked = 0;
+    await page.route('**/*.hdr*', (route) => {
+      blocked += 1;
+      return route.abort();
+    });
+    await openStudio(page);
+    await settleCanvas(page);
+    expect(blocked).toBeGreaterThan(0);
+    await expect(page.locator('[data-testid="spatial-studio-scene"] canvas')).toBeVisible();
+  });
 
   test('inserted cabinet — first library card placed on the active wall', async ({
     page,
