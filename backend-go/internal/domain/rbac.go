@@ -65,6 +65,12 @@ func RoleCanCommitStoreRetail(role UserRole) bool {
 	return role == RoleAdmin
 }
 
+// RoleCanReviewManufacturingOrders — a factory answers the orders of its stores
+// (#456). Accepting one releases nothing to production.
+func RoleCanReviewManufacturingOrders(role UserRole) bool {
+	return role == RoleAdmin || role == RoleGerenteVentas || role == RoleGerenteProduccion
+}
+
 // RoleCanDecideQuoteDiscounts — approve or reject a discount over the limit of
 // who asked (#455). The limit of who approves is checked apart.
 func RoleCanDecideQuoteDiscounts(role UserRole) bool {

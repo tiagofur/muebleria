@@ -571,10 +571,9 @@ And the store side (#454, migration 000220):
   using it. The administration decides on versions; sales management reads them
   and, like it, edits how the store presents each product. The same place compares
   the copies and records which ones are the factory's.
-- **Pending.** Requiring a complete quote before a manufacturing order (#456),
-  `priceBookVersion` (#455), retiring the copies, marketing images of the store
-  and access to the ones of the factory, the `auto_non_breaking` policy and
-  notices. Creating a store still clones the recipes of the factory.
+- **Pending.** `priceBookVersion` (#455), retiring the copies, marketing images
+  of the store and access to the ones of the factory, the `auto_non_breaking`
+  policy and notices. Creating a store still clones the recipes of the factory.
 - **Copies without costs (migration 000231).** The clone of a store or dealer
   gets zero for boards, edges, hardware and labor, and
   `workshop_settings.catalog_costs_withheld` says that those zeros are not
@@ -770,6 +769,33 @@ The Sales organization owns the customer-facing quote. The factory owns the
 ManufacturingOrder and manufacturing subresources. Both may reference the same
 Project/FurnitureInstances according to #384, without sharing unrestricted
 write authority.
+
+**Implemented so far (#456, migration 000233, `/api/manufacturing-orders`).**
+
+- **What it pins.** A submission keeps the accepted quote, the catalog version,
+  the purchase price of each unit and the version of those prices. Each unit
+  must be a published product with a purchase price; otherwise the answer names
+  the units that stop it. A clarification adds a submission and never edits one.
+- **Writing.** Both parties read the four tables and none writes them:
+  `submit_manufacturing_order` and `move_manufacturing_order` check the person,
+  the side, the step, the version, the relationship and the quote. A project has
+  one live order; retries and simultaneous requests end in the same one.
+- **Who.** Whoever sells sends, answers and cancels until the factory accepts.
+  Administration, sales management and production management of the factory
+  review. Engineering only reads. Both workshops keep the audit of each step,
+  without prices.
+- **Relationship.** Sending needs `quote:submit` and
+  `manufacturing_order:create`; reviewing needs `manufacturing_order:review`.
+  With the relationship stopped an order can only be rejected or cancelled, and
+  what exists stays readable.
+- **A replaced quote.** When the store accepts another quote the order keeps its
+  own and says so; the factory cannot accept it and asks for clarification.
+- **What the factory reads.** Never what the store charges. Purchase prices go
+  to the administration and sales management of the factory, and to the sellers
+  of the store only when the factory allows it.
+- **Pending.** Scheduling, progress and the status shared with the store,
+  screens, the report of earlier shared projects, and whether releasing
+  production needs an accepted order. Accepting releases nothing today.
 
 ```ts
 interface InstallationOrder {

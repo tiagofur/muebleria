@@ -559,96 +559,100 @@ type SetProjectCommercialStatusResponse struct {
 type ApiErrorCode string
 
 const (
-	ApiErrorCodeBadRequest                       ApiErrorCode = "BAD_REQUEST"
-	ApiErrorCodeUnauthorized                     ApiErrorCode = "UNAUTHORIZED"
-	ApiErrorCodeForbidden                        ApiErrorCode = "FORBIDDEN"
-	ApiErrorCodeNotFound                         ApiErrorCode = "NOT_FOUND"
-	ApiErrorCodeMethodNotAllowed                 ApiErrorCode = "METHOD_NOT_ALLOWED"
-	ApiErrorCodeVersionConflict                  ApiErrorCode = "VERSION_CONFLICT"
-	ApiErrorCodeConflict                         ApiErrorCode = "CONFLICT"
-	ApiErrorCodeInternalError                    ApiErrorCode = "INTERNAL_ERROR"
-	ApiErrorCodePreconditionRequired             ApiErrorCode = "PRECONDITION_REQUIRED"
-	ApiErrorCodeMembershipNotFound               ApiErrorCode = "MEMBERSHIP_NOT_FOUND"
-	ApiErrorCodeMembershipNotSelectable          ApiErrorCode = "MEMBERSHIP_NOT_SELECTABLE"
-	ApiErrorCodeMembershipVersionConflict        ApiErrorCode = "MEMBERSHIP_VERSION_CONFLICT"
-	ApiErrorCodeRoleNotAllowed                   ApiErrorCode = "ROLE_NOT_ALLOWED"
-	ApiErrorCodeLastAdmin                        ApiErrorCode = "LAST_ADMIN"
-	ApiErrorCodeSeatLimitReached                 ApiErrorCode = "SEAT_LIMIT_REACHED"
-	ApiErrorCodeInvitationExpired                ApiErrorCode = "INVITATION_EXPIRED"
-	ApiErrorCodeInvitationAlreadyUsed            ApiErrorCode = "INVITATION_ALREADY_USED"
-	ApiErrorCodeOrganizationProvisioning         ApiErrorCode = "ORGANIZATION_PROVISIONING"
-	ApiErrorCodeRelationshipNotActive            ApiErrorCode = "RELATIONSHIP_NOT_ACTIVE"
-	ApiErrorCodeRelationshipAlreadyExists        ApiErrorCode = "RELATIONSHIP_ALREADY_EXISTS"
-	ApiErrorCodeRelationshipStatusConflict       ApiErrorCode = "RELATIONSHIP_STATUS_CONFLICT"
-	ApiErrorCodeRelationshipOpenWork             ApiErrorCode = "RELATIONSHIP_OPEN_WORK"
-	ApiErrorCodeSalesNetworkNotAllowed           ApiErrorCode = "SALES_NETWORK_NOT_ALLOWED"
-	ApiErrorCodeFactoryNotAuthorized             ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
-	ApiErrorCodeFactoryChoiceRequired            ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
-	ApiErrorCodeCatalogVersionUnavailable        ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
-	ApiErrorCodeCatalogCopyNotEquivalent         ApiErrorCode = "CATALOG_COPY_NOT_EQUIVALENT"
-	ApiErrorCodeCatalogCopyProductTaken          ApiErrorCode = "CATALOG_COPY_PRODUCT_TAKEN"
-	ApiErrorCodeCatalogSubscriptionExists        ApiErrorCode = "CATALOG_SUBSCRIPTION_EXISTS"
-	ApiErrorCodeCatalogSubscriptionEnded         ApiErrorCode = "CATALOG_SUBSCRIPTION_ENDED"
-	ApiErrorCodeCatalogDraftExists               ApiErrorCode = "CATALOG_DRAFT_EXISTS"
-	ApiErrorCodeCatalogDraftNotReady             ApiErrorCode = "CATALOG_DRAFT_NOT_READY"
-	ApiErrorCodeCatalogDraftStale                ApiErrorCode = "CATALOG_DRAFT_STALE"
-	ApiErrorCodeCatalogPublicationStatusConflict ApiErrorCode = "CATALOG_PUBLICATION_STATUS_CONFLICT"
-	ApiErrorCodePriceBookDraftExists             ApiErrorCode = "PRICE_BOOK_DRAFT_EXISTS"
-	ApiErrorCodePriceBookDraftNotReady           ApiErrorCode = "PRICE_BOOK_DRAFT_NOT_READY"
-	ApiErrorCodePriceBookDraftStale              ApiErrorCode = "PRICE_BOOK_DRAFT_STALE"
-	ApiErrorCodePriceBookStatusConflict          ApiErrorCode = "PRICE_BOOK_STATUS_CONFLICT"
-	ApiErrorCodeIdempotencyConflict              ApiErrorCode = "IDEMPOTENCY_CONFLICT"
-	ApiErrorCodeInvitationNotFound               ApiErrorCode = "INVITATION_NOT_FOUND"
-	ApiErrorCodeInvitationRevoked                ApiErrorCode = "INVITATION_REVOKED"
-	ApiErrorCodeInvitationTokenRotated           ApiErrorCode = "INVITATION_TOKEN_ROTATED"
-	ApiErrorCodeAccountDisabled                  ApiErrorCode = "ACCOUNT_DISABLED"
-	ApiErrorCodeMembershipAlreadyActive          ApiErrorCode = "MEMBERSHIP_ALREADY_ACTIVE"
-	ApiErrorCodeAccountNotFound                  ApiErrorCode = "ACCOUNT_NOT_FOUND"
-	ApiErrorCodeOffboardingBlocked               ApiErrorCode = "OFFBOARDING_BLOCKED"
-	ApiErrorCodeReassignmentRequired             ApiErrorCode = "REASSIGNMENT_REQUIRED"
-	ApiErrorCodeSectorNotAllowed                 ApiErrorCode = "SECTOR_NOT_ALLOWED"
-	ApiErrorCodeAdminTransferInvalid             ApiErrorCode = "ADMIN_TRANSFER_INVALID"
-	ApiErrorCodeImpactVersionConflict            ApiErrorCode = "IMPACT_VERSION_CONFLICT"
-	ApiErrorCodeOrganizationStatusConflict       ApiErrorCode = "ORGANIZATION_STATUS_CONFLICT"
-	ApiErrorCodeOrganizationNotReady             ApiErrorCode = "ORGANIZATION_NOT_READY"
-	ApiErrorCodeOrganizationOffboardingBlocked   ApiErrorCode = "ORGANIZATION_OFFBOARDING_BLOCKED"
-	ApiErrorCodeOrganizationSlugConflict         ApiErrorCode = "ORGANIZATION_SLUG_CONFLICT"
-	ApiErrorCodeOrganizationRecoveryOnly         ApiErrorCode = "ORGANIZATION_RECOVERY_ONLY"
-	ApiErrorCodePasswordResetTokenInvalid        ApiErrorCode = "PASSWORD_RESET_TOKEN_INVALID"
-	ApiErrorCodeSessionRevoked                   ApiErrorCode = "SESSION_REVOKED"
-	ApiErrorCodeTokenTypeMismatch                ApiErrorCode = "TOKEN_TYPE_MISMATCH"
-	ApiErrorCodePriceRefreshNoChange             ApiErrorCode = "PRICE_REFRESH_NO_CHANGE"
-	ApiErrorCodePriceRefreshConfigurationChanged ApiErrorCode = "PRICE_REFRESH_CONFIGURATION_CHANGED"
-	ApiErrorCodeQuoteExpired                     ApiErrorCode = "QUOTE_EXPIRED"
-	ApiErrorCodeQuoteDeliveryNotSendable         ApiErrorCode = "QUOTE_DELIVERY_NOT_SENDABLE"
-	ApiErrorCodeQuoteDeliveryNoRecipient         ApiErrorCode = "QUOTE_DELIVERY_NO_RECIPIENT"
-	ApiErrorCodeQuoteDeliveryEmailUnavailable    ApiErrorCode = "QUOTE_DELIVERY_EMAIL_UNAVAILABLE"
-	ApiErrorCodeQuoteDeliveryNotConfirmable      ApiErrorCode = "QUOTE_DELIVERY_NOT_CONFIRMABLE"
-	ApiErrorCodeQuoteDeliveryInvalidPdf          ApiErrorCode = "QUOTE_DELIVERY_INVALID_PDF"
-	ApiErrorCodeQuoteDeliveryRateLimited         ApiErrorCode = "QUOTE_DELIVERY_RATE_LIMITED"
-	ApiErrorCodeCustomerNoticeTemplateInvalid    ApiErrorCode = "CUSTOMER_NOTICE_TEMPLATE_INVALID"
-	ApiErrorCodeCustomerNoticeNotSendable        ApiErrorCode = "CUSTOMER_NOTICE_NOT_SENDABLE"
-	ApiErrorCodeCustomerNoticeDisabled           ApiErrorCode = "CUSTOMER_NOTICE_DISABLED"
-	ApiErrorCodeCustomerNoticeMilestoneStale     ApiErrorCode = "CUSTOMER_NOTICE_MILESTONE_STALE"
-	ApiErrorCodeCustomerNoticeNoRecipient        ApiErrorCode = "CUSTOMER_NOTICE_NO_RECIPIENT"
-	ApiErrorCodeCustomerNoticeEmailUnavailable   ApiErrorCode = "CUSTOMER_NOTICE_EMAIL_UNAVAILABLE"
-	ApiErrorCodeRefreshInvalid                   ApiErrorCode = "REFRESH_INVALID"
-	ApiErrorCodeRefreshExpired                   ApiErrorCode = "REFRESH_EXPIRED"
-	ApiErrorCodeRefreshRevoked                   ApiErrorCode = "REFRESH_REVOKED"
-	ApiErrorCodeRefreshReused                    ApiErrorCode = "REFRESH_REUSED"
-	ApiErrorCodeSessionNotFound                  ApiErrorCode = "SESSION_NOT_FOUND"
-	ApiErrorCodeMediaAccessExpired               ApiErrorCode = "MEDIA_ACCESS_EXPIRED"
-	ApiErrorCodeMediaAccessInvalid               ApiErrorCode = "MEDIA_ACCESS_INVALID"
-	ApiErrorCodeArtifactMissing                  ApiErrorCode = "ARTIFACT_MISSING"
-	ApiErrorCodeArtifactIntegrityMismatch        ApiErrorCode = "ARTIFACT_INTEGRITY_MISMATCH"
-	ApiErrorCodeStepUpRequired                   ApiErrorCode = "STEP_UP_REQUIRED"
-	ApiErrorCodeStepUpExpired                    ApiErrorCode = "STEP_UP_EXPIRED"
-	ApiErrorCodeMfaRequired                      ApiErrorCode = "MFA_REQUIRED"
-	ApiErrorCodeMfaInvalid                       ApiErrorCode = "MFA_INVALID"
-	ApiErrorCodeMfaEnrollmentExpired             ApiErrorCode = "MFA_ENROLLMENT_EXPIRED"
-	ApiErrorCodeMfaFactorNotFound                ApiErrorCode = "MFA_FACTOR_NOT_FOUND"
-	ApiErrorCodeMfaRecoveryInvalid               ApiErrorCode = "MFA_RECOVERY_INVALID"
-	ApiErrorCodeHardwareCategoryInvalid          ApiErrorCode = "HARDWARE_CATEGORY_INVALID"
+	ApiErrorCodeBadRequest                         ApiErrorCode = "BAD_REQUEST"
+	ApiErrorCodeUnauthorized                       ApiErrorCode = "UNAUTHORIZED"
+	ApiErrorCodeForbidden                          ApiErrorCode = "FORBIDDEN"
+	ApiErrorCodeNotFound                           ApiErrorCode = "NOT_FOUND"
+	ApiErrorCodeMethodNotAllowed                   ApiErrorCode = "METHOD_NOT_ALLOWED"
+	ApiErrorCodeVersionConflict                    ApiErrorCode = "VERSION_CONFLICT"
+	ApiErrorCodeConflict                           ApiErrorCode = "CONFLICT"
+	ApiErrorCodeInternalError                      ApiErrorCode = "INTERNAL_ERROR"
+	ApiErrorCodePreconditionRequired               ApiErrorCode = "PRECONDITION_REQUIRED"
+	ApiErrorCodeMembershipNotFound                 ApiErrorCode = "MEMBERSHIP_NOT_FOUND"
+	ApiErrorCodeMembershipNotSelectable            ApiErrorCode = "MEMBERSHIP_NOT_SELECTABLE"
+	ApiErrorCodeMembershipVersionConflict          ApiErrorCode = "MEMBERSHIP_VERSION_CONFLICT"
+	ApiErrorCodeRoleNotAllowed                     ApiErrorCode = "ROLE_NOT_ALLOWED"
+	ApiErrorCodeLastAdmin                          ApiErrorCode = "LAST_ADMIN"
+	ApiErrorCodeSeatLimitReached                   ApiErrorCode = "SEAT_LIMIT_REACHED"
+	ApiErrorCodeInvitationExpired                  ApiErrorCode = "INVITATION_EXPIRED"
+	ApiErrorCodeInvitationAlreadyUsed              ApiErrorCode = "INVITATION_ALREADY_USED"
+	ApiErrorCodeOrganizationProvisioning           ApiErrorCode = "ORGANIZATION_PROVISIONING"
+	ApiErrorCodeRelationshipNotActive              ApiErrorCode = "RELATIONSHIP_NOT_ACTIVE"
+	ApiErrorCodeRelationshipAlreadyExists          ApiErrorCode = "RELATIONSHIP_ALREADY_EXISTS"
+	ApiErrorCodeRelationshipStatusConflict         ApiErrorCode = "RELATIONSHIP_STATUS_CONFLICT"
+	ApiErrorCodeRelationshipOpenWork               ApiErrorCode = "RELATIONSHIP_OPEN_WORK"
+	ApiErrorCodeSalesNetworkNotAllowed             ApiErrorCode = "SALES_NETWORK_NOT_ALLOWED"
+	ApiErrorCodeFactoryNotAuthorized               ApiErrorCode = "FACTORY_NOT_AUTHORIZED"
+	ApiErrorCodeFactoryChoiceRequired              ApiErrorCode = "FACTORY_CHOICE_REQUIRED"
+	ApiErrorCodeCatalogVersionUnavailable          ApiErrorCode = "CATALOG_VERSION_UNAVAILABLE"
+	ApiErrorCodeCatalogCopyNotEquivalent           ApiErrorCode = "CATALOG_COPY_NOT_EQUIVALENT"
+	ApiErrorCodeCatalogCopyProductTaken            ApiErrorCode = "CATALOG_COPY_PRODUCT_TAKEN"
+	ApiErrorCodeCatalogSubscriptionExists          ApiErrorCode = "CATALOG_SUBSCRIPTION_EXISTS"
+	ApiErrorCodeCatalogSubscriptionEnded           ApiErrorCode = "CATALOG_SUBSCRIPTION_ENDED"
+	ApiErrorCodeCatalogDraftExists                 ApiErrorCode = "CATALOG_DRAFT_EXISTS"
+	ApiErrorCodeCatalogDraftNotReady               ApiErrorCode = "CATALOG_DRAFT_NOT_READY"
+	ApiErrorCodeCatalogDraftStale                  ApiErrorCode = "CATALOG_DRAFT_STALE"
+	ApiErrorCodeCatalogPublicationStatusConflict   ApiErrorCode = "CATALOG_PUBLICATION_STATUS_CONFLICT"
+	ApiErrorCodePriceBookDraftExists               ApiErrorCode = "PRICE_BOOK_DRAFT_EXISTS"
+	ApiErrorCodePriceBookDraftNotReady             ApiErrorCode = "PRICE_BOOK_DRAFT_NOT_READY"
+	ApiErrorCodePriceBookDraftStale                ApiErrorCode = "PRICE_BOOK_DRAFT_STALE"
+	ApiErrorCodePriceBookStatusConflict            ApiErrorCode = "PRICE_BOOK_STATUS_CONFLICT"
+	ApiErrorCodeManufacturingOrderExists           ApiErrorCode = "MANUFACTURING_ORDER_EXISTS"
+	ApiErrorCodeManufacturingOrderQuoteNotAccepted ApiErrorCode = "MANUFACTURING_ORDER_QUOTE_NOT_ACCEPTED"
+	ApiErrorCodeManufacturingOrderQuoteIncomplete  ApiErrorCode = "MANUFACTURING_ORDER_QUOTE_INCOMPLETE"
+	ApiErrorCodeManufacturingOrderStatusConflict   ApiErrorCode = "MANUFACTURING_ORDER_STATUS_CONFLICT"
+	ApiErrorCodeIdempotencyConflict                ApiErrorCode = "IDEMPOTENCY_CONFLICT"
+	ApiErrorCodeInvitationNotFound                 ApiErrorCode = "INVITATION_NOT_FOUND"
+	ApiErrorCodeInvitationRevoked                  ApiErrorCode = "INVITATION_REVOKED"
+	ApiErrorCodeInvitationTokenRotated             ApiErrorCode = "INVITATION_TOKEN_ROTATED"
+	ApiErrorCodeAccountDisabled                    ApiErrorCode = "ACCOUNT_DISABLED"
+	ApiErrorCodeMembershipAlreadyActive            ApiErrorCode = "MEMBERSHIP_ALREADY_ACTIVE"
+	ApiErrorCodeAccountNotFound                    ApiErrorCode = "ACCOUNT_NOT_FOUND"
+	ApiErrorCodeOffboardingBlocked                 ApiErrorCode = "OFFBOARDING_BLOCKED"
+	ApiErrorCodeReassignmentRequired               ApiErrorCode = "REASSIGNMENT_REQUIRED"
+	ApiErrorCodeSectorNotAllowed                   ApiErrorCode = "SECTOR_NOT_ALLOWED"
+	ApiErrorCodeAdminTransferInvalid               ApiErrorCode = "ADMIN_TRANSFER_INVALID"
+	ApiErrorCodeImpactVersionConflict              ApiErrorCode = "IMPACT_VERSION_CONFLICT"
+	ApiErrorCodeOrganizationStatusConflict         ApiErrorCode = "ORGANIZATION_STATUS_CONFLICT"
+	ApiErrorCodeOrganizationNotReady               ApiErrorCode = "ORGANIZATION_NOT_READY"
+	ApiErrorCodeOrganizationOffboardingBlocked     ApiErrorCode = "ORGANIZATION_OFFBOARDING_BLOCKED"
+	ApiErrorCodeOrganizationSlugConflict           ApiErrorCode = "ORGANIZATION_SLUG_CONFLICT"
+	ApiErrorCodeOrganizationRecoveryOnly           ApiErrorCode = "ORGANIZATION_RECOVERY_ONLY"
+	ApiErrorCodePasswordResetTokenInvalid          ApiErrorCode = "PASSWORD_RESET_TOKEN_INVALID"
+	ApiErrorCodeSessionRevoked                     ApiErrorCode = "SESSION_REVOKED"
+	ApiErrorCodeTokenTypeMismatch                  ApiErrorCode = "TOKEN_TYPE_MISMATCH"
+	ApiErrorCodePriceRefreshNoChange               ApiErrorCode = "PRICE_REFRESH_NO_CHANGE"
+	ApiErrorCodePriceRefreshConfigurationChanged   ApiErrorCode = "PRICE_REFRESH_CONFIGURATION_CHANGED"
+	ApiErrorCodeQuoteExpired                       ApiErrorCode = "QUOTE_EXPIRED"
+	ApiErrorCodeQuoteDeliveryNotSendable           ApiErrorCode = "QUOTE_DELIVERY_NOT_SENDABLE"
+	ApiErrorCodeQuoteDeliveryNoRecipient           ApiErrorCode = "QUOTE_DELIVERY_NO_RECIPIENT"
+	ApiErrorCodeQuoteDeliveryEmailUnavailable      ApiErrorCode = "QUOTE_DELIVERY_EMAIL_UNAVAILABLE"
+	ApiErrorCodeQuoteDeliveryNotConfirmable        ApiErrorCode = "QUOTE_DELIVERY_NOT_CONFIRMABLE"
+	ApiErrorCodeQuoteDeliveryInvalidPdf            ApiErrorCode = "QUOTE_DELIVERY_INVALID_PDF"
+	ApiErrorCodeQuoteDeliveryRateLimited           ApiErrorCode = "QUOTE_DELIVERY_RATE_LIMITED"
+	ApiErrorCodeCustomerNoticeTemplateInvalid      ApiErrorCode = "CUSTOMER_NOTICE_TEMPLATE_INVALID"
+	ApiErrorCodeCustomerNoticeNotSendable          ApiErrorCode = "CUSTOMER_NOTICE_NOT_SENDABLE"
+	ApiErrorCodeCustomerNoticeDisabled             ApiErrorCode = "CUSTOMER_NOTICE_DISABLED"
+	ApiErrorCodeCustomerNoticeMilestoneStale       ApiErrorCode = "CUSTOMER_NOTICE_MILESTONE_STALE"
+	ApiErrorCodeCustomerNoticeNoRecipient          ApiErrorCode = "CUSTOMER_NOTICE_NO_RECIPIENT"
+	ApiErrorCodeCustomerNoticeEmailUnavailable     ApiErrorCode = "CUSTOMER_NOTICE_EMAIL_UNAVAILABLE"
+	ApiErrorCodeRefreshInvalid                     ApiErrorCode = "REFRESH_INVALID"
+	ApiErrorCodeRefreshExpired                     ApiErrorCode = "REFRESH_EXPIRED"
+	ApiErrorCodeRefreshRevoked                     ApiErrorCode = "REFRESH_REVOKED"
+	ApiErrorCodeRefreshReused                      ApiErrorCode = "REFRESH_REUSED"
+	ApiErrorCodeSessionNotFound                    ApiErrorCode = "SESSION_NOT_FOUND"
+	ApiErrorCodeMediaAccessExpired                 ApiErrorCode = "MEDIA_ACCESS_EXPIRED"
+	ApiErrorCodeMediaAccessInvalid                 ApiErrorCode = "MEDIA_ACCESS_INVALID"
+	ApiErrorCodeArtifactMissing                    ApiErrorCode = "ARTIFACT_MISSING"
+	ApiErrorCodeArtifactIntegrityMismatch          ApiErrorCode = "ARTIFACT_INTEGRITY_MISMATCH"
+	ApiErrorCodeStepUpRequired                     ApiErrorCode = "STEP_UP_REQUIRED"
+	ApiErrorCodeStepUpExpired                      ApiErrorCode = "STEP_UP_EXPIRED"
+	ApiErrorCodeMfaRequired                        ApiErrorCode = "MFA_REQUIRED"
+	ApiErrorCodeMfaInvalid                         ApiErrorCode = "MFA_INVALID"
+	ApiErrorCodeMfaEnrollmentExpired               ApiErrorCode = "MFA_ENROLLMENT_EXPIRED"
+	ApiErrorCodeMfaFactorNotFound                  ApiErrorCode = "MFA_FACTOR_NOT_FOUND"
+	ApiErrorCodeMfaRecoveryInvalid                 ApiErrorCode = "MFA_RECOVERY_INVALID"
+	ApiErrorCodeHardwareCategoryInvalid            ApiErrorCode = "HARDWARE_CATEGORY_INVALID"
 )
 
 type ApiError struct {
@@ -1426,6 +1430,119 @@ type PartnerPriceExample struct {
 type PartnerPricePreview struct {
 	Currency string                `json:"currency"`
 	Products []PartnerPriceExample `json:"products"`
+}
+
+type ManufacturingOrderSide string
+
+const (
+	ManufacturingOrderSideStore   ManufacturingOrderSide = "store"
+	ManufacturingOrderSideFactory ManufacturingOrderSide = "factory"
+)
+
+type ManufacturingOrderStatus string
+
+const (
+	ManufacturingOrderStatusSubmitted             ManufacturingOrderStatus = "submitted"
+	ManufacturingOrderStatusFactoryReview         ManufacturingOrderStatus = "factory_review"
+	ManufacturingOrderStatusClarificationRequired ManufacturingOrderStatus = "clarification_required"
+	ManufacturingOrderStatusResubmitted           ManufacturingOrderStatus = "resubmitted"
+	ManufacturingOrderStatusAccepted              ManufacturingOrderStatus = "accepted"
+	ManufacturingOrderStatusRejected              ManufacturingOrderStatus = "rejected"
+	ManufacturingOrderStatusCancelled             ManufacturingOrderStatus = "cancelled"
+)
+
+type ManufacturingOrderAction string
+
+const (
+	ManufacturingOrderActionStartReview          ManufacturingOrderAction = "start_review"
+	ManufacturingOrderActionRequestClarification ManufacturingOrderAction = "request_clarification"
+	ManufacturingOrderActionRespond              ManufacturingOrderAction = "respond"
+	ManufacturingOrderActionAccept               ManufacturingOrderAction = "accept"
+	ManufacturingOrderActionReject               ManufacturingOrderAction = "reject"
+	ManufacturingOrderActionCancel               ManufacturingOrderAction = "cancel"
+)
+
+type ManufacturingOrderItem struct {
+	FurnitureInstanceID string   `json:"furniture_instance_id"`
+	ProductID           string   `json:"product_id"`
+	ProductCode         string   `json:"product_code"`
+	ProductName         string   `json:"product_name"`
+	SourceVersion       int64    `json:"source_version"`
+	Price               *float64 `json:"price,omitempty"`
+}
+
+type ManufacturingOrderSubmission struct {
+	Number               int64                    `json:"number"`
+	QuoteRevisionID      string                   `json:"quote_revision_id"`
+	QuoteRevisionNumber  int64                    `json:"quote_revision_number"`
+	CatalogPublicationID string                   `json:"catalog_publication_id"`
+	CatalogVersion       int64                    `json:"catalog_version"`
+	PricePolicyID        string                   `json:"price_policy_id"`
+	PriceVersion         int64                    `json:"price_version"`
+	Currency             string                   `json:"currency"`
+	TaxIncluded          bool                     `json:"tax_included"`
+	Total                *float64                 `json:"total,omitempty"`
+	RequestedDate        *string                  `json:"requested_date,omitempty"`
+	Note                 *string                  `json:"note,omitempty"`
+	SubmittedBy          string                   `json:"submitted_by"`
+	SubmittedAt          string                   `json:"submitted_at"`
+	Items                []ManufacturingOrderItem `json:"items"`
+}
+
+type ManufacturingOrderEvent struct {
+	FromStatus       *ManufacturingOrderStatus `json:"from_status,omitempty"`
+	ToStatus         ManufacturingOrderStatus  `json:"to_status"`
+	By               ManufacturingOrderSide    `json:"by"`
+	SubmissionNumber int64                     `json:"submission_number"`
+	Note             *string                   `json:"note,omitempty"`
+	At               string                    `json:"at"`
+}
+
+type ManufacturingOrder struct {
+	ID             string                         `json:"id"`
+	ProjectID      string                         `json:"project_id"`
+	ProjectName    string                         `json:"project_name"`
+	RelationshipID string                         `json:"relationship_id"`
+	Side           ManufacturingOrderSide         `json:"side"`
+	Store          ManufacturingOrderParty        `json:"store"`
+	Factory        ManufacturingOrderParty        `json:"factory"`
+	Status         ManufacturingOrderStatus       `json:"status"`
+	Version        int64                          `json:"version"`
+	QuoteReplaced  bool                           `json:"quote_replaced"`
+	Actions        []ManufacturingOrderAction     `json:"actions"`
+	LastNote       *string                        `json:"last_note,omitempty"`
+	Current        ManufacturingOrderSubmission   `json:"current"`
+	Submissions    []ManufacturingOrderSubmission `json:"submissions,omitempty"`
+	Events         []ManufacturingOrderEvent      `json:"events,omitempty"`
+	CreatedAt      string                         `json:"created_at"`
+	UpdatedAt      string                         `json:"updated_at"`
+}
+
+type ManufacturingOrderParty struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type ManufacturingOrderPage struct {
+	Items      []ManufacturingOrder `json:"items"`
+	NextCursor *string              `json:"next_cursor,omitempty"`
+}
+
+type SubmitManufacturingOrderRequest struct {
+	RelationshipID  string  `json:"relationship_id"`
+	QuoteRevisionID string  `json:"quote_revision_id"`
+	RequestedDate   *string `json:"requested_date,omitempty"`
+	Note            *string `json:"note,omitempty"`
+}
+
+type RespondManufacturingOrderRequest struct {
+	QuoteRevisionID string  `json:"quote_revision_id"`
+	RequestedDate   *string `json:"requested_date,omitempty"`
+	Note            *string `json:"note,omitempty"`
+}
+
+type ManufacturingOrderNoteRequest struct {
+	Note *string `json:"note,omitempty"`
 }
 
 type StoreCostsState string

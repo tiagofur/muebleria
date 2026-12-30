@@ -2067,6 +2067,474 @@
         }
       }
     },
+    "/manufacturing-orders": {
+      "get": {
+        "operationId": "listManufacturingOrders",
+        "description": "Orders between a store and its factory (#456), of the sides the person may read, newest first. Each one with its last submission.",
+        "parameters": [
+          {
+            "name": "side",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/ManufacturingOrderSide"
+            },
+            "description": "What this workshop is in the order."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "relationship_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrderPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "submitManufacturingOrder",
+        "description": "The store gives the accepted quote of a project to its factory. The factory comes from the relationship. It pins the quote, the catalog version and the purchase prices. A project has one live order.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitManufacturingOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}": {
+      "get": {
+        "operationId": "getManufacturingOrder",
+        "description": "One order with everything that was sent and answered.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/start-review": {
+      "post": {
+        "operationId": "startManufacturingOrderReview",
+        "description": "Factory only.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/request-clarification": {
+      "post": {
+        "operationId": "requestManufacturingOrderClarification",
+        "description": "Factory only. The note is the question.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/respond": {
+      "post": {
+        "operationId": "respondManufacturingOrder",
+        "description": "Store only. Answers the question with the accepted quote, the same or a new one. What was sent before stays as it was.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RespondManufacturingOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/accept": {
+      "post": {
+        "operationId": "acceptManufacturingOrder",
+        "description": "Factory only. It releases nothing to production.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/reject": {
+      "post": {
+        "operationId": "rejectManufacturingOrder",
+        "description": "Factory only. The note is the reason.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/manufacturing-orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "cancelManufacturingOrder",
+        "description": "Store only, until the factory accepts. The note is the reason.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManufacturingOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManufacturingOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/partner-prices/{relationshipId}/costs": {
       "get": {
         "operationId": "reviewStoreCosts",
@@ -14231,6 +14699,10 @@
           "PRICE_BOOK_DRAFT_NOT_READY",
           "PRICE_BOOK_DRAFT_STALE",
           "PRICE_BOOK_STATUS_CONFLICT",
+          "MANUFACTURING_ORDER_EXISTS",
+          "MANUFACTURING_ORDER_QUOTE_NOT_ACCEPTED",
+          "MANUFACTURING_ORDER_QUOTE_INCOMPLETE",
+          "MANUFACTURING_ORDER_STATUS_CONFLICT",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
           "INVITATION_REVOKED",
@@ -17166,6 +17638,370 @@
             "items": {
               "$ref": "#/components/schemas/PartnerPriceExample"
             }
+          }
+        }
+      },
+      "ManufacturingOrderSide": {
+        "type": "string",
+        "enum": [
+          "store",
+          "factory"
+        ]
+      },
+      "ManufacturingOrderStatus": {
+        "type": "string",
+        "enum": [
+          "submitted",
+          "factory_review",
+          "clarification_required",
+          "resubmitted",
+          "accepted",
+          "rejected",
+          "cancelled"
+        ]
+      },
+      "ManufacturingOrderAction": {
+        "type": "string",
+        "enum": [
+          "start_review",
+          "request_clarification",
+          "respond",
+          "accept",
+          "reject",
+          "cancel"
+        ]
+      },
+      "ManufacturingOrderItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furniture_instance_id",
+          "product_id",
+          "product_code",
+          "product_name",
+          "source_version"
+        ],
+        "properties": {
+          "furniture_instance_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_code": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "source_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "price": {
+            "type": "number",
+            "format": "double",
+            "description": "What the store pays for the unit. Missing when the person may not see it."
+          }
+        }
+      },
+      "ManufacturingOrderSubmission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "number",
+          "quote_revision_id",
+          "quote_revision_number",
+          "catalog_publication_id",
+          "catalog_version",
+          "price_policy_id",
+          "price_version",
+          "currency",
+          "tax_included",
+          "submitted_by",
+          "submitted_at",
+          "items"
+        ],
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quote_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_revision_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "catalog_publication_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "catalog_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "price_policy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "price_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number",
+            "format": "double",
+            "description": "What the store pays. Missing when the person may not see it."
+          },
+          "requested_date": {
+            "type": "string",
+            "format": "date",
+            "description": "When the store would like it. It commits nobody."
+          },
+          "note": {
+            "type": "string"
+          },
+          "submitted_by": {
+            "type": "string"
+          },
+          "submitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManufacturingOrderItem"
+            }
+          }
+        },
+        "description": "What the store sent once. It never changes, and it does not say what the store charges."
+      },
+      "ManufacturingOrderEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to_status",
+          "by",
+          "submission_number",
+          "at"
+        ],
+        "properties": {
+          "from_status": {
+            "$ref": "#/components/schemas/ManufacturingOrderStatus"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/ManufacturingOrderStatus"
+          },
+          "by": {
+            "$ref": "#/components/schemas/ManufacturingOrderSide"
+          },
+          "submission_number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "note": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ManufacturingOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "relationship_id",
+          "side",
+          "store",
+          "factory",
+          "status",
+          "version",
+          "quote_replaced",
+          "actions",
+          "current",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "side": {
+            "$ref": "#/components/schemas/ManufacturingOrderSide"
+          },
+          "store": {
+            "$ref": "#/components/schemas/ManufacturingOrderParty"
+          },
+          "factory": {
+            "$ref": "#/components/schemas/ManufacturingOrderParty"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ManufacturingOrderStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "quote_replaced": {
+            "type": "boolean",
+            "description": "The store accepted another quote after sending this one. The order keeps its own."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManufacturingOrderAction"
+            },
+            "description": "What the person can do in this state. The relationship is checked when they do it."
+          },
+          "last_note": {
+            "type": "string"
+          },
+          "current": {
+            "$ref": "#/components/schemas/ManufacturingOrderSubmission"
+          },
+          "submissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManufacturingOrderSubmission"
+            },
+            "description": "Only when reading one order."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManufacturingOrderEvent"
+            },
+            "description": "Only when reading one order."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ManufacturingOrderParty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ManufacturingOrderPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ManufacturingOrder"
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "SubmitManufacturingOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "quote_revision_id"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quote_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requested_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "RespondManufacturingOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "quote_revision_id"
+        ],
+        "properties": {
+          "quote_revision_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requested_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "ManufacturingOrderNoteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
           }
         }
       },
