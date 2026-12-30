@@ -20,6 +20,8 @@ func registerPartnerPriceRoutes(server *Server, mux *http.ServeMux, authMW func(
 	mux.Handle("POST /api/partner-prices", authMW(server.RequireIdempotency("partner_prices.assign", http.HandlerFunc(server.HandleAssignPartnerPrices))))
 	// It saves nothing, so it needs no idempotency key.
 	mux.Handle("POST /api/partner-prices/preview", authMW(http.HandlerFunc(server.HandlePreviewPartnerPrices)))
+	mux.Handle("GET /api/partner-prices/{relationshipId}/costs", authMW(http.HandlerFunc(server.HandleReviewStoreCosts)))
+	mux.Handle("POST /api/partner-prices/{relationshipId}/costs/remove", authMW(server.RequireIdempotency("partner_prices.remove_costs", http.HandlerFunc(server.HandleRemoveStoreCosts))))
 	mux.Handle("GET /api/store-prices", authMW(http.HandlerFunc(server.HandleListStorePrices)))
 	mux.Handle("GET /api/store-prices/{relationshipId}", authMW(http.HandlerFunc(server.HandleGetStorePrices)))
 }
@@ -114,6 +116,62 @@ func (s *Server) HandleAssignPartnerPrices(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	respondWithJSON(w, http.StatusCreated, toPartnerPricePolicyDTO(*policy))
+}
+
+func (s *Server) HandleReviewStoreCosts(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.partnerPriceAccess(w, r, true, false, domain.RoleCanPrepareFactoryPrices)
+	if !ok {
+		return
+	}
+	id := r.PathValue("relationshipId")
+	if !isValidUUID(id) {
+		respondWithPartnerPriceError(w, storage.ErrRelationshipNotFound)
+		return
+	}
+	review, err := service.ReviewStoreCosts(r.Context(), actor, id)
+	if err != nil {
+		respondWithPartnerPriceError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toStoreCostsReviewDTO(*review))
+}
+
+func (s *Server) HandleRemoveStoreCosts(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.partnerPriceAccess(w, r, true, true, domain.RoleCanCommitFactoryPrices)
+	if !ok {
+		return
+	}
+	id := r.PathValue("relationshipId")
+	if !isValidUUID(id) {
+		respondWithPartnerPriceError(w, storage.ErrRelationshipNotFound)
+		return
+	}
+	var body openapi.RemoveStoreCostsRequest
+	if !decodeGeneratedJSONBody(w, r, &body) {
+		return
+	}
+	review, err := service.RemoveStoreCosts(r.Context(), actor, id, body.UnpricedFurnitureCount)
+	if err != nil {
+		respondWithPartnerPriceError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toStoreCostsReviewDTO(*review))
+}
+
+func toStoreCostsReviewDTO(value domain.StoreCostsReview) openapi.StoreCostsReview {
+	state := openapi.StoreCostsState("with_costs")
+	switch {
+	case value.Withheld:
+		state = "without_costs"
+	case !value.Copied:
+		state = "not_copied"
+	}
+	out := openapi.StoreCostsReview{State: state, Removable: value.Removable(), Blockers: []openapi.StoreCostsBlocker{}, CostCount: value.CostCount,
+		FurnitureCount: value.Furniture, UnpricedFurnitureCount: value.Unpriced()}
+	for _, blocker := range value.Blockers() {
+		out.Blockers = append(out.Blockers, openapi.StoreCostsBlocker(blocker))
+	}
+	return out
 }
 
 func decodePartnerPrices(w http.ResponseWriter, r *http.Request, actor application.RelationshipActor) (application.PartnerPriceCommand, bool) {
@@ -225,6 +283,10 @@ func respondWithPartnerPriceError(w http.ResponseWriter, err error) {
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodePriceBookStatusConflict, "Esa lista de precios no está activa o ya venció", nil)
 	case errors.Is(err, application.ErrRelationshipNotActive):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeRelationshipNotActive, "El vínculo con esa tienda no está activo o no incluye el catálogo", nil)
+	case errors.Is(err, storage.ErrStoreCostsNotReady):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "Todavía no se le pueden quitar los costos a esta tienda; revisá qué falta", nil)
+	case errors.Is(err, storage.ErrStoreCostsChanged):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeVersionConflict, "Cambió la cantidad de muebles sin precio; revisala antes de confirmar", nil)
 	case errors.Is(err, storage.ErrVersionConflict):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeVersionConflict, "Los precios de esta tienda cambiaron; actualizá e intentá de nuevo", nil)
 	case errors.Is(err, storage.ErrRelationshipNotFound):

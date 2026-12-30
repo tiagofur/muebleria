@@ -1428,6 +1428,36 @@ type PartnerPricePreview struct {
 	Products []PartnerPriceExample `json:"products"`
 }
 
+type StoreCostsState string
+
+const (
+	StoreCostsStateWithCosts    StoreCostsState = "with_costs"
+	StoreCostsStateWithoutCosts StoreCostsState = "without_costs"
+	StoreCostsStateNotCopied    StoreCostsState = "not_copied"
+)
+
+type StoreCostsBlocker string
+
+const (
+	StoreCostsBlockerRelationshipNotUsable StoreCostsBlocker = "relationship_not_usable"
+	StoreCostsBlockerPurchasePricesMissing StoreCostsBlocker = "purchase_prices_missing"
+	StoreCostsBlockerFurnitureNotLinked    StoreCostsBlocker = "furniture_not_linked"
+	StoreCostsBlockerStoreNotReady         StoreCostsBlocker = "store_not_ready"
+)
+
+type StoreCostsReview struct {
+	State                  StoreCostsState     `json:"state"`
+	Removable              bool                `json:"removable"`
+	Blockers               []StoreCostsBlocker `json:"blockers"`
+	CostCount              int64               `json:"cost_count"`
+	FurnitureCount         int64               `json:"furniture_count"`
+	UnpricedFurnitureCount int64               `json:"unpriced_furniture_count"`
+}
+
+type RemoveStoreCostsRequest struct {
+	UnpricedFurnitureCount int64 `json:"unpriced_furniture_count"`
+}
+
 type StorePriceSummary struct {
 	RelationshipID string                        `json:"relationship_id"`
 	Factory        OrganizationRelationshipParty `json:"factory"`
