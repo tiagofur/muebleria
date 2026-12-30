@@ -651,6 +651,8 @@ without asking. The factory never reads any of it.
 - `/api/store-retail-prices` is what sellers read: price, promotion and their
   discount limit, never what the store pays or earns. Only administration and
   sales management see that, in the preview; only administration commits.
+- The web shows that list to them in the showcase, tab «Precios», without the
+  products the store hides.
 - With the relationship stopped there are no prices to quote with; the history
   stays readable.
 - Discounts over those limits need somebody else: see "Discounts of a store's quote".

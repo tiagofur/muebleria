@@ -2,13 +2,14 @@ import { expect, test } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
 import { required } from './support/api';
 import { captureWidths, signIn } from './support/browser';
-import { openStoreProject } from './support/publishedCatalog';
+import { PUBLISHABLE, openStoreProject } from './support/publishedCatalog';
 
 /**
  * #455 — quien vende da descuento hasta su límite y pide lo que pasa; la
  * administración lo decide desde su Inicio. Servidor y base reales.
  */
 const STORE = { name: 'Tienda Descuentos 455', slug: 'tienda-descuentos-455', admin: 'store-discounts-admin@example.test' };
+const [LOW, HIGH] = PUBLISHABLE;
 const SELLER = 'store-discounts-seller@example.test';
 
 test('#455 un descuento se da, se pide, se rechaza y se aprueba', async ({ page, browser }) => {
@@ -31,6 +32,16 @@ test('#455 un descuento se da, se pide, se rechaza y se aprueba', async ({ page,
   // La vendedora da 5 %, que es su límite: 8000 × 0.95 + 300.
   await signIn(page, SELLER, STORE.name);
   await expect(page.getByTestId('quote-discounts-inbox')).toHaveCount(0);
+  // Lo que se cobra, sin lo que se paga.
+  await page.goto('/showcase');
+  await page.getByRole('tab', { name: 'Precios' }).click();
+  const prices = page.getByTestId('retail-price-lookup');
+  await expect(prices.getByRole('listitem').filter({ hasText: LOW.name })).toContainText('$2,000.00 MXN');
+  await expect(prices).toContainText('Podés dar hasta 5 % de descuento sin pedir permiso.');
+  await expect(prices).not.toContainText('$1,000.00');
+  await captureWidths(page, '455-precios-vendedora');
+  await prices.getByLabel('Buscar un precio').fill(HIGH.code);
+  await expect(prices.getByRole('listitem')).toHaveText(new RegExp(`${HIGH.name}.*4,000`));
   await page.goto(`/quotes/${projectId}/reconciliacion`);
   const panel = page.getByTestId('quote-discount-panel');
   await panel.getByRole('button', { name: 'Dar descuento' }).click();
