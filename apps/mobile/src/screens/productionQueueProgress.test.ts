@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { physicalProgress } from './productionQueueProgress';
+import { isQueueProjectInPlant, physicalProgress, queueStatusLabel } from './productionQueueProgress';
+
+describe('obras en la cola del celular (#1966)', () => {
+  const released = {
+    status: 'draft',
+    has_digital_thread_context: true,
+    resolved_production_release: { source: 'canonical' as const, release_id: 'p1' },
+  };
+
+  it('entra la liberada aunque siga en draft, y no dice su estado antiguo', () => {
+    expect(isQueueProjectInPlant(released)).toBe(true);
+    expect(queueStatusLabel(released)).toBe('Liberada');
+  });
+
+  it('no entra la aceptada sin liberar ni la cancelada', () => {
+    expect(isQueueProjectInPlant({ status: 'accepted', has_digital_thread_context: true })).toBe(false);
+    expect(isQueueProjectInPlant({ ...released, commercial_status: 'cancelled' })).toBe(false);
+  });
+
+  it('la obra anterior conserva su comportamiento', () => {
+    const legacy = { status: 'accepted', has_digital_thread_context: false };
+    expect(isQueueProjectInPlant(legacy)).toBe(true);
+    expect(queueStatusLabel(legacy)).toBe('Aceptada');
+  });
+});
 
 describe('physicalProgress — conteo físico para la cola de producción (#301)', () => {
   it('cuenta piezas listas y unidades instaladas de la ejecución física', () => {

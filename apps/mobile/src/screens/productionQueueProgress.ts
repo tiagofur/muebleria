@@ -3,6 +3,33 @@
  * Pure module — no react-native imports, so it stays unit-testable.
  */
 
+import { projectAllowsProductionAccess } from '@granete/domain';
+
+/** What GET /projects says about whether an obra is in the plant. */
+export interface QueueProjectState {
+  status: string;
+  commercial_status?: string;
+  has_digital_thread_context?: boolean;
+  resolved_production_release?: { source: 'canonical' | 'legacy'; release_id?: string };
+}
+
+/** Released to production, or an obra from before releases; never cancelled (#1966). */
+export function isQueueProjectInPlant(project: QueueProjectState): boolean {
+  const release = project.resolved_production_release;
+  if (project.commercial_status === 'cancelled') return false;
+  return projectAllowsProductionAccess({
+    status: project.status,
+    hasDigitalThreadContext: project.has_digital_thread_context,
+    resolvedProductionRelease: release && { source: release.source, releaseId: release.release_id ?? '' },
+  });
+}
+
+/** Card label: a released obra never shows its old commercial status. */
+export function queueStatusLabel(project: QueueProjectState): string {
+  if (project.resolved_production_release?.source === 'canonical') return 'Liberada';
+  return project.status === 'produced' ? 'En producción' : 'Aceptada';
+}
+
 /** Raw part-executions payload of GET /projects/{id}/part-executions. */
 export interface PartExecutionsPayload {
   part_instances?: { status?: string }[];

@@ -193,7 +193,102 @@ func (s *PostgresStore) GetTodayDamageCount(ctx context.Context) (int, error) {
 
 // ─── Metrics ─────────────────────────────────────────────────────────────────
 
+// projectInPlantSQL is the SQL form of the plant rule (#1966) over the
+// alias p: not cancelled, and either released through a
+// canonical ProductionRelease or accepted/produced before the Digital Thread.
+// A released modern project keeps status 'draft', so status alone never
+// answers it.
+const projectInPlantSQL = `(
+	COALESCE(p.commercial_status, '') <> 'cancelled'
+	AND (
+		EXISTS (SELECT 1 FROM production_releases pr WHERE pr.project_id = p.id)
+		OR (
+			p.status IN ('accepted', 'produced')
+			AND NOT EXISTS (SELECT 1 FROM furniture_instances fi WHERE fi.project_id = p.id)
+			AND NOT EXISTS (SELECT 1 FROM quote_revisions qr WHERE qr.project_id = p.id)
+			AND NOT EXISTS (SELECT 1 FROM designs d WHERE d.project_id = p.id)
+		)
+	)
+)`
+
+// plantFloorCounts counts the furniture of every project in the plant by floor
+// status. A quote line answers for itself; once a released project has physical
+// units, they are its only floor truth, because its quote lines never advance
+// (#1966).
+func (s *PostgresStore) plantFloorCounts(ctx context.Context) (map[string]int, error) {
+	orgID := OrgFromCtx(ctx)
+	const hasReleasedUnits = `(
+		jsonb_typeof(p.module_units) = 'array' AND p.module_units <> '[]'::jsonb
+		AND EXISTS (SELECT 1 FROM production_releases pr WHERE pr.project_id = p.id)
+	)`
+	counts := map[string]int{}
+	rows, err := s.db(ctx).Query(ctx, `
+		SELECT COALESCE(NULLIF(pi.floor_status, ''), 'pending') AS st, COUNT(*)
+		FROM project_items pi
+		JOIN projects p ON p.id = pi.project_id
+		WHERE `+projectInPlantSQL+` AND `+hasReleasedUnits+` IS NOT TRUE AND p.organization_id = $1
+		GROUP BY 1;
+	`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var st string
+		var n int
+		if err := rows.Scan(&st, &n); err != nil {
+			return nil, err
+		}
+		counts[st] = n
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	released, err := s.db(ctx).Query(ctx, `
+		SELECT p.part_instances, p.module_units
+		FROM projects p
+		WHERE `+projectInPlantSQL+` AND `+hasReleasedUnits+` AND p.organization_id = $1;
+	`, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer released.Close()
+	for released.Next() {
+		var partsRaw, unitsRaw []byte
+		if err := released.Scan(&partsRaw, &unitsRaw); err != nil {
+			return nil, err
+		}
+		parts, units, err := decodeExecutionsRaw(partsRaw, unitsRaw)
+		if err != nil {
+			return nil, err
+		}
+		type unitKey struct {
+			itemID string
+			index  int
+		}
+		partsOf := map[unitKey][]domain.PartInstance{}
+		for _, part := range parts {
+			key := unitKey{part.ProjectItemID, part.UnitIndex}
+			partsOf[key] = append(partsOf[key], part)
+		}
+		for _, unit := range units {
+			counts[domain.DeriveLegacyItemFloorStatus(
+				[]domain.ModuleUnitExecution{unit}, partsOf[unitKey{unit.ProjectItemID, unit.UnitIndex}])]++
+		}
+	}
+	return counts, released.Err()
+}
+
 func (s *PostgresStore) GetSectorMetrics(ctx context.Context, sector domain.ProductionSector, since string) (*domain.SectorDashboard, error) {
+	counts, err := s.plantFloorCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.sectorMetrics(ctx, sector, since, counts)
+}
+
+func (s *PostgresStore) sectorMetrics(ctx context.Context, sector domain.ProductionSector, since string, counts map[string]int) (*domain.SectorDashboard, error) {
 	if since == "" {
 		since = time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
 	}
@@ -210,22 +305,12 @@ func (s *PostgresStore) GetSectorMetrics(ctx context.Context, sector domain.Prod
 		return nil, err
 	}
 
-	// Queue length — honest station queue (F094): items of accepted/produced
-	// projects sitting at the status that WAITs for this sector. The old
+	// Queue length — honest station queue (F094): items of the
+	// projects in the plant sitting at the status that WAITs for this sector. The old
 	// query counted claims with started_at IS NULL, which never happens
 	// (claims always set started_at) — a permanently-zero metric.
 	if prev := domain.SectorQueuePrevStatus(string(sector)); prev != "" {
-		err = s.db(ctx).QueryRow(ctx, `
-			SELECT COUNT(*)
-			FROM project_items pi
-			JOIN projects p ON p.id = pi.project_id
-			WHERE p.status IN ('accepted', 'produced')
-			  AND COALESCE(NULLIF(pi.floor_status, ''), 'pending') = $1
-			  AND p.organization_id = $2
-		`, prev, orgID).Scan(&dash.QueueLength)
-		if err != nil && err != pgx.ErrNoRows {
-			return nil, err
-		}
+		dash.QueueLength = counts[prev]
 	}
 
 	// Items in progress (active claims)
@@ -365,27 +450,10 @@ func (s *PostgresStore) GetDashboardMetrics(ctx context.Context) (*domain.Dashbo
 
 	// F094 — real pipeline totals straight from the floor statuses (the
 	// old version left these at zero; the UI rendered dead metrics).
-	rows, err := s.db(ctx).Query(ctx, `
-		SELECT COALESCE(NULLIF(pi.floor_status, ''), 'pending') AS st, COUNT(*)
-		FROM project_items pi
-		JOIN projects p ON p.id = pi.project_id
-		WHERE p.status IN ('accepted', 'produced') AND p.organization_id = $1
-		GROUP BY 1;
-	`, orgID)
+	counts, err := s.plantFloorCounts(ctx)
 	if err != nil {
 		return nil, err
 	}
-	counts := map[string]int{}
-	for rows.Next() {
-		var st string
-		var n int
-		if err := rows.Scan(&st, &n); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		counts[st] = n
-	}
-	rows.Close()
 
 	maxRank := len(domain.ItemFloorStatuses) - 1
 	for _, st := range domain.ItemFloorStatuses {
@@ -394,10 +462,10 @@ func (s *PostgresStore) GetDashboardMetrics(ctx context.Context) (*domain.Dashbo
 			dash.TotalInstalled = counts[st]
 		}
 	}
-	// accepted + produced projects (projects with zero items still count:
+	// Every project in the plant (projects with zero items still count:
 	// they are in the factory even before cutting starts).
 	err = s.db(ctx).QueryRow(ctx, `
-		SELECT COUNT(*) FROM projects WHERE status IN ('accepted', 'produced') AND organization_id = $1;
+		SELECT COUNT(*) FROM projects p WHERE `+projectInPlantSQL+` AND p.organization_id = $1;
 	`, orgID).Scan(&dash.TotalProjects)
 	if err != nil && err != pgx.ErrNoRows {
 		return nil, err
@@ -416,7 +484,7 @@ func (s *PostgresStore) GetDashboardMetrics(ctx context.Context) (*domain.Dashbo
 	// Sectors — the full single vocabulary (was a hardcoded 5-list).
 	dash.Sectors = make([]domain.SectorDashboard, 0, len(domain.ProductionSectorsOrdered))
 	for _, sec := range domain.ProductionSectorsOrdered {
-		secDash, err := s.GetSectorMetrics(ctx, sec, since)
+		secDash, err := s.sectorMetrics(ctx, sec, since, counts)
 		if err != nil {
 			continue
 		}

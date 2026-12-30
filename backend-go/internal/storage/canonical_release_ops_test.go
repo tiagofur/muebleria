@@ -537,3 +537,64 @@ func TestOpsDt1_CanonicalExecutionFromFrozenRouting(t *testing.T) {
 		t.Fatalf("v1 canonical generation=%d %s", rr.Code, rr.Body.String())
 	}
 }
+
+// #1966: the plant totals count a released project although its status stays
+// draft, and leave out an accepted project without a release and a cancelled
+// one.
+func TestOpsDt1_PlantMetricsFollowTheRelease(t *testing.T) {
+	fx := setupReleaseFixture(t)
+	metrics := func() *domain.DashboardMetrics {
+		t.Helper()
+		var out *domain.DashboardMetrics
+		if err := fiTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+			var err error
+			out, err = fx.store.GetDashboardMetrics(ctx)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	set := func(column, value string) {
+		t.Helper()
+		if _, err := fx.admin.Exec(context.Background(),
+			`UPDATE projects SET `+column+` = '`+value+`' WHERE id = $1`, fx.projectID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queued := func(dash *domain.DashboardMetrics) int {
+		for _, sector := range dash.Sectors {
+			if sector.Sector == domain.ProductionSectorsOrdered[0] {
+				return sector.QueueLength
+			}
+		}
+		return -1
+	}
+
+	set("status", "accepted")
+	before := metrics()
+	set("status", "draft")
+	if again := metrics(); again.TotalProjects != before.TotalProjects {
+		t.Fatalf("an accepted modern project counted before its release: %d vs %d", before.TotalProjects, again.TotalProjects)
+	}
+
+	opsDt1CreateReleaseP1(t, fx)
+	after := metrics()
+	if after.TotalProjects != before.TotalProjects+1 || after.TotalItems <= before.TotalItems || queued(after) <= queued(before) {
+		t.Fatalf("released project missing from the plant totals: before %+v, after %+v", before, after)
+	}
+
+	// With physical units, the units say where the furniture is.
+	set("module_units", `[
+		{"id":"u1","project_item_id":"fi-a","unit_index":1,"status":"loaded"},
+		{"id":"u2","project_item_id":"fi-b","unit_index":1,"status":"installed"}]`)
+	moved := metrics()
+	if moved.TotalItems != before.TotalItems+2 || moved.TotalInstalled != before.TotalInstalled+1 || queued(moved) != queued(before) {
+		t.Fatalf("the units of the released project do not count: before %+v, moved %+v", before, moved)
+	}
+
+	set("commercial_status", "cancelled")
+	if cancelled := metrics(); cancelled.TotalProjects != before.TotalProjects {
+		t.Fatalf("a cancelled project still counts: %d, want %d", cancelled.TotalProjects, before.TotalProjects)
+	}
+}
