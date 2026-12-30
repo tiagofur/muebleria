@@ -142,8 +142,9 @@ func TestOrganizationLifecycleStorage_TransitionsEpochAndReadiness(t *testing.T)
 	// This test drives the CURRENT storage code (organization lifecycle +
 	// workshop settings bootstrap), so the schema must include every column
 	// that code writes — #1648 added workshop_settings.quote_validity_days and
-	// time_zone in 000190, and #1818 its cutting columns in 000208.
-	identityApplyThrough(t, pool, 208)
+	// time_zone in 000190, #1818 its cutting columns in 000208, and #455
+	// catalog_costs_withheld in 000231.
+	identityApplyThrough(t, pool, 231)
 	ctx := context.Background()
 	store := &storage.PostgresStore{Pool: pool}
 	const (
