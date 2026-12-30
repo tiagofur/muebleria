@@ -1540,6 +1540,21 @@ type ManufacturingOrderPage struct {
 	NextCursor *string              `json:"next_cursor,omitempty"`
 }
 
+type ProjectWithoutOrder struct {
+	ProjectID           string                  `json:"project_id"`
+	ProjectName         string                  `json:"project_name"`
+	Store               ManufacturingOrderParty `json:"store"`
+	Evidence            string                  `json:"evidence"`
+	QuoteRevisionNumber *int64                  `json:"quote_revision_number,omitempty"`
+	ReleasedAt          *string                 `json:"released_at,omitempty"`
+	CreatedAt           string                  `json:"created_at"`
+}
+
+type ProjectWithoutOrderPage struct {
+	Items      []ProjectWithoutOrder `json:"items"`
+	NextCursor *string               `json:"next_cursor,omitempty"`
+}
+
 type SubmitManufacturingOrderRequest struct {
 	RelationshipID  string  `json:"relationship_id"`
 	QuoteRevisionID string  `json:"quote_revision_id"`

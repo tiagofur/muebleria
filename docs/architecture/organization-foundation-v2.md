@@ -808,9 +808,15 @@ write authority.
   project, and its home shows what the factory asked or answered in the last week.
   The server says which actions are possible and names the units that stop it.
   The factory has its own list, `/store-orders`, in the menu once a store has
-  ordered, and its home shows the orders waiting for it.
-- **Pending.** The report of earlier shared projects, and whether releasing
-  production needs an accepted order.
+  sold something, and its home shows the orders waiting for it.
+- **Earlier shared projects.** `/manufacturing-orders/missing` lists for the factory
+  what a store sold or released and never ordered, with what is recorded: released,
+  an accepted quote with or without the published catalog, or only marked as sold.
+  It creates no order: those quotes pin neither a catalog version nor purchase
+  prices, and inventing them would falsify the history.
+- **Pending.** Decided on 2026-12-30: the factory releases the projects of its
+  stores to production, and only with an accepted order. Today the row policy of
+  `production_releases` and the recipes of the store let only the store do it.
 
 ```ts
 interface InstallationOrder {

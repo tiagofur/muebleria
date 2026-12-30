@@ -235,7 +235,7 @@ export const APP_NAV_SECTIONS: readonly NavSectionDef[] = [
       { id: 'customers', label: 'Clientes', icon: Users },
       /** Commercial catalog — not engineering ABM. */
       { id: 'showcase', label: 'Vitrina', icon: Store },
-      /** #456: only for a factory whose stores already ordered. */
+      /** #456: only for a factory whose stores already sold something. */
       { id: 'storeOrders', label: 'Pedidos de tiendas', icon: Inbox },
     ],
   },

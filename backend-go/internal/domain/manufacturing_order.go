@@ -202,6 +202,44 @@ type ManufacturingOrder struct {
 	LastNote string
 }
 
+// OrderEvidence is what is recorded of a project that has no order.
+type OrderEvidence string
+
+const (
+	OrderEvidenceReleased            OrderEvidence = "released"
+	OrderEvidenceReadyToSend         OrderEvidence = "ready_to_send"
+	OrderEvidenceQuoteWithoutCatalog OrderEvidence = "quote_without_catalog"
+	OrderEvidenceSoldWithoutQuote    OrderEvidence = "sold_without_quote"
+)
+
+// ProjectWithoutOrder is a project a store sold or released and never ordered.
+type ProjectWithoutOrder struct {
+	ProjectID   string
+	ProjectName string
+	StoreID     string
+	StoreName   string
+	// QuoteRevisionNumber is the accepted quote, or 0.
+	QuoteRevisionNumber int
+	// UsesFactoryCatalog says that the quote pinned the catalog of this factory.
+	UsesFactoryCatalog bool
+	ReleasedAt         *time.Time
+	CreatedAt          time.Time
+}
+
+// Evidence says how far the project went, and no more than what is recorded.
+func (p ProjectWithoutOrder) Evidence() OrderEvidence {
+	switch {
+	case p.ReleasedAt != nil:
+		return OrderEvidenceReleased
+	case p.QuoteRevisionNumber == 0:
+		return OrderEvidenceSoldWithoutQuote
+	case p.UsesFactoryCatalog:
+		return OrderEvidenceReadyToSend
+	default:
+		return OrderEvidenceQuoteWithoutCatalog
+	}
+}
+
 // SideOf returns the side of a workshop, or "" when it is neither.
 func (o ManufacturingOrder) SideOf(organizationID string) ManufacturingOrderSide {
 	switch organizationID {

@@ -86,7 +86,27 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 	}
 	post(fx.platform.token, orders, order, 0, "platform", http.StatusForbidden)
 
+	// Sold and not ordered: only the factory reads it, until the order arrives.
+	missing := func(token string, want int) string {
+		t.Helper()
+		status, raw := fx.do(t, http.MethodGet, orders+"/missing", token, nil)
+		if status != want {
+			t.Fatalf("missing = %d want %d: %s", status, want, raw)
+		}
+		return string(raw)
+	}
+	if body := missing(fx.a.admin.token, http.StatusOK); !strings.Contains(body, projectID) || !strings.Contains(body, `"evidence":"ready_to_send"`) {
+		t.Fatalf("sold without an order = %s", body)
+	}
+	if body := missing(store, http.StatusOK); strings.Contains(body, projectID) {
+		t.Fatalf("the store reads the report of the factory: %s", body)
+	}
+	missing(seller, http.StatusForbidden)
+
 	first, sent := post(seller, orders, order, 0, "send", http.StatusCreated)
+	if body := missing(fx.a.admin.token, http.StatusOK); strings.Contains(body, projectID) {
+		t.Fatalf("ordered and still in the report: %s", body)
+	}
 	if again, _ := post(seller, orders, order, 0, "send", http.StatusCreated); string(again) != string(first) {
 		t.Fatalf("replay = %s", again)
 	}

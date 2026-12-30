@@ -201,6 +201,7 @@ import type {
   ProjectPaymentSummary,
   ProjectQuoteRequoteResult,
   ProjectReceivablesResponse,
+  ProjectWithoutOrderPage,
   ProjectWorkshopOccurrences,
   ProposeOrganizationRelationshipRequest,
   ProvisionOrganizationRequest,
@@ -362,6 +363,7 @@ export abstract class GeneratedGraneteApiClient {
   previewPartnerPrices(token: string, body: PartnerPriceRequest, signal?: AbortSignal): Promise<PartnerPricePreview> { return this.request("POST", "/partner-prices/preview", { schema: "PartnerPricePreview", token, bodySchema: "PartnerPriceRequest", body, signal }); }
   listManufacturingOrders(token: string, signal?: AbortSignal): Promise<ManufacturingOrderPage> { return this.request("GET", "/manufacturing-orders", { schema: "ManufacturingOrderPage", token, signal }); }
   submitManufacturingOrder(token: string, body: SubmitManufacturingOrderRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ManufacturingOrder> { return this.request("POST", "/manufacturing-orders", { schema: "ManufacturingOrder", token, bodySchema: "SubmitManufacturingOrderRequest", body, idempotencyKey: key, signal }); }
+  listProjectsWithoutOrder(token: string, signal?: AbortSignal): Promise<ProjectWithoutOrderPage> { return this.request("GET", "/manufacturing-orders/missing", { schema: "ProjectWithoutOrderPage", token, signal }); }
   getManufacturingOrder(token: string, orderId: string, signal?: AbortSignal): Promise<ManufacturingOrder> { return this.request("GET", `/manufacturing-orders/${encodeURIComponent(orderId)}`, { schema: "ManufacturingOrder", token, signal }); }
   startManufacturingOrderReview(token: string, orderId: string, version: number, body: ManufacturingOrderNoteRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ManufacturingOrder> { return this.request("POST", `/manufacturing-orders/${encodeURIComponent(orderId)}/start-review`, { schema: "ManufacturingOrder", token, ifMatch: version, bodySchema: "ManufacturingOrderNoteRequest", body, idempotencyKey: key, signal }); }
   requestManufacturingOrderClarification(token: string, orderId: string, version: number, body: ManufacturingOrderNoteRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<ManufacturingOrder> { return this.request("POST", `/manufacturing-orders/${encodeURIComponent(orderId)}/request-clarification`, { schema: "ManufacturingOrder", token, ifMatch: version, bodySchema: "ManufacturingOrderNoteRequest", body, idempotencyKey: key, signal }); }

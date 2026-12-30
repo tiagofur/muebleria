@@ -649,3 +649,68 @@ func TestManufacturingOrdersMigration(t *testing.T) {
 	}
 	applyMigrationFile(t, pool, up)
 }
+
+// What stores sold before there were orders: the report says only what is
+// recorded, and creates nothing.
+func TestManufacturingOrderReportsWhatWasNeverOrdered(t *testing.T) {
+	fx := newManufacturingOrderFixture(t)
+	marked, _ := fx.newQuote(t)
+	quoting, _ := fx.newQuote(t)
+	lost, _ := fx.newQuote(t)
+	old, oldQuote := fx.newQuote(t)
+	fx.accept(t, old, oldQuote)
+	fx.exec(t, `UPDATE projects SET commercial_status='won' WHERE id=$1`, marked)
+	fx.exec(t, `UPDATE projects SET commercial_status='lost', status='accepted' WHERE id=$1`, lost)
+	// As the quotes from before the published catalog.
+	fx.exec(t, `ALTER TABLE quote_revision_catalogs DISABLE TRIGGER USER`)
+	fx.exec(t, `ALTER TABLE quote_revision_catalog_items DISABLE TRIGGER USER`)
+	fx.exec(t, `DELETE FROM quote_revision_catalogs WHERE quote_revision_id=$1`, oldQuote)
+	fx.exec(t, `ALTER TABLE quote_revision_catalogs ENABLE TRIGGER USER`)
+	fx.exec(t, `ALTER TABLE quote_revision_catalog_items ENABLE TRIGGER USER`)
+
+	factory := fx.by(rlsOrgA, "", runs)
+	report := func(actor application.ManufacturingOrderActor) map[string]domain.OrderEvidence {
+		t.Helper()
+		// One by one, so that the cursor is proved too.
+		out, cursor := map[string]domain.OrderEvidence{}, ""
+		for {
+			page, err := fx.orders.WithoutOrder(fx.ctx, actor, cursor, 1)
+			if err != nil {
+				t.Fatalf("report: %v", err)
+			}
+			for _, item := range page.Items {
+				if _, twice := out[item.ProjectID]; twice || item.StoreID != rlsOrgC {
+					t.Fatalf("item = %+v", item)
+				}
+				out[item.ProjectID] = item.Evidence()
+			}
+			if cursor = page.NextCursor; cursor == "" {
+				return out
+			}
+		}
+	}
+	want := map[string]domain.OrderEvidence{fx.projectID: domain.OrderEvidenceReadyToSend, old: domain.OrderEvidenceQuoteWithoutCatalog, marked: domain.OrderEvidenceSoldWithoutQuote}
+	if got := report(factory); !reflect.DeepEqual(got, want) {
+		t.Fatalf("report = %v, want %v (still quoting: %s)", got, want, quoting)
+	}
+	if got := report(fx.by(rlsOrgC, "", runs)); len(got) != 0 {
+		t.Fatalf("the store reads %v", got)
+	}
+	if _, err := fx.orders.WithoutOrder(fx.ctx, fx.by(rlsOrgA, "", sells), "", 10); !errors.Is(err, domain.ErrManufacturingOrderDenied) {
+		t.Fatalf("a seller of the factory: %v", err)
+	}
+	if orders := fx.count(t, `SELECT count(*) FROM manufacturing_orders`); orders != 0 {
+		t.Fatalf("the report created %d orders", orders)
+	}
+	// Once ordered it leaves the report, also when the factory says no.
+	order := fx.mustMove(t, fx.mustSend(t), domain.ManufacturingOrderStartReview, "")
+	fx.mustMove(t, order, domain.ManufacturingOrderReject, "No llegamos")
+	delete(want, fx.projectID)
+	if got := report(factory); !reflect.DeepEqual(got, want) {
+		t.Fatalf("after ordering = %v, want %v", got, want)
+	}
+	now := time.Now()
+	if got := (domain.ProjectWithoutOrder{ReleasedAt: &now, QuoteRevisionNumber: 1, UsesFactoryCatalog: true}).Evidence(); got != domain.OrderEvidenceReleased {
+		t.Fatalf("released = %s", got)
+	}
+}

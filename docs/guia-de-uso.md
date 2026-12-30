@@ -1679,7 +1679,7 @@ queda una semana en tu Inicio.
 
 **Quién:** administración, gerencia de ventas y gerencia de producción de la
 fábrica; ingeniería sólo los lee. **Dónde:** **Ventas → Pedidos de tiendas**, que
-aparece en el menú cuando llega el primero. El **Inicio** muestra los que esperan
+aparece en el menú cuando una tienda vende su primera obra. El **Inicio** muestra los que esperan
 algo tuyo. Los precios los ven administración y gerencia de ventas.
 
 1. Abrí el pedido y tocá **Empezar a revisar**. Ves los muebles, para cuándo lo
@@ -1695,6 +1695,12 @@ algo tuyo. Los precios los ven administración y gerencia de ventas.
 La tienda lee todas las notas que escribas acá. Aceptar o marcar el avance no libera
 la obra ni mueve nada en el taller: es lo que le informás a la tienda. Podés
 **Cancelar pedido**, con motivo, hasta que lo marcás en producción.
+
+La pestaña **Obras sin pedido** muestra lo que las tiendas vendieron o liberaron
+sin mandarte un pedido, también lo de antes de que existieran los pedidos. Dice qué
+hay registrado de cada una y qué le falta a la tienda para mandártelo: a veces sólo
+enviarlo, a veces cotizar de nuevo con tu catálogo publicado. Sólo informa: no crea
+pedidos ni frena la obra.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
