@@ -44,6 +44,10 @@ func registerCommercialRoutes(server *Server, mux *http.ServeMux, authMW func(ht
 		// revision).
 		"price-refresh-preview": http.HandlerFunc(server.HandleQuotePriceRefreshPreview),
 		"price-refresh":         server.RequireIdempotency("quote.price-refresh", http.HandlerFunc(server.HandleQuotePriceRefresh)),
+		// #455: discount of a store, within the limit of the position or as a
+		// request that somebody else decides.
+		"discount-preview": http.HandlerFunc(server.HandlePreviewQuoteDiscount),
+		"discount":         server.RequireIdempotency("quote.discount", http.HandlerFunc(server.HandleQuoteDiscount)),
 		// #1650: send the exact revision to the customer (recipient from the
 		// stored customer contact, never from the request).
 		"send-email":       server.RequireIdempotency("quote.send-email", http.HandlerFunc(server.HandleSendQuoteEmail)),

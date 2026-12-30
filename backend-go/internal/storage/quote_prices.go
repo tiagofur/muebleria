@@ -315,7 +315,7 @@ func (s *PostgresStore) writeQuoteRevisionAtItsPrices(ctx context.Context, tx pg
 				return false, err
 			}
 			revision = written
-			sold, err = domain.WithRetailPrices(calculated, prices)
+			sold, err = domain.WithRetailPrices(calculated, prices, 0)
 			return err == nil && reflect.DeepEqual(sold, snapshot), err
 		})
 		if err != nil {
@@ -345,10 +345,17 @@ func inSavepoint(ctx context.Context, tx pgx.Tx, run func(context.Context) (keep
 // sellsAtRetailPrices reports whether the quotes of this project use the prices
 // the store sets for the public.
 func (s *PostgresStore) sellsAtRetailPrices(ctx context.Context, projectID string) (bool, error) {
+	policy, err := s.GetStoreRetailPolicyOfProject(ctx, projectID)
+	return policy != nil, err
+}
+
+// GetStoreRetailPolicyOfProject is how the store prices now what it quotes in a
+// project, or nil. A relationship that stopped has none.
+func (s *PostgresStore) GetStoreRetailPolicyOfProject(ctx context.Context, projectID string) (*domain.StoreRetailPolicy, error) {
 	subscriptions, err := s.catalogSubscriptions(ctx, `s.status = 'active' AND s.store_organization_id = app_current_organization_id()
 		AND s.factory_organization_id = (SELECT p.manufacturing_organization_id FROM projects p WHERE p.id = $1 AND p.organization_id = app_current_organization_id())`, projectID)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	for _, subscription := range subscriptions {
 		if subscription.Status != domain.CatalogSubscriptionActive {
@@ -356,8 +363,8 @@ func (s *PostgresStore) sellsAtRetailPrices(ctx context.Context, projectID strin
 		}
 		policy, err := s.GetStoreRetailPolicyInForce(ctx, subscription.Factory().ID)
 		if err != nil || policy != nil {
-			return policy != nil, err
+			return policy, err
 		}
 	}
-	return false, nil
+	return nil, nil
 }

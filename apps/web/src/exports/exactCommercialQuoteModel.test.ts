@@ -168,6 +168,10 @@ describe('buildExactCommercialQuoteExportModel (#642)', () => {
     expect(label({ policyVersion: 1, taxPercent: 0, taxIncluded: false })).toBeUndefined();
     expect(label({ policyVersion: 1, taxPercent: 16, taxIncluded: false })).toBe('Más impuestos (16 %)');
     expect(label({ policyVersion: 1, taxPercent: 8, taxIncluded: true })).toBe('Impuestos incluidos (8 %)');
+    const discount = (retail?: QuoteCommercialSnapshot['retail']) =>
+      buildExactCommercialQuoteExportModel({ revision: revisionFixture(), snapshot: snapshotFixture({ retail }) }).discount;
+    expect(discount({ policyVersion: 1, taxPercent: 0, taxIncluded: false })).toBeUndefined();
+    expect(discount({ policyVersion: 1, taxPercent: 0, taxIncluded: false, discountPercent: 5, discountAmount: 88.38 })).toEqual({ percent: 5, amount: 88.38 });
   });
 
   it('maps line amounts to absence when the actor is not authorized (never a fake 0)', () => {

@@ -25,7 +25,7 @@ func TestWithRetailPrices(t *testing.T) {
 		return &QuotePrices{Retail: &QuoteRetailDecision{Version: 4, Currency: currency, TaxPercent: 16, TaxIncluded: true},
 			Units: []QuoteUnitPrice{{FurnitureInstanceID: one, Price: first}, {FurnitureInstanceID: two, Price: second}}}
 	}
-	sold, err := WithRetailPrices(calculated, prices("MXN", amount(300.1), amount(400.2)))
+	sold, err := WithRetailPrices(calculated, prices("MXN", amount(300.1), amount(400.2)), 0)
 	if err != nil || sold.Breakdown.SalePrice != 750.3 || sold.Lines[0].Amounts.SalePrice != 700.3 || sold.Lines[1].Amounts.SalePrice != 0 ||
 		sold.Breakdown.DirectCost != 100 || *sold.Retail != (QuoteCommercialRetail{PolicyVersion: 4, TaxPercent: 16, TaxIncluded: true}) {
 		t.Fatalf("sold = %+v %v", sold, err)
@@ -37,7 +37,7 @@ func TestWithRetailPrices(t *testing.T) {
 	short.Units = short.Units[:1]
 	for name, given := range map[string]*QuotePrices{"none": nil, "undecided": {}, "a unit without price": prices("MXN", amount(300), nil),
 		"another currency": prices("USD", amount(300), amount(400)), "a unit missing": short} {
-		if got, err := WithRetailPrices(calculated, given); err != nil || got != calculated {
+		if got, err := WithRetailPrices(calculated, given, 0); err != nil || got != calculated {
 			t.Errorf("%s = %+v %v", name, got, err)
 		}
 	}

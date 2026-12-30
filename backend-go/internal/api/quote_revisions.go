@@ -290,6 +290,9 @@ func toQuoteCommercialSnapshotDTO(snapshot *domain.QuoteCommercialSnapshot) *ope
 	}
 	if retail := snapshot.Retail; retail != nil {
 		dto.Retail = &openapi.QuoteCommercialRetail{PolicyVersion: retail.PolicyVersion, TaxPercent: retail.TaxPercent, TaxIncluded: retail.TaxIncluded}
+		if retail.DiscountPercent > 0 {
+			dto.Retail.DiscountPercent, dto.Retail.DiscountAmount = &retail.DiscountPercent, &retail.DiscountAmount
+		}
 	}
 	if snapshot.DesignSource != nil {
 		dto.DesignSource = &openapi.QuoteCommercialDesignSource{

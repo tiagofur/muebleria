@@ -118,6 +118,12 @@ describe('commercialQuotePdfExport — exact QuoteRevision model (#642)', () => 
     expect(withTax).toContain('Más impuestos (16 %)');
     const without = extractPdfText(await commercialQuotePdfExport({ model: q2Model, variant: 'summary' }));
     expect(without).not.toContain('mpuestos');
+    expect(without).not.toContain('Descuento');
+    const discounted = extractPdfText(
+      await commercialQuotePdfExport({ model: { ...q2Model, discount: { percent: 5, amount: 88.38 } }, variant: 'summary' }),
+    );
+    expect(discounted).toContain('Descuento incluido (5 %)');
+    expect(discounted).toContain('88.38');
   });
 
   it('#1648 muestra la vigencia en el encabezado cuando la revisión la tiene', async () => {

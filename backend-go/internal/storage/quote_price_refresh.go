@@ -133,7 +133,13 @@ func (s *PostgresStore) PriceRefreshQuoteRevision(ctx context.Context, cmd Price
 	}
 	sold := func(total float64) {
 		result.NewSaleTotal = roundCents(total)
-		result.Changed = result.PreviousSaleTotal != result.NewSaleTotal
+		// The new prices have no discount: they changed if they are not the
+		// ones it was taken from.
+		before := result.PreviousSaleTotal
+		if snapshot.Retail != nil {
+			before = roundCents(before + snapshot.Retail.DiscountAmount)
+		}
+		result.Changed = before != result.NewSaleTotal
 	}
 	sold(refreshed.Breakdown.SalePrice)
 	// #455: the retail prices of a store are only known by writing the quote,
