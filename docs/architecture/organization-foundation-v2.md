@@ -630,6 +630,10 @@ sellers of the store see the prices. Without a list the store has no prices.
   if the factory allows it; nobody else. In the factory, sales management
   previews and only administration commits. The store does not have to accept:
   what it already quoted does not change.
+- **Screen of the factory.** Settings → Red de Ventas prepares, reviews, activates
+  and retires lists, and gives each store its terms after showing what it would
+  pay. Sales management may read the published versions of the catalog for it
+  (`RoleCanSeeCatalogPublications`); preparing and publishing them did not change.
 - Pending: price of other measures and options inside a store quote, and
   territory.
 

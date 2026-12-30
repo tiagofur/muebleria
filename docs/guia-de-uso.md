@@ -1496,6 +1496,40 @@ cotizaciones hechas no cambian. Cada versión dice qué tiendas la usan.
 Las tiendas creadas desde tu fábrica siguen arrancando con una copia del
 catálogo; retirar esas copias queda para más adelante.
 
+### 11.2b Precios para tus tiendas
+
+**Quién:** en una fábrica, administración y gerencia de ventas preparan listas y
+ven cuánto pagaría cada tienda; sólo administración activa, retira y guarda los
+precios de una tienda. **Dónde:** Ajustes → **Red de Ventas** → «Precios para
+tus tiendas».
+
+**Para qué sirve.** Decidís cuánto le cobrás a cada tienda sin mostrarle tus
+costos. Hace falta haber publicado una versión del catálogo (11.2).
+
+1. **Preparar una lista:** poné un nombre, elegí la versión del catálogo y un
+   factor general. Con 1.3 cobrás el material con 30 % más; la mano de obra del
+   mueble se suma tal cual. Cada mueble puede llevar su propio factor o un precio
+   fijo, que vale sólo para las medidas publicadas. Una lista nueva arranca con
+   los precios de la última.
+2. **Guardar y revisar:** muestra lo que te cuesta y lo que cobrás por cada
+   mueble, qué falta resolver y cuáles quedan bajo el costo. Eso último es un
+   aviso: no impide activarla.
+3. **Activar lista:** deja fijos sus precios y los costos de hoy. Si un costo
+   cambió desde tu revisión, no se activa y te muestra la revisión nueva.
+4. **Elegir precios**, en la fila de cada tienda: la lista, un descuento, la
+   ganancia mínima que nunca se baja, las condiciones de pago, si los precios ya
+   llevan impuestos, si los vendedores de la tienda los ven y desde cuándo rige.
+   **Ver cuánto paga** calcula cada mueble antes de guardar.
+
+La tienda recibe el precio de los muebles que comparte con la versión del
+catálogo que usa. No ve tu costo, el descuento, el mínimo ni el nombre de la
+lista. Por ahora recibe los precios en sus cotizaciones nuevas; la pantalla para
+consultarlos llega después.
+
+**Retirar** una lista pide un motivo y no se deshace: las tiendas que la tienen
+quedan sin precios hasta que les asignes otra. **Quitar los precios** a una sola
+tienda está en «Cambiar precios». Las cotizaciones hechas nunca cambian.
+
 ### 11.3 Usar el catálogo de tu fábrica (tiendas)
 
 **Quién:** administración decide qué versión se usa; gerencia de ventas la

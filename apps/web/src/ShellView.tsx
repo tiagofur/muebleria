@@ -2091,6 +2091,17 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 }
               : null
           }
+          factoryPrices={
+            // Muestra costos: el servidor sólo los da a administración y gerencia de ventas.
+            orgType === 'factory' && authToken && activeOrg && anyRole(actorRoles, (role) => role === 'admin' || role === 'gerente_ventas')
+              ? {
+                  baseUrl: DEFAULT_API_BASE,
+                  organizationId: activeOrg.id,
+                  token: authToken,
+                  canCommit: actorRoles.includes('admin'),
+                }
+              : null
+          }
           storeCatalog={
             (orgType === 'store' || orgType === 'dealer') && authToken && activeOrg && anyRole(actorRoles, (role) => role === 'admin' || role === 'gerente_ventas')
               ? {

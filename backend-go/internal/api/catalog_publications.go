@@ -97,7 +97,7 @@ func catalogPublicationLimit(w http.ResponseWriter, r *http.Request) (int, bool)
 }
 
 func (s *Server) HandleListCatalogPublications(w http.ResponseWriter, r *http.Request) {
-	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanMutateCatalog)
+	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanSeeCatalogPublications)
 	if !ok {
 		return
 	}
@@ -124,7 +124,7 @@ func (s *Server) HandleListCatalogPublications(w http.ResponseWriter, r *http.Re
 }
 
 func (s *Server) HandleGetCatalogPublication(w http.ResponseWriter, r *http.Request) {
-	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanMutateCatalog)
+	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanSeeCatalogPublications)
 	if !ok {
 		return
 	}
@@ -133,7 +133,7 @@ func (s *Server) HandleGetCatalogPublication(w http.ResponseWriter, r *http.Requ
 }
 
 func (s *Server) HandleListCatalogPublicationProducts(w http.ResponseWriter, r *http.Request) {
-	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanMutateCatalog)
+	service, actor, ok := s.catalogPublicationAccess(w, r, false, domain.RoleCanSeeCatalogPublications)
 	if !ok {
 		return
 	}
