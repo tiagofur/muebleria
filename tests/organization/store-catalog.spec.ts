@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
-import { platformOwnerTotp, releaseFactoryOwner, required } from './support/api';
-import { PUBLISHABLE, publishCatalog, seedPublishableProducts } from './support/publishedCatalog';
+import { required } from './support/api';
+import { PUBLISHABLE, openLinkedStore, publishCatalog } from './support/publishedCatalog';
 
 /**
  * #454 — la tienda empieza a usar el catálogo de su fábrica, ve qué cambia en
@@ -27,24 +27,7 @@ test('#454 la tienda usa, actualiza y deja el catálogo de su fábrica', async (
   test.setTimeout(180_000);
   const password = required('ORGANIZATION_GATE_PASSWORD');
   const api = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
-  const login = (email: string, org: string) => api.login({ email, password, transport: 'web', org });
-  const owner = required('ORGANIZATION_GATE_A_OWNER_EMAIL');
-  const factory = await login(owner, required('ORGANIZATION_GATE_ORG_A_SLUG'));
-  // Antes de crear la tienda: arranca con una copia de estos muebles.
-  await seedPublishableProducts(factory.token);
-  await api.provisionOrganization(factory.token, { name: STORE_NAME, slug: STORE_SLUG, type: 'store', license_plan: 'none' });
-  // La preparación común fija los límites de la plataforma, sin red de ventas.
-  await api.requestMFAStepUp(factory.token, { scope: 'platform_admin', method: 'totp', code: await platformOwnerTotp().nextFresh() });
-  const { version, max_active_members, manufacturing_enabled, sketchup_seats, advanced_audit_enabled } =
-    await api.getOrganizationEntitlements(factory.token, factory.organization!.id);
-  await api.updateOrganizationEntitlements(factory.token, factory.organization!.id, version, {
-    max_active_members, manufacturing_enabled, sketchup_seats, advanced_audit_enabled, sales_network_enabled: true, max_sales_partners: 20,
-  });
-  const ownerInStore = await login(owner, STORE_SLUG);
-  const invitation = await api.createInvitation(ownerInStore.token, { email: STORE_ADMIN, roles: ['admin'] }, 'store-454-invite');
-  await api.acceptInvitation({ token: invitation.invitation_token, password, name: 'Administradora 454' }, 'store-454-accept');
-  const store = await login(STORE_ADMIN, STORE_SLUG);
-  await releaseFactoryOwner(store.token);
+  const { factory, admin: store } = await openLinkedStore(api, { name: STORE_NAME, slug: STORE_SLUG, admin: STORE_ADMIN });
   const first = await publishCatalog(api, factory.token, [PUBLISHABLE[0].id]);
   const inUse = async () => (await api.listCatalogSubscriptions(store.token)).items.filter((item) => item.status !== 'ended').map((item) => item.catalog_version);
 

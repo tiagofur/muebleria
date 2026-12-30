@@ -1,0 +1,59 @@
+/* Precios de la fábrica para sus tiendas (#455). Lo demás viene de catalogPublications.css. */
+.factory-prices__subtitle {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+.factory-price-rules,
+.factory-price-examples {
+  display: grid;
+  max-height: 40vh;
+  margin: var(--space-2) 0;
+  padding: 0 var(--space-3);
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.factory-price-rules:empty {
+  display: none;
+}
+
+.factory-price-rule,
+.factory-price-example {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+}
+
+.factory-price-rule + .factory-price-rule,
+.factory-price-example + .factory-price-example {
+  border-top: 1px solid var(--border-default);
+}
+
+.factory-price-rule__name {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.factory-price-rule .factory-price-rule__value {
+  flex: 0 1 9rem;
+  width: 9rem;
+}
+
+.factory-price-example strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 40rem) {
+  .factory-price-rule__name,
+  .factory-price-rule .factory-price-rule__value {
+    flex: 1 1 100%;
+  }
+}

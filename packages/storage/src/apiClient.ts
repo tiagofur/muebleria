@@ -24,6 +24,9 @@ import {
   type LibraryOverlayDetail,
   type OrganizationRelationshipPage,
   type PlanScene,
+  type CatalogPublicationProductPage,
+  type FactoryPriceBookPage,
+  type PartnerPricePolicyPage,
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
 } from './openapi/generated/types';
@@ -174,6 +177,31 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
       token,
       signal,
     });
+  }
+
+  /** Una página de los muebles de una versión publicada (#454), para ponerles precio (#455). */
+  async listCatalogPublicationProductsPage(token: string, publicationId: string, cursor: string | null, signal?: AbortSignal): Promise<CatalogPublicationProductPage> {
+    const query = new URLSearchParams({ limit: '100' });
+    if (cursor !== null) query.set('cursor', cursor);
+    return this.request<CatalogPublicationProductPage>('GET', `/catalog-publications/${encodeURIComponent(publicationId)}/products?${query}`, {
+      schema: 'CatalogPublicationProductPage',
+      token,
+      signal,
+    });
+  }
+
+  /** Una página de las listas de precios de la fábrica (#455). */
+  async listFactoryPriceBooksPage(token: string, cursor: string | null, signal?: AbortSignal): Promise<FactoryPriceBookPage> {
+    const query = new URLSearchParams({ limit: '100' });
+    if (cursor !== null) query.set('cursor', cursor);
+    return this.request<FactoryPriceBookPage>('GET', `/factory-price-books?${query}`, { schema: 'FactoryPriceBookPage', token, signal });
+  }
+
+  /** Una página de las condiciones que la fábrica dio a sus tiendas (#455), de la más nueva a la más vieja. */
+  async listPartnerPricesPage(token: string, cursor: string | null, signal?: AbortSignal): Promise<PartnerPricePolicyPage> {
+    const query = new URLSearchParams({ limit: '100' });
+    if (cursor !== null) query.set('cursor', cursor);
+    return this.request<PartnerPricePolicyPage>('GET', `/partner-prices?${query}`, { schema: 'PartnerPricePolicyPage', token, signal });
   }
 
   /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */

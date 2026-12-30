@@ -1,5 +1,5 @@
 import type { GraneteApiClient } from '@granete/storage';
-import { required } from './api';
+import { platformOwnerTotp, releaseFactoryOwner, required } from './api';
 
 /** Muebles con composición: los del gate no la tienen y no se pueden publicar. */
 export const PUBLISHABLE = [
@@ -40,4 +40,28 @@ export async function publishCatalog(api: GraneteApiClient, token: string, produ
   const { issues, source_fingerprint } = await api.reviewCatalogPublication(token, draft.id);
   if (issues.length > 0) throw new Error(`el catálogo no se puede publicar: ${JSON.stringify(issues)}`);
   return (await api.publishCatalogPublication(token, draft.id, draft.revision, { source_fingerprint })).version!;
+}
+
+/** Una tienda vinculada a la fábrica A, con su propia administradora. */
+export async function openLinkedStore(api: GraneteApiClient, store: { readonly name: string; readonly slug: string; readonly admin: string }) {
+  const password = required('ORGANIZATION_GATE_PASSWORD');
+  const login = (email: string, org: string) => api.login({ email, password, transport: 'web', org });
+  const owner = required('ORGANIZATION_GATE_A_OWNER_EMAIL');
+  const factory = await login(owner, required('ORGANIZATION_GATE_ORG_A_SLUG'));
+  // Antes de crear la tienda: arranca con una copia de estos muebles.
+  await seedPublishableProducts(factory.token);
+  await api.provisionOrganization(factory.token, { name: store.name, slug: store.slug, type: 'store', license_plan: 'none' });
+  // La preparación común fija los límites de la plataforma, sin red de ventas.
+  await api.requestMFAStepUp(factory.token, { scope: 'platform_admin', method: 'totp', code: await platformOwnerTotp().nextFresh() });
+  const { version, max_active_members, manufacturing_enabled, sketchup_seats, advanced_audit_enabled } =
+    await api.getOrganizationEntitlements(factory.token, factory.organization!.id);
+  await api.updateOrganizationEntitlements(factory.token, factory.organization!.id, version, {
+    max_active_members, manufacturing_enabled, sketchup_seats, advanced_audit_enabled, sales_network_enabled: true, max_sales_partners: 20,
+  });
+  const ownerInStore = await login(owner, store.slug);
+  const invitation = await api.createInvitation(ownerInStore.token, { email: store.admin, roles: ['admin'] }, `${store.slug}-invite`);
+  await api.acceptInvitation({ token: invitation.invitation_token, password, name: `Administradora de ${store.name}` }, `${store.slug}-accept`);
+  const admin = await login(store.admin, store.slug);
+  await releaseFactoryOwner(admin.token);
+  return { factory, admin };
 }

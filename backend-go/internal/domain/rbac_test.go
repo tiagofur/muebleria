@@ -72,6 +72,15 @@ func TestRBAC_CatalogMutate(t *testing.T) {
 	}
 }
 
+func TestRBAC_SeeCatalogPublications(t *testing.T) {
+	t.Parallel()
+	for role, want := range map[UserRole]bool{RoleAdmin: true, RoleIngeniero: true, RoleGerenteVentas: true, RoleVendedor: false, RoleProduccion: false, RoleAlmacen: false, RoleUser: false} {
+		if RoleCanSeeCatalogPublications(role) != want {
+			t.Errorf("%s = %v", role, !want)
+		}
+	}
+}
+
 // #1598: the library draft (the plugin's dev mode) is an engineering tool —
 // admin and ingeniero only, every other product role stays on the release.
 func TestRBAC_LibraryDraft(t *testing.T) {

@@ -16,6 +16,7 @@ import { DraftingCompass, Factory, Network, Settings, SlidersHorizontal } from '
 import { PageHeader, submitBusyLabel, WorkspaceTabs, type TabDefinition } from '../common';
 import { SalesNetworkSection } from './SalesNetworkSection';
 import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
+import { FactoryPricesSection, type FactoryPricesConfig } from './FactoryPricesSection';
 import { StoreCatalogSection, type StoreCatalogConfig } from './StoreCatalogSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
@@ -53,6 +54,8 @@ export type SettingsScreenProps = {
   readonly relationships?: RelationshipsConfig | null;
   /** Catálogo de la fábrica para sus tiendas (#454); null para quien no lo prepara. */
   readonly catalogPublications?: CatalogPublicationsConfig | null;
+  /** Precios de la fábrica para sus tiendas (#455); null para quien no ve costos. */
+  readonly factoryPrices?: Omit<FactoryPricesConfig, 'currency'> | null;
   /** Catálogo de la fábrica que usa la tienda (#454); null en una fábrica. */
   readonly storeCatalog?: Omit<StoreCatalogConfig, 'currency'> | null;
   /**
@@ -130,13 +133,14 @@ export function SettingsScreen({
   relationships = null,
   storeCatalog = null,
   catalogPublications = null,
+  factoryPrices = null,
   machineOutput = null,
   constructionPolicyConfig = null,
   api = null,
   token = null,
 }: SettingsScreenProps): ReactNode {
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
-  const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications || storeCatalog);
+  const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications || factoryPrices || storeCatalog);
   const [networkRefresh, setNetworkRefresh] = useState(0);
   // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
   const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
@@ -737,6 +741,9 @@ export function SettingsScreen({
       {activeTab === 'red' && catalogPublications ? (
         // Una sesión renovada no debe perder lo elegido; otro taller, sí.
         <CatalogPublicationsSection key={catalogPublications.organizationId} {...catalogPublications} />
+      ) : null}
+      {activeTab === 'red' && factoryPrices ? (
+        <FactoryPricesSection key={factoryPrices.organizationId} {...factoryPrices} currency={settings.defaultCurrency} />
       ) : null}
       {activeTab === 'red' && storeCatalog ? (
         <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} currency={settings.defaultCurrency} />

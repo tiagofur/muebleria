@@ -105,6 +105,12 @@ func TestFactoryPriceBookHTTPLifecycle(t *testing.T) {
 		fx.want(t, http.MethodGet, "/api/factory-price-books", token, nil, http.StatusForbidden)
 		priceBookCommand(t, http.MethodPost, token, "", body, 0, "price-create-0001", http.StatusForbidden)
 	}
+	// Sales management reads the versions it sets prices over, and changes none.
+	fx.want(t, http.MethodGet, "/api/catalog-publications", manager, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/catalog-publications/"+published.ID, manager, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/catalog-publications/"+published.ID+"/products", manager, nil, http.StatusOK)
+	fx.want(t, http.MethodGet, "/api/catalog-publications/"+published.ID+"/review", manager, nil, http.StatusForbidden)
+	catalogPublicationCommand(t, http.MethodPost, manager, "", map[string]any{"product_ids": published.ProductIDs}, 0, "price-catalog-draft", http.StatusForbidden)
 	product := published.ProductIDs[0]
 	for i, wrong := range []map[string]any{
 		{"publication_id": "x"}, {"currency": "pesos"}, {"factor": -1}, {"effective_from": "mañana"}, {"margin": 1},

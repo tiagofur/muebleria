@@ -22,6 +22,12 @@ func RoleCanMutateCatalog(role UserRole) bool {
 	return role == RoleAdmin || role == RoleIngeniero
 }
 
+// RoleCanSeeCatalogPublications — read what the workshop offers its stores.
+// Sales management sets prices over those versions (#455); they carry no costs.
+func RoleCanSeeCatalogPublications(role UserRole) bool {
+	return RoleCanMutateCatalog(role) || role == RoleGerenteVentas
+}
+
 // RoleCanPublishCatalog — offer a version of the catalog to the stores, or stop
 // offering it (#454). Whoever edits the catalog prepares the draft; committing
 // the workshop with other organizations stays with its administrator.
