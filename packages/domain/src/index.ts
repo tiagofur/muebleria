@@ -667,6 +667,7 @@ export {
   type WarehouseProjectInput,
 } from './purchasing';
 export {
+  awaitsMaterialRequirements,
   canonicalDispatchOf,
   type CanonicalDispatch,
   type CanonicalDispatchList,

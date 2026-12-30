@@ -1238,6 +1238,13 @@ Con la cotización **aceptada**:
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
 
+**Los materiales se calculan al terminar Ingeniería.** Al tocar **Completar
+Ingeniería**, Granete calcula los herrajes, tableros y cintillas de esa
+liberación y la obra aparece en **Almacén** lista para reservar. Si el cálculo
+no se pudo hacer, la obra igual aparece en Almacén con **Falta calcular
+materiales**: tocá **Calcular materiales** (o **Reintentar**, si ya falló; la
+tarjeta dice por qué). Repetirlo no duplica nada.
+
 **Despachar material desde Almacén.** En Almacén, **Marcar despachado** entrega
 la lista completa de la obra (herrajes, tableros o cintillas): descuenta el
 stock, consume lo reservado para esa obra y marca la lista, todo junto. Si falta

@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { FileQuestion } from 'lucide-react';
 import type { ProductionCutRow, ReleaseCuttingDemandBase } from '@granete/domain';
-import { generateHardwareList, releaseBaseFromDemand, releaseCutRowsFromDemand } from '@granete/domain';
+import { awaitsMaterialRequirements, generateHardwareList, releaseBaseFromDemand, releaseCutRowsFromDemand } from '@granete/domain';
 import { EmptyState, ScreenBoundary, EngineeringWorkspace, resolveCustomerName, buildProductionOrderReadiness } from '@granete/ui';
 import { downloadPlanSheetPdf } from '../exportPlanSheet';
 import { deriveEngineeringWorkshopOccurrenceView, resolveEffectiveOccurrenceContext } from '../workshopOccurrenceContext';
@@ -15,6 +15,7 @@ import { completeEngineeringCommand, startEngineeringCommand } from '../engineer
 import { engineeringProjectPath, pathForNav } from '../routes';
 import { DEFAULT_API_BASE } from '../session';
 import { loadReleaseCutPlan, saveReleaseCutPlan } from '@granete/storage';
+import { getProjectStoreState } from '../stores';
 import type { ShellViewCtx } from '../ShellView';
 import type { useEngineeringShellState } from './useEngineeringShellState';
 
@@ -497,7 +498,14 @@ export function EngineeringWorkspaceView({
                   releaseId: routeEngineeringReleaseId,
                   expectedVersion: engineeringStateContext.state.version,
                 }),
-              );
+              ).then((done) => {
+                // #1965: finishing Engineering hands Almacén the exact list to
+                // reserve. If it fails, the obra waits there with the reason.
+                const current = getProjectStoreState().projects.find((p) => p.id === engProject.id);
+                if (done && current && awaitsMaterialRequirements(current)) {
+                  return ctx.planningHandlers.onDerive?.(engProject.id);
+                }
+              });
             }}
           />
           </>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canonicalDispatchOf } from './canonicalDispatch';
+import { awaitsMaterialRequirements, canonicalDispatchOf } from './canonicalDispatch';
 import type { PickingMaterial } from './purchasing';
 import type { Project } from './types';
 
@@ -72,5 +72,32 @@ describe('canonicalDispatchOf (#1895)', () => {
     expect(canonicalDispatchOf(obra({ resolvedProductionRelease: { source: 'legacy', releaseId: 'P1' } }), [])).toBeUndefined();
     const other = [{ projectId: 'o2', material: 'tableros' as const, status: 'despachado' as const }];
     expect(canonicalDispatchOf(obra(), other)?.lists.every((l) => l.status === 'pendiente')).toBe(true);
+  });
+});
+
+describe('awaitsMaterialRequirements (#1965)', () => {
+  const engineering = (status: 'in_progress' | 'completed', releaseId = 'P1') =>
+    ({ releaseEngineering: { releaseId, status, startedBy: 'u', startedAt: at, version: 2 } }) as Partial<Project>;
+  const without = { materialPlanning: undefined };
+
+  it('starts when Engineering ends and stops once the list of that release exists', () => {
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed') }))).toBe(true);
+    expect(awaitsMaterialRequirements(obra(engineering('completed')))).toBe(false);
+  });
+
+  it('a list or an Engineering of another release does not count', () => {
+    expect(awaitsMaterialRequirements(obra(engineering('completed'), 'P0'))).toBe(true);
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed', 'P0') }))).toBe(false);
+  });
+
+  it('never asks for it before Engineering ends, nor for stopped, cancelled or unreleased obras', () => {
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('in_progress') }))).toBe(false);
+    expect(awaitsMaterialRequirements(obra(without))).toBe(false);
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed'), cancelledAt: at }))).toBe(false);
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed'), resolvedProductionRelease: undefined }))).toBe(false);
+    expect(awaitsMaterialRequirements(obra({
+      ...without, ...engineering('completed'),
+      releaseWork: { releaseId: 'P1', releaseNumber: 3, status: 'suspended', version: 2 },
+    }))).toBe(false);
   });
 });

@@ -286,24 +286,14 @@ test.describe.serial('Preparación para fabricar: stepper compacto Ingeniería/P
     await loginToA(page);
     const headers = { Authorization: `Bearer ${seeded.token}`, 'Content-Type': 'application/json' };
 
-    // Complete the engineering preparation through the durable command.
-    const complete = await fetch(
-      `${seeded.apiBase}/projects/${PROJECT_ID}/production-releases/${seeded.releaseId}/engineering:complete`,
-      {
-        method: 'POST',
-        headers: { ...headers, 'If-Match': '"v1"', 'Idempotency-Key': 'flow-768-eng-complete-0001' },
-      },
-    );
-    if (complete.status !== 200) throw new Error(`engineering complete failed: ${await complete.text()}`);
+    // Finishing Engineering calculates the materials of the exact release: no
+    // extra step for anybody (#1965).
+    await page.goto(`/engineering/${PROJECT_ID}?release=${seeded.releaseId}`);
+    await page.getByTestId('eng-complete-engineering').click();
+    await expect(page.getByText('Materiales calculados', { exact: false })).toBeVisible({ timeout: 45_000 });
+    await expect(page.getByTestId('eng-complete-engineering')).toHaveCount(0);
 
     // Caso C — materials derived for the exact release, not yet authorized.
-    const derive = await fetch(`${seeded.apiBase}/projects/${PROJECT_ID}/materials/derive`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ production_release_id: seeded.releaseId, lines: [] }),
-    });
-    if (derive.status !== 200) throw new Error(`derive failed: ${await derive.text()}`);
-
     await page.goto(`/orders/${PROJECT_ID}`);
     const materials = page.getByTestId('prod-fab-step-materials');
     await expect(materials).toBeVisible({ timeout: 45_000 });

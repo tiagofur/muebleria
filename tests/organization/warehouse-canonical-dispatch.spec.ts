@@ -38,8 +38,8 @@ async function sql(statement: string, values: unknown[]): Promise<void> {
   }
 }
 
-/** Released obra needing the three lists; returns the frozen quantities. */
-async function prepareReleasedObra(): Promise<{ releaseId: string; frozen: Record<Kind, number> }> {
+/** Obra just released: nobody touched Engineering or its materials yet. */
+async function prepareReleasedObra(): Promise<string> {
   const client = new GraneteApiClient(apiBase());
   token = (await client.login({
     email: required('ORGANIZATION_GATE_A_OWNER_EMAIL'),
@@ -98,10 +98,14 @@ async function prepareReleasedObra(): Promise<{ releaseId: string; frozen: Recor
   const revision = await client.publishDesignRevision(token, design.id, { source_type: 'manual', base_revision_id: null }, 'gate-1895-publish');
   await client.approveDesignRevision(token, design.id, revision.id, 'gate-1895-approve');
   const release = await client.createProductionRelease(token, PROJECT, { design_revision_id: revision.id }, 'gate-1895-release');
-  await repo.deriveMaterialRequirements(PROJECT, [], { productionReleaseId: release.id });
-  const lines = (await repo.getMaterialPlanning(PROJECT)).planning!.requirements!.lines;
+  return release.id;
+}
+
+/** What the server froze for the release, list by list. */
+async function frozenQuantities(): Promise<Record<Kind, number>> {
+  const lines = (await repository().getMaterialPlanning(PROJECT)).planning!.requirements!.lines;
   const of = (kind: Kind) => lines.filter((l) => l.kind === kind).reduce((sum, l) => sum + l.quantity, 0);
-  return { releaseId: release.id, frozen: { herrajes: of('herrajes'), tableros: of('tableros'), cintillas: of('cintillas') } };
+  return { herrajes: of('herrajes'), tableros: of('tableros'), cintillas: of('cintillas') };
 }
 
 async function login(page: Page): Promise<void> {
@@ -117,9 +121,7 @@ async function login(page: Page): Promise<void> {
 
 test('#1895 una obra con liberación canónica despacha lo congelado y sigue en Almacén hasta terminar', async ({ page }) => {
   test.setTimeout(180_000);
-  const { releaseId, frozen } = await prepareReleasedObra();
-  for (const [kind] of LISTS) expect(frozen[kind], kind).toBeGreaterThan(0);
-  for (const [kind, , material] of LISTS) await move(kind, material, 'entrada', frozen[kind]);
+  const releaseId = await prepareReleasedObra();
 
   const dispatches: unknown[] = [];
   page.on('request', (request: Request) => {
@@ -145,8 +147,37 @@ test('#1895 una obra con liberación canónica despacha lo congelado y sigue en 
     await page.screenshot({ path: join(directory, `${name}.png`), fullPage: true });
   };
 
+  // #1965: from the release to the reservation using only the screen. The
+  // first calculation is lost on the way: the obra waits in Almacén.
   await login(page);
   await page.goto('/warehouse');
+  await expect(page.getByRole('tab', { name: /^Herrajes/ })).toBeVisible();
+  await expect(page.getByText('Cocina García')).toHaveCount(0);
+  await page.goto(`/engineering/${PROJECT}?release=${releaseId}`);
+  await page.getByTestId('eng-start-engineering').click();
+  await page.route('**/materials/derive', (route) => route.abort(), { times: 1 });
+  await page.getByTestId('eng-complete-engineering').click();
+  await expect(page.getByText('No hubo conexión con el servidor para calcular los materiales. La obra queda en Almacén para reintentar.')).toBeVisible();
+  await page.goto('/warehouse');
+  const missing = page.getByTestId(`purch-missing-${PROJECT}`);
+  await expect(missing).toContainText('Falta calcular materiales');
+  await shot('falta-calcular');
+  await page.route('**/materials/derive', (route) => route.fulfill({
+    status: 409, contentType: 'application/json',
+    body: JSON.stringify({ code: 'CONFLICT', message: 'el contenido congelado no está disponible', fieldErrors: {}, requestId: '', retryable: false, details: {} }),
+  }), { times: 1 });
+  await page.getByTestId(`purch-missing-derive-${PROJECT}`).click();
+  await expect(missing.getByRole('alert')).toContainText('el contenido congelado no está disponible');
+  await shot('calculo-fallido');
+  await page.getByTestId(`purch-missing-derive-${PROJECT}`).click();
+  await expect(missing).toHaveCount(0);
+  const frozen = await frozenQuantities();
+  for (const [kind] of LISTS) expect(frozen[kind], kind).toBeGreaterThan(0);
+  // Calculating again changes nothing: same lines, no duplicates.
+  await repository().deriveMaterialRequirements(PROJECT, [], { productionReleaseId: releaseId });
+  expect(await frozenQuantities()).toEqual(frozen);
+  for (const [kind, , material] of LISTS) await move(kind, material, 'entrada', frozen[kind]);
+  await page.reload();
   await expect(card).toContainText('Liberación #1 · Diseño R1');
   await expect(status('herrajes')).toHaveText('Pendiente');
 
