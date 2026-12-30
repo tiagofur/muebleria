@@ -582,7 +582,16 @@ And the store side (#454, migration 000220):
   store has a retail price or none: its quote answers 409 naming the furniture
   that lacks one, a project does not close, and the live calculation carries
   `price_missing` instead of an amount. Stores created before keep their costs
-  until their factory retires them, which is pending.
+  until their factory removes them.
+- **Removing the costs of an older store (migration 000232).** Only an
+  administrator of the factory that created the store, once. The factory never
+  reads rows of the store: `store_catalog_costs_review` answers counts and
+  whether the store is ready, and `remove_store_catalog_costs` checks it all
+  again, needs the number of copied furniture without a price that the person
+  saw, writes the zeros and sets the mark of 000231. A row came from the factory
+  when it has a code of the factory or was written together with the store; the
+  rest is not touched. Quotes and the price history of the store stay, with the
+  costs they had.
 
 ### 5.9 Price ownership
 

@@ -1501,8 +1501,8 @@ no pueden cotizar hasta que completes tres pasos:
 2. Asignale una lista de precios (11.2b).
 3. La tienda define lo que cobra (11.3b).
 
-Las tiendas que ya existían no cambian: conservan la copia que recibieron, con
-costos. Retirar las copias queda para más adelante.
+Las tiendas que ya existían conservan la copia que recibieron, con costos, hasta
+que tu fábrica se los quite (11.2b).
 
 ### 11.2b Precios para tus tiendas
 
@@ -1536,6 +1536,23 @@ lista. Los consulta en Ajustes → **Talleres vinculados** (11.3b).
 **Retirar** una lista pide un motivo y no se deshace: las tiendas que la tienen
 quedan sin precios hasta que les asignes otra. **Quitar los precios** a una sola
 tienda está en «Cambiar precios». Las cotizaciones hechas nunca cambian.
+
+**¿Tiene tus costos?**, en la fila de cada tienda, dice si esa tienda todavía
+guarda lo que te cuesta cada cosa. Pasa sólo con las que tu fábrica creó antes de
+que las tiendas nuevas dejaran de recibirlos. La pantalla explica qué falta para
+poder quitarlos: el vínculo activo, precios de compra vigentes, que la tienda haya
+confirmado qué muebles son los tuyos y que haya definido sus precios al público.
+
+**Quitar los costos** lo hace sólo administración y no se deshace:
+
+- La tienda queda sin el precio de los tableros, cantos y herrajes, ni la mano de
+  obra que vinieron de tu fábrica. Lo que cargó con códigos propios no se toca.
+- Desde ese momento cotiza sólo con sus precios al público. Si algún mueble no
+  tiene precio de compra, la pantalla dice cuántos son: no los va a poder cotizar.
+- Las cotizaciones hechas y su historial de precios no cambian, así que conservan
+  los costos de entonces.
+
+Queda anotado en el historial de seguridad de los dos talleres.
 
 ### 11.3 Usar el catálogo de tu fábrica (tiendas)
 

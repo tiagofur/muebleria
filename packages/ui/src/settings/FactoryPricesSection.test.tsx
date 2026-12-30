@@ -231,6 +231,52 @@ describe('FactoryPricesSection', () => {
     expect(commands().map((call) => call.path)).toEqual(['/partner-prices/preview']);
   });
 
+  const costs = (over: Record<string, unknown> = {}) => ({ state: 'with_costs', removable: true, blockers: [], cost_count: 12, furniture_count: 5, unpriced_furniture_count: 2, ...over });
+  const costsPath = `/partner-prices/${id(3)}/costs`;
+
+  it('quita los costos de una tienda con lo que se revisó y se confirmó', async () => {
+    const user = userEvent.setup();
+    const reviews = [costs({ unpriced_furniture_count: 1 }), costs()];
+    let removals = 0;
+    const { commands } = setup({ respond: (call) => {
+      if (call.path === costsPath) return json(reviews.shift());
+      if (call.path !== `${costsPath}/remove`) return undefined;
+      removals += 1;
+      return removals === 1 ? apiError('VERSION_CONFLICT', 'Cambió la cantidad de muebles sin precio; revisala antes de confirmar', 409)
+        : json(costs({ state: 'without_costs', removable: false, cost_count: 0 }));
+    } });
+    await user.click(await screen.findByRole('button', { name: 'Ver si Tienda Sur tiene tus costos' }));
+    await screen.findByText(/1 mueble de 5 no tiene precio de compra/);
+    const remove = () => screen.getByRole('button', { name: 'Quitar los costos' }) as HTMLButtonElement;
+    expect(remove().disabled).toBe(true);
+    await user.click(screen.getByLabelText('Entiendo que no se puede deshacer'));
+    await user.click(remove());
+    // Cambió mientras tanto: se vuelve a leer y a confirmar.
+    await screen.findByText(/2 muebles de 5 no tienen precio de compra/);
+    expect(screen.getByRole('alert').textContent).toContain('Cambió la cantidad');
+    expect(remove().disabled).toBe(true);
+    await user.click(screen.getByLabelText('Entiendo que no se puede deshacer'));
+    await user.click(remove());
+    await screen.findByText('Tienda Sur ya no tiene tus costos.');
+    expect(commands().map((call) => [call.path, call.body])).toEqual([
+      [`${costsPath}/remove`, { unpriced_furniture_count: 1 }],
+      [`${costsPath}/remove`, { unpriced_furniture_count: 2 }],
+    ]);
+  });
+
+  it.each([
+    ['dice qué falta', costs({ removable: false, blockers: ['purchase_prices_missing', 'store_not_ready'] }), true, /todavía no terminó de definir sus precios al público/],
+    ['no hay nada que quitar', costs({ state: 'without_costs', removable: false, cost_count: 0 }), true, /Esta tienda no tiene tus costos/],
+    ['no la creó esta fábrica', costs({ state: 'not_copied', removable: false, cost_count: 0 }), true, /Tu fábrica no creó esta tienda/],
+    ['gerencia de ventas sólo mira', costs(), false, /Quitar los costos le toca a administración/],
+  ])('costos de una tienda: %s', async (_name, answer, canCommit, text) => {
+    const user = userEvent.setup();
+    setup({ canCommit, respond: (call) => (call.path === costsPath ? json(answer) : undefined) });
+    await user.click(await screen.findByRole('button', { name: 'Ver si Tienda Sur tiene tus costos' }));
+    await screen.findByText(text);
+    expect(screen.queryByRole('button', { name: 'Quitar los costos' })).toBeNull();
+  });
+
   it('un error de carga no se muestra como «sin listas»', async () => {
     setup({ respond: () => apiError('INTERNAL_ERROR', 'x', 500) });
     await screen.findByText('No se pudieron cargar los precios');

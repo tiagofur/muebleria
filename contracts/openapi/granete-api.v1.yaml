@@ -2067,6 +2067,83 @@
         }
       }
     },
+    "/partner-prices/{relationshipId}/costs": {
+      "get": {
+        "operationId": "reviewStoreCosts",
+        "description": "Whether the store still has what its copied furniture costs the factory that created it, and what is missing to take it away (#455). Factory only.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCostsReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/partner-prices/{relationshipId}/costs/remove": {
+      "post": {
+        "operationId": "removeStoreCosts",
+        "description": "Administrator of the factory only. Takes the copied costs away from the store. It cannot be undone; quotes already made do not change.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemoveStoreCostsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The store without costs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreCostsReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/store-prices": {
       "get": {
         "operationId": "listStorePrices",
@@ -17089,6 +17166,83 @@
             "items": {
               "$ref": "#/components/schemas/PartnerPriceExample"
             }
+          }
+        }
+      },
+      "StoreCostsState": {
+        "type": "string",
+        "enum": [
+          "with_costs",
+          "without_costs",
+          "not_copied"
+        ],
+        "description": "not_copied: the catalog of this store did not come from this factory."
+      },
+      "StoreCostsBlocker": {
+        "type": "string",
+        "enum": [
+          "relationship_not_usable",
+          "purchase_prices_missing",
+          "furniture_not_linked",
+          "store_not_ready"
+        ]
+      },
+      "StoreCostsReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "removable",
+          "blockers",
+          "cost_count",
+          "furniture_count",
+          "unpriced_furniture_count"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/StoreCostsState"
+          },
+          "removable": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreCostsBlocker"
+            }
+          },
+          "cost_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Copied materials, edges, hardware and furniture that still have a cost."
+          },
+          "furniture_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Furniture of the store copied from this factory."
+          },
+          "unpriced_furniture_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Of those, the ones without a purchase price: the store could not quote them."
+          }
+        }
+      },
+      "RemoveStoreCostsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "unpriced_furniture_count"
+        ],
+        "properties": {
+          "unpriced_furniture_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The number the person saw and confirmed."
           }
         }
       },

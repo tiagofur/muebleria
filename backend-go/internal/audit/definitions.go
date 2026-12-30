@@ -304,6 +304,8 @@ var definitions = []Definition{
 	{Type: "relationship_catalog_ended", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó la suscripción de la tienda al catálogo de la fábrica.", Fields: catalogSubscriptionFields},
 	{Type: "relationship_prices_assigned", Category: CategoryOrganization, Attention: true, Sentence: "{actor} cambió los precios de compra de la tienda.", Fields: partnerPriceFields},
 	{Type: "relationship_prices_withdrawn", Category: CategoryOrganization, Attention: true, Sentence: "{actor} dejó a la tienda sin precios de compra.", Fields: partnerPriceFields},
+	{Type: "relationship_store_costs_removed", Category: CategoryOrganization, Attention: true, Sentence: "{actor} quitó a la tienda los costos de la fábrica.",
+		Fields: fields(relationshipFields, number("removed_count", "Costos quitados"), number("unpriced_count", "Muebles sin precio de compra"))},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---

@@ -55,6 +55,8 @@ type PartnerPriceStore interface {
 	ListPartnerPricePolicies(context.Context, storage.PartnerPricePolicyQuery) (*storage.PartnerPricePolicyPage, error)
 	CreatePartnerPricePolicy(context.Context, domain.OrganizationRelationship, domain.PartnerPriceTerms, []domain.PartnerPrice, int64) (*domain.PartnerPricePolicy, error)
 	ListStorePrices(context.Context) ([]domain.StorePriceList, error)
+	ReviewStoreCatalogCosts(context.Context, string) (*domain.StoreCostsReview, error)
+	RemoveStoreCatalogCosts(context.Context, string, int64) (int64, error)
 }
 
 type PartnerPriceService struct {
@@ -126,6 +128,48 @@ func (s *PartnerPriceService) Assign(ctx context.Context, cmd PartnerPriceComman
 		}
 		return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{EventType: event,
 			ActorUserID: cmd.UserID, OrganizationID: cmd.OrganizationID, IP: cmd.IP, RequestID: cmd.RequestID, Details: details})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReviewStoreCosts says whether the factory can take its costs away from a
+// store it created before stores stopped receiving them, and what that changes.
+func (s *PartnerPriceService) ReviewStoreCosts(ctx context.Context, actor RelationshipActor, relationshipID string) (*domain.StoreCostsReview, error) {
+	var out *domain.StoreCostsReview
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor), func(ctx context.Context) error {
+		if _, err := s.relationship(ctx, PartnerPriceCommand{RelationshipActor: actor, RelationshipID: relationshipID}, false); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.store.ReviewStoreCatalogCosts(ctx, relationshipID)
+		return err
+	})
+	return out, err
+}
+
+// RemoveStoreCosts takes the costs away for good. unpriced is the furniture
+// without a price that the person confirmed.
+func (s *PartnerPriceService) RemoveStoreCosts(ctx context.Context, actor RelationshipActor, relationshipID string, unpriced int64) (*domain.StoreCostsReview, error) {
+	var out *domain.StoreCostsReview
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor), func(ctx context.Context) error {
+		relationship, err := s.relationship(ctx, PartnerPriceCommand{RelationshipActor: actor, RelationshipID: relationshipID}, false)
+		if err != nil {
+			return err
+		}
+		removed, err := s.store.RemoveStoreCatalogCosts(ctx, relationshipID, unpriced)
+		if err != nil {
+			return err
+		}
+		if out, err = s.store.ReviewStoreCatalogCosts(ctx, relationshipID); err != nil {
+			return err
+		}
+		details := relationshipAuditDetails(actor, "", *relationship)
+		details["removed_count"], details["unpriced_count"] = removed, unpriced
+		return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{EventType: "relationship_store_costs_removed",
+			ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details})
 	})
 	if err != nil {
 		return nil, err

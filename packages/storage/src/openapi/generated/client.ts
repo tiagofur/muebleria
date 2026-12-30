@@ -229,6 +229,7 @@ import type {
   ReleaseLabelScan,
   ReleaseLabels,
   ReleaseWork,
+  RemoveStoreCostsRequest,
   RequoteProjectQuoteRequest,
   ResendInvitationResponse,
   ResetDesignWorkingCopyRequest,
@@ -263,6 +264,7 @@ import type {
   StoreCatalogProductRequest,
   StoreCatalogSubscription,
   StoreCatalogSubscriptionPage,
+  StoreCostsReview,
   StorePriceList,
   StorePriceSummaryList,
   StoreRetailPolicy,
@@ -352,6 +354,8 @@ export abstract class GeneratedGraneteApiClient {
   listPartnerPrices(token: string, signal?: AbortSignal): Promise<PartnerPricePolicyPage> { return this.request("GET", "/partner-prices", { schema: "PartnerPricePolicyPage", token, signal }); }
   assignPartnerPrices(token: string, body: PartnerPriceRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<PartnerPricePolicy> { return this.request("POST", "/partner-prices", { schema: "PartnerPricePolicy", token, bodySchema: "PartnerPriceRequest", body, idempotencyKey: key, signal }); }
   previewPartnerPrices(token: string, body: PartnerPriceRequest, signal?: AbortSignal): Promise<PartnerPricePreview> { return this.request("POST", "/partner-prices/preview", { schema: "PartnerPricePreview", token, bodySchema: "PartnerPriceRequest", body, signal }); }
+  reviewStoreCosts(token: string, relationshipId: string, signal?: AbortSignal): Promise<StoreCostsReview> { return this.request("GET", `/partner-prices/${encodeURIComponent(relationshipId)}/costs`, { schema: "StoreCostsReview", token, signal }); }
+  removeStoreCosts(token: string, relationshipId: string, body: RemoveStoreCostsRequest, key = this.createIdempotencyKey(), signal?: AbortSignal): Promise<StoreCostsReview> { return this.request("POST", `/partner-prices/${encodeURIComponent(relationshipId)}/costs/remove`, { schema: "StoreCostsReview", token, bodySchema: "RemoveStoreCostsRequest", body, idempotencyKey: key, signal }); }
   listStorePrices(token: string, signal?: AbortSignal): Promise<StorePriceSummaryList> { return this.request("GET", "/store-prices", { schema: "StorePriceSummaryList", token, signal }); }
   getStorePrices(token: string, relationshipId: string, signal?: AbortSignal): Promise<StorePriceList> { return this.request("GET", `/store-prices/${encodeURIComponent(relationshipId)}`, { schema: "StorePriceList", token, signal }); }
   listStoreRetailPolicies(token: string, signal?: AbortSignal): Promise<StoreRetailPolicyPage> { return this.request("GET", "/store-retail-policies", { schema: "StoreRetailPolicyPage", token, signal }); }
