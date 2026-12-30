@@ -1,6 +1,10 @@
 package engine
 
-import "github.com/tiagofur/muebles-backend/internal/domain"
+import (
+	"strings"
+
+	"github.com/tiagofur/muebles-backend/internal/domain"
+)
 
 // Design-level BOM context helpers (#1263). The #1133 contract keeps the run
 // length as an INPUT from the body context — these helpers are how the
@@ -28,11 +32,13 @@ var OpeningBOMDefaultEnds = OpeningBOMEndConditions{
 
 // StructureSidePanelThicknessMm resolves the thickness of a composed module's
 // LATERAL panels from its structure definition — the body fact the interior
-// width derives from (interior = width − 2×thickness). False when the
-// structure has no lateral components or declares inconsistent thicknesses:
-// the caller then reports the missing body context instead of guessing.
+// width derives from (interior = width − 2×thickness). The sides are the
+// components that declare the lateral role; when none does, those placed as a
+// side without declaring another role (#1964). False when the structure has no
+// sides or they have different thicknesses: the caller then reports the missing
+// body context instead of guessing.
 func StructureSidePanelThicknessMm(structure domain.Structure, catalog domain.Catalog) (int, bool) {
-	thickness := 0
+	declared, placed := []int{}, []int{}
 	for _, instance := range structure.Components {
 		var component *domain.Component
 		for i := range catalog.Components {
@@ -41,17 +47,35 @@ func StructureSidePanelThicknessMm(structure domain.Structure, catalog domain.Ca
 				break
 			}
 		}
-		if component == nil || component.Construction == nil ||
-			component.Construction.ConstructiveRole != "lateral" || component.ThicknessMm <= 0 {
+		if component == nil || component.ThicknessMm <= 0 {
 			continue
 		}
-		if thickness != 0 && thickness != component.ThicknessMm {
-			return 0, false
+		role := ""
+		if component.Construction != nil {
+			role = strings.TrimSpace(string(component.Construction.ConstructiveRole))
 		}
-		thickness = component.ThicknessMm
+		placement := component.Placement
+		if instance.PlacementOverride != nil && *instance.PlacementOverride != "" {
+			placement = *instance.PlacementOverride
+		}
+		switch {
+		case role == "lateral":
+			declared = append(declared, component.ThicknessMm)
+		case role == "" && (placement == domain.PlacementLateralIzquierdo || placement == domain.PlacementLateralDerecho):
+			placed = append(placed, component.ThicknessMm)
+		}
 	}
-	if thickness <= 0 {
+	sides := declared
+	if len(sides) == 0 {
+		sides = placed
+	}
+	if len(sides) == 0 {
 		return 0, false
 	}
-	return thickness, true
+	for _, thickness := range sides {
+		if thickness != sides[0] {
+			return 0, false
+		}
+	}
+	return sides[0], true
 }

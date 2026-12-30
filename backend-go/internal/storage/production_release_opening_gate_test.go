@@ -320,3 +320,59 @@ func TestProductionRelease_GolaSelectionReleasesWiredOpening(t *testing.T) {
 		t.Fatalf("a single-row front adds no between run: herrajes = %+v", quantities)
 	}
 }
+
+// #1964: the sides of the workshop's catalog carry their position and no
+// constructive role. The gola still releases, with the same interior length; a
+// body whose interior cannot be known stays blocked and says which furniture.
+func TestProductionRelease_GolaWithSidesWithoutRole(t *testing.T) {
+	for _, tc := range []struct {
+		name, thickness string
+		ready           bool
+	}{{"same thickness", "18", true}, {"different thickness", "15", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := releaseFixtureWithOpeningHardware(t)
+			multiOrgExec(t, fx.admin, `UPDATE components SET construction = NULL WHERE code LIKE 'OPEN-LAT-%';
+				UPDATE components SET thickness_mm = `+tc.thickness+` WHERE code = 'OPEN-LAT-R';`)
+			seedVerifiedGolaProfile(t, fx.store, openingProfileID)
+			applyGripStyle(t, fx.store, fx.projectID, golaStyleForAllTypes("Gola L del taller", openingProfileID))
+			var result *domain.ManufacturingPreflightResult
+			if err := releaseTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+				var err error
+				result, err = fx.store.EvaluateDesignRevisionPreflight(ctx, fx.designID, fx.revR3, "")
+				return err
+			}); err != nil {
+				t.Fatalf("evaluate preflight: %v", err)
+			}
+			if !tc.ready {
+				issue := openingGateIssue(result)
+				if issue == nil || !strings.Contains(issue.Message, "«RLS module»") || !strings.Contains(issue.Message, "mismo espesor") {
+					t.Fatalf("the block must name the furniture and the reason, got %+v", result.Issues)
+				}
+				return
+			}
+			if result.Status != domain.ManufacturingPreflightReady {
+				t.Fatalf("sides without role must not block the gola: %+v", result.Issues)
+			}
+			var release *storage.ProductionReleaseReadback
+			if err := releaseTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+				var err error
+				release, err = fx.store.CreateProductionRelease(ctx, storage.CreateProductionReleaseCommand{
+					ProjectID: fx.projectID, DesignRevisionID: fx.revR3, QuoteRevisionID: fx.quoteQ3, ActorUserID: rlsUserA,
+				})
+				return err
+			}); err != nil {
+				t.Fatalf("release: %v", err)
+			}
+			var profile float64
+			if err := fx.admin.QueryRow(context.Background(), `
+				SELECT (line->>'quantity')::float8 FROM production_release_manufacturing_snapshots,
+				jsonb_array_elements(payload->'requirements') line
+				WHERE release_id = $1 AND line::text LIKE '%`+openingHWProfile+`%'`, release.Release.ID).Scan(&profile); err != nil {
+				t.Fatal(err)
+			}
+			if profile != 1.128 {
+				t.Fatalf("profile = %v m, want 2×0.564", profile)
+			}
+		})
+	}
+}
