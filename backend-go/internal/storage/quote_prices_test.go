@@ -123,10 +123,47 @@ func (fx *quotePriceFixture) quoted(t *testing.T, projectID string) string {
 
 func (fx *quotePriceFixture) wants(t *testing.T, name, projectID, want string) {
 	t.Helper()
+	live := fx.live(t, rlsOrgC, projectID, nil)
 	fx.mustQuote(t, projectID)
 	if got := fx.quoted(t, projectID); got != want {
 		t.Errorf("%s = %s want %s", name, got, want)
 	}
+	// While it was open the project said the price of its quote.
+	all := fx.revisions(t, rlsOrgC, projectID)
+	sold := all[len(all)-1].CommercialSnapshot
+	switch atRetail := live != nil && live.Total != nil; {
+	case atRetail != (sold.Retail != nil):
+		t.Errorf("%s: live %+v, quoted at %+v", name, live, sold.Retail)
+	case atRetail && math.Abs(*live.Total-sold.Breakdown.SalePrice) > 0.001:
+		t.Errorf("%s: live %v, quoted %v", name, *live.Total, sold.Breakdown.SalePrice)
+	}
+}
+
+// live is the price of a project that is still open, with changes that were
+// not saved.
+func (fx *quotePriceFixture) live(t *testing.T, organization, projectID string, change func(*domain.Project)) *domain.ProjectRetailSale {
+	t.Helper()
+	var out *domain.ProjectRetailSale
+	fx.in(t, organization, func(ctx context.Context) {
+		project, err := fx.store.GetProjectByID(ctx, projectID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		catalog, err := fx.store.GetFullCatalog(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := fx.store.MarkDesignDimsAuthoritative(ctx, project); err != nil {
+			t.Fatal(err)
+		}
+		if change != nil {
+			change(project)
+		}
+		if out, err = fx.store.PriceProjectAtRetail(ctx, *project, catalog); err != nil {
+			t.Fatalf("live price: %v", err)
+		}
+	})
+	return out
 }
 
 const (

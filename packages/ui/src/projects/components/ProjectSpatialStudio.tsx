@@ -282,6 +282,9 @@ export type ProjectSpatialStudioProps = {
    * read-only studio shows these or nothing; absent = no server (guest).
    */
   readonly quotedLinePrices?: Readonly<Record<string, number | null>>;
+  /** Price per line of a store that sells at its retail prices (#455): shown
+   * or nothing, never the local estimate. */
+  readonly retailLinePrices?: Readonly<Record<string, number>>;
   /**
    * Open/focus studio without forcing after every quote add.
    * Used by "Colocar en Proyectar" cue, tools CTA, and re-focus when
@@ -461,6 +464,7 @@ export function ProjectSpatialStudio({
   resolveMediaUrl,
   quoteSalePrice = null,
   quotedLinePrices,
+  retailLinePrices,
   bootstrap = null,
   onInsertFromCatalog,
   materialCategories = [],
@@ -1121,8 +1125,9 @@ export function ProjectSpatialStudio({
   const selectedLineSale = useMemo(() => {
     if (!selectedItem) return null;
     if (showsQuotedLines) return quotedLinePrices?.[selectedItem.id] ?? null;
+    if (retailLinePrices) return retailLinePrices[selectedItem.id] ?? null;
     return estimateLineSalePrice(project, selectedItem.id, pricingCatalog);
-  }, [selectedItem, project, pricingCatalog, showsQuotedLines, quotedLinePrices]);
+  }, [selectedItem, project, pricingCatalog, showsQuotedLines, quotedLinePrices, retailLinePrices]);
 
   const optionGroupsForItem = useMemo(
     () =>

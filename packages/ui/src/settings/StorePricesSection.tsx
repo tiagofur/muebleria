@@ -19,6 +19,7 @@ import {
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, formatMoneyDisplay } from '../common';
 import { dateLabel, errorMessage, furnitureCount } from './catalogChanges';
+import { useLiveProjectPricesRefresh } from './liveProjectPrices';
 import { RetailPrices, StoreRetailForm, requestOf } from './StoreRetailForm';
 import './catalogPublications.css';
 import './factoryPrices.css';
@@ -130,10 +131,12 @@ export function StorePricesSection({ baseUrl, token, currency, canCommit }: Omit
   const previewRetail = (state: Extract<DialogState, { kind: 'edit' }>, body: StoreRetailPolicyRequest) => run(async () => {
     setDialog({ ...state, preview: await api.previewStoreRetailPolicy(token, body) });
   });
+  const refreshProjects = useLiveProjectPricesRefresh();
   const save = (row: FactoryRow, body: StoreRetailPolicyRequest) => run(async () => {
     const saved = await api.changeStoreRetailPolicy(token, body);
     setDialog(null);
     setNotice(`Guardaste tus precios al público. Rigen ${saved.state === 'scheduled' ? `desde el ${dateLabel(saved.effective_from)}` : 'desde ahora'}.`);
+    refreshProjects();
     await load();
   });
 

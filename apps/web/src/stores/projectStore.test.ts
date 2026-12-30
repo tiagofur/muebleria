@@ -810,6 +810,21 @@ describe('projectStore — updateProject', () => {
   });
 });
 
+describe('projectStore — price of a closed project', () => {
+  it('takes back the price the server closed it at and saves nothing for it (#455)', async () => {
+    const { deps } = makeDeps();
+    const priceOf = (salePrice: number) => ({ capturedAt: '2026-12-30T00:00:00Z', breakdown: { materialsCost: 0, edgeTotal: 0, hardwareTotal: 0,
+      directCost: 0, laborModular: 0, laborFixedCost: 0, marginFactor: 1, salePrice } });
+    const saveProject = vi.fn(async () => ({ priceSnapshot: priceOf(907.6) }));
+    const store = createProjectStore({ deps: { ...deps, saveProject } });
+    const closed = makeProject({ status: 'quoted', priceSnapshot: priceOf(77) });
+    store.getState().setProjects([closed]);
+    store.getState().changeProjectStatus('proj-1', 'accepted', seedCatalog());
+    await vi.waitFor(() => expect(store.getState().projects[0]!.priceSnapshot?.breakdown.salePrice).toBe(907.6));
+    expect(saveProject).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('projectStore — changeProjectStatus resolution errors', () => {
   it('toasts ResolutionError and keeps project state intact', () => {
     const { deps, savedProjects, toasts } = makeDeps();

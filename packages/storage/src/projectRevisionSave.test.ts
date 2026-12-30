@@ -57,6 +57,16 @@ describe('project saves (#1832)', () => {
     expect(sentBodies().map((b) => b.expected_aggregate_revision)).toEqual([4, 5]);
   });
 
+  it('answers the price the server closed the project at (#455)', async () => {
+    const repo = new APIWorkspaceRepository();
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p1', aggregate_revision: 5, price_snapshot: { captured_at: '2026-12-30T00:00:00Z', breakdown: { sale_price: 907.6 } } }))
+      .mockResolvedValueOnce(jsonResponse(200, { id: 'p1', aggregate_revision: 6, price_snapshot: null }));
+
+    expect((await repo.saveProject(project('cerrada'))).priceSnapshot?.breakdown.salePrice).toBe(907.6);
+    expect((await repo.saveProject(project('abierta'))).priceSnapshot).toBeUndefined();
+  });
+
   it('keeps one PUT in flight and coalesces the edits made meanwhile', async () => {
     const repo = new APIWorkspaceRepository();
     let releaseFirst: (r: Response) => void = () => undefined;

@@ -249,6 +249,19 @@ func (s *stubStore) DeleteComponent(_ context.Context, _ string, _ int64) error 
 	return nil
 }
 
+// PriceProjectAtRetail: ninguna obra del stub es de una tienda con precios
+// al público, salvo que la prueba lo diga (#455).
+func (s *stubStore) PriceProjectAtRetail(context.Context, domain.Project, domain.Catalog) (*domain.ProjectRetailSale, error) {
+	return s.retailSale, nil
+}
+
+func (s *stubStore) GetStoreRetailPolicyOfProject(context.Context, string) (*domain.StoreRetailPolicy, error) {
+	if s.retailSale == nil {
+		return nil, nil
+	}
+	return &domain.StoreRetailPolicy{}, nil
+}
+
 func (s *stubStore) MarkDesignDimsAuthoritative(ctx context.Context, project *domain.Project) error {
 	return nil
 }

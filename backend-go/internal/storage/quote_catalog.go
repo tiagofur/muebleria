@@ -22,22 +22,12 @@ import (
 // A unit that is not a product of the version never stops the quote: it says why.
 // It returns nil when it recorded nothing.
 func (s *PostgresStore) pinQuoteRevisionCatalog(ctx context.Context, revision domain.QuoteRevision, items []CreateQuoteRevisionItemCommand) (*domain.QuoteCatalog, error) {
-	var pin domain.QuoteCatalog
 	// An update of the store waits for the quote, and the other way round.
-	err := s.db(ctx).QueryRow(ctx, `
-		SELECT s.id, s.relationship_id, s.factory_organization_id, s.current_publication_id
-		  FROM store_catalog_subscriptions s
-		  JOIN projects p ON p.manufacturing_organization_id = s.factory_organization_id AND p.organization_id = s.store_organization_id
-		 WHERE p.id = $1 AND s.store_organization_id = app_current_organization_id() AND s.status = 'active'
-		 ORDER BY (s.relationship_id = p.manufacturing_relationship_id) DESC NULLS LAST, s.created_at DESC, s.id
-		 LIMIT 1 FOR SHARE OF s`, revision.ProjectID).Scan(&pin.SubscriptionID, &pin.RelationshipID, &pin.FactoryOrganizationID, &pin.PublicationID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
+	pin, err := s.catalogOfProject(ctx, revision.ProjectID, "FOR SHARE OF s")
+	if err != nil || pin == nil {
 		return nil, err
 	}
-	units, err := s.quoteCatalogUnits(ctx, pin, items)
+	units, err := s.quoteCatalogUnits(ctx, *pin, items)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +50,25 @@ func (s *PostgresStore) pinQuoteRevisionCatalog(ctx context.Context, revision do
 		}
 	}
 	pin.Units = units
+	return pin, nil
+}
+
+// catalogOfProject is the catalog the store quotes a project with, or nil.
+func (s *PostgresStore) catalogOfProject(ctx context.Context, projectID, lock string) (*domain.QuoteCatalog, error) {
+	var pin domain.QuoteCatalog
+	err := s.db(ctx).QueryRow(ctx, `
+		SELECT s.id, s.relationship_id, s.factory_organization_id, s.current_publication_id
+		  FROM store_catalog_subscriptions s
+		  JOIN projects p ON p.manufacturing_organization_id = s.factory_organization_id AND p.organization_id = s.store_organization_id
+		 WHERE p.id = $1 AND s.store_organization_id = app_current_organization_id() AND s.status = 'active'
+		 ORDER BY (s.relationship_id = p.manufacturing_relationship_id) DESC NULLS LAST, s.created_at DESC, s.id
+		 LIMIT 1 `+lock, projectID).Scan(&pin.SubscriptionID, &pin.RelationshipID, &pin.FactoryOrganizationID, &pin.PublicationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	return &pin, nil
 }
 

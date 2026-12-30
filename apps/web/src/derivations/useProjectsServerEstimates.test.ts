@@ -4,6 +4,7 @@ import {
   estimateStatus,
   fetchProjectBreakdown,
   quoteLessProjects,
+  retailLinesOf,
 } from './useProjectsServerEstimates';
 import type { Project, QuoteBreakdown } from '@granete/domain';
 
@@ -96,5 +97,16 @@ describe('fetchProjectBreakdown', () => {
         new AbortController().signal,
       ),
     ).rejects.toThrow('HTTP 500');
+  });
+});
+
+describe('retailLinesOf (#455)', () => {
+  it('knows a project of a store while it is priced again, until the server says otherwise', () => {
+    const sold = new Set<string>();
+    const served = { p1: { ...breakdown(907.6), retailLines: { a: 657.6 } }, p2: breakdown(10) };
+    expect(retailLinesOf(['p1', 'p2'], served, sold)).toEqual({ p1: { a: 657.6 } });
+    expect(retailLinesOf(['p1', 'p2'], {}, sold)).toEqual({ p1: {} });
+    expect(retailLinesOf(['p1'], { p1: breakdown(10) }, sold)).toEqual({});
+    expect(retailLinesOf(['p1'], {}, sold)).toEqual({});
   });
 });

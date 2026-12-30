@@ -66,6 +66,7 @@ import type {
   MaterialPlanningView,
   PickingCommandResult,
   PickingDispatchCommand,
+  SavedProject,
   QualityView,
   JobCostingView,
   SiteSurveyView,
@@ -182,6 +183,7 @@ import {
   machineOutputSelectionsReadModelFromApi,
   surveyUtilityPlacementToApi,
   spaceMeasuresToApi,
+  priceSnapshotFromApi,
 } from './apiMappers';
 
 import { SCHEMA_VERSION } from './seed';
@@ -368,7 +370,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
   /** Latest not-yet-sent payload per project (saves coalesce). */
   private readonly pendingProjectSaves = new Map<string, Project>();
   /** One project PUT in flight per project, chained in order. */
-  private readonly projectSaveChains = new Map<string, Promise<void>>();
+  private readonly projectSaveChains = new Map<string, Promise<SavedProject>>();
   // #1084 (#443 slice 1): server-owned hardware versions for If-Match writes.
   private readonly hardwareVersions = new Map<string, number>();
   // #1091 (#443 slice 2): session version cache for the simple catalog
@@ -1837,7 +1839,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
    * the revision this session holds; the server answers the next one, or 412
    * when someone else saved first (ProjectRevisionConflictError).
    */
-  async saveProject(project: Project): Promise<void> {
+  async saveProject(project: Project): Promise<SavedProject> {
     this.pendingProjectSaves.set(project.id, project);
     const previous = this.projectSaveChains.get(project.id) ?? Promise.resolve();
     const next = previous
@@ -1845,7 +1847,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       .then(() => this.flushProjectSave(project.id));
     this.projectSaveChains.set(project.id, next);
     try {
-      await next;
+      return await next;
     } finally {
       if (this.projectSaveChains.get(project.id) === next) {
         this.projectSaveChains.delete(project.id);
@@ -1853,9 +1855,9 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     }
   }
 
-  private async flushProjectSave(projectId: string): Promise<void> {
+  private async flushProjectSave(projectId: string): Promise<SavedProject> {
     const project = this.pendingProjectSaves.get(projectId);
-    if (!project) return; // already sent by a coalesced flush
+    if (!project) return {}; // already sent by a coalesced flush
     this.pendingProjectSaves.delete(projectId);
     const body: Record<string, unknown> = projectToApi(project);
     const expected = this.projectRevisions.get(projectId);
@@ -1879,8 +1881,9 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     }
     if (res.ok) {
       const raw = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-      if (raw) this.rememberProjectRevision(raw);
-      return;
+      if (!raw) return {};
+      this.rememberProjectRevision(raw);
+      return { priceSnapshot: priceSnapshotFromApi(raw.price_snapshot) };
     }
     if (res.status === 412) {
       // Edits queued behind this one were built on the same stale copy.
@@ -1899,6 +1902,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     }
     // Not on the server yet: create it (the response carries revision 1).
     await this.createProject(project);
+    return {};
   }
 
   /**
@@ -1915,7 +1919,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
     await Promise.allSettled(
       ids.map((id) => {
         const project = this.pendingProjectSaves.get(id);
-        return project ? this.saveProject(project) : Promise.resolve();
+        return project ? this.saveProject(project).then(() => undefined) : Promise.resolve();
       }),
     );
   }

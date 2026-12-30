@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -171,27 +172,7 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 	for _, structure := range catalog.Structures {
 		structureByID[structure.ID] = structure
 	}
-	knownOptionChoices := make(map[string]map[string]bool, len(catalog.OptionGroups))
-	for _, group := range catalog.OptionGroups {
-		knownOptionChoices[group.Code] = make(map[string]bool, len(group.OptionIDs))
-		for _, choiceID := range group.OptionIDs {
-			knownOptionChoices[group.Code][choiceID] = true
-		}
-	}
-	groupByCode := make(map[string]domain.OptionGroup, len(catalog.OptionGroups))
-	for _, group := range catalog.OptionGroups {
-		groupByCode[group.Code] = group
-	}
-	for groupCode, choiceID := range levelChoices {
-		// #1627: a project-level «Sin inserto» on an optional insert group is
-		// a real default — never silently dropped (the web prices it).
-		if group, ok := groupByCode[groupCode]; ok && domain.IsExplicitNoAccessory(group, choiceID) {
-			continue
-		}
-		if !knownOptionChoices[groupCode][choiceID] {
-			delete(levelChoices, groupCode)
-		}
-	}
+	dropUnknownLevelChoices(levelChoices, catalog)
 	for i := range items {
 		projectItem, ok := projectItemByID[items[i].QuoteLineID]
 		module, moduleOK := moduleByID[items[i].FurnitureDefinitionID]
@@ -230,11 +211,11 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 				DimsAuthoritative: dimsAuthoritative,
 			}
 		}
-		baseContext, err := engine.ResolveBaseContextForItem(pricingProject, projectItem, &catalog)
+		base, err := quotedBase(pricingProject, projectItem, module, catalog)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
+			return nil, err
 		}
-		items[i].PricingContext.BaseMode = engine.ResolveBaseModeWithContext(module, baseContext)
+		items[i].PricingContext.BaseMode = base.BaseMode
 		items[i].PricingContext.InnerEdits = items[i].InnerEdits.Clone()
 		if intersectConsumable {
 			// #1815: with the effective base mode now known, a base role the
@@ -247,12 +228,9 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 				MaterialChoices: items[i].MaterialChoices,
 			}, catalog, items[i].PricingContext.BaseMode, authoredChoices)
 		}
-		clearance := engine.ResolveBaseClearanceWithContext(module, baseContext)
-		items[i].PricingContext.BaseClearanceMm = &clearance
-		if baseContext != nil && baseContext.PlinthSides != nil {
-			items[i].PricingContext.PlinthSides = &domain.QuoteCommercialPlinthSides{
-				Left: baseContext.PlinthSides.Left, Right: baseContext.PlinthSides.Right, Back: baseContext.PlinthSides.Back,
-			}
+		items[i].PricingContext.BaseClearanceMm = base.BaseClearanceMm
+		if base.PlinthSides != nil {
+			items[i].PricingContext.PlinthSides = base.PlinthSides
 		}
 		// #1627: freeze the insert each mounted insert group resolves to now
 		// (explicit or default), so the quoted release mounts what was priced.
@@ -309,6 +287,39 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 	}
 	// #1584: the frozen gola runs ride with the opening section they price.
 	return domain.WithQuoteCommercialGripRuns(built, gripRuns)
+}
+
+// dropUnknownLevelChoices leaves only the project defaults that the catalog
+// still offers.
+func dropUnknownLevelChoices(levelChoices map[string]string, catalog domain.Catalog) {
+	groupByCode := make(map[string]domain.OptionGroup, len(catalog.OptionGroups))
+	for _, group := range catalog.OptionGroups {
+		groupByCode[group.Code] = group
+	}
+	for groupCode, choiceID := range levelChoices {
+		group, ok := groupByCode[groupCode]
+		// #1627: a project-level «Sin inserto» on an optional insert group is
+		// a real default — never silently dropped (the web prices it).
+		if ok && (domain.IsExplicitNoAccessory(group, choiceID) || slices.Contains(group.OptionIDs, choiceID)) {
+			continue
+		}
+		delete(levelChoices, groupCode)
+	}
+}
+
+// quotedBase is how a line of the project stands: what the quote freezes and
+// what its live price uses.
+func quotedBase(project domain.Project, item domain.ProjectItem, module domain.Module, catalog domain.Catalog) (domain.QuoteCommercialPricingContext, error) {
+	context, err := engine.ResolveBaseContextForItem(project, item, &catalog)
+	if err != nil {
+		return domain.QuoteCommercialPricingContext{}, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
+	}
+	clearance := engine.ResolveBaseClearanceWithContext(module, context)
+	out := domain.QuoteCommercialPricingContext{BaseMode: engine.ResolveBaseModeWithContext(module, context), BaseClearanceMm: &clearance}
+	if context != nil && context.PlinthSides != nil {
+		out.PlinthSides = &domain.QuoteCommercialPlinthSides{Left: context.PlinthSides.Left, Right: context.PlinthSides.Right, Back: context.PlinthSides.Back}
+	}
+	return out, nil
 }
 
 // mergeOpeningDemand folds the opening BOM demand into the profile-demand

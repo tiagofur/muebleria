@@ -484,13 +484,23 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 		}
 		// #1832 (A3): a cost-blind caller's snapshot was built from redacted
 		// numbers; the server keeps or freezes it from the stored costs.
-		if costBlind && !s.serverOwnedSnapshotForCostBlindActor(w, r, &p, existing) {
+		// #455: neither can a browser know the retail prices of a store.
+		serverPriced := costBlind
+		if !serverPriced && engine.IsProjectClosed(p.Status) {
+			retail, err := s.Store.GetStoreRetailPolicyOfProject(r.Context(), id)
+			if err != nil {
+				respondWithInternalError(w, err, "handler: retail prices of the project")
+				return
+			}
+			serverPriced = retail != nil
+		}
+		if serverPriced && !s.serverOwnedSnapshot(w, r, &p, existing) {
 			return
 		}
 		// #1852: a closed project without a stored snapshot (legacy) gets its
 		// price frozen by the server — the browser's copy cannot always price
 		// the governed profile hardware.
-		if !costBlind && p.PriceSnapshot != nil && existing.PriceSnapshot == nil &&
+		if !serverPriced && p.PriceSnapshot != nil && existing.PriceSnapshot == nil &&
 			engine.IsProjectClosed(existing.Status) && engine.IsProjectClosed(p.Status) {
 			catalog, cerr := s.Store.GetFullCatalog(r.Context())
 			if cerr != nil {
@@ -602,6 +612,13 @@ func (s *Server) HandleProjectByID(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// projectCalculation is the live price of a project. RetailLines comes only
+// when the sale price is the one the store set for the public (#455).
+type projectCalculation struct {
+	domain.QuoteBreakdown
+	RetailLines map[string]float64 `json:"retail_lines,omitempty"`
+}
+
 // Endpoint para calcular el breakdown financiero de un proyecto usando el motor de Go
 func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -667,10 +684,22 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if !s.actorCanViewCosts(r) {
-		domain.RedactQuoteBreakdown(&breakdown)
+	// #455: a store that has retail prices shows what its quote will charge.
+	response := projectCalculation{QuoteBreakdown: breakdown}
+	if !engine.IsProjectClosed(p.Status) || p.PriceSnapshot == nil {
+		sale, err := s.Store.PriceProjectAtRetail(r.Context(), *p, catalog)
+		if err != nil {
+			respondWithInternalError(w, err, "calculate: retail prices")
+			return
+		}
+		if sale != nil && sale.Total != nil {
+			response.SalePrice, response.RetailLines = *sale.Total, sale.Lines
+		}
 	}
-	respondWithJSON(w, http.StatusOK, breakdown)
+	if !s.actorCanViewCosts(r) {
+		domain.RedactQuoteBreakdown(&response.QuoteBreakdown)
+	}
+	respondWithJSON(w, http.StatusOK, response)
 }
 
 // projectDeleteBlockMessage explains a refused delete (#1834 M16) and points

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"time"
@@ -30,21 +31,23 @@ type purchaseTerms struct {
 	productIDs []string
 }
 
-func (s *PostgresStore) quotePurchaseTerms(ctx context.Context, revisionID string) (*purchaseTerms, error) {
+// purchaseTermsOf asks one of the two functions that answer with them: for the
+// quote that is being written, or for a project that is being priced.
+func (s *PostgresStore) purchaseTermsOf(ctx context.Context, function, id string) (*purchaseTerms, error) {
 	var out purchaseTerms
 	var lines, basis []byte
 	err := s.db(ctx).QueryRow(ctx, `SELECT policy_id, discount_percent::float8, minimum_markup_percent::float8, currency, tax_included,
-		factor::float8, lines, basis, product_ids FROM quote_purchase_terms($1)`, revisionID).
+		factor::float8, lines, basis, product_ids FROM `+function+`($1)`, id).
 		Scan(&out.policyID, &out.partner.DiscountPercent, &out.partner.MinimumMarkupPercent, &out.currency, &out.partner.TaxIncluded,
 			&out.book.Factor, &lines, &basis, &out.productIDs)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("purchase prices of the quote: %w", err)
+		return nil, fmt.Errorf("purchase prices: %w", err)
 	}
 	if err := errors.Join(json.Unmarshal(lines, &out.book.Lines), json.Unmarshal(basis, &out.basis)); err != nil {
-		return nil, fmt.Errorf("purchase prices of the quote: %w", err)
+		return nil, fmt.Errorf("purchase prices: %w", err)
 	}
 	return &out, nil
 }
@@ -102,7 +105,7 @@ func (s *PostgresStore) pinQuoteRevisionPrices(ctx context.Context, revision dom
 			return nil, err
 		}
 	}
-	bought, err := s.quotePurchaseTerms(ctx, revision.ID)
+	bought, err := s.purchaseTermsOf(ctx, "quote_purchase_terms", revision.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -367,4 +370,85 @@ func (s *PostgresStore) GetStoreRetailPolicyOfProject(ctx context.Context, proje
 		}
 	}
 	return nil, nil
+}
+
+// PriceProjectAtRetail is what the store would quote now for a project that is
+// still open, or nil when it does not sell it at retail prices. It writes
+// nothing. The project may have changes that were not saved.
+func (s *PostgresStore) PriceProjectAtRetail(ctx context.Context, project domain.Project, catalog domain.Catalog) (*domain.ProjectRetailSale, error) {
+	return runInTenantTx(s, ctx, func(ctx context.Context) (*domain.ProjectRetailSale, error) {
+		pin, err := s.catalogOfProject(ctx, project.ID, "")
+		if err != nil || pin == nil {
+			return nil, err
+		}
+		subscription, err := s.GetCatalogSubscriptionOf(ctx, pin.RelationshipID)
+		if err != nil || subscription.Status != domain.CatalogSubscriptionActive {
+			return nil, err
+		}
+		retail, err := s.GetStoreRetailPolicyInForce(ctx, pin.FactoryOrganizationID)
+		if err != nil || retail == nil {
+			return nil, err
+		}
+		items, err := s.liveQuoteItems(ctx, project, catalog)
+		if err != nil {
+			return nil, err
+		}
+		if pin.Units, err = s.quoteCatalogUnits(ctx, *pin, items); err != nil {
+			return nil, err
+		}
+		bought, err := s.purchaseTermsOf(ctx, "project_purchase_terms", project.ID)
+		if err != nil {
+			return nil, err
+		}
+		units, err := s.quoteUnitPrices(ctx, *pin, items, bought, retail)
+		if err != nil {
+			return nil, err
+		}
+		return domain.NewProjectRetailSale(project, retail.Currency, units), nil
+	})
+}
+
+// liveQuoteItems has one unit of each line, as its quote would price it. The
+// line stands for the units it does not have yet.
+func (s *PostgresStore) liveQuoteItems(ctx context.Context, project domain.Project, catalog domain.Catalog) ([]CreateQuoteRevisionItemCommand, error) {
+	opened, err := s.linesQuotedWithOpenings(ctx, project.ID)
+	if err != nil {
+		return nil, err
+	}
+	modules := make(map[string]domain.Module, len(catalog.Modules))
+	for _, module := range catalog.Modules {
+		modules[module.ID] = module
+	}
+	defaults := maps.Clone(project.ProjectLevelChoices)
+	dropUnknownLevelChoices(defaults, catalog)
+	items := make([]CreateQuoteRevisionItemCommand, 0, len(project.Items))
+	for _, line := range project.Items {
+		module := modules[line.ModuleID]
+		base, err := quotedBase(project, line, module, catalog)
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, CreateQuoteRevisionItemCommand{FurnitureInstanceID: line.ID, QuoteLineID: line.ID, FurnitureDefinitionID: line.ModuleID,
+			Parameters: line.Parameters, MaterialChoices: engine.EffectiveOptionChoices(line.OptionChoices, defaults), InnerEdits: line.InnerEdits,
+			PricingContext: &base, PricedDims: pricedDims(line, module), ExtraHardware: opened[line.ID]})
+	}
+	return items, nil
+}
+
+// linesQuotedWithOpenings are the lines whose last quote charges hardware of
+// the design.
+func (s *PostgresStore) linesQuotedWithOpenings(ctx context.Context, projectID string) (map[string]bool, error) {
+	rows, err := s.db(ctx).Query(ctx, `
+		SELECT opening->>'quoteLineId'
+		  FROM (SELECT commercial_snapshot FROM quote_revisions WHERE project_id = $1 ORDER BY revision_number DESC LIMIT 1) latest
+		 CROSS JOIN LATERAL jsonb_array_elements(latest.commercial_snapshot->'openingBom') opening`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, err
 }
