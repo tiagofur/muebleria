@@ -17,7 +17,6 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
   Bounds,
   ContactShadows,
-  Environment,
   OrbitControls,
   PerspectiveCamera,
   OrthographicCamera,
@@ -40,6 +39,7 @@ import {
   type WallOpening,
 } from '@granete/domain';
 import { HardwareMesh } from './HardwareMesh';
+import { SceneEnvironment } from './SceneEnvironment';
 import { HardwarePlacementGizmo, pickGizmoPlacement } from './HardwarePlacementGizmo';
 import { BoardMesh } from './BoardMesh';
 import { AssemblyMesh } from './AssemblyMesh';
@@ -2125,12 +2125,7 @@ function SceneContent({
         />
       ) : null}
       {lighting.useEnvironment ? (
-        <Suspense fallback={null}>
-          <Environment
-            preset={lightMode === 'catalog' ? 'studio' : 'warehouse'}
-            environmentIntensity={lighting.environmentIntensity}
-          />
-        </Suspense>
+        <SceneEnvironment mode={lightMode} intensity={lighting.environmentIntensity} />
       ) : null}
 
       {/*
