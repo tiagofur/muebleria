@@ -150,7 +150,11 @@ var manufacturingOrderEventNames = map[domain.ManufacturingOrderAction]string{
 
 // Move is one step of an order that exists.
 func (s *ManufacturingOrderService) Move(ctx context.Context, cmd ManufacturingOrderCommand) (*domain.ManufacturingOrder, error) {
-	move, known := domain.ManufacturingOrderMoveOf(cmd.Action)
+	// Both sides cancel, each in its time; what an action needs is the same.
+	move, known := domain.ManufacturingOrderMoveOf(cmd.Action, domain.ManufacturingOrderFactory)
+	if !known {
+		move, known = domain.ManufacturingOrderMoveOf(cmd.Action, domain.ManufacturingOrderStore)
+	}
 	note, ok := domain.NormalizeManufacturingOrderNote(cmd.Note)
 	if !known || !ok || (move.NeedsNote && note == "") || move.NeedsDate != (cmd.CommittedDate != nil) {
 		return nil, domain.ErrInvalidManufacturingOrder
@@ -165,7 +169,9 @@ func (s *ManufacturingOrderService) Move(ctx context.Context, cmd ManufacturingO
 		if err != nil {
 			return err
 		}
-		if order.SideOf(cmd.OrganizationID) != move.Side || !domain.AnyRole(cmd.Roles, move.Side.CanMove) {
+		side := order.SideOf(cmd.OrganizationID)
+		move, ok := domain.ManufacturingOrderMoveOf(cmd.Action, side)
+		if !ok || !domain.AnyRole(cmd.Roles, side.CanMove) {
 			return domain.ErrManufacturingOrderDenied
 		}
 		if order.Version != cmd.ExpectedVersion {
@@ -225,6 +231,10 @@ func (s *ManufacturingOrderService) record(ctx context.Context, actor Relationsh
 	details["submission_number"], details["order_version"], details["order_status"] = order.Current.Number, order.Version, string(order.Status)
 	if order.CommittedDate != nil {
 		details["committed_date"] = order.CommittedDate.Format(time.DateOnly)
+	}
+	if order.Status == domain.ManufacturingOrderCancelled && order.AcceptedVersion > 0 && !order.ProgressShared {
+		// The number would tell how many steps the store did not see.
+		delete(details, "order_version")
 	}
 	evidence := storage.SecurityAuditEvent{EventType: "relationship_order_" + event,
 		ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details}

@@ -75,9 +75,18 @@ func (fx *manufacturingOrderFixture) mustSend(t *testing.T) *domain.Manufacturin
 }
 
 func (fx *manufacturingOrderFixture) move(order *domain.ManufacturingOrder, action domain.ManufacturingOrderAction, note string) (*domain.ManufacturingOrder, error) {
-	move, _ := domain.ManufacturingOrderMoveOf(action)
+	// What both sides do, the store does here; see moveAs.
+	side := domain.ManufacturingOrderStore
+	if _, ok := domain.ManufacturingOrderMoveOf(action, side); !ok {
+		side = domain.ManufacturingOrderFactory
+	}
+	return fx.moveAs(side, order, action, note)
+}
+
+func (fx *manufacturingOrderFixture) moveAs(side domain.ManufacturingOrderSide, order *domain.ManufacturingOrder, action domain.ManufacturingOrderAction, note string) (*domain.ManufacturingOrder, error) {
+	move, _ := domain.ManufacturingOrderMoveOf(action, side)
 	cmd := application.ManufacturingOrderCommand{ManufacturingOrderActor: fx.by(rlsOrgA, "", runs), OrderID: order.ID, ExpectedVersion: order.Version, Action: action, Note: note}
-	if move.Side == domain.ManufacturingOrderStore {
+	if side == domain.ManufacturingOrderStore {
 		cmd.ManufacturingOrderActor = fx.by(rlsOrgC, "", runs)
 	}
 	if action == domain.ManufacturingOrderRespond {
@@ -466,6 +475,58 @@ func TestManufacturingOrderProgress(t *testing.T) {
 	}
 }
 
+// The factory cancels what it accepted until it starts to produce, and the
+// project can order again. A store that does not follow the progress learns of
+// the cancellation only.
+func TestManufacturingOrderCancelledByTheFactory(t *testing.T) {
+	fx := newManufacturingOrderFixture(t)
+	cancel := func(order *domain.ManufacturingOrder, note string) (*domain.ManufacturingOrder, error) {
+		return fx.moveAs(domain.ManufacturingOrderFactory, order, domain.ManufacturingOrderCancel, note)
+	}
+	accepted := func() *domain.ManufacturingOrder {
+		t.Helper()
+		order := fx.mustMove(t, fx.mustSend(t), domain.ManufacturingOrderStartReview, "")
+		if _, err := cancel(order, "Antes de aceptar se rechaza"); !errors.Is(err, domain.ErrManufacturingOrderStatusConflict) {
+			t.Errorf("the factory cancels what it did not accept: %v", err)
+		}
+		return fx.mustMove(t, order, domain.ManufacturingOrderAccept, "Dale")
+	}
+	order := accepted()
+	if _, err := cancel(order, " "); !errors.Is(err, domain.ErrInvalidManufacturingOrder) {
+		t.Errorf("cancel without saying why: %v", err)
+	}
+	if out, err := cancel(order, "El cliente desistió"); err != nil || out.Status != domain.ManufacturingOrderCancelled {
+		t.Fatalf("cancel the accepted: %+v %v", out, err)
+	}
+
+	fx.relationship = &fx.subscription.Relationship
+	fx.allow(t, "catalog:consume,quote:submit,quote:view,manufacturing_order:create,manufacturing_order:review")
+	order = fx.mustMove(t, accepted(), domain.ManufacturingOrderSchedule, "")
+	if _, err := fx.move(order, domain.ManufacturingOrderCancel, "La tienda"); !errors.Is(err, domain.ErrManufacturingOrderStatusConflict) {
+		t.Errorf("the store cancels what is scheduled: %v", err)
+	}
+	out, err := cancel(order, "Sin material")
+	if err != nil || out.Status != domain.ManufacturingOrderCancelled || out.CommittedDate != nil || out.Version != 5 || len(out.Events) != 5 {
+		t.Fatalf("cancel the scheduled: %+v %v", out, err)
+	}
+	seen, err := fx.orders.Get(fx.ctx, fx.by(rlsOrgC, "", runs), order.ID)
+	if err != nil || seen.Status != domain.ManufacturingOrderCancelled || seen.Version != 4 || seen.LastNote != "Sin material" || len(seen.Events) != 4 {
+		t.Fatalf("the store reads %+v %v", seen, err)
+	}
+	if n := fx.count(t, `SELECT count(*) FROM security_audit_events WHERE event_type='relationship_order_cancelled' AND organization_id=$1`, rlsOrgC); n != 2 {
+		t.Errorf("the trail of the store has %d cancellations", n)
+	}
+	if n := fx.count(t, `SELECT count(*) FROM security_audit_events WHERE event_type LIKE 'relationship_order_%' AND organization_id=$1
+		AND (details ? 'committed_date' OR details->>'order_version' = '5')`, rlsOrgC); n != 0 {
+		t.Error("the trail tells the store of the schedule")
+	}
+
+	order = fx.mustMove(t, fx.mustMove(t, accepted(), domain.ManufacturingOrderSchedule, ""), domain.ManufacturingOrderStartProduction, "")
+	if _, err := cancel(order, "Tarde"); !errors.Is(err, domain.ErrManufacturingOrderStatusConflict) {
+		t.Errorf("cancel in production: %v", err)
+	}
+}
+
 func wantConstraint(t *testing.T, err error, constraint string) {
 	t.Helper()
 	var refused *pgconn.PgError
@@ -530,13 +591,15 @@ func TestManufacturingOrderTablesAreClosed(t *testing.T) {
 	server := map[string]string{}
 	for _, action := range []domain.ManufacturingOrderAction{"start_review", "request_clarification", "respond", "accept", "reject", "cancel",
 		"schedule", "reschedule", "start_production", "mark_ready", "complete"} {
-		move, _ := domain.ManufacturingOrderMoveOf(action)
-		for _, from := range move.From {
-			to := move.To
-			if to == "" {
-				to = from
+		for _, side := range []domain.ManufacturingOrderSide{domain.ManufacturingOrderStore, domain.ManufacturingOrderFactory} {
+			move, _ := domain.ManufacturingOrderMoveOf(action, side)
+			for _, from := range move.From {
+				to := move.To
+				if to == "" {
+					to = from
+				}
+				server[string(from)+">"+string(to)] = string(side)
 			}
-			server[string(from)+">"+string(to)] = string(move.Side)
 		}
 	}
 	for _, from := range statuses {

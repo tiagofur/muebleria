@@ -82,6 +82,9 @@ var manufacturingOrderMoves = []ManufacturingOrderMove{
 		From: []ManufacturingOrderStatus{ManufacturingOrderClarification}, Capability: RelationshipQuoteSubmit},
 	{Action: ManufacturingOrderCancel, Side: ManufacturingOrderStore, To: ManufacturingOrderCancelled,
 		From: []ManufacturingOrderStatus{ManufacturingOrderSubmitted, ManufacturingOrderFactoryReview, ManufacturingOrderClarification, ManufacturingOrderResubmitted}, NeedsNote: true},
+	// What the factory accepted only the factory cancels, before it produces.
+	{Action: ManufacturingOrderCancel, Side: ManufacturingOrderFactory, To: ManufacturingOrderCancelled,
+		From: []ManufacturingOrderStatus{ManufacturingOrderAccepted, ManufacturingOrderScheduled}, NeedsNote: true},
 	{Action: ManufacturingOrderSchedule, Side: ManufacturingOrderFactory, To: ManufacturingOrderScheduled,
 		From: []ManufacturingOrderStatus{ManufacturingOrderAccepted}, NeedsDate: true},
 	{Action: ManufacturingOrderReschedule, Side: ManufacturingOrderFactory,
@@ -104,10 +107,10 @@ func (s ManufacturingOrderStatus) Progress() bool {
 	return false
 }
 
-// ManufacturingOrderMoveOf returns the move of an action.
-func ManufacturingOrderMoveOf(action ManufacturingOrderAction) (ManufacturingOrderMove, bool) {
+// ManufacturingOrderMoveOf returns the move of an action for one side.
+func ManufacturingOrderMoveOf(action ManufacturingOrderAction, side ManufacturingOrderSide) (ManufacturingOrderMove, bool) {
 	for _, move := range manufacturingOrderMoves {
-		if move.Action == action {
+		if move.Action == action && move.Side == side {
 			return move, true
 		}
 	}
@@ -268,6 +271,14 @@ func (o ManufacturingOrder) ForReader(side ManufacturingOrderSide, roles []UserR
 			submission.Items[i].Price = nil
 		}
 		return submission
+	}
+	if side == ManufacturingOrderStore && !o.ProgressShared && o.Status == ManufacturingOrderCancelled && o.AcceptedVersion > 0 {
+		// It learns of the cancellation, and not of the steps before it.
+		o.Version = o.AcceptedVersion + 1
+		o.Events = slices.DeleteFunc(slices.Clone(o.Events), func(event ManufacturingOrderEvent) bool { return event.To.Progress() })
+		if last := len(o.Events) - 1; last >= 0 {
+			o.Events[last].From, o.Events[last].Version = ManufacturingOrderAccepted, o.Version
+		}
 	}
 	if side == ManufacturingOrderStore && !o.ProgressShared && o.Status.Progress() {
 		o.Status, o.Version, o.LastNote, o.CommittedDate = ManufacturingOrderAccepted, o.AcceptedVersion, o.AcceptedNote, nil

@@ -26,6 +26,8 @@ AS $$
         WHEN p_from = 'ready_to_ship' AND p_to = 'completed' THEN 'factory'
         WHEN p_from = 'clarification_required' AND p_to = 'resubmitted' THEN 'store'
         WHEN p_from IN ('submitted', 'factory_review', 'clarification_required', 'resubmitted') AND p_to = 'cancelled' THEN 'store'
+        -- What the factory accepted only the factory cancels, before it produces.
+        WHEN p_from IN ('accepted', 'scheduled') AND p_to = 'cancelled' THEN 'factory'
     END
 $$;
 
@@ -85,7 +87,7 @@ BEGIN
         PERFORM pin_manufacturing_order_submission(current, p_quote_revision_id, p_requested_date, said);
     END IF;
     UPDATE manufacturing_orders SET status = p_to, submission_number = current.submission_number, version = version + 1, updated_at = NOW(),
-        committed_date = COALESCE(p_committed_date, committed_date) WHERE id = current.id;
+        committed_date = CASE WHEN p_to <> 'cancelled' THEN COALESCE(p_committed_date, committed_date) END WHERE id = current.id;
     INSERT INTO manufacturing_order_events (order_id, version, project_id, sales_organization_id, manufacturing_organization_id, submission_number,
         from_status, to_status, note, committed_date, acting_organization_id, actor_user_id)
     VALUES (current.id, current.version + 1, current.project_id, current.sales_organization_id, current.manufacturing_organization_id, current.submission_number,

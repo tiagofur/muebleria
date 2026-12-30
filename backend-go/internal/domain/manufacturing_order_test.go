@@ -14,8 +14,8 @@ func TestManufacturingOrderActionsByStateSideAndRole(t *testing.T) {
 		ManufacturingOrderFactoryReview: {"cancel", "request_clarification accept reject"},
 		ManufacturingOrderClarification: {"respond cancel", ""},
 		ManufacturingOrderResubmitted:   {"cancel", "start_review"},
-		ManufacturingOrderAccepted:      {"", "schedule"}, ManufacturingOrderRejected: {"", ""}, ManufacturingOrderCancelled: {"", ""},
-		ManufacturingOrderScheduled:    {"", "reschedule start_production"},
+		ManufacturingOrderAccepted:      {"", "cancel schedule"}, ManufacturingOrderRejected: {"", ""}, ManufacturingOrderCancelled: {"", ""},
+		ManufacturingOrderScheduled:    {"", "cancel reschedule start_production"},
 		ManufacturingOrderInProduction: {"", "reschedule mark_ready"},
 		ManufacturingOrderReadyToShip:  {"", "complete"}, ManufacturingOrderCompleted: {"", ""},
 	} {
@@ -84,5 +84,20 @@ func TestManufacturingOrderProgressNotShared(t *testing.T) {
 		if whole.Status != ManufacturingOrderInProduction || whole.Version != 5 || whole.CommittedDate == nil || len(whole.Events) != 5 {
 			t.Errorf("reads %+v", whole)
 		}
+	}
+}
+
+func TestManufacturingOrderCancelledAfterUnsharedProgress(t *testing.T) {
+	day := time.Date(2027, 3, 4, 0, 0, 0, 0, time.UTC)
+	order := ManufacturingOrder{Status: ManufacturingOrderCancelled, Version: 5, LastNote: "El cliente desistió", AcceptedVersion: 3,
+		Events: []ManufacturingOrderEvent{{Version: 1, To: ManufacturingOrderSubmitted}, {Version: 2, To: ManufacturingOrderFactoryReview}, {Version: 3, To: ManufacturingOrderAccepted},
+			{Version: 4, To: ManufacturingOrderScheduled, CommittedDate: &day}, {Version: 5, From: ManufacturingOrderScheduled, To: ManufacturingOrderCancelled}}}
+	seen := order.ForReader(ManufacturingOrderStore, []UserRole{RoleAdmin})
+	if seen.Status != ManufacturingOrderCancelled || seen.Version != 4 || seen.LastNote != "El cliente desistió" || len(seen.Events) != 4 ||
+		seen.Events[3].From != ManufacturingOrderAccepted || seen.Events[3].Version != 4 {
+		t.Errorf("the store reads %+v", seen)
+	}
+	if order.Events[4].Version != 5 || len(order.ForReader(ManufacturingOrderFactory, []UserRole{RoleAdmin}).Events) != 5 {
+		t.Error("the factory lost its history")
 	}
 }

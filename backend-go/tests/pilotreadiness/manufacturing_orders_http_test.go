@@ -150,7 +150,7 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 	}
 	post(fx.a.admin.token, path+"/start-review", map[string]any{}, 4, "review-2", http.StatusOK)
 	_, accepted := post(fx.a.admin.token, path+"/accept", map[string]any{"note": "Tres semanas"}, 5, "accept", http.StatusOK)
-	if accepted.Status != "accepted" || !slices.Equal(accepted.Actions, []string{"schedule"}) || len(accepted.Events) != 6 || accepted.Events[5].By != "factory" {
+	if accepted.Status != "accepted" || !slices.Equal(accepted.Actions, []string{"cancel", "schedule"}) || len(accepted.Events) != 6 || accepted.Events[5].By != "factory" {
 		t.Fatalf("accepted = %+v", accepted)
 	}
 	if releases := string(fx.want(t, http.MethodGet, "/api/projects/"+projectID+"/production-releases", fx.a.admin.token, nil, http.StatusOK)); strings.Contains(releases, `"releaseNumber"`) {

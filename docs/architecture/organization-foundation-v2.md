@@ -786,7 +786,7 @@ write authority.
   without prices.
 - **Relationship.** Sending needs `quote:submit` and
   `manufacturing_order:create`; reviewing needs `manufacturing_order:review`.
-  With the relationship stopped an order can only be rejected or cancelled, and
+  With the relationship stopped a new order can only be rejected or cancelled, and
   what exists stays readable.
 - **A replaced quote.** When the store accepts another quote the order keeps its
   own and says so; the factory cannot accept it and asks for clarification.
@@ -800,8 +800,12 @@ write authority.
 - **What the store follows.** With `manufacturing_order:view_status` it sees each
   step, its note and the committed day. Without it the order stays accepted for
   the store, in the order, the list and the audit trail.
-- **Pending.** Screens, the report of earlier shared projects, cancelling an
-  accepted order, and whether releasing production needs an accepted order.
+- **Cancelling what was accepted.** Only the factory, saying why, until production
+  starts (decided on 2026-12-30). The project can then send another order. A store
+  that does not follow the progress learns of the cancellation and its reason,
+  and not of the schedule before it.
+- **Pending.** Screens, the report of earlier shared projects, and whether
+  releasing production needs an accepted order.
 
 ```ts
 interface InstallationOrder {

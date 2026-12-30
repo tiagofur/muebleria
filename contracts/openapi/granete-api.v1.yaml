@@ -2485,7 +2485,7 @@
     "/manufacturing-orders/{orderId}/cancel": {
       "post": {
         "operationId": "cancelManufacturingOrder",
-        "description": "Store only, until the factory accepts. The note is the reason.",
+        "description": "The store until the factory accepts; the factory after accepting and before production starts. The note is the reason.",
         "parameters": [
           {
             "name": "orderId",

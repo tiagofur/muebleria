@@ -1,6 +1,6 @@
 DO $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM manufacturing_orders WHERE committed_date IS NOT NULL) THEN
+    IF EXISTS (SELECT 1 FROM manufacturing_order_events WHERE committed_date IS NOT NULL) THEN
         RAISE EXCEPTION 'cannot roll back 000234: there are scheduled manufacturing orders';
     END IF;
 END
