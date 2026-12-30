@@ -208,6 +208,11 @@ export function roleCanReadStoreOrders(role: string | null | undefined): boolean
   return role === 'admin' || role === 'gerente_ventas' || role === 'gerente_produccion' || role === 'ingeniero';
 }
 
+/** Choose who installs what the workshop sold (#457). Parity with Go RoleCanAssignInstallation. */
+export function roleCanAssignInstallation(role: string | null | undefined): boolean {
+  return roleCanMutateProjects(role) || role === 'gerente_produccion';
+}
+
 export function roleCanDeleteProject(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'gerente_ventas';
 }

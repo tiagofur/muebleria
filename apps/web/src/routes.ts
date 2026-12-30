@@ -628,6 +628,11 @@ export function shipmentDetailFromPath(pathname: string): string | null {
 /**
  * Instalaciones detail deep link: `/installations/:projectId`.
  */
+/** La instalación que encargó otro taller (#457); la abierta viaja en la dirección. */
+export function assignedInstallationPath(orderId: string): string {
+  return `${NAV_PATHS.installations}?order=${encodeURIComponent(orderId)}`;
+}
+
 export function installationDetailPath(projectId: string): string {
   return `${NAV_PATHS.installations}/${encodeURIComponent(projectId)}`;
 }

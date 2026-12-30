@@ -1714,6 +1714,43 @@ hay registrado de cada una y qué le falta a la tienda para mandártelo: a veces
 enviarlo, a veces cotizar de nuevo con tu catálogo publicado. Sólo informa: no crea
 pedidos ni frena la obra.
 
+#### Quién instala cada obra
+
+**Quién:** ventas, gerencias y administración del taller que vendió la obra; para
+elegir a otro taller, gerencia de ventas o de la fábrica, o administración.
+**Dónde:** en la obra, **Gestionar Q1** → «Quién instala». La tarjeta aparece si la
+obra la fabrica otro taller o si tenés talleres con el vínculo «Instala para
+nosotros» (Ajustes, vínculos con otros talleres).
+
+1. Con la cotización aceptada, tocá **Elegir quién instala**: nosotros, la fábrica o
+   un taller vinculado. Podés poner las fechas y qué incluye. Si la fabrica otro
+   taller, primero tiene que haber aceptado tu pedido.
+2. Si instala otro taller, tiene que aceptarlo. En la tarjeta ves si falta, y el
+   historial.
+3. **Fecha y alcance**, **Cambiar quién instala** y **Cancelar instalación** se
+   pueden usar después. Cambiar o cancelar pide el motivo y no se puede con visitas
+   agendadas o en curso.
+
+Si el taller la devuelve, te lo avisa el **Inicio**. Si no elegís a nadie, instala el taller que fabrica la obra. Cerrar la obra es del
+taller que encargó la instalación.
+
+#### Instalar para otro taller
+
+**Quién:** administración y gerencia de producción aceptan o devuelven; producción
+carga el trabajo. **Dónde:** **Instalaciones** → «Encargadas por otros talleres»,
+que aparece cuando te encargan la primera.
+
+1. Abrila y tocá **Aceptar**, o **Devolver instalación** diciendo por qué.
+2. Al aceptar ves los muebles y el nombre, el teléfono y la dirección del cliente.
+   Nunca ves precios, costos ni cómo se fabrica, ni otras obras de ese taller.
+3. Cargá visitas, incidencias y pendientes como en tus obras. **Marcar instalado**
+   aparece en los muebles que ya salieron de la fábrica.
+4. **Completar instalación** y **Registrar conformidad** cuando está todo puesto. La
+   obra la cierra el taller que te la encargó.
+
+El **Inicio** te avisa cuando te encargan una instalación, y le avisa al taller que
+vendió la obra cuando se la devuelven.
+
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 
 **Quién:** administración e ingeniería. **Dónde:** SketchUp → menú

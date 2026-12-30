@@ -30,6 +30,7 @@ import {
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
   type ManufacturingOrderPage,
+  type InstallationOrderPage,
   type ProjectWithoutOrderPage,
   type ManufacturingOrderSide,
   type QuoteDiscountRequestPage,
@@ -236,6 +237,18 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
     const query = new URLSearchParams({ limit: String(limit) });
     for (const [name, value] of Object.entries(rest)) if (value) query.set(name, value);
     return this.request<ManufacturingOrderPage>('GET', `/manufacturing-orders?${query}`, { schema: 'ManufacturingOrderPage', token, signal });
+  }
+
+  /** Una página de las instalaciones que el taller encargó o le encargaron (#457), de la más nueva a la más vieja. */
+  async listInstallationOrdersPage(
+    token: string,
+    filter: { readonly side?: 'assigner' | 'installer'; readonly state?: 'open' | 'closed'; readonly project_id?: string; readonly cursor?: string | null; readonly limit?: number },
+    signal?: AbortSignal,
+  ): Promise<InstallationOrderPage> {
+    const { limit = 100, ...rest } = filter;
+    const query = new URLSearchParams({ limit: String(limit) });
+    for (const [name, value] of Object.entries(rest)) if (value) query.set(name, value);
+    return this.request<InstallationOrderPage>('GET', `/installation-orders?${query}`, { schema: 'InstallationOrderPage', token, signal });
   }
 
   /** Obras que las tiendas vendieron o liberaron sin mandar un pedido (#456). Sólo para la fábrica. */

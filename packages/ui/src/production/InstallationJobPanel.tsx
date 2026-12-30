@@ -90,6 +90,7 @@ export function InstallationJobPanel({
   project,
   canManage,
   canCloseout,
+  canCloseProject = canCloseout,
   handlers,
   testId,
 }: {
@@ -98,6 +99,8 @@ export function InstallationJobPanel({
   readonly canManage: boolean;
   /** Closeout roles (client_signed_off/project_closed): conformidad y cierre. */
   readonly canCloseout: boolean;
+  /** Cerrar la obra es de quien la encargó, no del instalador de afuera (#457). */
+  readonly canCloseProject?: boolean;
   readonly handlers: InstallationJobPanelHandlers;
   readonly testId?: string;
 }): ReactNode {
@@ -614,7 +617,7 @@ export function InstallationJobPanel({
                 </button>
               </div>
             ) : null}
-            {canCloseout && view.closeoutSigned && !view.closed ? (
+            {canCloseProject && view.closeoutSigned && !view.closed ? (
               closeConfirm ? (
                 <span className="installation-closeout__confirm" role="alert" data-testid={`installation-close-confirm-${projectId}`}>
                   <span>¿Cerrar esta obra?</span>
@@ -653,7 +656,11 @@ export function InstallationJobPanel({
       </div>
 
       <p className="ship-board__job-hint">
-        Las unidades se instalan desde «En camino» o el escáner; cerrar la obra exige conformidad y punch bloqueante resuelto.
+        {canCloseProject || !canCloseout
+          ? 'Las unidades se instalan desde «En camino» o el escáner; cerrar la obra exige conformidad y punch bloqueante resuelto.'
+          : view.closeoutSigned
+            ? `Conformidad firmada por ${job?.closeout?.signedOffBy ?? 'el cliente'}. La obra la cierra el taller que te la encargó.`
+            : 'Cuando registrás la conformidad, la obra la cierra el taller que te la encargó.'}
       </p>
     </div>
   );

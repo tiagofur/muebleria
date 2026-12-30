@@ -432,6 +432,7 @@ export {
   type QuoteSendPdfResult,
   type QuoteSendRevision,
 } from './quoteSend';
+export { AssignedInstallations, AssignedInstallationScreen, InstallationOrderPanel, InstallationOrdersInbox, installationOrdersQueryKey } from './installationOrders';
 export { FactoryOrdersInbox, FactoryOrdersScreen, ManufacturingOrderPanel, StoreOrdersInbox, manufacturingOrdersQueryKey } from './manufacturingOrders';
 export { QuoteDiscountPanel, QuoteDiscountsInbox, quoteDiscountsQueryKey } from './quoteDiscounts';
 export {

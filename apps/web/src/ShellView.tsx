@@ -62,6 +62,7 @@ import {
   roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanAssignInstallation,
   roleCanReadStoreOrders,
   roleCanSeeStorePrices,
   type AnalyticsPeriodDays,
@@ -125,6 +126,10 @@ import {
   FactoryOrdersScreen,
   StoreOrdersInbox,
   manufacturingOrdersQueryKey,
+  AssignedInstallations,
+  AssignedInstallationScreen,
+  InstallationOrdersInbox,
+  installationOrdersQueryKey,
   projectReconciliationQueryKeys,
   Modal,
   OnboardingTourModal,
@@ -187,6 +192,7 @@ import {
   projectDesignsPath,
   projectReconciliationPath,
   storeOrdersPath,
+  assignedInstallationPath,
   installationDetailPath,
   shipmentDetailPath,
   projectPath,
@@ -1020,6 +1026,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
   const canStartInstallation = anyRole(actorRoles, (r) =>
     roleCanAppendProjectEvent(r, 'installation_started'),
   );
+  const assignedInstallationId = new URLSearchParams(location.search).get('order');
   const canClientSignOff = anyRole(actorRoles, (r) =>
     roleCanAppendProjectEvent(r, 'client_signed_off'),
   );
@@ -1306,6 +1313,20 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               />
             ) : null
           }
+          installationOrders={
+            session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanAssignInstallation) ? (
+              // Al lado va otro aviso con la clave de la sesión: ésta tiene que ser distinta.
+              <InstallationOrdersInbox
+                key={`installations:${JSON.stringify(sessionScopeKey(sessionScope))}`}
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                queryKey={installationOrdersQueryKey(sessionScopeKey(sessionScope))}
+                canAnswer={canAccessShipping}
+                onOpenOrder={(orderId) => navigate(assignedInstallationPath(orderId))}
+                onOpenProject={(projectId) => navigate(projectReconciliationPath(projectId, { quoteRevisionId: null, designId: null, designRevisionId: null }))}
+              />
+            ) : null
+          }
           quoteDiscounts={
             (orgType === 'store' || orgType === 'dealer') && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanMutateProjects) ? (
               <QuoteDiscountsHome
@@ -1478,9 +1499,33 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               onBack={() => navigate(pathForNav('installations'))}
             />
           );
-        })() : (
+        })() : session === 'auth' && authToken && sessionScope && activeOrg && assignedInstallationId ? (
+          <AssignedInstallationScreen
+            key={`${JSON.stringify(sessionScopeKey(sessionScope))}:${assignedInstallationId}`}
+            baseUrl={DEFAULT_API_BASE}
+            token={authToken}
+            queryKey={installationOrdersQueryKey(sessionScopeKey(sessionScope))}
+            orderId={assignedInstallationId}
+            organizationId={activeOrg.id}
+            canWork={canStartInstallation}
+            canSignOff={canClientSignOff}
+            onBack={() => navigate(pathForNav('installations'))}
+            hasProject={(projectId) => projectsForRole.some((project) => project.id === projectId)}
+            onOpenProject={(projectId) => navigate(installationDetailPath(projectId))}
+          />
+        ) : (
           <InstalacionesScreen
             projects={projectsForRole}
+            renderAssigned={session === 'auth' && authToken && sessionScope ? (empty) => (
+              <AssignedInstallations
+                key={JSON.stringify(sessionScopeKey(sessionScope))}
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                queryKey={installationOrdersQueryKey(sessionScopeKey(sessionScope))}
+                onOpenOrder={(orderId) => navigate(assignedInstallationPath(orderId))}
+                empty={empty}
+              />
+            ) : undefined}
             onOpenProject={(id) => {
               const target = installationDetailPath(id);
               if (location.pathname !== target) navigate(target);
@@ -2560,6 +2605,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               canMutateQuote={canMutateQuoteRevisionsHint}
               canAcceptQuote={canAcceptQuoteRevisionsHint}
               canDecideDiscounts={anyRole(actorRoles, roleCanDecideQuoteDiscounts)}
+              installationAssignedBy={activeOrg && anyRole(actorRoles, roleCanAssignInstallation) && projects.some((project) => project.id === projectReconciliationRoute.projectId
+                && (project.salesOrganizationId ?? project.organizationId) === activeOrg.id) ? activeOrg.id : undefined}
               canOrderFromFactory={(orgType === 'store' || orgType === 'dealer') && anyRole(actorRoles, roleCanMutateProjects)}
               onBack={() => {
                 const target = projectPath(projectReconciliationRoute.projectId);
