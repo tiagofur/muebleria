@@ -207,7 +207,11 @@ func (s *Server) HandleDesignRevisionPreflight(w http.ResponseWriter, r *http.Re
 			// gate vocabulary (#830): baseline and frozen-authority blockers
 			// surface as structured 409s, never as opaque 500s.
 			var frozen *domain.FrozenBaseContextError
-			if errors.As(err, &frozen) ||
+			var unit *domain.ReleaseUnitResolutionFailure
+			if errors.As(err, &frozen) || errors.As(err, &unit) ||
+				errors.Is(err, domain.ErrReleaseOrderRequired) ||
+				errors.Is(err, domain.ErrReleaseOrderQuote) ||
+				errors.Is(err, domain.ErrReleaseOrderOpening) ||
 				errors.Is(err, domain.ErrReleaseQuoteNotAccepted) ||
 				errors.Is(err, domain.ErrQuoteRevisionNotFound) ||
 				errors.Is(err, domain.ErrCrossProjectRelease) {
@@ -884,6 +888,15 @@ func respondWithProductionReleaseError(w http.ResponseWriter, err error) {
 			map[string]any{"blocker": "release_snapshot_resolution"})
 	case errors.Is(err, domain.ErrDesignRevisionNotApproved):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la revisión de diseño no está aprobada para producción", nil)
+	case errors.Is(err, domain.ErrReleaseOrderRequired):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "Para liberar la obra de una tienda hay que aceptar antes su pedido",
+			map[string]any{"blocker": "manufacturing_order_required"})
+	case errors.Is(err, domain.ErrReleaseOrderQuote):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "La cotización no es la del pedido de la tienda",
+			map[string]any{"blocker": "manufacturing_order_quote"})
+	case errors.Is(err, domain.ErrReleaseOrderOpening):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "El diseño usa una gola o rebasada de la tienda, y todavía no se puede liberar con tu catálogo",
+			map[string]any{"blocker": "manufacturing_order_opening"})
 	case errors.Is(err, domain.ErrReleaseQuoteNotAccepted):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "la cotización base no está aceptada", nil)
 	default:

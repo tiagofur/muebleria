@@ -200,6 +200,9 @@ func TestHandleProjectProductionReleases_GateErrorMapping(t *testing.T) {
 	}{
 		{"unapproved revision", domain.ErrDesignRevisionNotApproved, http.StatusConflict, ""},
 		{"quote not accepted", domain.ErrReleaseQuoteNotAccepted, http.StatusConflict, ""},
+		{"store project without an accepted order (#456)", domain.ErrReleaseOrderRequired, http.StatusConflict, "blocker"},
+		{"not the quote of the order (#456)", domain.ErrReleaseOrderQuote, http.StatusConflict, "blocker"},
+		{"opening of the store (#456)", domain.ErrReleaseOrderOpening, http.StatusConflict, "blocker"},
 		{"preflight blocked", blockedPreflight, http.StatusConflict, "issues"},
 		{"reconciliation conflict", &domain.ReleaseCommercialGateError{Classification: conflictClassification, Cause: domain.ReleaseBlockerReconciliationConflict}, http.StatusConflict, "blocker"},
 		{"commercial outdated", &domain.ReleaseCommercialGateError{Classification: outdatedClassification, Cause: domain.ReleaseBlockerCommercialOutdated}, http.StatusConflict, "requiresRequote"},

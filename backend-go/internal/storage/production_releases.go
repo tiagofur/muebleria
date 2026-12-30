@@ -96,6 +96,20 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 		return nil, err
 	}
 
+	// 1b. A project of a store is released by its manufacturer, for the exact
+	// quote of the order it accepted (#456). The release belongs to it.
+	ordered, err := s.releaseOrderOf(txCtx, cmd.ProjectID, projectOrgID)
+	if err != nil {
+		return nil, err
+	}
+	releaseOrgID := projectOrgID
+	if ordered != nil {
+		if cmd.QuoteRevisionID != "" && cmd.QuoteRevisionID != ordered.QuoteRevisionID {
+			return nil, domain.ErrReleaseOrderQuote
+		}
+		cmd.QuoteRevisionID, releaseOrgID = ordered.QuoteRevisionID, ordered.FactoryID
+	}
+
 	// 2. Load the EXACT DesignRevision (§10: never latest, never working copy)
 	// and enforce same-project + approved.
 	var drProjectID, drDesignID, drStatus string
@@ -122,7 +136,7 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 	// reconciliation commercial gate → manufacturing preflight + release
 	// snapshot resolution), shared with the #502 production approval so both
 	// commands enforce identical verdicts over the exact pair.
-	outcome, err := s.enforceProductionGates(txCtx, projectOrgID, cmd.ProjectID, cmd.QuoteRevisionID, cmd.DesignRevisionID)
+	outcome, err := s.enforceProductionGates(txCtx, releaseOrgID, cmd.ProjectID, cmd.QuoteRevisionID, cmd.DesignRevisionID, ordered)
 	if err != nil {
 		return nil, err
 	}
@@ -160,7 +174,7 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 		ManufacturingFingerprint: fingerprint,
 		Status:                   domain.ProductionReleaseStatusActive,
 		ReleasedBy:               actor,
-		OrganizationID:           projectOrgID,
+		OrganizationID:           releaseOrgID,
 	}
 	err = s.db(txCtx).QueryRow(txCtx, `
 		INSERT INTO production_releases (
@@ -169,7 +183,7 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 			manufacturing_fingerprint, status, released_by
 		) VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, $6, $7, $8)
 		RETURNING id, released_at
-	`, projectOrgID, cmd.ProjectID, releaseNumber,
+	`, releaseOrgID, cmd.ProjectID, releaseNumber,
 		cmd.DesignRevisionID, quoteRevisionID,
 		fingerprint, string(domain.ProductionReleaseStatusActive), actor,
 	).Scan(&release.ID, &release.ReleasedAt)
@@ -199,10 +213,13 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 	if quoteRevisionID != "" {
 		details["quote_revision_id"] = quoteRevisionID
 	}
+	if ordered != nil {
+		details["manufacturing_order_id"] = ordered.OrderID
+	}
 	if err := s.InsertSecurityAuditEvent(txCtx, SecurityAuditEvent{
 		EventType:      "production_release_created",
 		ActorUserID:    actor,
-		OrganizationID: projectOrgID,
+		OrganizationID: releaseOrgID,
 		IP:             cmd.IP,
 		RequestID:      cmd.RequestID,
 		Details:        details,
@@ -254,7 +271,7 @@ type releaseGateOutcome struct {
 // policy (module defaults of this same catalog snapshot). No BOM rule is
 // duplicated here — both verdicts come from the same engines the release
 // command runs.
-func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Context, projectOrgID, designRevisionID, quoteRevisionID string, items []domain.DesignRevisionItem) (*releaseGateOutcome, error) {
+func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Context, projectOrgID, designRevisionID, quoteRevisionID string, items []domain.DesignRevisionItem, ordered *releaseOrder) (*releaseGateOutcome, error) {
 	// 1. Authoritative manufacturing preflight against the organization
 	// catalog (§§16–§17). Any blocker rejects the whole command.
 	definitions, err := s.loadReferencedFurnitureDefinitionParameters(ctx, projectOrgID, items)
@@ -283,6 +300,10 @@ func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Contex
 		return nil, err
 	}
 	openingGoverned := releaseGripGoverned(gripCtx, items)
+	if ordered != nil && openingGoverned {
+		// Its profiles are of the catalog of the store.
+		return nil, domain.ErrReleaseOrderOpening
+	}
 
 	// 1c. Frozen base authority (#830): a quoted release loads the exact
 	// revision's immutable per-unit base contexts inside this same boundary.
@@ -313,8 +334,9 @@ func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Contex
 	// #1627: a quoted release mounts the inserts the quote froze per unit —
 	// applied over the revision items before anything resolves, so the gate,
 	// the snapshot and the requirements all see the same choices.
+	// The units of an order already carry the published options.
 	resolvedItems := items
-	if quoteRevisionID != "" {
+	if quoteRevisionID != "" && ordered == nil {
 		resolvedItems, err = s.applyQuotedReleaseAccessories(ctx, quoteRevisionID, items, catalog)
 		if err != nil {
 			return nil, err
@@ -732,10 +754,13 @@ func preflightBlockedBySnapshotResolution(ready *domain.ManufacturingPreflightRe
 // manufacturing readiness (preflight + release snapshot resolution, #727) of
 // the organization catalog (§§12–17). Any verdict rejects the whole command
 // with the typed domain error the HTTP layer maps to structured 409 blockers.
-func (s *PostgresStore) enforceProductionGates(ctx context.Context, projectOrgID, projectID, quoteRevisionID, designRevisionID string) (*releaseGateOutcome, error) {
+// ordered is the order a factory releases for a store, nil for an own project:
+// the units are then resolved as the products of that factory (#456).
+func (s *PostgresStore) enforceProductionGates(ctx context.Context, projectOrgID, projectID, quoteRevisionID, designRevisionID string, ordered *releaseOrder) (*releaseGateOutcome, error) {
 	// 1. Commercial baseline: exact, same-project, accepted. A draft or
-	// superseded quote never grounds production.
-	if quoteRevisionID != "" {
+	// superseded quote never grounds production. An order keeps the quote the
+	// factory accepted, also when the store accepts another one afterwards.
+	if quoteRevisionID != "" && ordered == nil {
 		if err := s.validateQuoteRevisionBaseline(ctx, projectID, quoteRevisionID); err != nil {
 			return nil, err
 		}
@@ -784,7 +809,20 @@ func (s *PostgresStore) enforceProductionGates(ctx context.Context, projectOrgID
 	// resolution (#727 parity — the gate cannot present as ready a revision
 	// whose exact snapshot would fail to resolve) under the frozen base
 	// authority of the exact quote (#830).
-	return s.evaluateReleaseManufacturingReadiness(ctx, projectOrgID, designRevisionID, quoteRevisionID, items)
+	if ordered != nil {
+		factoryItems, err := s.orderedReleaseItems(ctx, designRevisionID, ordered, items)
+		if err != nil {
+			return nil, err
+		}
+		outcome, err := s.evaluateReleaseManufacturingReadiness(ctx, projectOrgID, designRevisionID, quoteRevisionID, factoryItems, ordered)
+		if err != nil {
+			return nil, err
+		}
+		// The fingerprint stays on the items of the design, as its staleness.
+		outcome.items = items
+		return outcome, nil
+	}
+	return s.evaluateReleaseManufacturingReadiness(ctx, projectOrgID, designRevisionID, quoteRevisionID, items, nil)
 }
 
 // validateQuoteRevisionBaseline enforces the commercial baseline contract
@@ -868,8 +906,18 @@ func (s *PostgresStore) EvaluateDesignRevisionPreflight(ctx context.Context, des
 
 	// 1b. Exact commercial baseline (#830): the quoted preflight enforces the
 	// same baseline contract the release command enforces, so its verdict can
-	// never diverge from the release it previews.
-	if quoteRevisionID != "" {
+	// never diverge from the release it previews. A factory previews the project
+	// of a store by the quote of the order it accepted (#456).
+	ordered, err := s.releaseOrderOf(ctx, drProjectID, projectOrgID)
+	if err != nil {
+		return nil, err
+	}
+	if ordered != nil {
+		if quoteRevisionID != "" && quoteRevisionID != ordered.QuoteRevisionID {
+			return nil, domain.ErrReleaseOrderQuote
+		}
+		quoteRevisionID, projectOrgID = ordered.QuoteRevisionID, ordered.FactoryID
+	} else if quoteRevisionID != "" {
 		if err := s.validateQuoteRevisionBaseline(ctx, drProjectID, quoteRevisionID); err != nil {
 			return nil, err
 		}
@@ -890,7 +938,12 @@ func (s *PostgresStore) EvaluateDesignRevisionPreflight(ctx context.Context, des
 	// never reaches this point. Every blocked verdict (manufacturing issues,
 	// unresolvable snapshot, frozen base authority) is a RESULT, not an
 	// error — the read-only evaluation answers with the authoritative verdict.
-	outcome, err := s.evaluateReleaseManufacturingReadiness(ctx, projectOrgID, revisionID, quoteRevisionID, items)
+	if ordered != nil {
+		if items, err = s.orderedReleaseItems(ctx, revisionID, ordered, items); err != nil {
+			return nil, err
+		}
+	}
+	outcome, err := s.evaluateReleaseManufacturingReadiness(ctx, projectOrgID, revisionID, quoteRevisionID, items, ordered)
 	if err != nil {
 		var blocked *domain.ReleasePreflightBlockedError
 		if errors.As(err, &blocked) {

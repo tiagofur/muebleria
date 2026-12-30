@@ -268,6 +268,12 @@ func (o ManufacturingOrder) ActionsFor(side ManufacturingOrderSide, roles []User
 	return out
 }
 
+// AllowsRelease says whether the factory may release the project to production.
+// Same states as manufacturing_order_allows_release.
+func (s ManufacturingOrderStatus) AllowsRelease() bool {
+	return s == ManufacturingOrderAccepted || s == ManufacturingOrderScheduled || s == ManufacturingOrderInProduction
+}
+
 // CanMove is who decides on orders in each side.
 func (s ManufacturingOrderSide) CanMove(role UserRole) bool {
 	switch s {

@@ -460,7 +460,7 @@ var definitions = []Definition{
 		Fields: hidden("project_id", "grip_style_id", "upper_grip_style_id", "grip_version", "previous_version", "include_overrides", "overrides_refreshed")},
 	{Type: "project_dev_mode_marked", Category: CategoryProduction, Sentence: "{actor} marcó {project} como obra de prueba.", Fields: hidden("project_id")},
 	{Type: "production_release_created", Category: CategoryProduction, Sentence: "{actor} liberó {project} a producción.",
-		Fields: fields(releaseIdentity, number("item_count", "Muebles"), hidden("design_revision_number", "preflight_status", "snapshot_schema_version", "quote_revision_id"))},
+		Fields: fields(releaseIdentity, number("item_count", "Muebles"), hidden("design_revision_number", "preflight_status", "snapshot_schema_version", "quote_revision_id", "manufacturing_order_id"))},
 	{Type: "engineering_started", Category: CategoryProduction, Sentence: "{actor} inició la ingeniería de {project}.", Fields: fields(releaseIdentity, hidden("status"))},
 	{Type: "engineering_completed", Category: CategoryProduction, Sentence: "{actor} completó la ingeniería de {project}.",
 		Fields: fields(releaseIdentity, hidden("status", "expected_version", "routing_schema_version"))},
