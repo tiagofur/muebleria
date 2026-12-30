@@ -141,6 +141,8 @@ export type DashboardProps = {
   readonly isDemoWorkspace?: boolean;
   /** #455: discounts waiting for a decision (stores only). */
   readonly quoteDiscounts?: ReactNode;
+  /** #456: what the factory answered to the orders of this store. */
+  readonly factoryOrders?: ReactNode;
 };
 
 type GettingStartedStep = {
@@ -186,6 +188,7 @@ export function Dashboard({
   onDismissOnboardingOffer,
   isDemoWorkspace = false,
   quoteDiscounts,
+  factoryOrders,
 }: DashboardProps): ReactNode {
   if (loading) {
     return (
@@ -317,6 +320,7 @@ export function Dashboard({
         }
       />
 
+      {factoryOrders}
       {quoteDiscounts}
 
       {/* #1116 §4.9: el tour es opt-in — card descartable, nunca modal auto-abierto. */}

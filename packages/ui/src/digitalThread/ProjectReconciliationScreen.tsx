@@ -55,6 +55,7 @@ import {
   isHistoricalComparison,
   isIncorporableChange,
 } from './reconciliationWorkspace';
+import { ManufacturingOrderPanel, manufacturingOrdersQueryKey } from '../manufacturingOrders';
 import { QuoteDiscountPanel, quoteDiscountsQueryKey } from '../quoteDiscounts';
 import './digitalThread.css';
 
@@ -94,6 +95,8 @@ export interface ProjectReconciliationQueryKeys {
   readonly commercialSummaries: QueryKey;
   /** #455: discounts asked in the store, shared with the home screen. */
   readonly quoteDiscounts: QueryKey;
+  /** #456: orders to the factory, shared with the home screen. */
+  readonly manufacturingOrders: QueryKey;
   readonly quoteRevisions: QueryKey;
   readonly designs: QueryKey;
   readonly designRevisions: (designId: string) => QueryKey;
@@ -118,6 +121,7 @@ export function projectReconciliationQueryKeys(
     quoteAuthority: ['quote-revision-authority', ...scopeKey, projectId],
     commercialSummaries: ['project-commercial-summaries', ...scopeKey],
     quoteDiscounts: quoteDiscountsQueryKey(scopeKey),
+    manufacturingOrders: manufacturingOrdersQueryKey(scopeKey),
     quoteRevisions: [...root, 'quote-revisions'],
     designs: [...root, 'designs'],
     designRevisions: (designId: string) => [...root, 'designs', designId, 'revisions'],
@@ -178,6 +182,8 @@ export interface ProjectReconciliationScreenProps {
   readonly canAcceptQuote?: boolean;
   /** #455: may approve or reject a discount asked by somebody else. */
   readonly canDecideDiscounts?: boolean;
+  /** #456: a store that may give its accepted quote to a factory. */
+  readonly canOrderFromFactory?: boolean;
 }
 
 function formatWhen(iso: string | null | undefined): string {
@@ -207,6 +213,7 @@ export function ProjectReconciliationScreen({
   canMutateQuote = false,
   canAcceptQuote = false,
   canDecideDiscounts = false,
+  canOrderFromFactory = false,
 }: ProjectReconciliationScreenProps): ReactNode {
   const queryClient = useQueryClient();
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -862,6 +869,15 @@ export function ProjectReconciliationScreen({
           queryKey={queryKeys.quoteDiscounts}
           canDecide={canDecideDiscounts}
           onNewQuote={(id, notice) => void handleDiscountedQuote(id, notice)}
+        />
+      ) : null}
+      {canOrderFromFactory ? (
+        <ManufacturingOrderPanel
+          baseUrl={baseUrl}
+          token={token}
+          projectId={projectId}
+          quoteRevisions={quoteRevisions}
+          queryKey={queryKeys.manufacturingOrders}
         />
       ) : null}
     </>

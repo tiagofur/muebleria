@@ -1,0 +1,133 @@
+/* Pedido de una tienda a su fábrica (#456) */
+.factory-orders,
+.factory-order-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.factory-order-form {
+  gap: var(--space-4);
+}
+
+.factory-orders__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.factory-orders__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.factory-orders__item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.factory-orders__item p,
+.factory-order-form p,
+.factory-order__error p {
+  margin: 0;
+}
+
+.factory-order-form .catalog-form__field {
+  margin: 0;
+}
+
+.factory-orders__head,
+.factory-order__actions,
+.factory-order-form__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.factory-orders__head {
+  justify-content: space-between;
+}
+
+.factory-order-form__buttons {
+  justify-content: flex-end;
+}
+
+.factory-order__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger-700);
+}
+
+.factory-order__error ul {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.factory-order__facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.factory-order__facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.factory-order__facts dt {
+  color: var(--text-secondary);
+}
+
+.factory-order__facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.factory-order__history {
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.factory-order__history summary {
+  padding: var(--space-1) 0;
+  cursor: pointer;
+}
+
+.factory-order__history ol,
+.factory-order__history ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.factory-order__units {
+  margin: var(--space-3) 0 0;
+  font-weight: 600;
+}
+
+.factory-order__history li > span {
+  display: block;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 40rem) {
+  .factory-order__actions .btn,
+  .factory-order__history summary {
+    min-height: 2.75rem;
+  }
+}

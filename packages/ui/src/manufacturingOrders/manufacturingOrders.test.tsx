@@ -1,0 +1,169 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ManufacturingOrder, QuoteRevisionDetail } from '@granete/storage';
+import { ManufacturingOrderPanel, StoreOrdersInbox } from './index';
+
+const PROJECT = '10000000-0000-4000-8000-000000000001';
+const Q1 = '20000000-0000-4000-8000-000000000001';
+const LINK = '40000000-0000-4000-8000-000000000001';
+const UNIT = '50000000-0000-4000-8000-000000000001';
+
+const order = (extra: Partial<ManufacturingOrder> = {}): ManufacturingOrder => ({
+  id: '30000000-0000-4000-8000-000000000001', project_id: PROJECT, project_name: 'Cocina Ríos', relationship_id: LINK, side: 'store',
+  store: { id: '60000000-0000-4000-8000-000000000001', name: 'Tienda' }, factory: { id: '60000000-0000-4000-8000-000000000002', name: 'Fábrica Norte' },
+  status: 'submitted', version: 1, quote_replaced: false, progress_shared: true, actions: ['cancel'],
+  current: { number: 1, quote_revision_id: Q1, quote_revision_number: 1, catalog_publication_id: Q1, catalog_version: 1, price_policy_id: Q1, price_version: 1,
+    currency: 'MXN', tax_included: false, total: 4000, requested_date: '2027-03-04', submitted_by: 'Vera', submitted_at: '2026-12-30T10:00:00Z',
+    items: [{ furniture_instance_id: UNIT, product_id: Q1, product_code: 'BJ-60', product_name: 'Bajo', source_version: 1, price: 4000 }] },
+  submissions: [], events: [{ to_status: 'submitted', by: 'store', submission_number: 1, at: '2026-12-30T10:00:00Z' }],
+  created_at: '2026-12-30T10:00:00Z', updated_at: new Date().toISOString(), ...extra,
+});
+const quote = (extra: Partial<QuoteRevisionDetail> = {}) => ({ id: Q1, revisionNumber: 1, status: 'accepted', items: [{ furnitureInstanceId: UNIT, lifecycleStatus: 'active' }, { furnitureInstanceId: Q1, lifecycleStatus: 'removed' }],
+  storePrices: { relationshipId: LINK, units: [], purchase: { version: 1, currency: 'MXN', taxIncluded: false, total: 4000 } }, ...extra }) as unknown as QuoteRevisionDetail;
+
+type Route = (body: Record<string, unknown>, url: URL) => { status?: number; body: unknown };
+/** Contesta por método y final de la ruta; lo demás falla con ruido. */
+function serve(routes: Record<string, Route>) {
+  const calls: { key: string; body: Record<string, unknown>; version: string | null }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string, init: RequestInit) => {
+    const url = new URL(input, 'http://test.local');
+    const key = Object.keys(routes).find((name) => name.startsWith(`${init.method} `) && url.pathname.endsWith(name.slice(name.indexOf(' ') + 1)));
+    if (!key) throw new Error(`sin respuesta para ${init.method} ${url.pathname}`);
+    const body = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : {};
+    calls.push({ key, body, version: new Headers(init.headers).get('If-Match') });
+    const answer = routes[key]!(body, url);
+    return new Response(JSON.stringify(answer.body), { status: answer.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  }));
+  return calls;
+}
+const refused = (status: number, code: string, message: string, details = {}) =>
+  ({ status, body: { code, message, fieldErrors: {}, requestId: 'r', retryable: false, details } });
+const show = (node: ReactNode) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{node}</QueryClientProvider>);
+const reads = (current: () => ManufacturingOrder | null): Record<string, Route> => ({
+  'GET /manufacturing-orders': () => ({ body: { items: current() ? [current()] : [] } }),
+  'GET 000000000001': () => ({ body: current() }),
+});
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('ManufacturingOrderPanel', () => {
+  const panel = (quotes = [quote()]) => (
+    <ManufacturingOrderPanel baseUrl="http://test.local/api" token="t" projectId={PROJECT} quoteRevisions={quotes} queryKey={['manufacturing-orders']} />);
+
+  it('manda la cotización aceptada y recién avisa cuando el servidor contesta', async () => {
+    let current: ManufacturingOrder | null = null;
+    const calls = serve({ ...reads(() => current), 'POST /manufacturing-orders': () => { current = order(); return { status: 201, body: current }; } });
+    show(panel());
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar a la fábrica' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(screen.getByRole('dialog').textContent).toContain('1 mueble, $4,000.00 MXN de compra, sin impuesto');
+    fireEvent.change(dialog.getByLabelText('Para cuándo lo querés (opcional)'), { target: { value: '2027-03-04' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Enviar pedido' }));
+    expect(screen.queryByText(/Pedido enviado/)).toBeNull();
+    expect((await screen.findByRole('status')).textContent).toBe('Pedido enviado a Fábrica Norte.');
+    expect(calls.find((call) => call.key === 'POST /manufacturing-orders')!.body).toEqual({ relationship_id: LINK, quote_revision_id: Q1, requested_date: '2027-03-04' });
+    expect(await screen.findByText('04/03/2027')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Enviar a la fábrica' })).toBeNull();
+  });
+
+  it('nombra los muebles que frenan el pedido y no lo da por enviado', async () => {
+    serve({ ...reads(() => null), 'POST /manufacturing-orders': () => refused(409, 'MANUFACTURING_ORDER_QUOTE_INCOMPLETE', 'Hay muebles que la fábrica no publica',
+      { units: [{ furniture_instance_id: UNIT, name: 'Bajo', reason: 'needs_factory_quote' }] }) });
+    show(panel());
+    fireEvent.click(await screen.findByRole('button', { name: 'Enviar a la fábrica' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enviar pedido' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Bajo: lleva medidas u opciones que la fábrica tiene que cotizar');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('contesta la pregunta de la fábrica con la cotización aceptada ahora', async () => {
+    let current = order({ status: 'clarification_required', version: 3, quote_replaced: true, last_note: '¿Con zócalo?', actions: ['respond', 'cancel'],
+      events: [{ from_status: 'factory_review', to_status: 'clarification_required', by: 'factory', submission_number: 1, note: '¿Con zócalo?', at: '2026-12-30T11:00:00Z' }] });
+    const calls = serve({ ...reads(() => current), 'POST /respond': () => { current = order({ status: 'resubmitted', version: 4 }); return { body: current }; } });
+    const next = '20000000-0000-4000-8000-000000000002';
+    show(panel([quote({ status: 'superseded' as never }), quote({ id: next, revisionNumber: 2 })]));
+    fireEvent.click(await screen.findByRole('button', { name: 'Responder' }));
+    expect(screen.getByText('Fábrica Norte: ¿Con zócalo?')).toBeTruthy();
+    const dialog = within(screen.getByRole('dialog'));
+    const send = dialog.getByRole('button', { name: 'Reenviar pedido' }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.change(dialog.getByLabelText('Tu respuesta'), { target: { value: ' Sí, blanco ' } });
+    fireEvent.click(send);
+    await screen.findByText('Reenviado');
+    const sent = calls.find((call) => call.key === 'POST /respond')!;
+    expect(sent.body).toEqual({ quote_revision_id: next, requested_date: '2027-03-04', note: 'Sí, blanco' });
+    expect(sent.version).toContain('3');
+  });
+
+  it('si la fábrica se adelantó, cierra y muestra cómo quedó', async () => {
+    let current = order();
+    serve({ ...reads(() => current), 'POST /cancel': () => { current = order({ status: 'accepted', version: 3, actions: [] }); return refused(409, 'VERSION_CONFLICT', 'El pedido cambió'); } });
+    show(panel());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancelar pedido' }));
+    const dialog = within(screen.getByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Por qué'), { target: { value: 'El cliente desistió' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Cancelar pedido' }));
+    expect((await screen.findByRole('status')).textContent).toBe('El pedido cambió');
+    await screen.findByText('Aceptado');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancelar pedido' })).toBeNull();
+  });
+
+  it('muestra la fecha comprometida, y tras un rechazo deja mandar otro', async () => {
+    serve(reads(() => order({ status: 'scheduled', committed_date: '2027-04-10', actions: [] })));
+    const { unmount } = show(panel());
+    expect(await screen.findByText('10/04/2027')).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+    serve(reads(() => order({ status: 'rejected', last_note: 'No llegamos', actions: [] })));
+    show(panel());
+    expect(await screen.findByRole('button', { name: 'Enviar otro pedido' })).toBeTruthy();
+  });
+
+  it('sin cotización aceptada explica qué falta, y sin fábrica no aparece', async () => {
+    serve(reads(() => null));
+    const { unmount } = show(panel([quote({ status: 'published' as never })]));
+    expect(await screen.findByText(/Cuando el cliente acepte/)).toBeTruthy();
+    expect(screen.queryByRole('button')).toBeNull();
+    unmount();
+    const { container } = show(panel([quote({ storePrices: undefined })]));
+    expect(container.textContent).toBe('');
+  });
+
+  it('si no se puede leer el pedido no ofrece mandar otro', async () => {
+    serve({ 'GET /manufacturing-orders': () => refused(500, 'INTERNAL_ERROR', 'x') });
+    show(panel());
+    expect((await screen.findByRole('alert')).textContent).toContain('No se pudo cargar');
+    expect(screen.queryByRole('button', { name: 'Enviar a la fábrica' })).toBeNull();
+  });
+});
+
+describe('StoreOrdersInbox', () => {
+  const inbox = (onOpenQuote = vi.fn()) => <StoreOrdersInbox baseUrl="http://test.local/api" token="t" queryKey={['manufacturing-orders']} onOpenQuote={onOpenQuote} />;
+
+  it('pone primero lo que espera una respuesta y después lo reciente', async () => {
+    const lists: Record<string, readonly ManufacturingOrder[]> = {
+      open: [order({ status: 'clarification_required', last_note: '¿Con zócalo?' }), order({ id: 'b', project_name: 'Enviada' }),
+        order({ id: 'c', project_name: 'Baño', status: 'scheduled', committed_date: '2027-04-10' })],
+      closed: [order({ id: 'd', project_name: 'Vieja', status: 'rejected', updated_at: '2020-01-01T00:00:00Z' })],
+    };
+    serve({ 'GET /manufacturing-orders': (_, url) => ({ body: { items: lists[url.searchParams.get('state')!] } }) });
+    const onOpenQuote = vi.fn();
+    show(inbox(onOpenQuote));
+    fireEvent.click(await screen.findByRole('button', { name: 'Responder' }));
+    expect(onOpenQuote).toHaveBeenCalledWith(PROJECT, Q1);
+    expect(screen.getAllByRole('listitem').map((item) => item.getAttribute('aria-label'))).toEqual(['Pedido de Cocina Ríos', 'Pedido de Baño']);
+    expect(screen.getByText('10/04/2027')).toBeTruthy();
+  });
+
+  it('sin novedades no ocupa lugar', async () => {
+    const calls = serve({ 'GET /manufacturing-orders': () => ({ body: { items: [order()] } }) });
+    const { container } = show(inbox());
+    await waitFor(() => expect(calls).toHaveLength(2));
+    expect(container.textContent).toBe('');
+  });
+});
