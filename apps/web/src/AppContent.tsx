@@ -1138,7 +1138,7 @@ export function AppContent({
             ? result.planning
             : consumePlannedMaterials(project.materialPlanning, debited.map((line) => ({ kind: input.material, ...line })));
           if (materialPlanning && materialPlanning !== project.materialPlanning) {
-            store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning });
+            store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning }, session === 'auth');
           }
         },
       }),

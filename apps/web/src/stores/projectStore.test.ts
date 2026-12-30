@@ -2279,6 +2279,20 @@ describe('projectStore — server-persisted floor mirrors (#1846)', () => {
     expect(savedProjects).toHaveLength(0);
   });
 
+  it('#1965: materials the server stored are shown, never saved again', () => {
+    const { deps, savedProjects } = makeDeps();
+    const store = createProjectStore({ deps });
+    store.getState().setProjects([makePartExecProject()]);
+    const planned = { ...store.getState().projects[0]!, notes: 'planned' };
+
+    store.getState().applyMaterialPlanningProject('proj-phys', planned, true);
+    expect(store.getState().projects[0]).toBe(planned);
+    expect(savedProjects).toHaveLength(0);
+
+    store.getState().applyMaterialPlanningProject('proj-phys', { ...planned });
+    expect(savedProjects).toHaveLength(1);
+  });
+
   it('the local/offline path still persists', () => {
     const { deps, savedProjects } = makeDeps();
     const store = createProjectStore({ deps });

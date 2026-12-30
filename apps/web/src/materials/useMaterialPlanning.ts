@@ -137,7 +137,7 @@ export function useMaterialPlanning({
           materialsRelease: planning.release
             ? { releasedAt: planning.release.releasedAt, releasedBy: planning.release.releasedBy! }
             : current.materialsRelease,
-        });
+        }, true);
         toast({ type: 'success', message: successMessage });
       };
       if (kind === 'reserve' && repo.reserveMaterials) {
@@ -203,7 +203,7 @@ export function useMaterialPlanning({
                 ...current,
                 materialPlanning:
                   (view.planning as Project['materialPlanning']) ?? current.materialPlanning,
-              });
+              }, true);
               toast({
                 type: 'success',
                 message: '✓ Materiales calculados: la obra ya se puede reservar en Almacén',
