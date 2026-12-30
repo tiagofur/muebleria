@@ -186,6 +186,9 @@ func TestReleaseOfAnOrderBelongsToTheFactory(t *testing.T) {
 		t.Fatalf("cancel: %v", err)
 	}
 	refused("cancelled", domain.ErrReleaseOrderRequired)
+	if _, err := fx.release(rlsOrgC, fx.revisionID, fx.quoteID); !errors.Is(err, domain.ErrReleaseByManufacturer) {
+		t.Fatalf("the store releases what the factory makes: %v", err)
+	}
 }
 
 func TestReleaseOfAnOrderStopsWhatTheFactoryDidNotAccept(t *testing.T) {
@@ -204,6 +207,11 @@ func TestReleaseOfAnOrderStopsWhatTheFactoryDidNotAccept(t *testing.T) {
 	// The database holds the same rule without the application.
 	insert := `INSERT INTO production_releases (organization_id, project_id, release_number, design_revision_id, quote_revision_id, manufacturing_fingerprint, status, released_by)
 		VALUES ($1, $2, 9, $3, NULLIF($4, '')::uuid, 'sha256-' || repeat('0', 64), 'active', $5)`
+	withRLSActor(t, fx.app, rlsOrgC, rlsUserC, func(tx pgx.Tx) {
+		if _, err := tx.Exec(fx.ctx, insert, rlsOrgC, fx.projectID, fx.revisionID, fx.quoteID, rlsUserC); err == nil || !strings.Contains(err.Error(), "42501") {
+			t.Errorf("the store inserts a release: %v", err)
+		}
+	})
 	for name, quote := range map[string]string{"no quote": "", "the quote of the order": fx.quoteID} {
 		var err error
 		withRLSActor(t, fx.app, rlsOrgA, fx.actor(rlsOrgA).UserID, func(tx pgx.Tx) {
@@ -217,8 +225,8 @@ func TestReleaseOfAnOrderStopsWhatTheFactoryDidNotAccept(t *testing.T) {
 
 func TestManufacturerReleasesOrdersMigration(t *testing.T) {
 	fx := newReleaseOrderFixture(t)
-	for _, direction := range []string{"down", "up"} {
-		sql, err := os.ReadFile("../../db/migration/000235_manufacturer_releases_orders." + direction + ".sql")
+	for _, file := range []string{"000236_store_does_not_release.down", "000235_manufacturer_releases_orders.down", "000235_manufacturer_releases_orders.up", "000236_store_does_not_release.up"} {
+		sql, err := os.ReadFile("../../db/migration/" + file + ".sql")
 		fx.must(t, err)
 		fx.exec(t, string(sql))
 	}

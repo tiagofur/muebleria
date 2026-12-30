@@ -55,9 +55,10 @@ var (
 	ErrReleaseQuoteNotAccepted = errors.New("quote revision is not accepted")
 	// A factory releases the project of a store with the order it accepted
 	// (#456), for the quote of that order. Profiles of the store cannot be made.
-	ErrReleaseOrderRequired = errors.New("the project of a store needs an accepted order")
-	ErrReleaseOrderQuote    = errors.New("this is not the quote of the order")
-	ErrReleaseOrderOpening  = errors.New("the opening of the design belongs to the catalog of the store")
+	ErrReleaseByManufacturer = errors.New("only the manufacturer releases this project")
+	ErrReleaseOrderRequired  = errors.New("the project of a store needs an accepted order")
+	ErrReleaseOrderQuote     = errors.New("this is not the quote of the order")
+	ErrReleaseOrderOpening   = errors.New("the opening of the design belongs to the catalog of the store")
 	// ErrReleaseNotFound and ErrCrossProjectRelease keep release reads uniform
 	// with the digital-thread 404 policy (missing and foreign are the same).
 	ErrReleaseNotFound       = errors.New("production release not found")

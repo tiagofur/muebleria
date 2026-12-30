@@ -125,6 +125,7 @@ func TestPlanSceneNeverFallsBackOrCrossesTenants(t *testing.T) {
 	}
 	// The manufacturing organization B legitimately reads the shared
 	// project's plan (production needs it)…
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	err = fiTx(t, fx.store, fiActorB(), func(ctx context.Context) error {
 		_, err := fx.store.GetPlanSceneSource(ctx, fx.projectID, fx.revR3)
 		return err

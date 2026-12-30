@@ -67,6 +67,17 @@ test('#456 la fábrica atiende el pedido de una tienda', async ({ page }) => {
     furniture_definition_id: item.furnitureDefinitionId!, parameters: item.parameters, material_choices: item.materialChoices })) });
   const revision = await api.publishDesignRevision(admin.token, design.id, { source_type: 'manual', base_revision_id: null });
   await api.approveProjectDesignRevisionForProduction(admin.token, projectId, design.id, revision.id, { quoteRevisionId: quote.id });
+  // La tienda aprueba su diseño, pero la libera la fábrica.
+  await expect(api.createProductionRelease(admin.token, projectId, { design_revision_id: revision.id, quote_revision_id: quote.id }))
+    .rejects.toThrow('La libera la fábrica que la hace, cuando acepta tu pedido');
+  const storePage = await page.context().browser()!.newPage();
+  await signIn(storePage, STORE.admin, STORE.name);
+  await storePage.goto(`/quotes/${projectId}/reconciliacion?qrev=${quote.id}&design=${design.id}&rev=${revision.id}`);
+  await expect(storePage.getByTestId('factory-release-panel')).toContainText('La libera la fábrica, cuando acepta tu pedido.');
+  await expect(storePage.getByTestId('release-panel')).toHaveCount(0);
+  await storePage.getByTestId('factory-release-panel').scrollIntoViewIfNeeded();
+  await captureWidths(storePage, '456-tienda-no-libera');
+  await storePage.close();
   await page.reload();
   await expect(production).toContainText('La tienda ya aprobó el diseño.');
   await captureWidths(page, '456-fabrica-por-liberar');

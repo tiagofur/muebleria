@@ -476,6 +476,7 @@ func TestProductionRelease_FrozenBaseAuthority_ForeignQuoteRejected(t *testing.T
 		t.Fatalf("cross-project quote must reject the quoted preflight, got %v", err)
 	}
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// Tenant boundary: org B reads the shared project's revision by design,
 	// but its OWN project's quote never grounds org A's revision — the
 	// baseline contract rejects it exactly like the release command would.

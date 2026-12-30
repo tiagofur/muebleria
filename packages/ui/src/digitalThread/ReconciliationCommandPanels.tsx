@@ -487,6 +487,30 @@ export function ReleasePanel({
   );
 }
 
+/** #456 — la obra la fabrica otro taller, y sólo ese taller la libera. */
+export function FactoryReleasePanel({ pairRelease }: Pick<ReleasePanelProps, 'pairRelease'>): ReactNode {
+  return (
+    <section className="pd-card pr-panel" data-testid="factory-release-panel" aria-labelledby="factory-release-title">
+      <div className="pd-card__header">
+        <div className="pd-card__title">
+          <Factory size={18} />
+          <h3 id="factory-release-title">Liberación a producción</h3>
+        </div>
+      </div>
+      {pairRelease ? (
+        <p className="pr-panel__released">
+          <CheckCircle2 size={14} />{' '}
+          <strong>Liberada · liberación {pairRelease.releaseNumber} · {pairRelease.releasedAtLabel}</strong>
+        </p>
+      ) : (
+        <p className="pr-panel__hint">
+          La libera la fábrica, cuando acepta tu pedido. Para eso necesita tu diseño aprobado y el pedido con la cotización aceptada.
+        </p>
+      )}
+    </section>
+  );
+}
+
 export interface ReleaseHistoryListProps {
   readonly releases: readonly ProductionRelease[];
   readonly quoteRevisions: readonly QuoteRevisionDetail[];

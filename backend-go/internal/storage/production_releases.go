@@ -85,10 +85,10 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 
 	// 1. Lock the project row: ownership check + race-safe release numbering
 	// (mirrors the #393 quote numbering pattern).
-	var projectOrgID string
+	var projectOrgID, manufacturerID string
 	err = s.db(txCtx).QueryRow(txCtx, `
-		SELECT organization_id FROM projects WHERE id = $1 FOR UPDATE
-	`, cmd.ProjectID).Scan(&projectOrgID)
+		SELECT organization_id, COALESCE(manufacturing_organization_id, organization_id) FROM projects WHERE id = $1 FOR UPDATE
+	`, cmd.ProjectID).Scan(&projectOrgID, &manufacturerID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrDesignNotFound
@@ -101,6 +101,9 @@ func (s *PostgresStore) CreateProductionRelease(ctx context.Context, cmd CreateP
 	ordered, err := s.releaseOrderOf(txCtx, cmd.ProjectID, projectOrgID)
 	if err != nil {
 		return nil, err
+	}
+	if ordered == nil && manufacturerID != projectOrgID {
+		return nil, domain.ErrReleaseByManufacturer
 	}
 	releaseOrgID := projectOrgID
 	if ordered != nil {

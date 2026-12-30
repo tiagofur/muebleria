@@ -344,6 +344,7 @@ func TestReleaseEngineeringIsolationAndExactness(t *testing.T) {
 	p1 := opsDt1CreateReleaseP1(t, fx)
 	h := engineeringTestHarness(t, fx)
 
+	manufacturedBy(t, fx.admin, rlsOrgB)
 	// Org B (manufacturing partner, shared reader) never reads or authors
 	// org A's engineering evidence: no false "pending", no writes.
 	rr := h.call(http.MethodGet, engineeringPath(fx, p1.Release.ID, ""), h.tokenB, "", "", "")
