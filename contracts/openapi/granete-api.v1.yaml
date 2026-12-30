@@ -2067,6 +2067,417 @@
         }
       }
     },
+    "/installation-orders": {
+      "get": {
+        "operationId": "listInstallationOrders",
+        "description": "Which workshop installs each project (#457), newest first: what this workshop sold, manufactures or was asked to install. A project without a live order is installed by its manufacturer.",
+        "parameters": [
+          {
+            "name": "side",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "assigner",
+                "installer"
+              ]
+            },
+            "description": "Only what this workshop assigns, or only what it installs."
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Orders",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrderPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createInstallationOrder",
+        "description": "Who sold the project says who installs it. A project made by another workshop needs an order its factory accepted. A project has one live installation order.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateInstallationOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}": {
+      "get": {
+        "operationId": "getInstallationOrder",
+        "description": "One order with its history. An installer from outside the project reads its own steps only, and no manufacturer.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/assign": {
+      "post": {
+        "operationId": "assignInstallationOrder",
+        "description": "Assigns or reassigns. Taking the work from another workshop needs a reason and no open visits.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignInstallationOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/accept": {
+      "post": {
+        "operationId": "acceptInstallationOrder",
+        "description": "The assigned workshop commits to install. Its relationship has to be active.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/decline": {
+      "post": {
+        "operationId": "declineInstallationOrder",
+        "description": "The assigned workshop gives the work back, saying why. From here on a workshop from outside the project does not read the order.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/plan": {
+      "post": {
+        "operationId": "planInstallationOrder",
+        "description": "Replaces the scope and the dates: what is left out is removed.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanInstallationOrderRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/installation-orders/{orderId}/cancel": {
+      "post": {
+        "operationId": "cancelInstallationOrder",
+        "description": "Ends the order, saying why. The manufacturer is in charge again and the work done stays.",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstallationOrderNoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The order after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallationOrder"
+                }
+              }
+            },
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/manufacturing-orders": {
       "get": {
         "operationId": "listManufacturingOrders",
@@ -15007,6 +15418,11 @@
           "MANUFACTURING_ORDER_QUOTE_NOT_ACCEPTED",
           "MANUFACTURING_ORDER_QUOTE_INCOMPLETE",
           "MANUFACTURING_ORDER_STATUS_CONFLICT",
+          "INSTALLATION_ORDER_EXISTS",
+          "INSTALLATION_ORDER_STATUS_CONFLICT",
+          "INSTALLATION_ORDER_NOT_READY",
+          "INSTALLATION_OPEN_VISITS",
+          "INSTALLER_NOT_AUTHORIZED",
           "IDEMPOTENCY_CONFLICT",
           "INVITATION_NOT_FOUND",
           "INVITATION_REVOKED",
@@ -17942,6 +18358,293 @@
             "items": {
               "$ref": "#/components/schemas/PartnerPriceExample"
             }
+          }
+        }
+      },
+      "InstallationInstaller": {
+        "type": "string",
+        "enum": [
+          "seller",
+          "manufacturer",
+          "partner"
+        ]
+      },
+      "InstallationOrderStatus": {
+        "type": "string",
+        "enum": [
+          "planning",
+          "assigned",
+          "accepted",
+          "cancelled"
+        ]
+      },
+      "InstallationOrderAction": {
+        "type": "string",
+        "enum": [
+          "assign",
+          "plan",
+          "cancel",
+          "accept",
+          "decline"
+        ]
+      },
+      "InstallationOrderParty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "InstallationOrderEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "action",
+          "to_status",
+          "at"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "create",
+              "assign",
+              "accept",
+              "decline",
+              "plan",
+              "cancel",
+              "backfill"
+            ]
+          },
+          "from_status": {
+            "$ref": "#/components/schemas/InstallationOrderStatus"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/InstallationOrderStatus"
+          },
+          "note": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstallationOrder": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "project_id",
+          "project_name",
+          "seller",
+          "assigns",
+          "installs",
+          "status",
+          "version",
+          "actions",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project_name": {
+            "type": "string"
+          },
+          "seller": {
+            "$ref": "#/components/schemas/InstallationOrderParty"
+          },
+          "manufacturer": {
+            "$ref": "#/components/schemas/InstallationOrderParty"
+          },
+          "installer": {
+            "$ref": "#/components/schemas/InstallationOrderParty"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "manufacturing_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assigns": {
+            "type": "boolean",
+            "description": "This workshop decides who installs."
+          },
+          "installs": {
+            "type": "boolean",
+            "description": "This workshop is in charge."
+          },
+          "status": {
+            "$ref": "#/components/schemas/InstallationOrderStatus"
+          },
+          "service_scope": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "scheduled_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "scheduled_to": {
+            "type": "string",
+            "format": "date"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationOrderAction"
+            },
+            "description": "What this person can do now."
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationOrderEvent"
+            },
+            "description": "Only with one order."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "InstallationOrderPage": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InstallationOrder"
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          }
+        }
+      },
+      "CreateInstallationOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project_id",
+          "installer"
+        ],
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "installer": {
+            "$ref": "#/components/schemas/InstallationInstaller"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The installation partnership; only with a partner."
+          },
+          "service_scope": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "scheduled_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "scheduled_to": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "AssignInstallationOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "installer"
+        ],
+        "properties": {
+          "installer": {
+            "$ref": "#/components/schemas/InstallationInstaller"
+          },
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The installation partnership; only with a partner."
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "PlanInstallationOrderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "service_scope": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "scheduled_from": {
+            "type": "string",
+            "format": "date"
+          },
+          "scheduled_to": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "InstallationOrderNoteRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "note": {
+            "type": "string",
+            "maxLength": 1000
           }
         }
       },

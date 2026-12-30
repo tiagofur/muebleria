@@ -71,6 +71,23 @@ func RoleCanReviewManufacturingOrders(role UserRole) bool {
 	return role == RoleAdmin || role == RoleGerenteVentas || role == RoleGerenteProduccion
 }
 
+// RoleCanAssignInstallation — decide which workshop installs a project (#457):
+// who runs its sale, and production management.
+func RoleCanAssignInstallation(role UserRole) bool {
+	return RoleCanMutateProjects(role) || role == RoleGerenteProduccion
+}
+
+// RoleCanTakeInstallationOrders — commit the workshop to install for another one,
+// or give the work back (#457).
+func RoleCanTakeInstallationOrders(role UserRole) bool {
+	return RoleCanReviewManufacturingOrders(role)
+}
+
+// RoleCanReadInstallationOrders — who works an installation also reads who has it.
+func RoleCanReadInstallationOrders(role UserRole) bool {
+	return RoleCanAssignInstallation(role) || RoleCanTakeInstallationOrders(role) || RoleCanAppendProjectEvent(role, "installation_started")
+}
+
 // RoleCanDecideQuoteDiscounts — approve or reject a discount over the limit of
 // who asked (#455). The limit of who approves is checked apart.
 func RoleCanDecideQuoteDiscounts(role UserRole) bool {

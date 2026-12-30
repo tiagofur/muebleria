@@ -601,6 +601,11 @@ const (
 	ApiErrorCodeManufacturingOrderQuoteNotAccepted ApiErrorCode = "MANUFACTURING_ORDER_QUOTE_NOT_ACCEPTED"
 	ApiErrorCodeManufacturingOrderQuoteIncomplete  ApiErrorCode = "MANUFACTURING_ORDER_QUOTE_INCOMPLETE"
 	ApiErrorCodeManufacturingOrderStatusConflict   ApiErrorCode = "MANUFACTURING_ORDER_STATUS_CONFLICT"
+	ApiErrorCodeInstallationOrderExists            ApiErrorCode = "INSTALLATION_ORDER_EXISTS"
+	ApiErrorCodeInstallationOrderStatusConflict    ApiErrorCode = "INSTALLATION_ORDER_STATUS_CONFLICT"
+	ApiErrorCodeInstallationOrderNotReady          ApiErrorCode = "INSTALLATION_ORDER_NOT_READY"
+	ApiErrorCodeInstallationOpenVisits             ApiErrorCode = "INSTALLATION_OPEN_VISITS"
+	ApiErrorCodeInstallerNotAuthorized             ApiErrorCode = "INSTALLER_NOT_AUTHORIZED"
 	ApiErrorCodeIdempotencyConflict                ApiErrorCode = "IDEMPOTENCY_CONFLICT"
 	ApiErrorCodeInvitationNotFound                 ApiErrorCode = "INVITATION_NOT_FOUND"
 	ApiErrorCodeInvitationRevoked                  ApiErrorCode = "INVITATION_REVOKED"
@@ -1430,6 +1435,100 @@ type PartnerPriceExample struct {
 type PartnerPricePreview struct {
 	Currency string                `json:"currency"`
 	Products []PartnerPriceExample `json:"products"`
+}
+
+type InstallationInstaller string
+
+const (
+	InstallationInstallerSeller       InstallationInstaller = "seller"
+	InstallationInstallerManufacturer InstallationInstaller = "manufacturer"
+	InstallationInstallerPartner      InstallationInstaller = "partner"
+)
+
+type InstallationOrderStatus string
+
+const (
+	InstallationOrderStatusPlanning  InstallationOrderStatus = "planning"
+	InstallationOrderStatusAssigned  InstallationOrderStatus = "assigned"
+	InstallationOrderStatusAccepted  InstallationOrderStatus = "accepted"
+	InstallationOrderStatusCancelled InstallationOrderStatus = "cancelled"
+)
+
+type InstallationOrderAction string
+
+const (
+	InstallationOrderActionAssign  InstallationOrderAction = "assign"
+	InstallationOrderActionPlan    InstallationOrderAction = "plan"
+	InstallationOrderActionCancel  InstallationOrderAction = "cancel"
+	InstallationOrderActionAccept  InstallationOrderAction = "accept"
+	InstallationOrderActionDecline InstallationOrderAction = "decline"
+)
+
+type InstallationOrderParty struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type InstallationOrderEvent struct {
+	Action     string                   `json:"action"`
+	FromStatus *InstallationOrderStatus `json:"from_status,omitempty"`
+	ToStatus   InstallationOrderStatus  `json:"to_status"`
+	Note       *string                  `json:"note,omitempty"`
+	At         string                   `json:"at"`
+}
+
+type InstallationOrder struct {
+	ID                   string                    `json:"id"`
+	ProjectID            string                    `json:"project_id"`
+	ProjectName          string                    `json:"project_name"`
+	Seller               InstallationOrderParty    `json:"seller"`
+	Manufacturer         *InstallationOrderParty   `json:"manufacturer,omitempty"`
+	Installer            *InstallationOrderParty   `json:"installer,omitempty"`
+	RelationshipID       *string                   `json:"relationship_id,omitempty"`
+	ManufacturingOrderID *string                   `json:"manufacturing_order_id,omitempty"`
+	Assigns              bool                      `json:"assigns"`
+	Installs             bool                      `json:"installs"`
+	Status               InstallationOrderStatus   `json:"status"`
+	ServiceScope         *string                   `json:"service_scope,omitempty"`
+	ScheduledFrom        *string                   `json:"scheduled_from,omitempty"`
+	ScheduledTo          *string                   `json:"scheduled_to,omitempty"`
+	Version              int64                     `json:"version"`
+	Actions              []InstallationOrderAction `json:"actions"`
+	Events               []InstallationOrderEvent  `json:"events,omitempty"`
+	CreatedAt            string                    `json:"created_at"`
+	UpdatedAt            string                    `json:"updated_at"`
+}
+
+type InstallationOrderPage struct {
+	Items      []InstallationOrder `json:"items"`
+	NextCursor *string             `json:"next_cursor,omitempty"`
+}
+
+type CreateInstallationOrderRequest struct {
+	ProjectID      string                `json:"project_id"`
+	Installer      InstallationInstaller `json:"installer"`
+	RelationshipID *string               `json:"relationship_id,omitempty"`
+	ServiceScope   *string               `json:"service_scope,omitempty"`
+	ScheduledFrom  *string               `json:"scheduled_from,omitempty"`
+	ScheduledTo    *string               `json:"scheduled_to,omitempty"`
+	Note           *string               `json:"note,omitempty"`
+}
+
+type AssignInstallationOrderRequest struct {
+	Installer      InstallationInstaller `json:"installer"`
+	RelationshipID *string               `json:"relationship_id,omitempty"`
+	Note           *string               `json:"note,omitempty"`
+}
+
+type PlanInstallationOrderRequest struct {
+	ServiceScope  *string `json:"service_scope,omitempty"`
+	ScheduledFrom *string `json:"scheduled_from,omitempty"`
+	ScheduledTo   *string `json:"scheduled_to,omitempty"`
+	Note          *string `json:"note,omitempty"`
+}
+
+type InstallationOrderNoteRequest struct {
+	Note *string `json:"note,omitempty"`
 }
 
 type ManufacturingOrderSide string

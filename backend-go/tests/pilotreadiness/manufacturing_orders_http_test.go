@@ -195,4 +195,5 @@ func provesManufacturingOrders(t *testing.T, projectID, quoteID, store, manager,
 	if list(store, "?state=closed") != 1 || list(store, "?state=open") != 0 {
 		t.Fatal("a completed order is closed")
 	}
+	provesInstallationOrders(t, projectID, store, seller)
 }

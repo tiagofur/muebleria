@@ -133,6 +133,13 @@ var manufacturingOrderFields = fields(relationshipFields,
 	hidden("manufacturing_order_id", "project_id", "quote_revision_id", "order_version", "order_status"),
 )
 
+// The other workshops of the project read it too: no customer, place nor price.
+var installationOrderFields = fields(
+	text("project_name", "Obra"), text("acting_organization", "Taller que lo hizo"), text("installer_organization", "Taller que instala"), reason(),
+	text("scheduled_from", "Desde"), text("scheduled_to", "Hasta"),
+	hidden("installation_order_id", "project_id", "acting_organization_id", "installer_organization_id", "order_version", "order_status"),
+)
+
 var partnerPriceFields = fields(relationshipFields,
 	number("price_version", "Versión de los precios"), dateTime("effective_from", "Rige desde"), number("product_count", "Muebles con precio"),
 	hidden("price_policy_id"),
@@ -324,6 +331,13 @@ var definitions = []Definition{
 	{Type: "relationship_order_production_started", Category: CategoryOrganization, Sentence: "{actor} empezó a fabricar un pedido de la tienda.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_ready", Category: CategoryOrganization, Sentence: "{actor} dejó un pedido listo para entregar.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_completed", Category: CategoryOrganization, Sentence: "{actor} completó un pedido de la tienda.", Fields: manufacturingOrderFields},
+	{Type: "installation_order_created", Category: CategoryOrganization, Sentence: "{actor} definió quién instala una obra.", Fields: installationOrderFields},
+	{Type: "installation_order_assigned", Category: CategoryOrganization, Attention: true, Sentence: "{actor} asignó la instalación de una obra.", Fields: installationOrderFields},
+	{Type: "installation_order_accepted", Category: CategoryOrganization, Sentence: "{actor} aceptó instalar una obra.", Fields: installationOrderFields},
+	{Type: "installation_order_declined", Category: CategoryOrganization, Attention: true, Sentence: "{actor} devolvió la instalación de una obra.", Fields: installationOrderFields},
+	{Type: "installation_order_planned", Category: CategoryOrganization, Sentence: "{actor} cambió el alcance o las fechas de una instalación.", Fields: installationOrderFields},
+	{Type: "installation_order_cancelled", Category: CategoryOrganization, Attention: true, Sentence: "{actor} canceló la asignación de una instalación.", Fields: installationOrderFields},
+	{Type: "installation_order_withdrawn", Category: CategoryOrganization, Attention: true, Sentence: "{actor} le pasó a otro taller la instalación de una obra.", Fields: installationOrderFields},
 	{Type: "relationship_terminated", Category: CategoryOrganization, Attention: true, Sentence: "{actor} terminó el vínculo entre los talleres.", Fields: relationshipFields},
 
 	// --- Soporte ---
