@@ -1,0 +1,100 @@
+/* Descuentos de la tienda (#455) */
+.quote-discounts {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.quote-discounts__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.quote-discounts__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quote-discounts__item {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.quote-discounts__item p,
+.quote-discounts > p,
+.quote-discount-form p {
+  margin: 0;
+}
+
+.quote-discounts__head,
+.quote-discounts__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.quote-discounts__head {
+  justify-content: space-between;
+}
+
+.quote-discounts__note {
+  color: var(--text-secondary);
+}
+
+.quote-discounts__error {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger-700);
+}
+
+.quote-discount-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.quote-discount-form .catalog-form__field {
+  margin: 0;
+}
+
+.quote-discount-form__totals {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.quote-discount-form__totals > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.quote-discount-form__totals dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.quote-discount-form__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 40rem) {
+  .quote-discounts__actions .btn {
+    min-height: 2.75rem;
+  }
+}

@@ -1,4 +1,4 @@
-import type { GraneteApiClient } from '@granete/storage';
+import type { CatalogPublication, GraneteApiClient } from '@granete/storage';
 import { platformOwnerTotp, releaseFactoryOwner, required } from './api';
 
 /** Muebles con composición: los del gate no la tienen y no se pueden publicar. */
@@ -66,4 +66,50 @@ export async function openLinkedStore(api: GraneteApiClient, store: { readonly n
   const admin = await login(store.admin, store.slug);
   await releaseFactoryOwner(admin.token);
   return { factory, admin };
+}
+
+/**
+ * Una tienda que ya compra a la fábrica (#455: $1,000 y $2,000) y tiene una obra
+ * con dos y un mueble del catálogo publicado, más $300 de mano de obra fija.
+ */
+export async function openStoreProject(api: GraneteApiClient, store: { readonly name: string; readonly slug: string; readonly admin: string }) {
+  const [low, high] = PUBLISHABLE;
+  const { factory, admin } = await openLinkedStore(api, store);
+  // Dos versiones seguidas iguales no se pueden publicar: se usa la que dejó otra prueba.
+  const newest = async () => (await api.listCatalogPublications(factory.token)).items
+    .filter((item) => item.version !== null).reduce<CatalogPublication | null>((last, item) => (last === null || item.version! > last.version! ? item : last), null);
+  let catalog = await newest();
+  if (catalog?.status !== 'published' || PUBLISHABLE.some((item) => !catalog!.product_ids.includes(item.id))) {
+    await publishCatalog(api, factory.token, [low.id, high.id]);
+    catalog = await newest();
+  }
+  const relationship = (await api.listOrganizationRelationships(factory.token)).items.find((item) => item.target.slug === store.slug)!;
+  await api.createCatalogSubscription(admin.token, { relationship_id: relationship.id, publication_id: catalog!.id });
+  const { summary: draft } = await api.createFactoryPriceBookDraft(factory.token, { publication_id: catalog!.id, name: 'Mayoreo', currency: 'MXN',
+    lines: [{ product_id: low.id, price: 1000 }, { product_id: high.id, price: 2000 }] });
+  const { basis_fingerprint } = await api.reviewFactoryPriceBook(factory.token, draft.id);
+  await api.activateFactoryPriceBook(factory.token, draft.id, draft.revision, { basis_fingerprint });
+  await api.assignPartnerPrices(factory.token, { relationship_id: relationship.id, expected_version: 0, price_book_id: draft.id, payment_terms: '50 % al pedir' });
+
+  // Los muebles copiados de la tienda son los de la fábrica.
+  const [subscription] = (await api.listCatalogSubscriptions(admin.token)).items;
+  const report = await api.listStoreCatalogCopies(admin.token, subscription!.id);
+  await api.decideStoreCatalogCopies(admin.token, subscription!.id, { publication_id: catalog!.id,
+    decisions: report.items.filter((copy) => copy.code === low.code || copy.code === high.code)
+      .map((copy) => ({ module_id: copy.module_id, decision: 'linked' as const, expected_version: copy.version })) });
+  const call = async (method: string, path: string, body?: unknown, key?: string) => {
+    const response = await fetch(`${required('ORGANIZATION_API_BASE')}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${admin.token}`, 'X-Request-ID': crypto.randomUUID(), ...(key ? { 'Idempotency-Key': key } : {}) } });
+    if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
+    return await response.json();
+  };
+  const boards = await call('GET', '/catalog/materials') as { id: string; code: string }[];
+  const board = boards.find((item) => item.code === 'CAT-MEL')!.id;
+  const customer = await call('POST', '/customers', { id: crypto.randomUUID(), name: 'Familia Ríos' }) as { id: string };
+  const line = (code: string, quantity: number) => ({ id: crypto.randomUUID(), module_id: report.items.find((copy) => copy.code === code)!.module_id,
+    quantity, option_choices: { 'CAT-CUERPO': board } });
+  const projectId = crypto.randomUUID();
+  await call('POST', '/projects', { id: projectId, name: 'Cocina Ríos', customer_id: customer.id, currency: 'MXN', margin_factor: 1.35, labor_fixed_cost: 300,
+    status: 'draft', items: [line(low.code, 2), line(high.code, 1)] });
+  return { factory, admin, relationship, call, projectId };
 }

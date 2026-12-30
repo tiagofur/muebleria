@@ -431,6 +431,7 @@ export {
   type QuoteSendPdfResult,
   type QuoteSendRevision,
 } from './quoteSend';
+export { QuoteDiscountPanel, QuoteDiscountsInbox, quoteDiscountsQueryKey } from './quoteDiscounts';
 export {
   CustomerNoticesPanel,
   CustomerNoticesBadge,

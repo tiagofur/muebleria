@@ -55,6 +55,7 @@ import {
   isHistoricalComparison,
   isIncorporableChange,
 } from './reconciliationWorkspace';
+import { QuoteDiscountPanel, quoteDiscountsQueryKey } from '../quoteDiscounts';
 import './digitalThread.css';
 
 /**
@@ -91,6 +92,8 @@ export interface ProjectReconciliationQueryKeys {
   readonly quoteAuthority: QueryKey;
   /** Batch commercial summaries of the Cotizaciones list (#642 / 2A); tenant/session-scoped, project-independent. */
   readonly commercialSummaries: QueryKey;
+  /** #455: discounts asked in the store, shared with the home screen. */
+  readonly quoteDiscounts: QueryKey;
   readonly quoteRevisions: QueryKey;
   readonly designs: QueryKey;
   readonly designRevisions: (designId: string) => QueryKey;
@@ -114,6 +117,7 @@ export function projectReconciliationQueryKeys(
     root,
     quoteAuthority: ['quote-revision-authority', ...scopeKey, projectId],
     commercialSummaries: ['project-commercial-summaries', ...scopeKey],
+    quoteDiscounts: quoteDiscountsQueryKey(scopeKey),
     quoteRevisions: [...root, 'quote-revisions'],
     designs: [...root, 'designs'],
     designRevisions: (designId: string) => [...root, 'designs', designId, 'revisions'],
@@ -172,6 +176,8 @@ export interface ProjectReconciliationScreenProps {
   readonly canRelease?: boolean;
   readonly canMutateQuote?: boolean;
   readonly canAcceptQuote?: boolean;
+  /** #455: may approve or reject a discount asked by somebody else. */
+  readonly canDecideDiscounts?: boolean;
 }
 
 function formatWhen(iso: string | null | undefined): string {
@@ -200,6 +206,7 @@ export function ProjectReconciliationScreen({
   canRelease = false,
   canMutateQuote = false,
   canAcceptQuote = false,
+  canDecideDiscounts = false,
 }: ProjectReconciliationScreenProps): ReactNode {
   const queryClient = useQueryClient();
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -629,6 +636,14 @@ export function ProjectReconciliationScreen({
     }
   };
 
+  // #455: the discount is another draft; continue on the exact one that was created.
+  const handleDiscountedQuote = async (newQuoteRevisionId: string, notice: string) => {
+    await invalidateQuoteRevisionReads();
+    setQuoteRevisionId(newQuoteRevisionId);
+    onContextChange?.({ quoteRevisionId: newQuoteRevisionId, designId: activeDesignId, designRevisionId });
+    setQuoteLifecycleNotice(notice);
+  };
+
   const handleOpenRequote = () => {
     // Pre-select every incorporable unit: the user reviews and may unselect —
     // the server revalidates the final selection fail-closed.
@@ -764,6 +779,94 @@ export function ProjectReconciliationScreen({
   const summary = reconciliation?.summary ?? null;
   const impactSummary = reconciliation?.impact ?? null;
 
+  // The commercial cycle does not need a design: a store that only quotes has
+  // none, and still publishes, accepts and discounts its quotes here.
+  const quoteSelect = (
+    <div className="pr-context-bar__field">
+      <label htmlFor="pr-quote-select">Cotización (exacta)</label>
+      <select
+        id="pr-quote-select"
+        className="form-control"
+        data-testid="quote-revision-select"
+        value={quoteRevisionId ?? ''}
+        onChange={(e) => {
+          // Exact Q→R linkage (#642): a requote records the design
+          // revision it was minted from. When the user picks that Q,
+          // pin its origin revision so the default pair is the
+          // compatible one — an explicit R choice still wins.
+          const nextQuoteId = e.target.value || null;
+          const linkedDesignRevisionId =
+            quoteRevisions.find((q) => q.id === nextQuoteId)
+              ?.sourceDesignRevisionId ?? null;
+          pinContext({
+            quoteRevisionId: nextQuoteId,
+            designId: activeDesignId,
+            designRevisionId:
+              linkedDesignRevisionId &&
+              designRevisions.some((r) => r.id === linkedDesignRevisionId)
+                ? linkedDesignRevisionId
+                : designRevisionId,
+          });
+        }}
+      >
+        {quoteRevisions.map((q) => (
+          <option key={q.id} value={q.id}>
+            Q{q.revisionNumber} · {quoteStatusLabelOf(q)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+  const quoteNotice = quoteLifecycleNotice ? (
+    <div className="pd-alert pd-alert--success" role="status" data-testid="quote-lifecycle-success">
+      <strong>{quoteLifecycleNotice}</strong>
+    </div>
+  ) : null;
+  const quotePanels = (
+    <>
+      <QuoteLifecyclePanel
+        quoteRevision={selectedQuoteRevision}
+        previousAcceptedRevision={quoteRevisions.find(
+          (q) => q.status === 'accepted' && q.id !== selectedQuoteRevision?.id,
+        )}
+        canMutateQuote={canMutateQuote}
+        canAcceptQuote={canAcceptQuote}
+        publishing={publishQuoteSubmitting}
+        accepting={acceptQuoteSubmitting}
+        publishError={publishQuoteError}
+        acceptError={acceptQuoteError}
+        onPublish={() => void handlePublishQuote()}
+        quoteValidityDays={quoteValidityDays}
+        today={workshopTimeZone ? isoDateInTimeZone(new Date(), workshopTimeZone) : undefined}
+        onRequote={canRequote && incorporableItems.length > 0 ? handleOpenRequote : undefined}
+        onPriceRefresh={
+          canRequote &&
+          selectedQuoteRevision &&
+          selectedQuoteRevision.commercialSnapshot &&
+          latestQuoteRevision?.id === selectedQuoteRevision.id
+            ? () => void handleOpenPriceRefresh()
+            : undefined
+        }
+        onOpenAccept={() => {
+          setAcceptQuoteError(null);
+          setAcceptModalOpen(true);
+        }}
+      />
+      {canMutateQuote && selectedQuoteRevision?.commercialSnapshot?.retail && latestQuoteRevision?.id === selectedQuoteRevision.id ? (
+        <QuoteDiscountPanel
+          key={selectedQuoteRevision.id}
+          baseUrl={baseUrl}
+          token={token}
+          projectId={projectId}
+          quoteRevision={selectedQuoteRevision}
+          queryKey={queryKeys.quoteDiscounts}
+          canDecide={canDecideDiscounts}
+          onNewQuote={(id, notice) => void handleDiscountedQuote(id, notice)}
+        />
+      ) : null}
+    </>
+  );
+
   return (
     <div className="pr-workspace" data-testid="project-reconciliation-workspace">
       <PageHeader
@@ -873,76 +976,46 @@ export function ProjectReconciliationScreen({
         </div>
       ) : null}
 
-      {designs.length === 0 || quoteRevisions.length === 0 ? (
+      {designs.length === 0 && quoteRevisions.length > 0 ? (
+        <>
+          <section className="pd-card pr-context-bar" aria-label="Cotización">{quoteSelect}</section>
+          <p className="pr-panel__why" data-testid="quote-without-design-hint">
+            Esta obra no tiene diseños para comparar. Podés seguir con la cotización.
+          </p>
+          {quoteNotice}
+          <div className="pr-panels-grid">{quotePanels}</div>
+        </>
+      ) : quoteRevisions.length === 0 ? (
         <div className="pd-card pr-panel" style={{ padding: '2rem', alignItems: 'center' }}>
           <EmptyState
             icon={GitCompareArrows}
             title="Falta contexto para reconciliar"
-            description={
-              quoteRevisions.length === 0
-                ? 'Esta obra no tiene revisiones de cotización todavía.'
-                : 'Esta obra no tiene diseños con revisiones publicadas todavía.'
-            }
+            description="Esta obra no tiene revisiones de cotización todavía."
           />
-          {quoteRevisions.length === 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', marginTop: '16px' }}>
-              <CommandErrorAlert error={createQuoteError} />
-              <button
-                type="button"
-                className="btn btn--primary"
-                data-testid="create-initial-quote-btn"
-                disabled={createQuoteSubmitting || !canMutateQuote}
-                onClick={() => void handleCreateInitialQuote()}
-              >
-                {createQuoteSubmitting ? <RefreshCw size={14} className="spin" /> : <Plus size={14} />}
-                <span>{createQuoteSubmitting ? 'Creando Q1…' : 'Crear revisión de cotización (Q1)'}</span>
-              </button>
-              {!canMutateQuote && (
-                <p className="pr-panel__why" data-testid="create-quote-permission-hint">
-                  Tu rol no tiene permiso para crear revisiones de cotización.
-                </p>
-              )}
-            </div>
-          )}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', marginTop: '16px' }}>
+            <CommandErrorAlert error={createQuoteError} />
+            <button
+              type="button"
+              className="btn btn--primary"
+              data-testid="create-initial-quote-btn"
+              disabled={createQuoteSubmitting || !canMutateQuote}
+              onClick={() => void handleCreateInitialQuote()}
+            >
+              {createQuoteSubmitting ? <RefreshCw size={14} className="spin" /> : <Plus size={14} />}
+              <span>{createQuoteSubmitting ? 'Creando Q1…' : 'Crear revisión de cotización (Q1)'}</span>
+            </button>
+            {!canMutateQuote && (
+              <p className="pr-panel__why" data-testid="create-quote-permission-hint">
+                Tu rol no tiene permiso para crear revisiones de cotización.
+              </p>
+            )}
+          </div>
         </div>
       ) : (
         <>
           {/* Exact context selectors */}
           <section className="pd-card pr-context-bar" data-testid="reconciliation-context-bar">
-            <div className="pr-context-bar__field">
-              <label htmlFor="pr-quote-select">Cotización (exacta)</label>
-              <select
-                id="pr-quote-select"
-                className="form-control"
-                data-testid="quote-revision-select"
-                value={quoteRevisionId ?? ''}
-                onChange={(e) => {
-                  // Exact Q→R linkage (#642): a requote records the design
-                  // revision it was minted from. When the user picks that Q,
-                  // pin its origin revision so the default pair is the
-                  // compatible one — an explicit R choice still wins.
-                  const nextQuoteId = e.target.value || null;
-                  const linkedDesignRevisionId =
-                    quoteRevisions.find((q) => q.id === nextQuoteId)
-                      ?.sourceDesignRevisionId ?? null;
-                  pinContext({
-                    quoteRevisionId: nextQuoteId,
-                    designId: activeDesignId,
-                    designRevisionId:
-                      linkedDesignRevisionId &&
-                      designRevisions.some((r) => r.id === linkedDesignRevisionId)
-                        ? linkedDesignRevisionId
-                        : designRevisionId,
-                  });
-                }}
-              >
-                {quoteRevisions.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    Q{q.revisionNumber} · {quoteStatusLabelOf(q)}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {quoteSelect}
             <div className="pr-context-bar__field">
               <label htmlFor="pr-design-select">Diseño</label>
               <select
@@ -1304,11 +1377,7 @@ export function ProjectReconciliationScreen({
                   </button>
                 </div>
               )}
-              {quoteLifecycleNotice && (
-                <div className="pd-alert pd-alert--success" data-testid="quote-lifecycle-success">
-                  <strong>{quoteLifecycleNotice}</strong>
-                </div>
-              )}
+              {quoteNotice}
               {approveResult && (
                 <div className="pd-alert pd-alert--success" data-testid="approval-success">
                   <strong>
@@ -1376,34 +1445,7 @@ export function ProjectReconciliationScreen({
 
               {/* Command panels */}
               <div className="pr-panels-grid">
-                <QuoteLifecyclePanel
-                  quoteRevision={selectedQuoteRevision}
-                  previousAcceptedRevision={quoteRevisions.find(
-                    (q) => q.status === 'accepted' && q.id !== selectedQuoteRevision?.id,
-                  )}
-                  canMutateQuote={canMutateQuote}
-                  canAcceptQuote={canAcceptQuote}
-                  publishing={publishQuoteSubmitting}
-                  accepting={acceptQuoteSubmitting}
-                  publishError={publishQuoteError}
-                  acceptError={acceptQuoteError}
-                  onPublish={() => void handlePublishQuote()}
-                  quoteValidityDays={quoteValidityDays}
-                  today={workshopTimeZone ? isoDateInTimeZone(new Date(), workshopTimeZone) : undefined}
-                  onRequote={canRequote && incorporableItems.length > 0 ? handleOpenRequote : undefined}
-                  onPriceRefresh={
-                    canRequote &&
-                    selectedQuoteRevision &&
-                    selectedQuoteRevision.commercialSnapshot &&
-                    latestQuoteRevision?.id === selectedQuoteRevision.id
-                      ? () => void handleOpenPriceRefresh()
-                      : undefined
-                  }
-                  onOpenAccept={() => {
-                    setAcceptQuoteError(null);
-                    setAcceptModalOpen(true);
-                  }}
-                />
+                {quotePanels}
                 <PreflightPanel
                   preflight={preflight}
                   loading={preflightQuery.isLoading && designRevisionId !== null}

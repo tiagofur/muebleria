@@ -29,6 +29,7 @@ import {
   type PartnerPricePolicyPage,
   type StoreCatalogCopyPage,
   type StoreCatalogProductPage,
+  type QuoteDiscountRequestPage,
   type StoreRetailPolicyPage,
 } from './openapi/generated/types';
 import { parsePlanScene } from './planSceneContract';
@@ -209,6 +210,17 @@ export class GraneteApiClient extends GeneratedGraneteApiClient {
   async listStoreRetailPoliciesOf(token: string, relationshipId: string, signal?: AbortSignal): Promise<StoreRetailPolicyPage> {
     const query = new URLSearchParams({ relationship_id: relationshipId, limit: '100' });
     return this.request<StoreRetailPolicyPage>('GET', `/store-retail-policies?${query}`, { schema: 'StoreRetailPolicyPage', token, signal });
+  }
+
+  /** Una página de los descuentos pedidos en la tienda (#455), del más nuevo al más viejo. */
+  async listQuoteDiscountsPage(
+    token: string,
+    filter: { readonly state?: 'pending' | 'decided'; readonly projectId?: string; readonly cursor?: string | null },
+    signal?: AbortSignal,
+  ): Promise<QuoteDiscountRequestPage> {
+    const query = new URLSearchParams({ limit: '100' });
+    for (const [name, value] of Object.entries(filter)) if (value) query.set(name, value);
+    return this.request<QuoteDiscountRequestPage>('GET', `/quote-discounts?${query}`, { schema: 'QuoteDiscountRequestPage', token, signal });
   }
 
   /** Una página de los muebles que usa la tienda (#454), con los que ella oculta. */

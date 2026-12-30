@@ -60,6 +60,7 @@ import {
   roleCanReleaseProduction,
   roleCanCancelReleaseWork,
   roleCanAcceptQuoteRevisions,
+  roleCanDecideQuoteDiscounts,
   type AnalyticsPeriodDays,
   type WarrantyTicket,
   type ItemFloorStatus,
@@ -184,6 +185,7 @@ import {
 } from './routes';
 import { organizationKeys } from './shared/query/queryKeys';
 import { sessionScopeKey } from './shared/query/sessionScope';
+import { QuoteDiscountsHome } from './quoteDiscounts/QuoteDiscountsHome';
 import { useQuoteSendRenderer } from './quoteSend/useQuoteSendRenderer';
 import { useCustomerNoticesRenderer } from './customerNotices/useCustomerNoticesRenderer';
 import { usePaymentRenderers } from './payments/usePaymentRenderers';
@@ -1271,6 +1273,17 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           onboardingOffered={onboardingOffered}
           onDismissOnboardingOffer={dismissOnboardingOffer}
           isDemoWorkspace={session === 'guest'}
+          quoteDiscounts={
+            (orgType === 'store' || orgType === 'dealer') && session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanMutateProjects) ? (
+              <QuoteDiscountsHome
+                baseUrl={DEFAULT_API_BASE}
+                token={authToken}
+                sessionScope={sessionScope}
+                actorRoles={actorRoles}
+                onOpenQuote={(projectId, quoteRevisionId) => navigate(projectReconciliationPath(projectId, { quoteRevisionId, designId: null, designRevisionId: null }))}
+              />
+            ) : null
+          }
           onNewProject={canMutateProjects ? onDashboardNewProject : undefined}
           onNewModule={canMutateModules ? onDashboardNewModule : undefined}
           onNewMaterial={canMutateCatalog ? onDashboardNewMaterial : undefined}
@@ -2490,6 +2503,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               canRelease={canReleaseProductionHint}
               canMutateQuote={canMutateQuoteRevisionsHint}
               canAcceptQuote={canAcceptQuoteRevisionsHint}
+              canDecideDiscounts={anyRole(actorRoles, roleCanDecideQuoteDiscounts)}
               onBack={() => {
                 const target = projectPath(projectReconciliationRoute.projectId);
                 if (location.pathname !== target) navigate(target);

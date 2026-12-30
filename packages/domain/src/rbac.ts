@@ -193,6 +193,11 @@ export function roleCanAcceptQuoteRevisions(role: string | null | undefined): bo
   return role === 'admin' || role === 'gerente_ventas';
 }
 
+/** Approve or reject a discount over somebody's limit (#455). Parity with Go RoleCanDecideQuoteDiscounts. */
+export function roleCanDecideQuoteDiscounts(role: string | null | undefined): boolean {
+  return role === 'admin' || role === 'gerente_ventas';
+}
+
 export function roleCanDeleteProject(role: string | null | undefined): boolean {
   return role === 'admin' || role === 'gerente_ventas';
 }
