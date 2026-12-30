@@ -1315,8 +1315,9 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           }
           installationOrders={
             session === 'auth' && authToken && sessionScope && anyRole(actorRoles, roleCanAssignInstallation) ? (
+              // Al lado va otro aviso con la clave de la sesión: ésta tiene que ser distinta.
               <InstallationOrdersInbox
-                key={JSON.stringify(sessionScopeKey(sessionScope))}
+                key={`installations:${JSON.stringify(sessionScopeKey(sessionScope))}`}
                 baseUrl={DEFAULT_API_BASE}
                 token={authToken}
                 queryKey={installationOrdersQueryKey(sessionScopeKey(sessionScope))}
