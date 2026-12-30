@@ -300,10 +300,6 @@ func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Contex
 		return nil, err
 	}
 	openingGoverned := releaseGripGoverned(gripCtx, items)
-	if ordered != nil && openingGoverned {
-		// Its profiles are of the catalog of the store.
-		return nil, domain.ErrReleaseOrderOpening
-	}
 
 	// 1c. Frozen base authority (#830): a quoted release loads the exact
 	// revision's immutable per-unit base contexts inside this same boundary.
@@ -374,6 +370,14 @@ func (s *PostgresStore) evaluateReleaseManufacturingReadiness(ctx context.Contex
 			return &releaseGateOutcome{items: items, preflight: preflight},
 				&domain.ReleasePreflightBlockedError{Result: preflight}
 		}
+	}
+	if ordered != nil {
+		// Its profiles are of the catalog of the store. The style of a project
+		// says nothing of furniture without fronts, which takes no opening.
+		if len(openings) > 0 {
+			return nil, domain.ErrReleaseOrderOpening
+		}
+		resolvedItems = withoutOwnSizes(resolvedItems, catalog)
 	}
 
 	// The routing program and per-unit profile demand derive INSIDE the

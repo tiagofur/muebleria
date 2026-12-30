@@ -103,6 +103,10 @@ func TestReleaseOfAnOrderBelongsToTheFactory(t *testing.T) {
 		t.Fatalf("another quote: %v", err)
 	}
 
+	// The style of the project says nothing of furniture without fronts.
+	fx.exec(t, `UPDATE projects SET grip_snapshot='{"styleId":"s","styleName":"Rebasada","frozenAt":"2026-12-30T00:00:00Z","recipes":{
+		"inferior":{"mode":"bottom_overhang","overhangMm":20},"superior":{"mode":"bottom_overhang","overhangMm":20},"alto":{"mode":"bottom_overhang","overhangMm":20}}}' WHERE id=$1`, fx.projectID)
+
 	// The preflight opens its own consistent transaction.
 	actor := storage.TenantActor{UserID: fx.actor(rlsOrgA).UserID, OrganizationID: rlsOrgA, MembershipID: fx.actor(rlsOrgA).MembershipID}
 	preflight, err := fx.store.EvaluateDesignRevisionPreflight(storage.WithTenantActorCtx(fx.ctx, actor), fx.designID, fx.revisionID, "")

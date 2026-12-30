@@ -2789,6 +2789,7 @@ type ProductionReleaseStaleness struct {
 type ProductionRelease struct {
 	ID                       string                     `json:"id"`
 	ProjectID                string                     `json:"project_id"`
+	OrganizationID           *string                    `json:"organization_id,omitempty"`
 	ReleaseNumber            int64                      `json:"release_number"`
 	DesignID                 *string                    `json:"design_id,omitempty"`
 	DesignRevisionID         string                     `json:"design_revision_id"`

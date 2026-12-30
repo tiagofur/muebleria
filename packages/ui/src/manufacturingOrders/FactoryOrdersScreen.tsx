@@ -1,7 +1,7 @@
 /**
  * FactoryOrdersScreen — los pedidos que las tiendas le hacen a la fábrica
  * (#456): la lista, con lo que espera algo primero, y cada pedido con lo que se
- * puede hacer ahora. No libera ni mueve nada del taller.
+ * puede hacer ahora. Liberar la obra es un paso aparte del pedido aceptado.
  */
 import { useMemo, useState, type ReactNode } from 'react';
 import { useInfiniteQuery, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { ArrowLeft, Inbox } from 'lucide-react';
 import { GraneteApiClient, type ManufacturingOrder } from '@granete/storage';
 import { EmptyState, PageHeader, PageLoading, WorkspaceTabs, formatMoneyDisplay } from '../common';
 import { FACTORY_ACTIONS, FactoryOrderDialog, type FactoryOrderAction } from './FactoryOrderDialog';
+import { FactoryRelease } from './FactoryRelease';
 import { ProjectsWithoutOrder } from './ProjectsWithoutOrder';
 import { OrderHistory, OrderSummary } from './OrderSummary';
 import { MANUFACTURING_ORDERS_REFRESH_MS, ORDER_STATUS, orderDay, orderError, orderNeedsFactory } from './manufacturingOrders';
@@ -21,6 +22,8 @@ export interface FactoryOrdersScreenProps {
   /** El pedido abierto, que viaja en la dirección; sin él se ve la lista. */
   readonly orderId: string | null;
   readonly onOpenOrder: (orderId: string | null) => void;
+  readonly canRelease: boolean;
+  readonly onOpenEngineering: (projectId: string, releaseId: string) => void;
 }
 
 type State = 'open' | 'closed';
@@ -116,7 +119,7 @@ export function OrderRow({ order, onOpen }: { readonly order: ManufacturingOrder
   );
 }
 
-function OrderDetail({ baseUrl, token, queryKey, orderId, onOpenOrder }: Omit<FactoryOrdersScreenProps, 'orderId'> & { readonly orderId: string }): ReactNode {
+function OrderDetail({ baseUrl, token, queryKey, orderId, onOpenOrder, canRelease, onOpenEngineering }: Omit<FactoryOrdersScreenProps, 'orderId'> & { readonly orderId: string }): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<FactoryOrderAction | null>(null);
@@ -172,6 +175,9 @@ function OrderDetail({ baseUrl, token, queryKey, orderId, onOpenOrder }: Omit<Fa
           </div>
         ) : order.status === 'clarification_required' ? <p>Falta que la tienda responda.</p> : null}
       </section>
+      {['accepted', 'scheduled', 'in_production', 'ready_to_ship', 'completed'].includes(order.status) ? (
+        <FactoryRelease baseUrl={baseUrl} token={token} queryKey={queryKey} order={order} canRelease={canRelease} onOpenEngineering={onOpenEngineering} onReleased={done} />
+      ) : null}
       <section className="factory-orders__item factory-order__history" aria-label="Historial y muebles">
         <h3 className="factory-orders__title">Historial</h3>
         <OrderHistory order={order} />

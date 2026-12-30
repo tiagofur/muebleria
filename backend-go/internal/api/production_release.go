@@ -787,6 +787,9 @@ func toProductionReleaseDTO(readback storage.ProductionReleaseReadback) openapi.
 			ManufacturingStale: readback.Staleness.ManufacturingStale,
 		},
 	}
+	if release.OrganizationID != "" {
+		dto.OrganizationID = &release.OrganizationID
+	}
 	if release.DesignID != "" {
 		designID := release.DesignID
 		dto.DesignID = &designID

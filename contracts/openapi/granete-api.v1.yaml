@@ -22846,6 +22846,11 @@
             "type": "string",
             "format": "uuid"
           },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Workshop that released it: the owner of the project, or its manufacturer with the order it accepted (#456). Only that workshop reads the manufacturing facts."
+          },
           "release_number": {
             "type": "integer",
             "minimum": 1
