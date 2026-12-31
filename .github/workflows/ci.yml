@@ -127,6 +127,25 @@ jobs:
       - name: Run unchanged deployment/RLS/fresh/upgrade/atomic/pilot proofs
         run: scripts/foundation-gate-a.sh --stage postgres
 
+  sales-network-gate:
+    # Gate B of #462. Its browser specs run in the browser shards, with all the
+    # others; here, every PostgreSQL and HTTP proof is asked for by name.
+    name: Sales Network Gate B
+    needs: impact
+    if: ${{ needs.impact.result == 'success' && fromJSON(needs.impact.outputs.plan).jobs['sales-network-gate'] }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache-dependency-path: backend-go/go.sum
+      - name: Run the workshop network proofs
+        run: scripts/sales-network-gate-b.sh --stage postgres
+
   organization-browser-plan:
     name: Foundation browser shard plan
     needs: impact
@@ -327,7 +346,7 @@ jobs:
     # Preserve the existing check name as the stable aggregate; all expected
     # jobs must succeed. Publication metadata remains a separate required gate.
     name: Foundation Gate A
-    needs: [impact, validate-catalog, typescript, proyectar-visual, sketchup-extension, backend-go, foundation-postgres, organization-browser]
+    needs: [impact, validate-catalog, typescript, proyectar-visual, sketchup-extension, backend-go, foundation-postgres, sales-network-gate, organization-browser]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:

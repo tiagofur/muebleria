@@ -45,7 +45,7 @@ cd backend-go && go test ./tests/pilotreadiness/ -v
 El job CI `Foundation Gate A` usa ese único entrypoint. La matriz ejecutable
 34/34 y su mapeo a proofs reutilizados están en
 `progress/gate_a_462_coverage.md`. Gate A está verde desde 2026-09-02; **#385
-DT-1 may start**. Gate B no forma parte de este comando.
+DT-1 may start**. Gate B, el de la red de talleres, tiene su propio comando (§6).
 
 - La base de test es efímera (DROP/CREATE por corrida): nunca toca datos
   productivos ni la dev `muebles`.
@@ -63,9 +63,9 @@ DT-1 may start**. Gate B no forma parte de este comando.
 ### Aviso cuando falla en `main` (#1919)
 
 `.github/workflows/pilot-gate-notice.yml` mira cada corrida de CI de `main` al
-terminar. Si falló `Foundation PostgreSQL proofs` o las pruebas de navegador de
-Gate A, abre un issue asignado al dueño del repositorio con lo que falló y los
-pasos a seguir. Cuando las dos vuelven a pasar, lo comenta y lo cierra. GitHub
+terminar. Si falló `Foundation PostgreSQL proofs`, `Sales Network Gate B` (§6) o
+las pruebas de navegador, abre un issue asignado al dueño del repositorio con lo que falló y los
+pasos a seguir. Cuando todas vuelven a pasar, lo comenta y lo cierra. GitHub
 manda el correo de los dos avisos, según las notificaciones de esa cuenta.
 
 - Mientras el aviso está abierto no se abre otro.
@@ -136,3 +136,54 @@ Al construir la suite (F179) detectó y quedaron cerrados con fixes:
 - Media restore productiva (volumen docker + chown) vive en `scripts/restore.sh`
   y se ejercita según `docs/deployment.md` §6; la suite valida el invariante que
   importa para pilotos (ningún restore mezcla ni reasigna organizaciones).
+
+## 6. Gate B: la red de talleres (#462)
+
+Obligatorio antes de que una fábrica y una tienda reales trabajen juntas en
+Granete. Se suma al de las secciones anteriores, no lo reemplaza.
+
+```bash
+scripts/sales-network-gate-b.sh                    # todo
+scripts/sales-network-gate-b.sh --stage postgres   # base y API, unos 3 minutos
+scripts/sales-network-gate-b.sh --stage browser    # sólo las pantallas
+```
+
+En la CI es el job `Sales Network Gate B`, y `Foundation Gate A` no pasa sin él.
+Las pantallas corren ahí en los mismos grupos que el resto del navegador.
+
+Las pruebas exigidas están, una por una, en
+`scripts/sales_network_gate_proofs.json`. Una que se borre, cambie de nombre o se
+saltee hace fallar el gate: `go test` solo daría verde.
+
+### El recorrido
+
+`TestSalesNetworkGate` (`backend-go/tests/pilotreadiness/sales_network_gate_test.go`)
+va de punta a punta por HTTP, con PostgreSQL real y el rol de la aplicación. Cada
+paso usa lo que dejó el anterior.
+
+| Paso | Qué demuestra |
+|---|---|
+| `FactoryProvisionsAConnectedStore` | La fábrica crea la tienda ya vinculada; su gente entra por invitación y no pertenece a la fábrica |
+| `FactoryPublishesCatalogAndPrices` | Catálogo v1, lista de precios, condiciones para la tienda y precio al público |
+| `SellerQuotesWithThePinnedVersion` | La vendedora cotiza un mueble publicado y la obra queda con esa fábrica |
+| `OnlyARelatedFactoryReceivesTheOrder` | Saber el id de una fábrica no alcanza: se rechaza y no queda nada guardado |
+| `DoubleClickCreatesOneOrder` | Doce envíos a la vez dejan un pedido, un envío, un hecho y una anotación por taller |
+| `FactoryAsksAndAccepts` | Aclaración, respuesta, aceptación y fecha; la fábrica no recibe al cliente ni el precio al público |
+| `NewVersionsDoNotTouchWhatWasSent` | Con catálogo y precios v2 en vigencia, el pedido y la cotización son iguales byte por byte |
+| `StoreReadsNothingPrivateOfTheFactory` | Ni costos, ni listas, ni despiece, ni notas internas |
+| `PartnerInstallsOnlyWhatItWasGiven` | El instalador ve sólo su trabajo, y nada desde que pasa a otro |
+| `StrangerFindsNothing` | Un taller ajeno recibe 404 en cada recurso compartido y no aparece nada en sus listas |
+| `DatabaseAloneKeepsWorkshopsApart` | Lo mismo con SQL directo, sin los filtros de la aplicación |
+| `SuspendedRelationshipStopsNewWorkAndKeepsHistory` | Con el vínculo suspendido no entran pedidos ni se aceptan; lo hecho se sigue leyendo |
+| `SuspendedOrganizationStopsAtOnce` | Las sesiones de una tienda suspendida dejan de servir en el momento y sus pedidos siguen |
+| `TwoFactoriesRequireAChoice` | Con dos fábricas hay que elegir, y cada una ve sólo lo suyo |
+
+Las variantes (concurrencia, fallas a mitad de camino, permisos de la base y
+migraciones con datos de antes) son las pruebas de `internal/storage` del archivo
+de pruebas exigidas.
+
+### Lo que falta para cerrar #462
+
+- Que el gate falle si vuelve alguno de los caminos viejos que enumera el issue.
+- Medir tiempos de las listas y dejar escritos los límites.
+- Reglas de repetición de avisos y correos dentro del recorrido.

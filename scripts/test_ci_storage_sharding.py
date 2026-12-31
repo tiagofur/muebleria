@@ -50,7 +50,7 @@ class BackendAggregateTest(unittest.TestCase):
                 "schema": 1,
                 "jobs": {
                     "typescript": False, "backend-go": selected, "sketchup-extension": False,
-                    "proyectar-visual": False, "foundation-postgres": False, "organization-browser": False,
+                    "proyectar-visual": False, "foundation-postgres": False, "sales-network-gate": False, "organization-browser": False,
                 },
             })}},
             "storage-shard-plan": {"result": result},

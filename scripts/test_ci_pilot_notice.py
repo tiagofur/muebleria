@@ -8,10 +8,10 @@ from ci_impact import ROOT
 URL = "https://github.com/o/r/actions/runs/20"
 
 
-def jobs(postgres="success", shard="success", browser="success", other="success"):
-    results = {"Foundation PostgreSQL proofs": postgres, "Foundation real browser shard 1/3": "success",
+def jobs(postgres="success", network="success", shard="success", browser="success", other="success"):
+    results = {"Foundation PostgreSQL proofs": postgres, "Sales Network Gate B": network, "Foundation real browser shard 1/3": "success",
                "Foundation real browser shard 2/3": shard, "Foundation real browser proofs": browser, "Go Backend Tests": other,
-               "Foundation Gate A": "success" if {postgres, shard, browser, other} == {"success"} else "failure"}
+               "Foundation Gate A": "success" if {postgres, network, shard, browser, other} == {"success"} else "failure"}
     return [{"name": n, "conclusion": c, "html_url": URL + "/job/" + n[-3:]} for n, c in results.items()]
 
 
@@ -24,7 +24,7 @@ class PilotNoticeTest(unittest.TestCase):
         return notice.plan(found, list(notices), run_id, URL, "abc123")
 
     def test_a_failure_opens_one_notice_with_the_steps(self):
-        for found in (jobs(postgres="failure"), jobs(postgres="timed_out"), jobs(shard="failure", browser="failure"),
+        for found in (jobs(postgres="failure"), jobs(network="failure"), jobs(postgres="timed_out"), jobs(shard="failure", browser="failure"),
                       jobs(shard="failure", browser="failure", other="cancelled"), jobs(shard="skipped", browser="failure")):
             (action, _, body), = self.plan(found)
             self.assertEqual(action, "open")

@@ -17,7 +17,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA = 1
 JOBS = ("typescript", "backend-go", "sketchup-extension", "proyectar-visual",
-        "foundation-postgres", "organization-browser")
+        "foundation-postgres", "sales-network-gate", "organization-browser")
 SHA = re.compile(r"[0-9a-f]{40}")
 SENSITIVE = re.compile(
     r"auth|permission|rbac|session|tenant|organization|membership|release|"

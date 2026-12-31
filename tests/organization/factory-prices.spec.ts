@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { GraneteApiClient } from '@granete/storage';
 import { required } from './support/api';
-import { PUBLISHABLE, openLinkedStore, publishCatalog } from './support/publishedCatalog';
+import { PUBLISHABLE, ensureCatalog, openLinkedStore } from './support/publishedCatalog';
 
 /**
  * #455 — la fábrica arma una lista de precios, la activa, se la asigna a una
@@ -26,10 +26,9 @@ test('#455 la fábrica pone precios a sus tiendas', async ({ page }) => {
   test.setTimeout(180_000);
   const api = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
   const { factory, admin } = await openLinkedStore(api, STORE);
-  const catalog = await publishCatalog(api, factory.token, [LOW.id, HIGH.id]);
+  const offer = await ensureCatalog(api, factory.token, [LOW.id, HIGH.id]);
   const relationship = (await api.listOrganizationRelationships(factory.token)).items.find((item) => item.target.slug === STORE.slug)!;
   // La tienda ve precios de los muebles de la versión que usa.
-  const offer = (await api.listCatalogPublications(factory.token)).items.find((item) => item.version === catalog)!;
   await api.createCatalogSubscription(admin.token, { relationship_id: relationship.id, publication_id: offer.id });
   const paid = async () => Object.fromEntries((await api.getStorePrices(admin.token, relationship.id)).products.map((item) => [item.product_id, item.price]));
 
@@ -52,6 +51,9 @@ test('#455 la fábrica pone precios a sus tiendas', async ({ page }) => {
     await form.getByLabel('Nombre de la lista').fill('Mayoreo 2027');
     await form.getByLabel(`Cómo se cobra ${LOW.name}`).selectOption({ label: 'Factor propio' });
     await form.getByLabel(`Factor de ${LOW.name}`).fill('2');
+    // Si otra prueba ya dejó una lista, el formulario arranca con esos precios.
+    await form.getByLabel('Factor general sobre el costo').fill('');
+    await form.getByLabel(`Cómo se cobra ${HIGH.name}`).selectOption({ label: 'Factor general' });
     await capture(page, 'armar');
     await form.getByRole('button', { name: 'Guardar y revisar' }).click();
     const review = page.getByRole('dialog', { name: 'Revisar la lista de precios' });
@@ -86,7 +88,8 @@ test('#455 la fábrica pone precios a sus tiendas', async ({ page }) => {
   });
 
   await test.step('al retirarla la tienda queda sin precios', async () => {
-    await section.getByRole('button', { name: 'Retirar', exact: true }).click();
+    // La más nueva va primero.
+    await section.getByRole('button', { name: 'Retirar', exact: true }).first().click();
     await expect(page.getByText(`Se quedan sin precios hasta que les asignes otra: ${STORE.name}.`, { exact: false })).toBeVisible();
     await page.getByLabel('Motivo').fill('Subieron los tableros');
     await capture(page, 'retirar');

@@ -288,6 +288,8 @@ git pull origin main
 # 2. PASO OBLIGATORIO: gate de Pilot Readiness (aislamiento multi-org + backup/restore).
 #    Sin DB alcanzable FALLA — nunca desplegar con el gate en rojo (docs/pilot-readiness.md).
 scripts/pilot-gate.sh --fresh-container   # o --dsn postgres://… contra una base de staging
+#    Si hay fábricas y tiendas vinculadas, también el de la red de talleres (§6 de ese documento):
+scripts/sales-network-gate-b.sh --stage postgres
 
 # 3. Reconstruir frontend y backend y reiniciar servicios
 docker compose -f docker-compose.prod.yml --env-file .env up -d --build
