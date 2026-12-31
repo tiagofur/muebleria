@@ -26,7 +26,7 @@ class SalesNetworkGateTest(unittest.TestCase):
                 root, _, step = name.partition("/")
                 self.assertIn(f"func {root}(t *testing.T)", source, name)
                 if step:
-                    self.assertIn(f'{{"{step}", ', source, name)
+                    self.assertTrue(f'{{"{step}", ' in source or f't.Run("{step}", ' in source, name)
             self.assertTrue(re.fullmatch(r"\^\(Test\w+(\|Test\w+)*\)\$", gate.pattern(package)))
         for spec in gate.proofs("browser"):
             self.assertTrue((gate.ROOT / spec).is_file(), spec)

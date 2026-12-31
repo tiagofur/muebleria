@@ -15,6 +15,7 @@ type OrgStore interface {
 	GetOrganizationByID(ctx context.Context, id string) (*domain.Organization, error)
 	GetOrganizationBySlug(ctx context.Context, slug string) (*domain.Organization, error)
 	ListOrganizations(ctx context.Context) ([]domain.Organization, error)
+	CountOrganizationMembers(ctx context.Context, organizationID string) (map[string]int, error)
 	CreateOrganization(ctx context.Context, o *domain.Organization) error
 	ListMembershipsByUser(ctx context.Context, userID string) ([]domain.MembershipWithOrg, error)
 	// ListConnectedOrganizations returns the sales network of a factory (#326).

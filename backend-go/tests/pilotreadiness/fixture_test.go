@@ -92,6 +92,7 @@ type fixture struct {
 	dsn         url.URL // DSN of the pilot test database
 	adminPool   *pgxpool.Pool
 	runtimePool *pgxpool.Pool
+	statements  statementCounter // of the runtime role
 	mediaDir    string
 	mfaSecrets  *auth.MFASecrets
 	// mfaProviders caches one enrolled TOTP provider per user so gated
@@ -512,7 +513,13 @@ func buildFixture() (*fixture, error) {
 		f.close()
 		return nil, fmt.Errorf("pilot runtime DSN rejected by test db guard: %w", err)
 	}
-	runtimePool, err := pgxpool.New(ctx, runtimeURL.String())
+	runtimeConfig, err := pgxpool.ParseConfig(runtimeURL.String())
+	if err != nil {
+		f.close()
+		return nil, fmt.Errorf("parse pilot runtime DSN: %w", err)
+	}
+	runtimeConfig.ConnConfig.Tracer = &f.statements
+	runtimePool, err := pgxpool.NewWithConfig(ctx, runtimeConfig)
 	if err != nil {
 		f.close()
 		return nil, fmt.Errorf("connect pilot runtime role: %w", err)

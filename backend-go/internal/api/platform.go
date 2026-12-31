@@ -147,16 +147,19 @@ func formatOptionalTime(value *time.Time) *string {
 
 // GET /api/platform/organizations
 func (s *Server) HandlePlatformListOrganizations(w http.ResponseWriter, r *http.Request) {
-	claims := claimsFromRequest(r)
 	list, err := s.Store.ListOrganizations(r.Context())
 	if err != nil {
 		respondWithInternalError(w, err, "platform orgs")
 		return
 	}
+	members, err := s.Store.CountOrganizationMembers(r.Context(), "")
+	if err != nil {
+		respondWithInternalError(w, err, "platform orgs: members")
+		return
+	}
 	out := make([]PlatformOrgDTO, 0, len(list))
 	for _, o := range list {
-		members, _ := s.Store.ListOrgTeam(r.Context(), o.ID, claims.UserID)
-		out = append(out, toPlatformOrgDTO(o, len(members)))
+		out = append(out, toPlatformOrgDTO(o, members[o.ID]))
 	}
 	respondWithJSON(w, http.StatusOK, out)
 }
@@ -292,9 +295,13 @@ func (s *Server) HandlePlatformUpdateOrganization(w http.ResponseWriter, r *http
 			return
 		}
 	}
-	members, _ := s.Store.ListOrgTeam(r.Context(), org.ID, claims.UserID)
+	members, err := s.Store.CountOrganizationMembers(r.Context(), org.ID)
+	if err != nil {
+		respondWithInternalError(w, err, "platform update organization: members")
+		return
+	}
 	w.Header().Set("ETag", FormatVersionETag(org.Version))
-	respondWithJSON(w, http.StatusOK, toPlatformOrgDTO(*org, len(members)))
+	respondWithJSON(w, http.StatusOK, toPlatformOrgDTO(*org, members[org.ID]))
 }
 
 // GET /api/platform/organizations/{id}/audit — raw rows, kept for existing
