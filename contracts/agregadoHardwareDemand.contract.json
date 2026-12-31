@@ -545,6 +545,19 @@
    }
   ]
  },
+ "doorRule": {
+  "comment": "#1983: a door is the piece PLACED as puerta (instance override first), never the one whose material role reads FRENTE. Each case places the catalogue component `door` with this placement and role in st-base, with no hinge placed; hinges is what the height band buys.",
+  "cases": [
+   {"placement": "puerta", "role": "FRENTE", "hinges": 3},
+   {"placement": "puerta", "role": "FRENTES", "hinges": 3},
+   {"placement": "frente_cajon", "role": "FRENTE", "hinges": 0},
+   {"placement": "frente_cajon", "role": "FRENTES", "hinges": 0},
+   {"placement": "superior", "role": "FRENTE", "hinges": 0},
+   {"placement": "custom", "role": "FRENTE", "hinges": 0},
+   {"placement": "custom", "placementOverride": "puerta", "role": "FRENTES", "hinges": 3},
+   {"placement": "puerta", "placementOverride": "custom", "role": "FRENTE", "hinges": 0}
+  ]
+ },
  "scenarios": [
   {
    "name": "both leaves buy their hinges",

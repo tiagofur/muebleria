@@ -467,6 +467,11 @@ de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
 de bisagras refleja la política activada — la cotización del servidor cotiza
 lo mismo.
 
+**Qué piezas cuentan como puerta:** las que están colocadas como **Puerta**, en
+el componente o en el mueble. El grupo de material no influye: un frente de
+cajón no suma bisagras aunque comparta el acabado de las puertas. Si el mueble
+lleva una puerta, la web pide elegir la bisagra antes de mostrar el precio.
+
 ### Herrajes que ya vienen en la puerta o el cajón
 
 **Para qué sirve:** que el precio, la lista de compra y la fabricación cuenten

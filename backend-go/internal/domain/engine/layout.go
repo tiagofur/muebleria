@@ -345,6 +345,9 @@ type layoutBoard struct {
 	// NEVER a front of the A3 stack, however its material role reads.
 	// Server-declared at emission; the front vocabulary excludes it.
 	openingStrip bool
+	// flatPart (#1983): the board is an old flat template part, which declares
+	// no placement — "custom" here is only its pose.
+	flatPart bool
 	// constructiveRole (#1052 vocabulary, #1317): the DECLARED constructive
 	// role the opening body modifiers address — the depth-reduction pass
 	// selects its boards by it, never by name. Empty on legacy flat parts.
@@ -1525,6 +1528,7 @@ func legacyBoardStack(module domain.Module, optionChoices map[string]string, mat
 			defID:       id,
 			name:        part.Description,
 			placement:   "custom",
+			flatPart:    true,
 			optionRole:  part.OptionRole,
 			x:           0,
 			y:           0,
@@ -2513,7 +2517,7 @@ func resolveKitPartActorMembership(child domain.Hardware, kitHw domain.Hardware,
 	if board != nil && board.placement == string(domain.PlacementFrenteCajon) {
 		return "actor:drawer"
 	}
-	if board != nil && (board.placement == string(domain.PlacementPuerta) || isDoorBoard(board)) {
+	if board != nil && (board.placement == string(domain.PlacementPuerta) || hasFrontRole(board.optionRole)) {
 		return "actor:door"
 	}
 	return ""
@@ -2680,7 +2684,7 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 		for _, item := range items {
 			childHp := hp
 			childHp.HardwareID = item.hw.ID
-			onDoor := board != nil && (board.placement == string(domain.PlacementPuerta) || isDoorBoard(board))
+			onDoor := board != nil && (board.placement == string(domain.PlacementPuerta) || hasFrontRole(board.optionRole))
 			hingeAtMax := onDoor && kitChildHingeAtMax(board, childHp, item.hw)
 			// A drawer front shares the FRENTE role but has no hinge side: only
 			// the label applies there, as before.

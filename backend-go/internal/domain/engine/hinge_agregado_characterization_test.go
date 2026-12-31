@@ -15,11 +15,11 @@ import (
 // behavior change for recipes that declare no countRule is a regression.
 //
 // The pinned values are OBSERVED behavior, not an endorsement of it:
-//   - a door whose material role is FRENTES is not seen as a door by the band
-//     (it keys on FRENTE);
-//   - a door with role FRENTE plus a bulk hinge line and no positions is
-//     counted twice (bulk + band).
-// Both predate #1579. #1969 (owner-approved) moved the recipes that PLACE
+//   - a door with a bulk hinge line in its agregado and no positions is
+//     counted twice (bulk + band), in TS too.
+// #1983: the band sees the door by its placement, so the material role
+// (FRENTE or FRENTES) no longer changes the count — the same pins as TS.
+// #1969 (owner-approved) moved the recipes that PLACE
 // their hinges: those positions are demand and win over band and bulk.
 
 type pinnedHingeLine struct {
@@ -127,9 +127,9 @@ func TestHingeAgregadoPre1579BehaviorIsPinned(t *testing.T) {
 		{"FRENTES placements 2100 buys the positions", 2100, "FRENTES", 2, nil, placed},
 		{"FRENTES placements+bulk 720 buys the positions", 720, "FRENTES", 2, bulk2(), placed},
 		{"FRENTES placements+bulk 2100 buys the positions", 2100, "FRENTES", 2, bulk2(), placed},
-		{"FRENTES bulk-only 720 quotes the bulk", 720, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk}},
-		{"FRENTES bulk-only 2100 quotes the bulk", 2100, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk}},
-		// Door role FRENTE: the band sees the aggregate door.
+		{"FRENTES bulk-only 720 double counts", 720, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk, band(2)}},
+		{"FRENTES bulk-only 2100 double counts", 2100, "FRENTES", 0, bulk2(), []pinnedHingeLine{bulk, band(5)}},
+		// Door role FRENTE: the same demand.
 		{"FRENTE placements 720 buys the positions", 720, "FRENTE", 2, nil, placed},
 		{"FRENTE placements 2100 buys the positions", 2100, "FRENTE", 2, nil, placed},
 		{"FRENTE placements+bulk 720 buys the positions", 720, "FRENTE", 2, bulk2(), placed},

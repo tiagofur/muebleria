@@ -70,12 +70,6 @@ func doorLabel(slotIndex int) string {
 	return fmt.Sprintf("Puerta %d", slotIndex+1)
 }
 
-// isDoorBoard reports whether a board represents a door component.
-// The canonical criterion is optionRole == "FRENTE" (case-insensitive).
-func isDoorBoard(board *layoutBoard) bool {
-	return strings.EqualFold(board.optionRole, "FRENTE")
-}
-
 // hardwareCategoryForPlacement resolves the hardware category string for a
 // placement intent by looking up the catalog.  Returns "" when not found.
 func hardwareCategoryForPlacement(intent AuthoringManualPlacement, catalog domain.Catalog) string {
