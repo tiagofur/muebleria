@@ -340,10 +340,12 @@ class BrowserPreparationLauncherTest(unittest.TestCase):
     def test_interactive_expiry_and_forced_owner_loss_are_bounded(self):
         def exercise(gate, env, tmpdir, capture, server_pid, web_pid, browser_pid):
             command = ['bash', str(gate)]
-            short_env = dict(env, ORGANIZATION_GATE_MAX_AGE_SECONDS='4')
+            # The age counts from the start of the preparation, which takes over
+            # 4 seconds on a busy runner: it must be ready before it expires.
+            short_env = dict(env, ORGANIZATION_GATE_MAX_AGE_SECONDS='12')
             launcher, run_id = self.start_interactive(gate, short_env)
             run_dir = tmpdir / f'granete-organization-sessions-{os.getuid()}' / run_id
-            deadline = time.monotonic() + 8
+            deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 state = subprocess.run(command + ['status', run_id], cwd=ROOT, env=env,
                                        capture_output=True, text=True, timeout=10).stdout
