@@ -95,6 +95,7 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 	}
 
 	pricingItems := make([]domain.ProjectItem, 0, len(wc.Items))
+	openingUnits := make([]designOpeningUnit, 0, len(wc.Items))
 	moduleOf := s.designModuleLookup()
 	for _, item := range wc.Items {
 		if item.FurnitureDefinitionID == "" {
@@ -125,6 +126,12 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		// #974: the estimate prices the placed dimensions — the SketchUp
 		// working copy carries explicit dims and no preset field, so the
 		// preset gate must not apply to it (quotation keeps its own gate).
+		openingUnits = append(openingUnits, designOpeningUnit{
+			// An estimate has no commercial line yet; the unit stands for it.
+			FurnitureInstanceID: item.FurnitureInstanceID, FurnitureDefinitionID: item.FurnitureDefinitionID, QuoteLineID: item.FurnitureInstanceID,
+			Parameters: item.Parameters, MaterialChoices: choices,
+			Transform: item.Transform, RoomID: item.RoomID, GripRunBreaks: item.GripRunBreaks,
+		})
 		pricingItems = append(pricingItems, domain.ProjectItem{
 			ID: item.FurnitureInstanceID, ModuleID: item.FurnitureDefinitionID, Quantity: 1,
 			OptionChoices: choices, CustomDims: domain.CommercialDimsFromParameters(item.Parameters), BaseMode: baseMode,
@@ -195,6 +202,16 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 		profileDemand, demandErr := s.DeriveLiveProfileDemand(ctx, &pricingProject, catalog)
 		var breakdown domain.QuoteBreakdown
 		var calcErr error
+		// #1968: the estimate charges the gola its design-first quote charges.
+		var opening *designOpeningCommercial
+		if demandErr == nil {
+			opening, demandErr = s.deriveDesignOpeningCommercial(ctx, projectID, openingUnits, nil)
+		}
+		if demandErr == nil {
+			pricingProject.Items, profileDemand, demandErr = opening.priceUnits(pricingProject.Items, profileDemand, func(item domain.ProjectItem) []string {
+				return []string{item.ID}
+			})
+		}
 		if demandErr == nil {
 			breakdown, calcErr = engine.CalcProjectBreakdownWithProfileDemand(pricingProject, catalog, profileDemand)
 			if calcErr != nil {
@@ -205,10 +222,11 @@ func (s *PostgresStore) GetDesignCommercialProjection(ctx context.Context, proje
 			result.Issues = append(result.Issues, "pricing_inputs_incomplete:"+demandErr.Error())
 		} else {
 			projectionFingerprint, hashErr := hashJSON(struct {
-				Working string         `json:"working"`
-				Catalog string         `json:"catalog"`
-				Project domain.Project `json:"project"`
-			}{workingFingerprint, catalogFingerprint, pricingProject})
+				Working string                   `json:"working"`
+				Catalog string                   `json:"catalog"`
+				Project domain.Project           `json:"project"`
+				Opening *designOpeningCommercial `json:"opening,omitempty"`
+			}{workingFingerprint, catalogFingerprint, pricingProject, opening})
 			if hashErr != nil {
 				return nil, hashErr
 			}

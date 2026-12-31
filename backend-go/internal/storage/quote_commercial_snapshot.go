@@ -235,6 +235,7 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 		// #1627: freeze the insert each mounted insert group resolves to now
 		// (explicit or default), so the quoted release mounts what was priced.
 		items[i].PricingContext.AccessoryChoices = engine.FrozenAccessoryChoices(module, catalog, items[i].MaterialChoices)
+		items[i].PricingContext.GripRecipe = opening.recipe(items[i].FurnitureInstanceID)
 		items[i].PricedDims, items[i].ExtraHardware = pricedDims(projectItem, module), opening.hasDemand(items[i].FurnitureInstanceID)
 	}
 	// #1962: before pricing, so a choice the catalog no longer offers is
@@ -256,9 +257,16 @@ func (s *PostgresStore) buildInitialQuoteCommercialSnapshot(ctx context.Context,
 	// #1263: the opening BOM's pricing demand joins the SAME matrix — one
 	// hardware channel, one validation, sums that keep matching the frozen
 	// breakdown. The frozen section rides separately with full provenance.
-	profileDemand = mergeOpeningDemand(profileDemand, pricingProject.Items, func(item domain.ProjectItem) string {
-		return item.ID
-	}, items, opening)
+	instancesByLine := make(map[string][]string, len(projectItems))
+	for _, item := range items {
+		instancesByLine[item.QuoteLineID] = append(instancesByLine[item.QuoteLineID], item.FurnitureInstanceID)
+	}
+	pricingProject.Items, profileDemand, err = opening.priceUnits(pricingProject.Items, profileDemand, func(item domain.ProjectItem) []string {
+		return instancesByLine[item.ID]
+	})
+	if err != nil {
+		return nil, err
+	}
 	breakdown, err := engine.CalcProjectBreakdownWithProfileDemand(pricingProject, catalog, profileDemand)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())
@@ -326,32 +334,6 @@ func quotedBase(project domain.Project, item domain.ProjectItem, module domain.M
 		out.PlinthSides = &domain.QuoteCommercialPlinthSides{Left: context.PlinthSides.Left, Right: context.PlinthSides.Right, Back: context.PlinthSides.Back}
 	}
 	return out, nil
-}
-
-// mergeOpeningDemand folds the opening BOM demand into the profile-demand
-// matrix, index-aligned with pricingItems. Each pricing item adopts the
-// demand of the design units it carries: quoteLineForItem resolves the
-// pricing item's commercial key (the line id in design-first Q1, the unit's
-// line in requote — the same keying the profile demand uses). The merged
-// matrix then prices both demands through the one channel.
-func mergeOpeningDemand(profileDemand [][]engine.HardwareProfileDemandLine, pricingItems []domain.ProjectItem, quoteLineForItem func(domain.ProjectItem) string, items []CreateQuoteRevisionItemCommand, opening *designOpeningCommercial) [][]engine.HardwareProfileDemandLine {
-	if opening == nil || len(opening.DemandByInstance) == 0 {
-		return profileDemand
-	}
-	demandByLine := make(map[string][]engine.HardwareProfileDemandLine, len(items))
-	for _, item := range items {
-		if demand, ok := opening.DemandByInstance[item.FurnitureInstanceID]; ok {
-			demandByLine[item.QuoteLineID] = append(demandByLine[item.QuoteLineID], demand...)
-		}
-	}
-	merged := make([][]engine.HardwareProfileDemandLine, len(pricingItems))
-	for i := range pricingItems {
-		if i < len(profileDemand) {
-			merged[i] = append(merged[i], profileDemand[i]...)
-		}
-		merged[i] = append(merged[i], demandByLine[quoteLineForItem(pricingItems[i])]...)
-	}
-	return merged
 }
 
 // buildRequoteCommercialSnapshot captures the next revision's commercial
@@ -436,6 +418,7 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 		}
 		// #1863: the edits this revision sells, never those of its source.
 		item.PricingContext.InnerEdits = item.InnerEdits.Clone()
+		item.PricingContext.GripRecipe = opening.recipe(item.FurnitureInstanceID)
 		choices := item.MaterialChoices
 		if choices == nil {
 			choices = map[string]string{}
@@ -496,9 +479,12 @@ func (s *PostgresStore) buildRequoteCommercialSnapshot(ctx context.Context, proj
 	// #1263: the design revision's frozen opening joins the requote exactly
 	// like Q1 — same channel, same validation; changing or removing the
 	// opening reflects in the next revision's lines.
-	profileDemand = mergeOpeningDemand(profileDemand, pricingProject.Items, func(item domain.ProjectItem) string {
-		return lineByInstance[item.ID]
-	}, items, opening)
+	pricingProject.Items, profileDemand, err = opening.priceUnits(pricingProject.Items, profileDemand, func(item domain.ProjectItem) []string {
+		return []string{item.ID}
+	})
+	if err != nil {
+		return nil, err
+	}
 	breakdown, err := engine.CalcProjectBreakdownWithProfileDemand(pricingProject, catalog, profileDemand)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %s", domain.ErrInvalidRevisionSnapshot, err.Error())

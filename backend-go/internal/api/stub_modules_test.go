@@ -270,8 +270,8 @@ func (s *stubStore) MarkDesignDimsAuthoritative(ctx context.Context, project *do
 	return nil
 }
 
-func (s *stubStore) DeriveLiveProfileDemand(ctx context.Context, project *domain.Project, catalog domain.Catalog) ([][]engine.HardwareProfileDemandLine, error) {
-	return nil, nil
+func (s *stubStore) PrepareLivePricing(ctx context.Context, project *domain.Project, catalog domain.Catalog) (domain.Project, [][]engine.HardwareProfileDemandLine, error) {
+	return *project, nil, nil
 }
 
 // --- #1422 slice 2: workshop kit templates ---

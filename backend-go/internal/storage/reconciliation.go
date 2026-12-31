@@ -744,6 +744,11 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 		return nil, err
 	}
 
+	openingDifferences, err := s.openingDifferences(ctx, projectID, commercialSnapshot, designItems)
+	if err != nil {
+		return nil, err
+	}
+
 	return &reconciliationInputs{
 		ProjectID:        projectID,
 		OrganizationID:   projectOrgID,
@@ -758,10 +763,11 @@ func (s *PostgresStore) loadReconciliationInputs(ctx context.Context, projectID,
 			CommercialSnapshot: commercialSnapshot,
 		},
 		Design: domain.DesignRevisionSnapshot{
-			ProjectID:        projectID,
-			DesignRevisionID: designRevisionID,
-			Items:            designItems,
-			InnerEffects:     designEffects,
+			ProjectID:          projectID,
+			DesignRevisionID:   designRevisionID,
+			Items:              designItems,
+			InnerEffects:       designEffects,
+			OpeningDifferences: openingDifferences,
 		},
 	}, nil
 }

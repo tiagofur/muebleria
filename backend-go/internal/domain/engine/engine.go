@@ -198,13 +198,16 @@ func resolveProjectItemBom(project domain.Project, item domain.ProjectItem, modu
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}
-	var bom domain.ResolvedBom
-	if item.DimsAuthoritative {
-		bom, err = ResolveBomForRelease(prepared, choices, catalog, item.CustomDims, baseContext)
-	} else {
-		bom, err = ResolveBomWithContext(prepared, choices, catalog, baseContext,
-			item.MeasurePresetID, item.StructureRevisionPin, item.CustomDims)
+	opening, err := pricedGripOpening(item.GripRecipe)
+	if err != nil {
+		return domain.ResolvedBom{}, err
 	}
+	authority, presetID, pin := commercialPresetAuthority, item.MeasurePresetID, item.StructureRevisionPin
+	if item.DimsAuthoritative {
+		authority, presetID, pin = publishedDesignAuthority, "", nil
+	}
+	bom, err := resolveBomCommon(prepared, choices, catalog, authority, presetID, pin, item.CustomDims, baseContext,
+		opening.Fronts, opening.Modifiers, opening.Members)
 	if err != nil || item.InnerEdits.IsEmpty() {
 		return bom, err
 	}
