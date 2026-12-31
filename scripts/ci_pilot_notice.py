@@ -16,7 +16,7 @@ MARKER = re.compile(r"<!-- pilot-gate-notice run:(\d+) -->")
 AUTHOR = "github-actions[bot]"
 TITLE = "El control previo al piloto falló en main"
 # What docs/pilot-readiness.md calls the gate, by the name of its CI jobs.
-PROOFS = ("Foundation PostgreSQL proofs", "Foundation real browser proofs")
+PROOFS = ("Foundation PostgreSQL proofs", "Sales Network Gate B", "Foundation real browser proofs")
 SUMMARY = "Foundation real browser proofs"
 BROKEN = ("failure", "timed_out")
 
@@ -40,7 +40,7 @@ def verdict(jobs):
 
 def failed_jobs(jobs):
     """Gate A also adds up the rest of CI, so alone it is not the pilot gate."""
-    return [job for job in jobs if job["name"].startswith("Foundation") and job["name"] != "Foundation Gate A"
+    return [job for job in jobs if (job["name"].startswith("Foundation") or job["name"] in PROOFS) and job["name"] != "Foundation Gate A"
             and job.get("conclusion") in BROKEN]
 
 
