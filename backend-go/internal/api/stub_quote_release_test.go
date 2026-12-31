@@ -341,6 +341,10 @@ func (s *stubStore) DecideReleaseWork(_ context.Context, _ storage.DecideRelease
 	return nil, domain.ErrReleaseNotFound
 }
 
+func (s *stubStore) GetReleaseHardware(_ context.Context, _, _ string) (*storage.ReleaseHardwareView, error) {
+	return nil, domain.ErrReleaseNotFound
+}
+
 func (s *stubStore) GetReleaseLabels(_ context.Context, _, _ string) (*storage.ReleaseLabelsView, error) {
 	return nil, domain.ErrReleaseNotFound
 }

@@ -53,6 +53,8 @@ func registerReleaseRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// open for stopped and historic work.
 	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/work", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseWork))))
 	mux.Handle("POST /api/projects/{projectId}/production-releases/{releaseId}/work/decisions", noStoreMiddleware(authMW(server.RequireIdempotency("release-work.decide", http.HandlerFunc(server.HandleProjectProductionReleaseWorkDecide)))))
+	// #1990: frozen hardware of the exact release.
+	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/hardware", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseHardware))))
 	// #682: labels of the exact release, print receipts and the read-only
 	// resolution of a scanned label.
 	mux.Handle("GET /api/projects/{projectId}/production-releases/{releaseId}/labels", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleProjectProductionReleaseLabels))))

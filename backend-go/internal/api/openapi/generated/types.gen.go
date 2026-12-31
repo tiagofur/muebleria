@@ -3121,6 +3121,24 @@ type ReleaseEngineeringState struct {
 	Version     int64   `json:"version"`
 }
 
+type ReleaseHardware struct {
+	ReleaseID     string                `json:"release_id"`
+	ReleaseNumber int64                 `json:"release_number"`
+	Units         []ReleaseHardwareUnit `json:"units"`
+	Purchase      []ReleaseHardwareLine `json:"purchase"`
+}
+
+type ReleaseHardwareUnit struct {
+	FurnitureInstanceID string                `json:"furniture_instance_id"`
+	ProjectItemID       *string               `json:"project_item_id,omitempty"`
+	Lines               []ReleaseHardwareLine `json:"lines"`
+}
+
+type ReleaseHardwareLine struct {
+	HardwareID string  `json:"hardware_id"`
+	Quantity   float64 `json:"quantity"`
+}
+
 type ReleaseCuttingDemand struct {
 	ReleaseID                string                     `json:"release_id"`
 	ReleaseNumber            int64                      `json:"release_number"`

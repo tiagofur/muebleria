@@ -11,6 +11,7 @@
 
 import type { ReleasedPlanFetcher } from './exportPlanSheet';
 import { createReleaseLabelsSource } from './releaseLabels';
+import { createReleaseHardwareLoader } from './releaseHardware';
 import {
   useCallback,
   useEffect,
@@ -1734,6 +1735,18 @@ export function AppContent({
     [session, authToken, projects, shellApiClient, activeOrg?.id, canPrintReleaseLabels],
   );
 
+  // #1990: the frozen hardware goes to the same roles and organization.
+  const releaseHardwareFor = useCallback(
+    (projectId: string) => {
+      const project = projects.find((p) => p.id === projectId);
+      return session === 'auth' && authToken && project && canPrintReleaseLabels &&
+        manufacturesProject(project, activeOrg?.id)
+        ? createReleaseHardwareLoader({ client: shellApiClient, token: authToken, projectId })
+        : undefined;
+    },
+    [session, authToken, projects, shellApiClient, activeOrg?.id, canPrintReleaseLabels],
+  );
+
   // F120: the 14 export/workflow handlers live in useExportHandlers.
   const {
     handleExportOptimizer,
@@ -1761,6 +1774,7 @@ export function AppContent({
     frozenDrillingFetcher,
     releasedPlanFetcher,
     releaseLabelsFor,
+    releaseHardwareFor,
     customers,
     session,
     actorRole,
@@ -2074,6 +2088,7 @@ export function AppContent({
     handleExportOptimizer,
     handleExportPieceLabels,
     releaseLabelsFor,
+    releaseHardwareFor,
     handleExportProductionPack,
     handleFabricBatchAdvance,
     handleFabricClaim,

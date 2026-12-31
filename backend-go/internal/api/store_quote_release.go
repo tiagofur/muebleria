@@ -70,6 +70,7 @@ type QuoteReleaseStore interface {
 	DecideReleaseWork(ctx context.Context, cmd storage.DecideReleaseWorkCommand) (*storage.ReleaseWorkView, error)
 	// #682: labels of the exact release, their durable print receipts and
 	// what a scanned identity resolves to.
+	GetReleaseHardware(ctx context.Context, projectID, releaseID string) (*storage.ReleaseHardwareView, error)
 	GetReleaseLabels(ctx context.Context, projectID, releaseID string) (*storage.ReleaseLabelsView, error)
 	RecordReleaseLabelPrint(ctx context.Context, cmd storage.RecordReleaseLabelPrintCommand) (*storage.ReleaseLabelPrint, error)
 	ResolveReleaseLabel(ctx context.Context, projectID, labelID string) (*storage.ReleaseLabelScan, error)

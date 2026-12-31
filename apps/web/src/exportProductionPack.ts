@@ -8,7 +8,6 @@ import {
   collectExportIssues,
   cutPlanMatchesCutRows,
   generateCutRows, resolveProjectDrilling,
-  generateHardwareList,
   generatePieceLabels,
   generateModuleLabels,
   pieceBatchToZpl,
@@ -46,6 +45,7 @@ import type {
 import type { ProjectManufacturingSnapshot } from '@granete/storage';
 import type { ManufacturingLabelProjection } from '@granete/domain';
 import type { PackLabelKind, PackLabels } from './releaseLabels';
+import { projectHardwareRows, type ProjectHardware } from './releaseHardware';
 import {
   CuttingOutputUnavailableError,
   runWithCuttingOutputAuthority,
@@ -398,6 +398,8 @@ export async function buildProductionPackExport(
   /** #682: frozen labels of the canonical release, or why they are missing.
    * Absent ⇒ obra from before the releases: labels from its live data. */
   packLabels?: PackLabels,
+  /** #1990: the hardware the obra mounts, or why it cannot be read. */
+  hardware: ProjectHardware = { kind: 'live' },
 ): Promise<ExportProductionPackResult> {
   const issues = collectExportIssues(project, catalog);
   if (issues.length > 0) {
@@ -412,11 +414,12 @@ export async function buildProductionPackExport(
     const optimizerBuffer = await optimizerExport(cutRows);
 
     // 2. Hardware List XLSX
-    const hwRows = generateHardwareList(project, catalog);
-    const hardwareBuffer = await hardwareListExport(hwRows);
+    const hwRows = hardware.kind === 'unavailable' ? [] : projectHardwareRows(project, catalog, hardware);
+    const hardwareBuffer = hwRows.length > 0 ? await hardwareListExport(hwRows) : null;
 
     // 3. Piece Labels PDF
     const omissions: string[] = [];
+    if (hardware.kind === 'unavailable') omissions.push(`lista de herrajes (${hardware.reason})`);
     if (packLabels?.kind === 'omitted') omissions.push(packLabels.reason);
     const unregistered = packLabels?.kind === 'release' ? (packLabels.unregistered ?? []) : [];
     if (unregistered.includes('pieces')) {
@@ -490,7 +493,7 @@ export async function buildProductionPackExport(
     const zip = new JSZip();
     zip.file(`caratula_${baseName}.pdf`, toUint8Array(coverBuffer));
     zip.file(`optimizer_${baseName}.xlsx`, toUint8Array(optimizerBuffer));
-    zip.file(`herrajes_${baseName}.xlsx`, toUint8Array(hardwareBuffer));
+    if (hardwareBuffer) zip.file(`herrajes_${baseName}.xlsx`, toUint8Array(hardwareBuffer));
     if (labelsBuffer) zip.file(`etiquetas_${baseName}.pdf`, toUint8Array(labelsBuffer));
     zip.file(`resumen_materiales_${baseName}.pdf`, toUint8Array(summaryBuffer));
     zip.file(`despiece_${baseName}.pdf`, toUint8Array(despieceBuffer));
@@ -549,10 +552,12 @@ export async function buildProductionPackExport(
 
     // 9. Assembly sheets (PROD-4.1) best-effort
     try {
+      if (hardware.kind === 'unavailable') throw new Error(hardware.reason);
       const assemblyBuffer = await assemblySheetsPdfExport({
         project,
         catalog,
         customerName,
+        ...(hardware.kind === 'release' ? { releaseHardware: hardware.release } : {}),
       });
       zip.file(`armado_${baseName}.pdf`, toUint8Array(assemblyBuffer));
     } catch {

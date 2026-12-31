@@ -1287,10 +1287,18 @@ taller):
    - **Resumen:** checklist técnico "listo para cortar" y totales de fábrica.
    - **Piso:** modo paperless para taller; escaneo continuo de piezas y módulos con lector USB, cámara o teclado para avanzar de estado (`cortado` → `encintado` → `armado` → `embalado`).
    - **Etiquetas:** selector dual para generar e imprimir tanto **Etiquetas de Piezas de Tablero** como **Etiquetas de Muebles / Bultos**, con preview en vivo, descarga ZPL térmico (Zebra) y PDF A4. Tanto el rol `ingeniero` como `produccion` pueden imprimirlas.
-   - **Herrajes:** lista de compras y herrajes por mueble.
+   - **Herrajes:** lista de compras de la obra, tal como quedó al liberarla.
    - **Documentos:** pack ZIP maestro de producción (incluye Optimizer, herrajes, elevaciones, hojas de armado, cut-list CSV configurable y etiquetas de piezas y bultos).
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
+
+**Los herrajes de una obra liberada (#1990).** La pestaña **Herrajes** de
+Producción e Ingeniería, el archivo exportado, las hojas de armado y el pack
+muestran lo mismo que se pidió a Almacén: la gola con sus soportes y tapas, y no
+la jaladera que la gola reemplaza. Un cambio posterior en la obra o en el
+catálogo no altera esa lista. Antes de liberar no hay lista ni archivo: la
+pantalla te pide liberar la obra. Si no se puede leer, dice el motivo; el pack
+sale sin esos documentos y avisa cuáles faltan.
 
 **Dónde está cada obra (#1966).** Al liberarla, la obra aparece sola en
 **Órdenes** y en **Estado de Planta** con la marca **Liberada**, y la orden dice

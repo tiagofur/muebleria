@@ -9317,6 +9317,50 @@
         }
       }
     },
+    "/projects/{projectId}/production-releases/{releaseId}/hardware": {
+      "get": {
+        "operationId": "getProjectProductionReleaseHardware",
+        "summary": "Frozen hardware of the exact release (#1990)",
+        "description": "What each released furniture mounts and what the obra buys, frozen at release time: the gola and the technical profiles are included and the handles they replace are not. Exposes no costs. Only the organization that manufactures the obra reads it; later changes of the project or the catalog never alter it.",
+        "tags": [
+          "projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProjectId"
+          },
+          {
+            "name": "releaseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The frozen hardware of the exact release",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseHardware"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/projects/{projectId}/production-releases/{releaseId}/manufacturing-snapshot": {
       "get": {
         "operationId": "getProjectProductionManufacturingSnapshot",
@@ -24786,6 +24830,83 @@
             "type": "integer",
             "minimum": 0,
             "description": "Row version for optimistic concurrency of the completion command; 0 while pending."
+          }
+        }
+      },
+      "ReleaseHardware": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "release_id",
+          "release_number",
+          "units",
+          "purchase"
+        ],
+        "properties": {
+          "release_id": {
+            "type": "string"
+          },
+          "release_number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "units": {
+            "type": "array",
+            "description": "One entry per released furniture.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseHardwareUnit"
+            }
+          },
+          "purchase": {
+            "type": "array",
+            "description": "What the warehouse was asked for, in whole packages.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseHardwareLine"
+            }
+          }
+        }
+      },
+      "ReleaseHardwareUnit": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furniture_instance_id",
+          "lines"
+        ],
+        "properties": {
+          "furniture_instance_id": {
+            "type": "string"
+          },
+          "project_item_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quote line the furniture had when it was released."
+          },
+          "lines": {
+            "type": "array",
+            "description": "Net quantities the furniture mounts.",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseHardwareLine"
+            }
+          }
+        }
+      },
+      "ReleaseHardwareLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hardware_id",
+          "quantity"
+        ],
+        "properties": {
+          "hardware_id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0
           }
         }
       },
