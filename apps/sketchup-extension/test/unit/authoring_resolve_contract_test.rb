@@ -9,6 +9,7 @@ require_relative '../../src/granete_for_sketchup/transport/http_adapter'
 require_relative '../../src/granete_for_sketchup/library/catalog_provider'
 require_relative '../../src/granete_for_sketchup/library/layout_contract'
 require_relative '../../src/granete_for_sketchup/library/authoring_resolve_contract'
+require_relative '../../src/granete_for_sketchup/library/catalog_parameter_contract'
 
 # #477 — versioned rich authoring resolve contract, Ruby parsing side.
 #
@@ -70,6 +71,20 @@ class AuthoringResolveContractTest < Minitest::Test
         result.issues.each { |issue| refute_empty issue.code }
       end
     end
+  end
+
+  # #454: a store reads the pieces and the hardware it draws, never the joints
+  # nor the drillings of its factory. The server wrote this file.
+  def test_draws_a_furniture_whose_recipe_is_withheld
+    path = File.expand_path('../../../../contracts/withheldAuthoringResolve.contract.json', __dir__)
+    raw = JSON.parse(File.read(path))
+    Granete::SketchUpExtension::Library::CatalogParameterContract.validate_catalog!(raw['definitions'])
+    result = parse_response(raw['response'], expected_request: raw['request'])
+    assert result.accepted?
+    assert_equal 7, result.layout.boards.length
+    refute_empty result.layout.hardware
+    assert_empty result.operations
+    assert_empty result.normalized_snapshot['relationships']
   end
 
   def test_accepted_resolve_carries_identity_and_machining_with_provenance

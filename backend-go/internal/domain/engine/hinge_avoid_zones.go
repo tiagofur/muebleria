@@ -322,6 +322,8 @@ func applyHingeAvoidZonesToBoards(boards []layoutBoard, clearanceMm float64) {
 	}
 }
 
+const hingeNoticeIssueCode = "HINGE_ON_OBSTACLE"
+
 // hingeNoticeContractIssues (#1714) carries the layout's hinge notices to
 // the authoring contract as non-blocking warnings — the SketchUp preflight
 // review lists warning issues on a clear resolve, so the notice is visible
@@ -330,7 +332,7 @@ func hingeNoticeContractIssues(notices []LayoutHingeNotice) []domain.ContractIss
 	issues := []domain.ContractIssue{}
 	for _, n := range notices {
 		issues = append(issues, domain.ContractIssue{
-			Code:        "HINGE_ON_OBSTACLE",
+			Code:        hingeNoticeIssueCode,
 			Message:     n.Message,
 			Severity:    domain.IssueSeverityWarning,
 			EntityID:    n.ComponentID,

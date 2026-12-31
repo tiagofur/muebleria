@@ -1589,8 +1589,10 @@ que tu fábrica se los quite (11.2b).
 Tampoco ven **tus recetas**. En la web, la tienda elige tus muebles, sus medidas y
 sus opciones, los cotiza y los ve en 3D, pero no recibe las fórmulas, las uniones,
 las perforaciones, las listas de herrajes ni el despiece, y no puede cambiar cómo
-se arma un mueble. Las tiendas que ya existían siguen viendo la copia que
-recibieron.
+se arma un mueble. En SketchUp la tienda recibe las piezas y los herrajes que se
+dibujan, porque el modelo se arma con ellos: ahí puede medir cada pieza. No recibe
+las uniones, las perforaciones ni los herrajes que no se dibujan. Las tiendas que ya
+existían siguen viendo la copia que recibieron.
 
 ### 11.2b Precios para tus tiendas
 
@@ -1677,7 +1679,8 @@ tienda sin sus costos, los catálogos no muestran la columna de costo.
 Si la fábrica creó tu tienda sin sus recetas, los muebles se cotizan y se ven en 3D
 como siempre. Las pantallas para armar muebles, estructuras, componentes y agregados
 no aparecen, y el despiece y las listas de corte los hace la fábrica. Si necesitás
-que un mueble cambie, pedíselo a ella.
+que un mueble cambie, pedíselo a ella. En SketchUp, si un mueble tiene algo por
+revisar en cómo se arma, el aviso te pide consultarlo con tu fábrica.
 
 ### 11.3b Lo que pagás y lo que cobrás (tiendas)
 

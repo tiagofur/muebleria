@@ -64,6 +64,10 @@ func (s *Server) HandleFurnitureAuthoringPreview(w http.ResponseWriter, r *http.
 		return
 	}
 
+	if !s.requireOwnRecipes(w, r) {
+		return
+	}
+
 	mediaType, _, contentTypeErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if contentTypeErr != nil || mediaType != "application/json" {
 		respondWithAPIError(w, http.StatusUnsupportedMediaType, openapi.ApiErrorCodeBadRequest, "Content-Type debe ser application/json", nil)

@@ -56,3 +56,32 @@ func (s *Server) requireOwnRecipes(w http.ResponseWriter, r *http.Request) bool 
 	}
 	return ok && !withheld
 }
+
+// withholdDefinitionRecipes takes the construction out of the definitions that
+// SketchUp reads. The plugin refuses a parameter without a consumer, so it
+// stays, without its joint: stations, families and recipes. The revision and
+// the hashes stay too: they name the catalog the server resolves with.
+func withholdDefinitionRecipes(catalog *workshopFurnitureCatalog) {
+	definitions := make(map[string]workshopFurnitureDefinition, len(catalog.Definitions))
+	for id, definition := range catalog.Definitions {
+		parameters := make([]workshopFurnitureParameter, len(definition.Parameters))
+		for i, parameter := range definition.Parameters {
+			if parameter.Binding != nil && parameter.Binding.Relationship != nil {
+				binding := *parameter.Binding
+				if binding.Kind == domain.FurnitureParameterBindingStructureRelationship {
+					joint := binding.Relationship
+					binding.Relationship = &domain.FurnitureParameterRelationshipBinding{
+						Kind: joint.Kind, SourceRole: joint.SourceRole, SourceFace: joint.SourceFace, Targets: joint.Targets,
+					}
+				} else {
+					binding.Relationship = nil
+				}
+				parameter.Binding = &binding
+			}
+			parameters[i] = parameter
+		}
+		definition.Parameters = parameters
+		definitions[id] = definition
+	}
+	catalog.Definitions = definitions
+}

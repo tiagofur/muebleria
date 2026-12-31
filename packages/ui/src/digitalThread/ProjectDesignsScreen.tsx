@@ -155,6 +155,8 @@ export interface ProjectDesignsScreenProps {
   readonly catalogMaterials?: readonly MaterialBoard[];
   /** #1863: nombres de piezas y herrajes para describir lo editado en SketchUp. */
   readonly innerEditsCatalog?: InnerEditsCatalog;
+  /** #454: la receta es de la fábrica, así que no hay uniones que mostrar. */
+  readonly recipesWithheld?: boolean;
 }
 
 type ArtifactAccessErrorKind =
@@ -446,6 +448,7 @@ export function ProjectDesignsScreen({
   canMutate = false,
   catalogMaterials,
   innerEditsCatalog,
+  recipesWithheld = false,
 }: ProjectDesignsScreenProps): ReactNode {
   const queryClient = useQueryClient();
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -576,6 +579,7 @@ export function ProjectDesignsScreen({
   const catalogRevisionQuery = useQuery({
     queryKey: ['furniture-catalog-revision'],
     queryFn: ({ signal }) => api.getFurnitureCatalogRevision(token, signal),
+    enabled: !recipesWithheld,
     staleTime: Infinity,
   });
   const joineryItems: readonly JoineryResolveItem[] = (workingCopy?.items ?? []).map((item) => ({
@@ -1231,7 +1235,7 @@ export function ProjectDesignsScreen({
                   motor canónico de Go para cada mueble del borrador. React sólo
                   arma el request y muestra la respuesta; nunca resuelve
                   contactos ni calcula maquinado. */}
-              {activeDesignId && (
+              {activeDesignId && !recipesWithheld && (
                 <JoineryResolveSection
                   designId={activeDesignId}
                   catalogRevision={catalogRevisionQuery.data ?? null}

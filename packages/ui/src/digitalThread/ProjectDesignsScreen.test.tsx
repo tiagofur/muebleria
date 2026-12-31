@@ -582,6 +582,7 @@ function renderScreen(props: {
   onOpenReconciliation?: (ctx: { designId: string | null; revisionId: string | null }) => void;
   onBack?: () => void;
   canMutate?: boolean;
+  recipesWithheld?: boolean;
   seedRevisionDetail?: DesignRevision;
   strictMode?: boolean;
 } = {}) {
@@ -612,6 +613,7 @@ function renderScreen(props: {
         onOpenReconciliation={props.onOpenReconciliation}
         onBack={props.onBack}
         canMutate={props.canMutate}
+        recipesWithheld={props.recipesWithheld}
       />
     </QueryClientProvider>
   );
@@ -648,6 +650,17 @@ describe('ProjectDesignsScreen (#501 / WEB-DT-2)', () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+  });
+
+  it('#454 no muestra las uniones a una tienda sin recetas', async () => {
+    setupFetchMock();
+    renderScreen({});
+    expect(await screen.findByTestId('joinery-resolve-section')).toBeInTheDocument();
+    cleanup();
+    setupFetchMock();
+    renderScreen({ recipesWithheld: true });
+    expect(await screen.findByTestId('design-lineage-timeline')).toBeInTheDocument();
+    expect(screen.queryByTestId('joinery-resolve-section')).toBeNull();
   });
 
   it('renders design alternatives and switches between them', async () => {
