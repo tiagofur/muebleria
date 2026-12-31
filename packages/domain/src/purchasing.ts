@@ -131,6 +131,7 @@ export type WarehouseProjectInput = (Project | {
   readonly status: string;
   readonly hasDigitalThreadContext?: boolean;
   readonly cancelledAt?: string;
+  readonly commercialStatus?: string;
   readonly materialsRelease?: boolean;
   readonly createdAt?: string;
   readonly items?: readonly { readonly quantity?: number }[];

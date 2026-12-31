@@ -17,6 +17,7 @@
 import type { Project } from './types';
 import type { MaterialRequirementsSnapshot } from './materialPlanning';
 import {
+  projectIsCancelled,
   releaseAuthorityOf,
   type ProductionReleaseAuthority,
 } from './releaseAuthority';
@@ -106,7 +107,7 @@ export function materialEvidenceCorrelatesWithRelease(
  *    never substitutes a release (#642/#673/#697).
  */
 export function projectProcessStage(project: Project): ProjectProcessStage {
-  if (project.cancelledAt) return 'ventas';
+  if (projectIsCancelled(project)) return 'ventas';
   const authority = releaseAuthorityOf(project);
   if (authority?.source === 'canonical') {
     const correlated = materialEvidenceCorrelatesWithRelease(

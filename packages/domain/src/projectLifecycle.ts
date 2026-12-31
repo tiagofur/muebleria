@@ -9,7 +9,7 @@ import type { Project, ProjectStatus } from './types';
 import type { DataTruthMetric } from './dataTruth';
 import { projectProcessStage } from './processStage';
 import { computeProductionDesignFingerprint } from './productionRevision';
-import { releaseAuthorityOf } from './releaseAuthority';
+import { projectIsCancelled, releaseAuthorityOf } from './releaseAuthority';
 import { surveyFabricationBlockers } from './siteSurveyGate';
 import type { SiteSurvey } from './siteSurvey';
 
@@ -602,7 +602,7 @@ export function deriveProjectStage(project: Project): ProjectStage {
 
   // #1966: a canonical release leaves no legacy event behind. Without this the
   // released obra fell through to its commercial stage.
-  if (!project.cancelledAt && releaseAuthorityOf(project)?.source === 'canonical') {
+  if (!projectIsCancelled(project) && releaseAuthorityOf(project)?.source === 'canonical') {
     return projectProcessStage(project) === 'ingenieria' ? 'engineering' : 'procurement';
   }
 

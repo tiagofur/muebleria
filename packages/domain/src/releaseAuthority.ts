@@ -125,6 +125,19 @@ export function projectAllowsProductionAccess(
   );
 }
 
+export type CancellationInput = {
+  readonly cancelledAt?: string | null;
+  readonly commercialStatus?: string;
+};
+
+/**
+ * A cancelled obra (#1966). The server only records the commercial status;
+ * `cancelledAt` is stamped by the browser and never survives a reload.
+ */
+export function projectIsCancelled(project: CancellationInput): boolean {
+  return Boolean(project.cancelledAt) || project.commercialStatus === 'cancelled';
+}
+
 /**
  * #1966 — ONE rule for "this obra is in the plant", consumed by every plant
  * surface (Órdenes, Producción, Estado de Planta, Embarques, Instalaciones):
@@ -132,9 +145,9 @@ export function projectAllowsProductionAccess(
  * never work. How far it got comes from its physical progress, not from here.
  */
 export function projectIsInPlant(
-  project: ProductionAccessInput & { readonly cancelledAt?: string | null },
+  project: ProductionAccessInput & CancellationInput,
 ): boolean {
-  return !project.cancelledAt && projectAllowsProductionAccess(project);
+  return !projectIsCancelled(project) && projectAllowsProductionAccess(project);
 }
 
 /**
