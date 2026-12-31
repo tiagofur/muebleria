@@ -7,7 +7,7 @@
 import { warehouseQuantity, type MaterialRequirementLine } from './materialPlanning';
 import { materialEvidenceCorrelatesWithRelease } from './processStage';
 import { PICKING_MATERIALS, type PickingMaterial, type PickingStatus, type ProjectPickingState } from './purchasing';
-import { releaseAuthorityOf } from './releaseAuthority';
+import { projectIsCancelled, releaseAuthorityOf } from './releaseAuthority';
 import { stoppedAuthorityWorkOf } from './releaseWork';
 import type { Project } from './types';
 
@@ -49,7 +49,7 @@ export interface CanonicalDispatch {
  */
 export function awaitsMaterialRequirements(project: Project): boolean {
   const authority = releaseAuthorityOf(project);
-  if (project.cancelledAt || authority?.source !== 'canonical' || stoppedAuthorityWorkOf(project)) return false;
+  if (projectIsCancelled(project) || authority?.source !== 'canonical' || stoppedAuthorityWorkOf(project)) return false;
   const engineering = project.releaseEngineering;
   return engineering?.status === 'completed'
     && engineering.releaseId === authority.releaseId

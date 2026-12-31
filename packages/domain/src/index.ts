@@ -804,6 +804,7 @@ export {
 export {
   releaseAuthorityOf,
   projectAllowsProductionAccess,
+  projectIsCancelled,
   projectIsInPlant,
   releaseAuthorityLabel,
   releaseWorkContinuityOf,

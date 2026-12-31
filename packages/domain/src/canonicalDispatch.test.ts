@@ -83,6 +83,7 @@ describe('awaitsMaterialRequirements (#1965)', () => {
   it('starts when Engineering ends and stops once the list of that release exists', () => {
     expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed') }))).toBe(true);
     expect(awaitsMaterialRequirements(obra(engineering('completed')))).toBe(false);
+    expect(awaitsMaterialRequirements(obra({ ...without, ...engineering('completed'), commercialStatus: 'cancelled' }))).toBe(false);
   });
 
   it('a list or an Engineering of another release does not count', () => {
