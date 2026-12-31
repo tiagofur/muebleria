@@ -16,8 +16,10 @@ import (
 )
 
 // startOperations starts what the operator watches the server with (#461):
-// the private /metrics listener and the alert emails.
+// the private /metrics listener and the alert emails. It also starts the daily
+// deletion of the audit events past their retention (#1919).
 func startOperations(ctx context.Context, cfg config.Config, store *storage.PostgresStore, checker *health.Checker, sender mail.Sender) {
+	go storage.RunAuditRetention(ctx, store.PurgeExpiredAudit)
 	if cfg.MetricsAddr != "" {
 		mux := http.NewServeMux()
 		mux.Handle("GET /metrics", metrics.Handler(operationGauges(store, checker)...))

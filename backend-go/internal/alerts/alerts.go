@@ -65,6 +65,11 @@ func DefaultRules() []Rule {
 			Count:  func() uint64 { return metrics.AuditFailures.Sum(nil) },
 		},
 		{
+			Name: "auditoria-sin-borrar", Title: "No se pudo borrar la auditoría vencida", Threshold: 1,
+			Action: "Hay eventos guardados más tiempo que los dos años de la política. Granete lo intenta otra vez cada día y al reiniciar. Revisá el log de la base.",
+			Count:  func() uint64 { return metrics.AuditPurgeFailures.Sum(nil) },
+		},
+		{
 			Name: "accesos-denegados", Title: "La base rechazó varios accesos", Threshold: 5,
 			Action: "Puede ser un error de una versión nueva o alguien probando límites. Buscá en el log de qué usuario vienen.",
 			Count:  func() uint64 { return metrics.DBDenials.Sum(nil) },

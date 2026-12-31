@@ -153,6 +153,7 @@ func TestDefaultRulesReadTheServerCounters(t *testing.T) {
 	events := map[string]func(){
 		"correo-perdido":       func() { metrics.Emails.Inc("invitation", metrics.EmailFailed) },
 		"auditoria-fallida":    func() { metrics.AuditFailures.Inc() },
+		"auditoria-sin-borrar": func() { metrics.AuditPurgeFailures.Inc() },
 		"accesos-denegados":    func() { metrics.DBDenials.Inc() },
 		"errores-del-servidor": func() { metrics.HTTPRequests.Inc("GET /api/projects", "500") },
 		"sesion-reutilizada":   func() { metrics.AuditEvents.Inc("refresh_reuse_detected") },

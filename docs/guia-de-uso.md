@@ -1503,8 +1503,10 @@ almacén no entra a estas herramientas.
   mismo que estás viendo (hasta 10.000 eventos; si hay más, elegí un período más
   corto) y la exportación también queda anotada.
   «Para revisar» marca rechazos y acciones delicadas. Si reportás un problema,
-  mandá el **código de seguimiento** del evento. Nadie puede editar ni borrar
-  el historial. Quien entra desde Granete aparece como «Soporte de Granete».
+  mandá el **código de seguimiento** del evento. Nadie puede editar el
+  historial ni borrar un evento. Se guarda dos años: lo más viejo se borra solo,
+  por mes completo, y queda anotado cuántos eventos fueron. Si necesitás
+  conservar algo más tiempo, exportalo antes. Quien entra desde Granete aparece como «Soporte de Granete».
   La renovación automática de sesiones sólo se lista al filtrar por «Ingresos y
   cuentas». Si otro taller fabrica tu obra, acá quedan tus decisiones sobre
   ella; las que toma el otro taller no aparecen.

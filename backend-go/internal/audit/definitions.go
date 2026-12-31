@@ -235,6 +235,8 @@ var definitions = []Definition{
 	{Type: "account_reactivated", Category: CategoryAccess, Sentence: "{actor} reactivó la cuenta de {target}.", Fields: fields(reason())},
 	{Type: "platform_admin_granted", Category: CategoryAccess, Attention: true, Sentence: "{target} recibió acceso de administración de la plataforma.",
 		Fields: hidden("source")},
+	{Type: "security_audit_purged", Category: CategoryAccess, Sentence: "Se borraron del historial los eventos con más de dos años.",
+		Fields: fields(number("deleted_count", "Eventos borrados"), dateTime("before", "Anteriores a"))},
 	{Type: "security_audit_exported", Category: CategoryAccess, Sentence: "{actor} exportó el historial de seguridad.",
 		Fields: fields(number("row_count", "Eventos exportados"), dateTime("from", "Desde"), dateTime("to", "Hasta"), enum("format", "Formato", exportFormatNames),
 			hidden("category", "actor_user_id", "filter_resource_type", "filter_resource_id", "filter_relationship_id", "filter_support_session_id"))},
