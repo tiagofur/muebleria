@@ -9,7 +9,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Hammer, MapPin, Phone } from 'lucide-react';
 
 import {
-  normalizeItemFloorStatus,
+  projectFloorLines,
+  projectIsInPlant,
   type Customer,
   type Project,
 } from '@granete/domain';
@@ -31,11 +32,10 @@ function cardFromProject(
   project: Project,
   customer?: Customer,
 ): InstalacionesCard | null {
-  if (project.status !== 'accepted' && project.status !== 'produced') return null;
+  if (!projectIsInPlant(project)) return null;
   let toInstall = 0;
   let installed = 0;
-  for (const item of project.items ?? []) {
-    const status = normalizeItemFloorStatus(item.floorStatus);
+  for (const { status } of projectFloorLines(project)) {
     if (status === 'loaded') toInstall++;
     else if (status === 'installed') installed++;
   }
@@ -76,14 +76,17 @@ export function InstalacionesScreen({
   projects,
   onOpenProject,
   customerFor,
+  renderAssigned = (empty) => empty,
   testId,
 }: {
-  /** Projects in the factory (accepted/produced), already role-filtered. */
+  /** Projects of the session, already role-filtered. */
   readonly projects: readonly Project[];
   /** Open the per-project installation detail screen. */
   readonly onOpenProject: (projectId: string) => void;
   /** Existing customer data for the installation destination and contact. */
   readonly customerFor?: (customerId: string) => Customer | undefined;
+  /** Lo que otros talleres nos encargaron (#457); sin nada de eso muestra `empty`. */
+  readonly renderAssigned?: (empty: ReactNode) => ReactNode;
   readonly testId?: string;
 }): ReactNode {
   const cards = useMemo(
@@ -118,12 +121,13 @@ export function InstalacionesScreen({
         }
       />
 
-      {cards.length === 0 ? (
+      {renderAssigned(cards.length === 0 ? (
         <EmptyState
           title="Nada para instalar"
           description="Cuando cargues muebles desde Embarques, las obras aparecen acá para instalar en obra."
         />
-      ) : (
+      ) : null)}
+      {cards.length === 0 ? null : (
         <>
           {cards.length > 1 || hasClosedWorks ? (
             <div

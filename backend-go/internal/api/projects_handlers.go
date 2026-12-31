@@ -682,13 +682,13 @@ func (s *Server) HandleProjectCalculate(w http.ResponseWriter, r *http.Request) 
 	// the same derivation the release freeze and the quote snapshots run.
 	// Derivation failures are business-input failures (a governed joint that
 	// cannot resolve), surfaced like the rest of the calculation errors.
-	profileDemand, err := s.Store.DeriveLiveProfileDemand(r.Context(), p, catalog)
+	priced, profileDemand, err := s.Store.PrepareLivePricing(r.Context(), p, catalog)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	breakdown, err := engine.CalcProjectBreakdownWithProfileDemand(*p, catalog, profileDemand)
+	breakdown, err := engine.CalcProjectBreakdownWithProfileDemand(priced, catalog, profileDemand)
 	if err != nil {
 		// Calculation errors are business-validation failures (bad inputs), not
 		// internal leaks — surface a clean, actionable message.

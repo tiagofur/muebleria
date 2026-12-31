@@ -64,11 +64,7 @@ export {
 } from './ProductionWorkspace';
 
 export {
-  filterProductionQueue,
   filterProductionVisible,
-  isProductionQueueStatus,
-  PRODUCTION_QUEUE_STATUSES,
-  type ProductionQueueTab,
 } from './productionHelpers';
 
 export {

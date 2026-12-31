@@ -258,8 +258,9 @@ func resolveBomCommon(
 	// DEMAND. Positions win over module bulk lines of the same resolved
 	// hardware (single source of truth, mirroring the TS agregado rule) and
 	// the positions become POSITIONED resolved lines appended after the bulk
-	// resolution. Agregado instances keep their own TS-side dedupe.
-	placementCounts, placementLines, err := collectPlacementHardwareDemand(module, catalog, optionChoices)
+	// resolution. Agregado instances: agregado_hardware_demand.go.
+	withoutHandles := golaReplacesHandles(openingFronts)
+	placementCounts, placementLines, err := collectPlacementHardwareDemand(module, catalog, optionChoices, withoutHandles)
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}
@@ -274,40 +275,22 @@ func resolveBomCommon(
 		module.HardwareLines = kept
 	}
 
-	// #1579 PR2: el patrón countRule de las puertas-agregado compra por la
-	// línea hingeband-agr del agregado (exclusiva): se deriva ANTES de la
-	// banda de módulo para excluir las puertas de esas instancias (mismo
-	// herraje, una sola línea) y para que la bulk de la receta del mismo
-	// herraje muera.
-	var countRuleLines []domain.ResolvedHardwareLine
-	countRuleCovered := map[string]map[string]bool{}
-	var countRulePrefixes []string
+	// #1969: what the agregados' recipes place or count per door is bought
+	// here, before the door band, so the same hinge is never bought twice.
+	var agregadoDemand agregadoHardwareDemand
 	if (strings.TrimSpace(module.StructureID) != "" || len(module.Agregados) > 0) && moduleDims.H > 0 {
-		countRuleLines, countRuleCovered, countRulePrefixes = collectAgregadoHingeCountDemand(module, catalog, optionChoices, moduleDims, baseClearance)
+		agregadoDemand, err = collectAgregadoHardwareDemand(module, catalog, optionChoices, moduleDims, baseClearance, withoutHandles)
+		if err != nil {
+			return domain.ResolvedBom{}, err
+		}
 	}
 
 	// #1078: door height bands are the middle rung of the demand ladder —
 	// placements (#1210) win over the band, the band replaces bulk BISAGRA
 	// lines of the same resolved hardware (the fixed seed line stops
 	// governing), and an unresolved choice contributes nothing (the quote
-	// gate owns that failure). Las puertas de instancias con patrón no
-	// participan (su demanda ya está en hingeband-agr-…).
-	bandParts := rawParts
-	if len(countRulePrefixes) > 0 {
-		bandParts = make([]domain.BoardPart, 0, len(rawParts))
-		for _, part := range rawParts {
-			excluded := false
-			for _, prefix := range countRulePrefixes {
-				if strings.HasPrefix(part.ID, prefix) {
-					excluded = true
-					break
-				}
-			}
-			if !excluded {
-				bandParts = append(bandParts, part)
-			}
-		}
-	}
+	// gate owns that failure).
+	bandParts := agregadoDemand.doorsOutsideAgregadoDemand(rawParts, catalog, optionChoices)
 	bandCounts, bandLines, err := collectHingeBandDemand(module, bandParts, catalog, optionChoices, placementCounts)
 	if err != nil {
 		return domain.ResolvedBom{}, err
@@ -323,7 +306,10 @@ func resolveBomCommon(
 		module.HardwareLines = kept
 	}
 
-	hardware := collectAllHardwareLinesWithCountRule(module, catalog, optionChoices, countRuleCovered)
+	hardware := collectAllHardwareLinesWithout(module, catalog, optionChoices, agregadoDemand.bought)
+	if withoutHandles {
+		hardware = withoutHandleLines(hardware)
+	}
 	// #1493 slice 3: el kit comercial de la variante se cotiza por bahía —
 	// las recetas legacy (sin kits de variante) no aportan líneas nuevas.
 	if moduleDims.W > 0 && moduleDims.H > 0 && moduleDims.D > 0 {
@@ -416,9 +402,9 @@ func resolveBomCommon(
 	partsForResolve := append(append([]domain.BoardPart{}, treatedParts...), stripParts...)
 
 	// #1078: band demand rides the same appended channel as positioned
-	// lines (after them — origin-visible, priced identically). #1579 PR2:
-	// la demanda del patrón countRule viaja ya resuelta por el mismo canal.
-	bom, err := resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), countRuleLines...), depthReductions)
+	// lines (after them — origin-visible, priced identically), and so does
+	// what the agregados bought.
+	bom, err := resolveBomFromParts(module, optionChoices, catalog, partsForResolve, treatedHardware, append(append(placementLines, bandLines...), agregadoDemand.lines...), depthReductions)
 	if err != nil {
 		return domain.ResolvedBom{}, err
 	}
@@ -536,61 +522,16 @@ func resolveBomFromParts(
 }
 
 func collectAllHardwareLines(module domain.Module, catalog domain.Catalog, optionChoices map[string]string) []domain.HardwareLine {
-	return collectAllHardwareLinesWithCountRule(module, catalog, optionChoices, nil)
+	return collectAllHardwareLinesWithout(module, catalog, optionChoices, nil)
 }
 
-// collectAllHardwareLinesWithCountRule is collectAllHardwareLines plus the
-// #1579 PR2 exclusion: a recipe with a hinge count pattern buys its pattern
-// hardware through the exclusive hingeband-agr line, so the recipe's own
-// bulk lines of that hardware die (single source of truth). `covered` keys
-// the effective agregado id → the hardware ids its patterns bought; nil
-// keeps the exact previous behavior for catalogs without patterns.
-func collectAllHardwareLinesWithCountRule(module domain.Module, catalog domain.Catalog, optionChoices map[string]string, countRuleCovered map[string]map[string]bool) []domain.HardwareLine {
-	lines := make([]domain.HardwareLine, 0, len(module.HardwareLines))
-	lines = append(lines, module.HardwareLines...)
-
-	// Structure Agregados
-	if strings.TrimSpace(module.StructureID) != "" {
-		if st, ok := findStructure(catalog, module.StructureID); ok {
-			for _, inst := range st.Agregados {
-				effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
-				if agr, ok := findAgregado(catalog, effectiveID); ok {
-					qty := inst.Quantity
-					if qty <= 0 {
-						qty = 1
-					}
-					for _, hl := range agr.HardwareLines {
-						if countRuleCovers(countRuleCovered, effectiveID, resolvedBulkHardwareID(hl, optionChoices)) {
-							continue
-						}
-						copyHl := hl
-						copyHl.Quantity = hl.Quantity * float64(qty)
-						lines = append(lines, copyHl)
-					}
-				}
-			}
-		}
+// collectAllHardwareLinesWithout is collectAllHardwareLines minus the lines of
+// hardware the agregados already bought by position or by hinge pattern.
+func collectAllHardwareLinesWithout(module domain.Module, catalog domain.Catalog, optionChoices map[string]string, bought map[string]map[string]bool) []domain.HardwareLine {
+	lines := append(make([]domain.HardwareLine, 0, len(module.HardwareLines)), module.HardwareLines...)
+	for _, inst := range append(append([]domain.ModuleAgregadoInstance{}, structureAgregadosOf(module, catalog)...), module.Agregados...) {
+		lines = append(lines, agregadoBulkLines(inst, catalog, optionChoices, bought)...)
 	}
-
-	// Module Agregados
-	for _, inst := range module.Agregados {
-		effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
-		if agr, ok := findAgregado(catalog, effectiveID); ok {
-			qty := inst.Quantity
-			if qty <= 0 {
-				qty = 1
-			}
-			for _, hl := range agr.HardwareLines {
-				if countRuleCovers(countRuleCovered, effectiveID, resolvedBulkHardwareID(hl, optionChoices)) {
-					continue
-				}
-				copyHl := hl
-				copyHl.Quantity = hl.Quantity * float64(qty)
-				lines = append(lines, copyHl)
-			}
-		}
-	}
-
 	return lines
 }
 

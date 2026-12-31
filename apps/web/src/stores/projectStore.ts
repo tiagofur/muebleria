@@ -629,6 +629,7 @@ export interface ProjectState {
     senderName?: string;
     attachments?: readonly string[];
   }) => Promise<void>;
+  /** Answers whether the server took it; a refusal was already shown. */
   readonly updateProjectTechnicalWorkflow: (
     projectId: string,
     updates: {
@@ -638,7 +639,7 @@ export interface ProjectState {
       installationScheduledDate?: string;
       comment?: string;
     },
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 
   // --- Warranty Desk & Refabrication (CRM Phase 3) ---
   readonly warranties: Readonly<Record<string, readonly WarrantyTicket[]>>;
@@ -2357,7 +2358,7 @@ export function createProjectStore(options: InternalOptions) {
             };
           }),
         );
-        return;
+        return true;
       }
       try {
         const updated = await options.deps.updateProjectTechnicalWorkflow(
@@ -2378,11 +2379,13 @@ export function createProjectStore(options: InternalOptions) {
           }));
         }
         toast({ type: 'success', message: 'Flujo técnico actualizado' });
+        return true;
       } catch (err) {
         toast({
           type: 'error',
           message: `Error al actualizar flujo técnico: ${err instanceof Error ? err.message : String(err)}`,
         });
+        return false;
       }
     },
 

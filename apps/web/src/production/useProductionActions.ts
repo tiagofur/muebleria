@@ -27,6 +27,7 @@ import {
   type InstallationJob,
   type InstallationVisitResult,
   type ItemFloorStatus,
+  type ModuleUnitStatus,
   type Project,
   type PunchSeverity,
 } from '@granete/domain';
@@ -70,6 +71,30 @@ export function useProductionActions({
         }
       }
       const repo = getRepository();
+      // #1966: Embarques and Instalaciones name the physical unit when the obra
+      // has them; the quote line never moves behind its back.
+      const project = getProjectStoreState().projects.find((p) => p.id === projectId);
+      if (project?.moduleUnits?.some((unit) => unit.id === itemId)) {
+        if (!repo.advanceModuleUnit) {
+          const result = projectActions.advanceModuleUnitLocal(projectId, itemId);
+          if (!result.ok) toast({ type: 'error', message: result.blockers.join(' · ') });
+          return;
+        }
+        void repo
+          .advanceModuleUnit(projectId, itemId, {
+            targetStatus: target as ModuleUnitStatus,
+            source: 'manual',
+          })
+          .then((result) => projectActions.applyServerModuleUnit(projectId, result.unit))
+          .catch((err) => {
+            toast({
+              type: 'error',
+              message:
+                err instanceof Error && err.message ? err.message : 'No se pudo avanzar el mueble',
+            });
+          });
+        return;
+      }
       if (repo.setProjectItemFloorStatus) {
         void repo
           .setProjectItemFloorStatus(projectId, itemId, target)

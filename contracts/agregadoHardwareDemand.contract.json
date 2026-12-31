@@ -1,0 +1,719 @@
+{
+ "schemaId": "granete.agregadoHardwareDemand.v1",
+ "comment": "#1969: what an agregado's recipe places or counts per door is bought, once. TS and Go must give the same quantities; recipes follow the shapes of the real catalogue (two leaves, one leaf with its handle, drawer front). Go reads snake_case for formulas, groups and shapes, so those fields appear in both spellings.",
+ "catalog": {
+  "structures": [
+   {
+    "id": "st-base",
+    "code": "ST-BASE",
+    "name": "Base",
+    "widthMm": 800,
+    "heightMm": 720,
+    "depthMm": 560,
+    "active": true,
+    "presets": [
+     {
+      "id": "p1",
+      "widthMm": 800,
+      "heightMm": 720,
+      "depthMm": 560
+     }
+    ]
+   }
+  ],
+  "components": [
+   {
+    "id": "leaf",
+    "code": "LEAF",
+    "name": "LEAF",
+    "placement": "puerta",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 700,
+     "widthMm": 400,
+     "thicknessMm": 18,
+     "lengthFormula": "PH - 3",
+     "widthFormula": "PW/2 - 3"
+    },
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "FRENTES"
+    ],
+    "active": true,
+    "length_formula": "PH - 3",
+    "width_formula": "PW/2 - 3"
+   },
+   {
+    "id": "door",
+    "code": "DOOR",
+    "name": "DOOR",
+    "placement": "puerta",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 700,
+     "widthMm": 400,
+     "thicknessMm": 18,
+     "lengthFormula": "PH - 3",
+     "widthFormula": "PW - 3"
+    },
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "FRENTES"
+    ],
+    "active": true,
+    "length_formula": "PH - 3",
+    "width_formula": "PW - 3"
+   },
+   {
+    "id": "front",
+    "code": "FRONT",
+    "name": "FRONT",
+    "placement": "frente_cajon",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 797,
+     "widthMm": 200,
+     "thicknessMm": 18,
+     "lengthFormula": "PW - 3",
+     "widthFormula": "200"
+    },
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "FRENTES"
+    ],
+    "active": true,
+    "length_formula": "PW - 3",
+    "width_formula": "200"
+   }
+  ],
+  "agregados": [
+   {
+    "id": "two-doors",
+    "code": "TWO-DOORS",
+    "name": "TWO-DOORS",
+    "active": true,
+    "components": [
+     {
+      "componentId": "leaf",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 20.5,
+          "yMm": 90,
+          "xFormula": "PW-20.5"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "componentId": "leaf",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 0,
+          "yMm": 90,
+          "xFormula": "0"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [
+     {
+      "id": "two-handles",
+      "optionRole": "JALADERA",
+      "quantity": 2
+     }
+    ]
+   },
+   {
+    "id": "uneven-doors",
+    "code": "UNEVEN-DOORS",
+    "name": "UNEVEN-DOORS",
+    "active": true,
+    "components": [
+     {
+      "componentId": "leaf",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 20.5,
+          "yMm": 90,
+          "xFormula": "PW-20.5"
+         }
+        }
+       ]
+      }
+     },
+     {
+      "componentId": "leaf",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 0,
+          "yMm": 90,
+          "xFormula": "0"
+         }
+        }
+       ],
+       "lengthFormula": "PH + 400"
+      }
+     }
+    ],
+    "hardwareLines": []
+   },
+   {
+    "id": "one-door",
+    "code": "ONE-DOOR",
+    "name": "ONE-DOOR",
+    "active": true,
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "JALADERA",
+         "anchorFace": "front",
+         "relativePosition": {
+          "xMm": 30,
+          "yMm": 50
+         }
+        },
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 20.5,
+          "yMm": 90,
+          "xFormula": "PW-20.5"
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [
+     {
+      "id": "same-handle",
+      "optionRole": "JALADERA",
+      "quantity": 1
+     }
+    ]
+   },
+   {
+    "id": "fixed-hinges",
+    "code": "FIXED-HINGES",
+    "name": "FIXED-HINGES",
+    "active": true,
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20,
+          "yMm": 90
+         }
+        },
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20,
+          "yMm": 600
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [
+     {
+      "id": "same-hinge",
+      "optionRole": "BISAGRA",
+      "quantity": 2
+     }
+    ]
+   },
+   {
+    "id": "drawer",
+    "code": "DRAWER",
+    "name": "DRAWER",
+    "active": true,
+    "components": [
+     {
+      "componentId": "front",
+      "quantity": 1,
+      "placementOverride": "frente_cajon",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "JALADERA",
+         "anchorFace": "front",
+         "relativePosition": {
+          "xMm": 30,
+          "yMm": 50
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [
+     {
+      "id": "slides",
+      "optionRole": "CORREDERA",
+      "quantity": 1
+     }
+    ]
+   },
+   {
+    "id": "optional-stop",
+    "code": "OPTIONAL-STOP",
+    "name": "OPTIONAL-STOP",
+    "active": true,
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "TOPE",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20,
+          "yMm": 90
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": []
+   }
+  ],
+  "optionGroups": [
+   {
+    "id": "og-bisagra",
+    "code": "BISAGRA",
+    "name": "BISAGRA",
+    "kind": "hardware",
+    "required": true,
+    "optionIds": [
+     "hw-hinge"
+    ]
+   },
+   {
+    "id": "og-jaladera",
+    "code": "JALADERA",
+    "name": "JALADERA",
+    "kind": "hardware",
+    "required": true,
+    "optionIds": [
+     "hw-handle",
+     "hw-handle-b"
+    ]
+   },
+   {
+    "id": "og-corredera",
+    "code": "CORREDERA",
+    "name": "CORREDERA",
+    "kind": "hardware",
+    "required": true,
+    "optionIds": [
+     "hw-slide"
+    ]
+   },
+   {
+    "id": "og-tope",
+    "code": "TOPE",
+    "name": "TOPE",
+    "kind": "hardware",
+    "required": false,
+    "optionIds": [
+     "hw-stop"
+    ]
+   }
+  ],
+  "materials": [
+   {
+    "id": "mat-18",
+    "code": "MEL-18",
+    "name": "Melamina",
+    "widthMm": 1830,
+    "lengthMm": 2440,
+    "thicknessMm": 18,
+    "grainDefault": false,
+    "costPerM2": 100,
+    "active": true
+   }
+  ],
+  "edges": [],
+  "hardware": [
+   {
+    "id": "hw-hinge",
+    "code": "HINGE",
+    "name": "HINGE",
+    "unit": "piece",
+    "costPerUnit": 10,
+    "active": true,
+    "preview_shape": "hinge"
+   },
+   {
+    "id": "hw-handle",
+    "code": "HANDLE",
+    "name": "HANDLE",
+    "unit": "piece",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "hw-handle-b",
+    "code": "HANDLE-B",
+    "name": "HANDLE-B",
+    "unit": "piece",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "hw-slide",
+    "code": "SLIDE",
+    "name": "SLIDE",
+    "unit": "piece",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "hw-stop",
+    "code": "STOP",
+    "name": "STOP",
+    "unit": "piece",
+    "costPerUnit": 10,
+    "active": true
+   }
+  ],
+  "modules": [],
+  "option_groups": [
+   {
+    "id": "og-bisagra",
+    "code": "BISAGRA",
+    "name": "BISAGRA",
+    "kind": "hardware",
+    "required": true,
+    "option_ids": [
+     "hw-hinge"
+    ]
+   },
+   {
+    "id": "og-jaladera",
+    "code": "JALADERA",
+    "name": "JALADERA",
+    "kind": "hardware",
+    "required": true,
+    "option_ids": [
+     "hw-handle",
+     "hw-handle-b"
+    ]
+   },
+   {
+    "id": "og-corredera",
+    "code": "CORREDERA",
+    "name": "CORREDERA",
+    "kind": "hardware",
+    "required": true,
+    "option_ids": [
+     "hw-slide"
+    ]
+   },
+   {
+    "id": "og-tope",
+    "code": "TOPE",
+    "name": "TOPE",
+    "kind": "hardware",
+    "required": false,
+    "option_ids": [
+     "hw-stop"
+    ]
+   }
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "both leaves buy their hinges",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "two-doors",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 4,
+    "hw-handle": 2
+   }
+  },
+  {
+   "name": "each leaf counts by its own height",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "uneven-doors",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 5
+   }
+  },
+  {
+   "name": "a placed handle is bought once, not again by the bulk line",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "one-door",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 3,
+    "hw-handle": 1
+   }
+  },
+  {
+   "name": "the handle chosen for this instance wins",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "one-door",
+     "quantity": 1,
+     "optionOverrides": {
+      "JALADERA": "hw-handle-b"
+     }
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 3,
+    "hw-handle-b": 1
+   }
+  },
+  {
+   "name": "fixed hinges win over the door band and the bulk line",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "fixed-hinges",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 2
+   }
+  },
+  {
+   "name": "every drawer brings its handle and its slide",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "drawer",
+     "quantity": 3
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-handle": 3,
+    "hw-slide": 3
+   }
+  },
+  {
+   "name": "no handle chosen blocks by name",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "drawer",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "CORREDERA": "hw-slide"
+   },
+   "expectedError": "falta elegir el herraje del grupo \"JALADERA\" que lleva el agregado DRAWER"
+  },
+  {
+   "name": "no hinge chosen blocks by name",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "two-doors",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expectedError": "falta elegir el herraje del grupo \"BISAGRA\" que lleva el agregado TWO-DOORS"
+  },
+  {
+   "name": "an optional group without a choice adds nothing",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "optional-stop",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {}
+  }
+ ]
+}

@@ -191,6 +191,7 @@ export {
   roleCanMutateProjects,
   roleCanAcceptQuoteRevisions,
   roleCanDecideQuoteDiscounts,
+  roleCanAssignInstallation,
   roleCanReadStoreOrders,
   roleCanSeeStorePrices,
   roleCanApproveDesignRevisions,
@@ -611,6 +612,8 @@ export {
   allModulesPackaged,
   allModulesLoaded,
   calculateLoadingProgress,
+  projectFloorLines,
+  type FloorLine,
   type LoadingProgressResult,
   type LoadingProgress,
 } from './productionFloor';
@@ -801,6 +804,7 @@ export {
 export {
   releaseAuthorityOf,
   projectAllowsProductionAccess,
+  projectIsInPlant,
   releaseAuthorityLabel,
   releaseWorkContinuityOf,
   labelAuthorityOf,

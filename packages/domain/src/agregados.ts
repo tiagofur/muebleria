@@ -143,6 +143,14 @@ export interface HingeCountRuleContext {
     readonly clearanceMm: number;
     readonly onConflict?: (hingeYMm: number) => void;
   };
+  /**
+   * #1969: a recipe may carry several doors. What is particular to ONE of
+   * them (its size, what sits behind it), by its position in
+   * `agregado.components`; wins over the bay-wide doorDims/avoid above.
+   */
+  readonly forDoor?: (
+    componentIndex: number,
+  ) => Pick<HingeCountRuleContext, 'doorDims' | 'avoid'> | undefined;
 }
 
 /**
@@ -243,12 +251,13 @@ export function resolveAgregadoInstance(
     }
   }
   const expandedComponents = countRuleContext
-    ? components.map((comp) => {
+    ? components.map((comp, componentIndex) => {
         const placements = comp.overrides?.hardwarePlacements;
         if (!placements?.some((p) => p.countRule)) return comp;
         if (comp.placementOverride !== 'puerta') return comp; // fuera de una puerta: el motor falla; acá no expande
-        const doorHeight = countRuleContext.doorDims?.heightMm ?? agregado.externalDims?.height ?? 0;
-        const doorWidth = countRuleContext.doorDims?.widthMm ?? agregado.externalDims?.width ?? 0;
+        const door = { ...countRuleContext, ...countRuleContext.forDoor?.(componentIndex) };
+        const doorHeight = door.doorDims?.heightMm ?? agregado.externalDims?.height ?? 0;
+        const doorWidth = door.doorDims?.widthMm ?? agregado.externalDims?.width ?? 0;
         const expanded: HardwarePlacement[] = [];
         for (const p of placements) {
           if (!p.countRule) {
@@ -276,7 +285,7 @@ export function resolveAgregadoInstance(
           const count = resolveHingeCount(doorHeight, doorWidth, policy);
           if (count.hinges <= 0) continue;
           const nominal = expandHingeCountRulePositions(p.countRule, doorHeight, count.hinges);
-          const avoid = countRuleContext.avoid;
+          const avoid = door.avoid;
           const avoided = avoid ? avoidHingeZoneYs(nominal, avoid.obstacles, avoid.clearanceMm) : undefined;
           avoided?.conflicts.forEach((y) => avoid?.onConflict?.(y));
           const positions = avoided?.ys ?? nominal;
@@ -362,15 +371,15 @@ export function resolveAgregadoInstance(
         quantity: h.quantity * mult,
       };
     })
-    .filter(
-      (h) =>
-        !(
-          h.hardwareId &&
-          (placementCounts.has(h.hardwareId) ||
-            bandCounts.has(h.hardwareId) ||
-            countDemands.has(h.hardwareId))
-        ),
-    );
+    .filter((h) => {
+      // #1969: a line by group is the hardware chosen for that group.
+      const resolvedId =
+        h.hardwareId || (h.optionRole && countRuleContext?.effectiveChoices?.[h.optionRole]?.trim());
+      return !(
+        resolvedId &&
+        (placementCounts.has(resolvedId) || bandCounts.has(resolvedId) || countDemands.has(resolvedId))
+      );
+    });
 
   // Position-derived hardware lines (one per positioned hardwareId).
   const placementHardwareLines: HardwareLine[] = [...placementCounts].map(

@@ -44,6 +44,8 @@ export {
   projectFromApi,
   projectEventToApi,
   projectEventFromApi,
+  installationJobFromApi,
+  installationJobRequest,
 } from './apiMappers';
 export {
   resolveHardwareAssetFileUrl,

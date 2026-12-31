@@ -12,6 +12,7 @@ import {
   isDeliveryAttention,
   localIsoDate,
   projectDeliveryInfo,
+  projectIsInPlant,
   type Project,
 } from '@granete/domain';
 import { EmptyState, PageHeader } from '../common';
@@ -42,7 +43,7 @@ export function PlantBoardScreen({
   const [deliveryRiskOnly, setDeliveryRiskOnly] = useState(false);
   const today = localIsoDate(new Date());
   const inFactory = useMemo(
-    () => projects.filter((p) => p.status === 'accepted' || p.status === 'produced'),
+    () => projects.filter(projectIsInPlant),
     [projects],
   );
   const deliveryRiskCount = useMemo(
@@ -91,7 +92,7 @@ export function PlantBoardScreen({
       ) : rows.length === 0 ? (
         <EmptyState
           title="Sin obras en fábrica"
-          description="Cuando aceptes una cotización, el avance por sector aparece acá para todo el taller."
+          description="Cuando liberes una obra a producción, su avance por sector aparece acá para todo el taller."
         />
       ) : (
         <div className="plant-board__scroll">

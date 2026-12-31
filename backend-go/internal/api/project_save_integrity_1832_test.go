@@ -337,12 +337,12 @@ func TestProjectCreate_TechnicalFieldsNeedTheWorkflowRole(t *testing.T) {
 // profileDemandStore prices governed joinery hardware like the real store.
 type profileDemandStore struct{ snapshotCaptureStore }
 
-func (s *profileDemandStore) DeriveLiveProfileDemand(_ context.Context, p *domain.Project, _ domain.Catalog) ([][]engine.HardwareProfileDemandLine, error) {
+func (s *profileDemandStore) PrepareLivePricing(_ context.Context, p *domain.Project, _ domain.Catalog) (domain.Project, [][]engine.HardwareProfileDemandLine, error) {
 	demand := make([][]engine.HardwareProfileDemandLine, len(p.Items))
 	for i := range demand {
 		demand[i] = []engine.HardwareProfileDemandLine{{HardwareID: "hw-prof", Quantity: 4}}
 	}
-	return demand, nil
+	return *p, demand, nil
 }
 
 // #1852 — a closed project that never had a snapshot is frozen by the server,

@@ -467,6 +467,24 @@ de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
 de bisagras refleja la política activada — la cotización del servidor cotiza
 lo mismo.
 
+### Herrajes que ya vienen en la puerta o el cajón
+
+**Para qué sirve:** que el precio, la lista de compra y la fabricación cuenten
+todo lo que trae cada agregado (puerta, par de puertas, frente de cajón).
+
+- En un agregado de **dos puertas** se cuentan las bisagras de las dos, cada una
+  según su propia altura y ancho.
+- Cada jaladera o bisagra **ubicada** en la receta se compra una vez. Si la
+  receta además la declara como línea de herraje, no se cobra dos veces.
+- Si ubicaste bisagras fijas, se compran esas, sin sumar las de la tabla por
+  altura.
+- Si falta elegir el herraje de un grupo obligatorio, el mueble no se calcula y
+  el mensaje nombra el grupo y el agregado: «falta elegir el herraje del grupo
+  "JALADERA" que lleva el agregado…». Elegilo en las opciones y volvé a calcular.
+
+**Cotizaciones anteriores:** las ya emitidas conservan su precio. Al recalcular
+una obra que tenía herrajes sin contar, el total puede subir.
+
 ### Bisagras que esquivan entrepaños y cajones internos
 
 **Para qué sirve:** que una bisagra intermedia no caiga encima de un
@@ -994,6 +1012,17 @@ procedencia; el despiece y la cotización traen el agarre elegido; en el
 modelo 3D cada gola abre el par de frentes que le corresponde y ninguna
 queda flotando en una junta que ya abre otra.
 
+**La gola en el precio (#1968):** el precio en pantalla, la cotización hecha
+desde la web, la hecha desde el diseño y la compra cuentan lo mismo: el
+perfil con sus soportes y tapas, o las tiras de tablero de la gola italiana.
+El mueble que abre con gola **no cobra ni compra la jaladera** que tenga
+elegida; las alacenas con jaladera la conservan. Desde la web cada mueble
+lleva su propio perfil: la corrida entre muebles se calcula en el diseño. Si
+cambiás el agarre **después** de cotizar, la comparación con el diseño lo
+muestra como **Gola del mueble** y pide recotizar antes de liberar. Las
+cotizaciones ya emitidas no cambian: si una obra se cotizó desde la web sin
+cobrar su gola, también va a pedir recotizar.
+
 **Gola en corrida y esquinas (#1584):** los muebles contiguos con la misma
 gola arriba, alineados y a la misma altura, forman una **corrida**: la
 cotización compra el perfil una sola vez en barras enteras (cargá el
@@ -1225,7 +1254,8 @@ seleccionar uno de esos muebles, el Inspector muestra el rol como **Diseño**.
 
 ## 9. Producción y Taller
 
-Con la cotización **aceptada**:
+Con la obra **liberada a producción** (aceptar la cotización sola no la manda al
+taller):
 
 1. **Órdenes** (o "Abrir en Producción" desde la cotización): la cola de
    órdenes de trabajo para planta.
@@ -1237,6 +1267,17 @@ Con la cotización **aceptada**:
    - **Documentos:** pack ZIP maestro de producción (incluye Optimizer, herrajes, elevaciones, hojas de armado, cut-list CSV configurable y etiquetas de piezas y bultos).
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
+
+**Dónde está cada obra (#1966).** Al liberarla, la obra aparece sola en
+**Órdenes** y en **Estado de Planta** con la marca **Liberada**, y la orden dice
+si todavía la tiene Ingeniería o Almacén. Entra en **Producción** cuando Almacén
+autoriza el material, en **Embarques** cuando hay al menos un mueble embalado y
+en **Instalaciones** cuando hay al menos uno cargado. Las canceladas no aparecen.
+
+En Embarques e Instalaciones se avanza **mueble por mueble**: escanea el QR del
+bulto o usa **Marcar Cargado** / **Marcar Instalado**. Si el mueble todavía no
+está embalado, la pantalla lo dice y no lo carga. Estos avances no se deshacen.
+La salida a entrega se habilita cuando están todos arriba del transporte.
 
 **Los materiales se calculan al terminar Ingeniería.** Al tocar **Completar
 Ingeniería**, Granete calcula los herrajes, tableros y cintillas de esa
@@ -1720,6 +1761,43 @@ sin mandarte un pedido, también lo de antes de que existieran los pedidos. Dice
 hay registrado de cada una y qué le falta a la tienda para mandártelo: a veces sólo
 enviarlo, a veces cotizar de nuevo con tu catálogo publicado. Sólo informa: no crea
 pedidos ni frena la obra.
+
+#### Quién instala cada obra
+
+**Quién:** ventas, gerencias y administración del taller que vendió la obra; para
+elegir a otro taller, gerencia de ventas o de la fábrica, o administración.
+**Dónde:** en la obra, **Gestionar Q1** → «Quién instala». La tarjeta aparece si la
+obra la fabrica otro taller o si tenés talleres con el vínculo «Instala para
+nosotros» (Ajustes, vínculos con otros talleres).
+
+1. Con la cotización aceptada, tocá **Elegir quién instala**: nosotros, la fábrica o
+   un taller vinculado. Podés poner las fechas y qué incluye. Si la fabrica otro
+   taller, primero tiene que haber aceptado tu pedido.
+2. Si instala otro taller, tiene que aceptarlo. En la tarjeta ves si falta, y el
+   historial.
+3. **Fecha y alcance**, **Cambiar quién instala** y **Cancelar instalación** se
+   pueden usar después. Cambiar o cancelar pide el motivo y no se puede con visitas
+   agendadas o en curso.
+
+Si el taller la devuelve, te lo avisa el **Inicio**. Si no elegís a nadie, instala el taller que fabrica la obra. Cerrar la obra es del
+taller que encargó la instalación.
+
+#### Instalar para otro taller
+
+**Quién:** administración y gerencia de producción aceptan o devuelven; producción
+carga el trabajo. **Dónde:** **Instalaciones** → «Encargadas por otros talleres»,
+que aparece cuando te encargan la primera.
+
+1. Abrila y tocá **Aceptar**, o **Devolver instalación** diciendo por qué.
+2. Al aceptar ves los muebles y el nombre, el teléfono y la dirección del cliente.
+   Nunca ves precios, costos ni cómo se fabrica, ni otras obras de ese taller.
+3. Cargá visitas, incidencias y pendientes como en tus obras. **Marcar instalado**
+   aparece en los muebles que ya salieron de la fábrica.
+4. **Completar instalación** y **Registrar conformidad** cuando está todo puesto. La
+   obra la cierra el taller que te la encargó.
+
+El **Inicio** te avisa cuando te encargan una instalación, y le avisa al taller que
+vendió la obra cuando se la devuelven.
 
 ## 11b. Modo dev de biblioteca en SketchUp (sólo ingeniería)
 

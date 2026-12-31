@@ -345,9 +345,7 @@ export {
   type FabricProjectMetrics,
   type FabricStation,
   ProductionManagerDashboard,
-  filterProductionQueue,
   filterProductionVisible,
-  isProductionQueueStatus,
   type ProductionQueueProps,
   type ProductionWorkspaceProps,
   type ProductionOrderHubProps,
@@ -433,6 +431,7 @@ export {
   type QuoteSendPdfResult,
   type QuoteSendRevision,
 } from './quoteSend';
+export { AssignedInstallations, AssignedInstallationScreen, InstallationOrderPanel, InstallationOrdersInbox, installationOrdersQueryKey } from './installationOrders';
 export { FactoryOrdersInbox, FactoryOrdersScreen, ManufacturingOrderPanel, StoreOrdersInbox, manufacturingOrdersQueryKey } from './manufacturingOrders';
 export { QuoteDiscountPanel, QuoteDiscountsInbox, quoteDiscountsQueryKey } from './quoteDiscounts';
 export {

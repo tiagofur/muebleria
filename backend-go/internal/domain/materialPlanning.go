@@ -244,6 +244,21 @@ func roundQty(n float64) float64 {
 	return math.Round(n*100) / 100
 }
 
+// qtyNoise absorbs binary float residue, in hundredths; it hides no real one.
+const qtyNoise = 1e-6
+
+// warehouseQuantity is the frozen requirement in the hundredths the warehouse
+// reserves, buys and hands over, rounded up so it never falls short (#1967).
+// The frozen snapshot keeps its exact quantity.
+func warehouseQuantity(line MaterialRequirementLine) float64 {
+	return math.Ceil(math.Max(0, line.Quantity)*100-qtyNoise) / 100
+}
+
+// floorQty is a balance in whole hundredths: a fraction cannot be reserved.
+func floorQty(n float64) float64 {
+	return math.Floor(n*100+qtyNoise) / 100
+}
+
 // ComputeWarehouseAvailability derives availability per material: available =
 // onHand − reserved; incoming = pending reception of emitted POs; shortage =
 // what neither stock nor incoming covers. Parity with
@@ -296,9 +311,10 @@ func ComputeWarehouseAvailability(stock []MaterialStock, plannings []*MaterialPl
 
 	out := make([]MaterialAvailability, 0, len(byKey))
 	for _, a := range byKey {
+		onHand, reserved := a.row.OnHand, a.row.Reserved
 		a.row.OnHand = roundQty(a.row.OnHand)
 		a.row.Reserved = roundQty(a.row.Reserved)
-		a.row.Available = roundQty(a.row.OnHand - a.row.Reserved)
+		a.row.Available = floorQty(onHand - reserved)
 		a.row.Incoming = roundQty(a.row.Incoming)
 		a.row.Required = roundQty(a.row.Required)
 		a.row.Shortage = roundQty(math.Max(0, a.row.Required-a.row.OnHand-a.row.Incoming))
@@ -521,9 +537,9 @@ func ComputeProjectCoverage(projectID string, stock []MaterialStock, plannings [
 		out = append(out, ProjectLineCoverage{
 			Kind:              line.Kind,
 			MaterialID:        line.MaterialID,
-			Required:          line.Quantity,
+			Required:          warehouseQuantity(line),
 			Reserved:          reserved,
-			Dispatched:        roundQty(line.Quantity - needed),
+			Dispatched:        roundQty(warehouseQuantity(line) - needed),
 			PendingReserve:    pending,
 			Available:         available,
 			IncomingAllocated: allocated,
@@ -580,7 +596,7 @@ func PlanReservations(
 	}
 	available := func(kind, materialID string) float64 {
 		key := kind + ":" + materialID
-		return math.Max(0, onHand[key]-reservedAll[key])
+		return math.Max(0, floorQty(onHand[key]-reservedAll[key]))
 	}
 
 	// Coverage of this project's own reservations (pending per line).

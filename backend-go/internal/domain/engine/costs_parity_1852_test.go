@@ -345,7 +345,7 @@ func TestPlacementDemandOrderIsStable_1852(t *testing.T) {
 	}
 	module.Components = []domain.ComponentInstance{{ComponentID: "c1", Quantity: 1, Overrides: &domain.ComponentInstanceOverrides{HardwarePlacements: placements}}}
 	for range 20 {
-		_, lines, err := collectPlacementHardwareDemand(module, catalog, nil)
+		_, lines, err := collectPlacementHardwareDemand(module, catalog, nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

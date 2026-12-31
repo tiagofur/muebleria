@@ -529,6 +529,11 @@ test.describe.serial('DEMO golden path: Quote → SketchUp → DesignRevision �
     ).toBeVisible();
     await expect(page.getByTestId(`eng-project-${PROJECT_ID}`)).toHaveCount(0);
 
+    // #1966: accepted but not released is nowhere in the plant either.
+    await page.goto('/orders');
+    await expect(page.locator('.prod-queue')).toBeVisible();
+    await expect(page.getByTestId(`prod-open-order-${PROJECT_ID}`)).toHaveCount(0);
+
     // The workspace resolves (its tab bar renders) and, with no liberation
     // behind the accepted Q, offers only the live working view: none of the
     // release-content markers appears. The Optimización surface stays a

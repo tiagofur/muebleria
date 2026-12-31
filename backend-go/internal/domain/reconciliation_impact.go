@@ -94,6 +94,10 @@ const (
 	diffPathInnerHardware  = "innerEdits.hardware."
 	diffPathInnerLayout    = "innerEdits.layout"
 	diffPathInnerUnknown   = "innerEdits.unresolved"
+	// DiffPathOpening: the gola of the unit is not the one it was sold with;
+	// DiffPathOpeningUnknown: it cannot be resolved to compare it (#1968).
+	DiffPathOpening        = "opening.gola"
+	DiffPathOpeningUnknown = "opening.unresolved"
 	diffPathTransformPre   = "transform."
 	diffPathRoom           = "room"
 )
@@ -130,6 +134,8 @@ func ClassifyDifferencePath(path string) ChangeImpact {
 	case strings.HasPrefix(path, diffPathMaterialPrefix), strings.HasPrefix(path, diffPathFinishPrefix):
 		return CommercialAndManufacturingImpact
 	case strings.HasPrefix(path, diffPathInnerParts), strings.HasPrefix(path, diffPathInnerHardware):
+		return CommercialAndManufacturingImpact
+	case path == DiffPathOpening, path == DiffPathOpeningUnknown:
 		return CommercialAndManufacturingImpact
 	case path == diffPathInnerLayout:
 		// #1863 (owner decision): moving a shelf costs the same but is

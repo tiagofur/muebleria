@@ -59,6 +59,10 @@ type ProjectItem struct {
 	// prices, without dimensions. Server-derived like InnerEdits, never wire;
 	// nil = the line has no design values and prices the definition's defaults.
 	Parameters map[string]any `json:"-"`
+	// GripRecipe (#1968) is the frozen gola this furniture is priced with: its
+	// pieces are the ones the release cuts and buys. Server-derived, never
+	// wire; nil = priced without gola.
+	GripRecipe *GripSnapshotRecipe `json:"-"`
 }
 
 type AuthoringSurface string

@@ -79,6 +79,34 @@ export function setProjectItemFloorStatus(
   };
 }
 
+/** What travels to the obra: one physical unit, or one quote line without them. */
+export type FloorLine = {
+  readonly id: string;
+  readonly status: ItemFloorStatus;
+  readonly quantity: number;
+};
+
+/**
+ * #1966 — the furniture of an obra with its real shop-floor status. Once the
+ * physical units exist they are the truth: a canonical release never writes
+ * `item.floorStatus`. Units still in the workshop read as `pending` here; the
+ * stations have their own queue.
+ */
+export function projectFloorLines(project: Project): readonly FloorLine[] {
+  if (project.moduleUnits?.length) {
+    return project.moduleUnits.map((unit) => ({
+      id: unit.id,
+      status: normalizeItemFloorStatus(unit.status),
+      quantity: 1,
+    }));
+  }
+  return project.items.map((item) => ({
+    id: item.id,
+    status: normalizeItemFloorStatus(item.floorStatus),
+    quantity: Math.max(1, Math.floor(item.quantity || 1)),
+  }));
+}
+
 /** Counts per status for hub summary. */
 export function countFloorStatuses(
   project: Project,
@@ -149,10 +177,8 @@ export function calculateLoadingProgress(
   let loadedUnits = 0;
   let installedUnits = 0;
 
-  for (const item of project.items) {
-    const qty = Math.max(1, Math.floor(item.quantity || 1));
+  for (const { status: s, quantity: qty } of projectFloorLines(project)) {
     totalUnits += qty;
-    const s = normalizeItemFloorStatus(item.floorStatus);
     if (s === 'packaged' || s === 'loaded' || s === 'installed') {
       packagedUnits += qty;
     }

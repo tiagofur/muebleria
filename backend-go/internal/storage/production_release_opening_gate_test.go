@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 
@@ -25,15 +26,21 @@ import (
 // the 8006 gola hardware in the catalog (the hardware the grip's frozen
 // profile declares as BOM members).
 func releaseFixtureWithOpeningHardware(t *testing.T) *releaseFixture {
+	return releaseFixtureWithDoorRole(t, "BODY")
+}
+
+// releaseFixtureWithDoorRole lets the door take its board from its own group,
+// as the workshop's catalog does (FRENTES).
+func releaseFixtureWithDoorRole(t *testing.T, doorRole string) *releaseFixture {
 	t.Helper()
 	return setupReleaseFixtureWithOptions(t, releaseFixtureOptions{
-		choices: map[string]string{"BODY": releaseMaterial},
+		choices: map[string]string{"BODY": releaseMaterial, doorRole: releaseMaterial},
 		seedCatalog: func(t *testing.T, admin *pgxpool.Pool) {
 			multiOrgExec(t, admin, `
 				INSERT INTO components (id, code, name, placement, length_mm, width_mm, thickness_mm, option_roles, construction, organization_id) VALUES
 				('71000000-0000-0000-0000-0000000000a1','OPEN-LAT-L','Lateral apertura','lateral_izquierdo',720,560,18,'{BODY}','{"constructive_role":"lateral"}'::jsonb,'`+rlsOrgA+`'),
 				('71000000-0000-0000-0000-0000000000a2','OPEN-LAT-R','Lateral apertura der','lateral_derecho',720,560,18,'{BODY}','{"constructive_role":"lateral"}'::jsonb,'`+rlsOrgA+`'),
-				('71000000-0000-0000-0000-0000000000a3','OPEN-DOOR','Puerta apertura','puerta',716,560,18,'{BODY}',NULL,'`+rlsOrgA+`');
+				('71000000-0000-0000-0000-0000000000a3','OPEN-DOOR','Puerta apertura','puerta',716,560,18,'{`+doorRole+`}',NULL,'`+rlsOrgA+`');
 				INSERT INTO structure_components (structure_id, component_id, quantity, organization_id) VALUES
 				('71000000-0000-0000-0000-000000000001','71000000-0000-0000-0000-0000000000a1',1,'`+rlsOrgA+`'),
 				('71000000-0000-0000-0000-000000000001','71000000-0000-0000-0000-0000000000a2',1,'`+rlsOrgA+`'),
@@ -275,19 +282,38 @@ func TestProductionRelease_GolaSelectionReleasesWiredOpening(t *testing.T) {
 		t.Fatalf("complete gola grip must not carry the opening issue")
 	}
 
+	// #1968: Q3 was sold without gola, so releasing against it is refused
+	// until the gola is quoted.
+	var outdated *domain.ReleaseCommercialGateError
+	if err := releaseTx(t, fx.store, actorA, func(ctx context.Context) error {
+		_, err := fx.store.CreateProductionRelease(ctx, storage.CreateProductionReleaseCommand{
+			ProjectID: fx.projectID, DesignRevisionID: fx.revR3, QuoteRevisionID: fx.quoteQ3, ActorUserID: rlsUserA,
+		})
+		return err
+	}); !errors.As(err, &outdated) {
+		t.Fatalf("a gola nobody was charged for must not be released, got %v", err)
+	}
+	quoted := requoteWithGola(t, fx)
+
 	var release *storage.ProductionReleaseReadback
 	err = releaseTx(t, fx.store, actorA, func(ctx context.Context) error {
 		var err error
 		release, err = fx.store.CreateProductionRelease(ctx, storage.CreateProductionReleaseCommand{
 			ProjectID:        fx.projectID,
 			DesignRevisionID: fx.revR3,
-			QuoteRevisionID:  fx.quoteQ3,
+			QuoteRevisionID:  quoted.ID,
 			ActorUserID:      rlsUserA,
 		})
 		return err
 	})
 	if err != nil {
 		t.Fatalf("complete gola grip must release: %v", err)
+	}
+	charged := map[string]float64{}
+	for _, entry := range quoted.CommercialSnapshot.OpeningBOM {
+		for _, line := range entry.Lines {
+			charged[line.HardwareID] += line.Quantity
+		}
 	}
 
 	// The frozen snapshot's requirements carry the member demand with the
@@ -305,6 +331,11 @@ func TestProductionRelease_GolaSelectionReleasesWiredOpening(t *testing.T) {
 	for _, line := range payload.Requirements {
 		if line.Kind == "herrajes" {
 			quantities[line.MaterialID] = line.Quantity
+		}
+	}
+	for id, quantity := range charged {
+		if math.Abs(quantities[id]-quantity) > 1e-9 {
+			t.Fatalf("the client pays %v of %s and purchasing buys %v", quantity, id, quantities[id])
 		}
 	}
 	if quantities[openingHWProfile] != 1.128 {
@@ -353,11 +384,12 @@ func TestProductionRelease_GolaWithSidesWithoutRole(t *testing.T) {
 			if result.Status != domain.ManufacturingPreflightReady {
 				t.Fatalf("sides without role must not block the gola: %+v", result.Issues)
 			}
+			quoted := requoteWithGola(t, fx)
 			var release *storage.ProductionReleaseReadback
 			if err := releaseTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
 				var err error
 				release, err = fx.store.CreateProductionRelease(ctx, storage.CreateProductionReleaseCommand{
-					ProjectID: fx.projectID, DesignRevisionID: fx.revR3, QuoteRevisionID: fx.quoteQ3, ActorUserID: rlsUserA,
+					ProjectID: fx.projectID, DesignRevisionID: fx.revR3, QuoteRevisionID: quoted.ID, ActorUserID: rlsUserA,
 				})
 				return err
 			}); err != nil {
@@ -375,4 +407,28 @@ func TestProductionRelease_GolaWithSidesWithoutRole(t *testing.T) {
 			}
 		})
 	}
+}
+
+// requoteWithGola quotes the gola the project took after Q3 and accepts it.
+func requoteWithGola(t *testing.T, fx *releaseFixture) *domain.QuoteRevision {
+	t.Helper()
+	var quoted *domain.QuoteRevision
+	if err := releaseTx(t, fx.store, fiActorA(), func(ctx context.Context) error {
+		result, err := fx.store.RequoteProjectQuote(ctx, storage.RequoteProjectQuoteCommand{
+			ProjectID: fx.projectID, BaseQuoteRevisionID: fx.quoteQ3, DesignRevisionID: fx.revR3, ActorUserID: rlsUserA,
+		})
+		if err != nil {
+			return err
+		}
+		quoted = result.Revision
+		for _, status := range []string{"published", "accepted"} {
+			if _, err := fx.store.UpdateQuoteRevisionStatus(ctx, storage.UpdateQuoteRevisionStatusCommand{QuoteRevisionID: quoted.ID, Status: status}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatalf("requote with gola: %v", err)
+	}
+	return quoted
 }

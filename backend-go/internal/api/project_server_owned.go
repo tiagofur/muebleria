@@ -165,12 +165,12 @@ func (s *Server) freezeProjectPrice(w http.ResponseWriter, r *http.Request, p *d
 		respondWithInternalError(w, err, "handler: design dims authority for price snapshot")
 		return false
 	}
-	profileDemand, err := s.Store.DeriveLiveProfileDemand(r.Context(), p, catalog)
+	priced, profileDemand, err := s.Store.PrepareLivePricing(r.Context(), p, catalog)
 	if err != nil {
 		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+err.Error())
 		return false
 	}
-	snap, err := engine.CaptureQuoteSnapshot(*p, catalog, profileDemand, time.Now().UTC())
+	snap, err := engine.CaptureQuoteSnapshot(priced, catalog, profileDemand, time.Now().UTC())
 	if err != nil {
 		respondWithError(w, http.StatusUnprocessableEntity, "no se pudo congelar el precio: "+err.Error())
 		return false

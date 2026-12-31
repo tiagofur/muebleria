@@ -1,0 +1,26 @@
+{
+  "$comment": "#1966 — loading progress of an obra (Go CalculateLoadingProgress / TS calculateLoadingProgress). Physical units win over the quote lines once they exist.",
+  "cases": [
+    {
+      "name": "canonical: the lines never moved, the units did",
+      "items": [{ "quantity": 3, "floorStatus": "pending" }],
+      "units": ["installed", "loaded", "packaged", "assembly"],
+      "expected": { "total": 4, "packaged": 3, "loaded": 2, "installed": 1, "allLoaded": false }
+    },
+    {
+      "name": "canonical: everything on the truck",
+      "items": [{ "quantity": 2, "floorStatus": "pending" }],
+      "units": ["loaded", "loaded"],
+      "expected": { "total": 2, "packaged": 2, "loaded": 2, "installed": 0, "allLoaded": true }
+    },
+    {
+      "name": "without units the lines still count by quantity",
+      "items": [
+        { "quantity": 2, "floorStatus": "loaded" },
+        { "quantity": 1, "floorStatus": "packaged" }
+      ],
+      "units": [],
+      "expected": { "total": 3, "packaged": 3, "loaded": 2, "installed": 0, "allLoaded": false }
+    }
+  ]
+}

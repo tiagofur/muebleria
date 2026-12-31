@@ -83,6 +83,8 @@ const DIFFERENCE_PATH_LABELS: Readonly<Record<string, string>> = {
   furnitureDefinitionId: 'Definición de mueble',
   definitionVersion: 'Versión de definición',
   room: 'Ambiente',
+  'opening.gola': 'Gola del mueble',
+  'opening.unresolved': 'Gola que no se puede calcular',
   'innerEdits.layout': 'Disposición interna',
   'innerEdits.unresolved': 'Ediciones internas que no se pudieron comparar',
 };

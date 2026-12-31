@@ -2303,3 +2303,16 @@ describe('projectStore — server-persisted floor mirrors (#1846)', () => {
     expect(savedProjects).toHaveLength(1);
   });
 });
+
+describe('updateProjectTechnicalWorkflow (#1966)', () => {
+  it('answers false when the server refuses, so nobody announces a delivery that did not happen', async () => {
+    const { deps, toasts } = makeDeps({
+      updateProjectTechnicalWorkflow: async () => {
+        throw new Error('faltan 1 de 2 muebles');
+      },
+    });
+    const store = createProjectStore({ deps });
+    expect(await store.getState().updateProjectTechnicalWorkflow('p', { technicalStatus: 'ready_to_install' })).toBe(false);
+    expect(toasts.map((toast) => toast.type)).toEqual(['error']);
+  });
+});

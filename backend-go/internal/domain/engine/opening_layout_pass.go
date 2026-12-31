@@ -95,16 +95,7 @@ func applyOpeningA3ToBoards(boards []layoutBoard, front OpeningResolvedFront, gr
 // without an expanded pattern (fixed placements, no pattern, suppressed
 // pattern, body boards) pass through untouched.
 func reexpandHingePatternOnBoard(board *layoutBoard) {
-	if board.hingePattern == nil || len(board.hardware) == 0 {
-		return
-	}
-	ys := hingeCountRuleYs(
-		board.hingePattern.bottomMm,
-		board.hingePattern.topMm,
-		board.lengthMm,
-		board.hingePattern.count,
-	)
-	if len(ys) == 0 {
+	if !board.hingePattern || len(board.hardware) == 0 {
 		return
 	}
 	// The expansion emitted one copy per frozen Y of EVERY distinct pattern
@@ -113,6 +104,7 @@ func reexpandHingePatternOnBoard(board *layoutBoard) {
 	// the distinct patterns first, or each copy would re-expand to N more.
 	kept := make([]domain.HardwarePlacement, 0, len(board.hardware))
 	var patterns []domain.HardwarePlacement
+	var counts []int
 	for _, hp := range board.hardware {
 		if hp.CountRule == nil {
 			kept = append(kept, hp)
@@ -122,8 +114,9 @@ func reexpandHingePatternOnBoard(board *layoutBoard) {
 		normalized.RelativePosition.YMm = 0
 		normalized.RelativePosition.YFormula = ""
 		duplicate := false
-		for _, seen := range patterns {
+		for i, seen := range patterns {
 			if reflect.DeepEqual(normalized, seen) {
+				counts[i]++
 				duplicate = true
 				break
 			}
@@ -132,9 +125,10 @@ func reexpandHingePatternOnBoard(board *layoutBoard) {
 			continue
 		}
 		patterns = append(patterns, normalized)
+		counts = append(counts, 1)
 	}
-	for _, p := range patterns {
-		for _, y := range ys {
+	for i, p := range patterns {
+		for _, y := range hingeCountRuleYs(p.CountRule.EndOffsetBottomMm, p.CountRule.EndOffsetTopMm, board.lengthMm, counts[i]) {
 			expanded := p
 			expanded.RelativePosition.YMm = y
 			expanded.RelativePosition.YFormula = ""
@@ -152,7 +146,7 @@ func pruneOpeningHandleHardware(board *layoutBoard, front OpeningResolvedFront) 
 	}
 	filtered := make([]domain.HardwarePlacement, 0, len(board.hardware))
 	for _, hp := range board.hardware {
-		if strings.EqualFold(hp.OptionRole, "JALADERA") || strings.EqualFold(hp.OptionRole, "JALADERAS") {
+		if isHandleRole(hp.OptionRole) {
 			continue
 		}
 		filtered = append(filtered, hp)

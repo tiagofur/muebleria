@@ -701,32 +701,39 @@ export function resolveModuleHardwarePlacements(
       let countRuleContext: import('@granete/domain').HingeCountRuleContext | undefined;
       const agrDef = agregadosCatalog.find((a) => a.id === agrInst.agregadoId);
       if (agrDef && hasHingeCountRuleDoor(agrDef)) {
-        const doorPart = [...partById.values()].find(
-          (p) =>
-            p.id.startsWith(prefix) &&
-            p.componentPlacement === 'puerta',
-        );
-        if (doorPart) {
-          // #1714: las intermedias esquivan lo que hay detrás de ESTA puerta
-          // (mismas zonas que el layout Go y la perforación).
-          const onConflict = options.onHingeAvoidConflict;
-          countRuleContext = {
-            doorDims: { heightMm: doorPart.lengthMm, widthMm: doorPart.widthMm },
-            effectiveChoices: options.optionChoices,
-            catalogHardware: hardwareCatalog,
-            policySource: options.constructionPolicy,
-            avoid: {
-              obstacles: hingeAvoidObstaclesForDoor(doorPart, boardParts, agregadosCatalog),
-              clearanceMm: doorHingeAvoidClearanceMm(options.constructionPolicy),
-              ...(onConflict
-                ? {
-                    onConflict: (y: number) =>
-                      onConflict(hingeNoticeMessage(hingeYFromDoorBottom(doorPart, y), doorPart.description)),
-                  }
-                : {}),
-            },
-          };
-        }
+        const onConflict = options.onHingeAvoidConflict;
+        const recipe = agrDef.components ?? [];
+        countRuleContext = {
+          // #1969: cada puerta de la receta con SU tablero (el id numera las
+          // copias por componente a lo largo de la lista, como el motor).
+          forDoor: (componentIndex) => {
+            const componentId = recipe[componentIndex]?.componentId;
+            const copy = recipe
+              .slice(0, componentIndex)
+              .filter((c) => c.componentId === componentId)
+              .reduce((sum, c) => sum + Math.max(1, Math.floor(c.quantity) || 1), 0);
+            const doorPart = partById.get(`${prefix}${componentId}-copy-${copy}`);
+            if (!doorPart) return undefined;
+            return {
+              doorDims: { heightMm: doorPart.lengthMm, widthMm: doorPart.widthMm },
+              // #1714: las intermedias esquivan lo que hay detrás de ESTA puerta
+              // (mismas zonas que el layout Go y la perforación).
+              avoid: {
+                obstacles: hingeAvoidObstaclesForDoor(doorPart, boardParts, agregadosCatalog),
+                clearanceMm: doorHingeAvoidClearanceMm(options.constructionPolicy),
+                ...(onConflict
+                  ? {
+                      onConflict: (y: number) =>
+                        onConflict(hingeNoticeMessage(hingeYFromDoorBottom(doorPart, y), doorPart.description)),
+                    }
+                  : {}),
+              },
+            };
+          },
+          effectiveChoices: options.optionChoices,
+          catalogHardware: hardwareCatalog,
+          policySource: options.constructionPolicy,
+        };
       }
       sourceGroups.push(
         resolveAgregadoInstance(

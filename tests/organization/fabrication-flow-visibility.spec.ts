@@ -381,4 +381,78 @@ test.describe.serial('Preparación para fabricar: stepper compacto Ingeniería/P
     }
     await browserErrors.assertEmpty('stepper viewports journey');
   });
+
+  // #1966: Project.status stays draft for the whole life of a modern obra, so
+  // every plant surface must recognise the release and follow the units.
+  test('la obra liberada recorre Órdenes, Planta, Producción, Embarques e Instalaciones por su avance real', async ({ page }) => {
+    test.setTimeout(150_000);
+    const browserErrors = collectBrowserErrors(page, { allow: allowLoggedOutSessionProbe });
+    const repository = new APIWorkspaceRepository(seeded.apiBase, { getAccessToken: () => seeded.token });
+    const obra = 'Obra Flujo Fabricación E2E';
+    await loginToA(page);
+
+    await page.goto('/orders');
+    const order = page.getByRole('listitem').filter({ has: page.getByTestId(`prod-open-order-${PROJECT_ID}`) });
+    // One piece was already cut: it is being made, nobody has to claim it.
+    await page.getByText('Ya en producción').click();
+    await expect(order).toBeVisible({ timeout: 45_000 });
+    await expect(order).toContainText('Liberada');
+    await expect(order).not.toContainText('Borrador');
+    await page.goto('/plant-board');
+    await expect(page.getByText(obra)).toBeVisible();
+    await page.goto('/production');
+    await expect(page.getByText(obra).first()).toBeVisible();
+
+    // Nothing is packed yet: not a shipment, not an installation.
+    await page.goto('/shipments');
+    await expect(page.getByText('Nada para cargar').or(page.locator('.ship-board__cards')).first()).toBeVisible();
+    await expect(page.getByText(obra)).toHaveCount(0);
+
+    // The workshop finishes both units through the supported commands.
+    const start = await repository.getPartExecutions(PROJECT_ID);
+    for (const part of start.partInstances) {
+      for (const operation of part.requiredOperations) {
+        if (operation.status === 'completed') continue;
+        await repository.advancePartOperation(PROJECT_ID, part.id, { operationType: operation.type, advance: true, source: 'manual' });
+      }
+    }
+    for (const unit of start.moduleUnits) {
+      await repository.advanceModuleUnit(PROJECT_ID, unit.id, { targetStatus: 'assembly' });
+      await repository.advanceModuleUnit(PROJECT_ID, unit.id, { targetStatus: 'module_qc' });
+      await repository.overrideQualityUnitQc(PROJECT_ID, unit.id, 'E2E 1966: control de calidad revisado en taller');
+      await repository.advanceModuleUnit(PROJECT_ID, unit.id, { targetStatus: 'packaged' });
+    }
+
+    // Loaded one by one from the screen, by its frozen name.
+    await page.reload();
+    await expect(page.getByText(obra)).toBeVisible();
+    await page.goto(`/shipments/${PROJECT_ID}`);
+    await expect(page.getByTestId('prod-dispatch-grid')).toContainText('Módulo Flujo 768');
+    for (const unit of start.moduleUnits) {
+      await page.getByTestId(`prod-dispatch-mark-loaded-${unit.id}`).click();
+      await expect(page.getByTestId(`prod-dispatch-status-${unit.id}`)).toHaveText('Cargado');
+    }
+    await expect(page.getByTestId('prod-dispatch-progress-text')).toContainText('100% cargado (2 de 2');
+    // The server agrees that the truck is complete.
+    await page.getByTestId('prod-dispatch-release-btn').click();
+    await expect(page.getByText('Orden liberada exitosamente', { exact: false })).toBeVisible();
+    await expect
+      .poll(async () => (await repository.getProjects()).find((candidate) => candidate.id === PROJECT_ID)?.technicalStatus)
+      .toBe('ready_to_install');
+
+    await page.goto('/installations');
+    await expect(page.getByText(obra)).toBeVisible();
+    await page.goto(`/installations/${PROJECT_ID}`);
+    for (const unit of start.moduleUnits) {
+      await page.getByTestId(`instalaciones-advance-${unit.id}`).click();
+      await expect(page.getByTestId(`instalaciones-install-${unit.id}`)).toHaveCount(0);
+    }
+    await expect(page.locator('.instalaciones-detail__units')).toHaveText('2/2 unidades instaladas');
+
+    const end = await repository.getPartExecutions(PROJECT_ID);
+    expect(end.moduleUnits.map((unit) => unit.status)).toEqual(['installed', 'installed']);
+    const project = (await repository.getProjects()).find((candidate) => candidate.id === PROJECT_ID)!;
+    expect(project.status).toBe('draft');
+    await browserErrors.assertEmpty('plant journey of a released obra');
+  });
 });

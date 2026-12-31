@@ -91,5 +91,14 @@
     {"name": "unmarked after the release can reserve again", "required": 10, "own": 10, "ownStatus": "consumed", "released": true, "dispatched": false, "available": 10, "reserved": 0, "dispatchedQuantity": 0, "pending": 10, "covered": false, "reserveNow": 10},
     {"name": "released with a shortage reserves the rest", "required": 10, "own": 6, "ownStatus": "active", "released": true, "dispatched": false, "available": 4, "reserved": 6, "dispatchedQuantity": 0, "pending": 4, "covered": false, "reserveNow": 4},
     {"name": "released before the dispatch rule keeps not holding", "required": 10, "own": 10, "ownStatus": "released", "released": true, "dispatched": false, "available": 10, "reserved": 10, "dispatchedQuantity": 0, "pending": 0, "covered": true, "reserveNow": 0}
+  ],
+  "roundingCases": [
+    {"name": "rounded down before", "required": 83.102, "own": 0, "stock": 100, "reserved": 83.11, "short": 0, "handedOver": 83.11, "ready": true},
+    {"name": "reserved before the fix completes", "required": 83.102, "own": 83.1, "stock": 100, "reserved": 0.01, "short": 0, "handedOver": 83.11, "ready": true},
+    {"name": "exact stock covers it", "required": 83.102, "own": 0, "stock": 83.11, "reserved": 83.11, "short": 0, "handedOver": 83.11, "ready": true},
+    {"name": "a real shortage of 0.01 blocks", "required": 83.102, "own": 0, "stock": 83.1, "reserved": 83.1, "short": 0.01, "handedOver": 83.11, "ready": false},
+    {"name": "a fraction of stock is not reserved", "required": 83.102, "own": 0, "stock": 83.105, "reserved": 83.1, "short": 0.01, "handedOver": 83.11, "ready": false},
+    {"name": "already in hundredths", "required": 0.29, "own": 0, "stock": 0.29, "reserved": 0.29, "short": 0, "handedOver": 0.29, "ready": true},
+    {"name": "float residue is not a hundredth", "required": 0.30000000000000004, "own": 0, "stock": 1, "reserved": 0.3, "short": 0, "handedOver": 0.3, "ready": true}
   ]
 }

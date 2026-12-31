@@ -531,6 +531,16 @@ test('#642 discovers one UI-created draft project with canonical P1 on the produ
       }),
     ]));
   }
+  // #1963: what is cut and banded is what was quoted, to the cent.
+  const board = liveCatalog.materials.find((material) => material.id === MATERIAL_ID)!;
+  const edge = liveCatalog.edges.find((band) => band.id === EDGE_ID)!;
+  const releasedPieces = p1Demand.units.flatMap((unit) => unit.pieces);
+  const releasedM2 = releasedPieces.reduce((sum, p) => sum + (p.quantity * p.length_mm * p.width_mm) / 1e6, 0);
+  const releasedMl = releasedPieces.reduce(
+    (sum, p) => sum + (p.quantity * ((p.l1 + p.l2) * p.length_mm + (p.w1 + p.w2) * p.width_mm)) / 1e3, 0);
+  expect(releasedMl).toBeGreaterThan(0);
+  expect(releasedM2 * board.costPerM2).toBeCloseTo(q1LineAmounts.materialsCost, 2);
+  expect(releasedMl * edge.costPerMl).toBeCloseTo(q1LineAmounts.edgeTotal, 2);
   await saveModuleDefault('plinth_board');
 
   const projectDetail = await (

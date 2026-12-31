@@ -317,3 +317,30 @@ func TestAfterSales_ShowcaseHidesOtherSellersCustomers(t *testing.T) {
 		t.Fatalf("almacén showcase: want 403, got %d", w.Code)
 	}
 }
+
+// #1966: the current flow never records the workshop steps by hand; the
+// physical units on the truck are the proof. One missing unit still blocks.
+func TestTechnicalWorkflow_LoadedUnitsReleaseTheDelivery(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		last   domain.ModuleUnitStatus
+		target string
+		want   int
+	}{
+		{"every unit loaded", domain.ModuleUnitStatusLoaded, "ready_to_install", http.StatusOK},
+		{"one unit still packaged", domain.ModuleUnitStatusPackaged, "ready_to_install", http.StatusBadRequest},
+		{"loading proves nothing past the delivery", domain.ModuleUnitStatusLoaded, "completed", http.StatusBadRequest},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			store := newAfterSalesStore()
+			project := store.projects[asOwnProject]
+			project.TechnicalStatus = ""
+			project.Items = []domain.ProjectItem{{ID: "line", Quantity: 2}}
+			project.ModuleUnits = []domain.ModuleUnitExecution{{ID: "u1", Status: domain.ModuleUnitStatusLoaded}, {ID: "u2", Status: c.last}}
+			w := (asCall{http.MethodPatch, "/x", map[string]string{"id": asOwnProject}, map[string]any{"technical_status": c.target}, workflowH}).do(t, &Server{Store: store}, "p-1", "produccion")
+			if w.Code != c.want || store.workflowSet != (c.want == http.StatusOK) {
+				t.Fatalf("code=%d want=%d written=%v body=%s", w.Code, c.want, store.workflowSet, w.Body.String())
+			}
+		})
+	}
+}

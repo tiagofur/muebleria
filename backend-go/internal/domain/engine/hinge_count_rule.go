@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -27,22 +26,9 @@ import (
 //
 // #1721: under an opening grip (gola/rebase) the front pass A3 shortens the
 // door board AFTER this expansion froze mm positions — the pattern carries
-// a hingePatternExpansion marker on the board (layout.go) and the pass
-// re-distributes it over the final length (opening_layout_pass.go). The
+// its CountRule on every expanded position and the pass re-distributes it
+// over the final length (opening_layout_pass.go). The
 // COUNT stays the bought demand: la compra no cambia.
-
-// hingePatternExpansion (#1721) is the pattern a unit's door carries after
-// expansion: the pattern's EndOffsets plus the bought count — enough to
-// re-distribute it over the door board's FINAL length when the opening
-// front pass (A3) shortens the board after this expansion froze mm
-// positions. componentID selects the boards that carry it. nil = the unit's
-// door carries no surviving pattern.
-type hingePatternExpansion struct {
-	componentID string
-	bottomMm    float64
-	topMm       float64
-	count       int
-}
 
 // hingeCountRuleYs returns the door-local Y positions (mm from the door
 // bottom) of the pattern: first at the bottom offset, last at height minus
@@ -71,25 +57,58 @@ func hingeCountRuleYs(bottomMm, topMm, heightMm float64, count int) []float64 {
 	return ys
 }
 
-// countRuleDoorOf returns the aggregate's door component instance that
-// declares a hinge count pattern (placementOverride puerta) together with
-// its pattern placement, or nil when the recipe declares none.
-func countRuleDoorOf(agr domain.Agregado) (*domain.ComponentInstance, *domain.HardwarePlacement) {
+// hingePattern is one hinge count pattern of an aggregate's door (#1969: a
+// two-door recipe carries one per leaf, and each leaf buys its own hinges).
+type hingePattern struct {
+	door      *domain.ComponentInstance
+	placement *domain.HardwarePlacement
+}
+
+// hingePatternsOf returns the patterns declared on the doors
+// (placementOverride puerta) of the recipe, in recipe order.
+func hingePatternsOf(agr domain.Agregado) []hingePattern {
+	var patterns []hingePattern
 	for ci := range agr.Components {
 		comp := &agr.Components[ci]
-		if comp.PlacementOverride == nil || *comp.PlacementOverride != domain.PlacementPuerta {
-			continue
-		}
-		if comp.Overrides == nil {
+		if comp.PlacementOverride == nil || *comp.PlacementOverride != domain.PlacementPuerta || comp.Overrides == nil {
 			continue
 		}
 		for pi := range comp.Overrides.HardwarePlacements {
 			if comp.Overrides.HardwarePlacements[pi].CountRule != nil {
-				return comp, &comp.Overrides.HardwarePlacements[pi]
+				patterns = append(patterns, hingePattern{door: comp, placement: &comp.Overrides.HardwarePlacements[pi]})
 			}
 		}
 	}
-	return nil, nil
+	return patterns
+}
+
+// resolvedHingePattern is what one pattern buys and draws in one bay.
+type resolvedHingePattern struct {
+	hardwareID   string
+	role         string
+	count        domain.HingeCount
+	doorHeightMm float64
+}
+
+// resolveHingePattern applies the demand ladder to one pattern. ok is false
+// when it buys nothing here: no choice for its group, or fixed positions of
+// the same hardware (the author's intent wins).
+func resolveHingePattern(p hingePattern, agr domain.Agregado, inst domain.ModuleAgregadoInstance, catalog domain.Catalog, optionChoices map[string]string, unit agregadoUnit) (resolvedHingePattern, bool) {
+	hardwareID := hingeCountRuleResolvedHardware(p.placement, inst, optionChoices, catalog.ConstructionPolicy.HingeDemandForComponent(p.door.ComponentID))
+	if hardwareID == "" || hingeCountRuleFixedSameHardware(catalog, agr, inst, optionChoices, hardwareID) {
+		return resolvedHingePattern{}, false
+	}
+	var hinge *domain.Hardware
+	if found, ok := findHardwareByID(catalog, hardwareID); ok {
+		hinge = &found
+	}
+	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, p.door, unit, optionChoices)
+	policy := catalog.ConstructionPolicy.HingeDemandForDoor(p.door.ComponentID, hinge)
+	count := domain.ResolveHingeCount(doorHeight, int(math.Round(doorWidth)), policy)
+	if count.Hinges <= 0 {
+		return resolvedHingePattern{}, false
+	}
+	return resolvedHingePattern{hardwareID: hardwareID, role: domain.HingeDemandEffectiveRole(policy), count: count, doorHeightMm: doorHeight}, true
 }
 
 // hingeCountRuleDoorDims evaluates the door board's REAL dimensions for the
@@ -188,74 +207,47 @@ func hingeCountRuleFixedSameHardware(catalog domain.Catalog, agr domain.Agregado
 
 // expandHingeCountRuleComponentsForUnit expands the pattern placements of
 // the unit's components into concrete positions (drawing layout for hosts).
-// Components without a count rule pass through untouched; when the pattern
-// is suppressed (fixed wins, no choice, no usable dims) the pattern
-// placement is dropped from the drawing — drilled equals bought. The
-// expansion happens BEFORE the opening front pass, so the positions are
-// frozen against the UNTRIMMED door: the returned expansion (#1721) lets
-// that pass re-distribute the pattern over the door's final length.
-func expandHingeCountRuleComponentsForUnit(agr domain.Agregado, inst domain.ModuleAgregadoInstance, catalog domain.Catalog, optionChoices map[string]string, unit agregadoUnit) ([]domain.ComponentInstance, *hingePatternExpansion) {
-	doorComp, pattern := countRuleDoorOf(agr)
-	if doorComp == nil || pattern == nil {
-		return agr.Components, nil
+// Components without a count rule pass through untouched; a suppressed
+// pattern (fixed wins, no choice, no usable dims) is dropped from the
+// drawing — drilled equals bought. The expansion happens BEFORE the opening
+// front pass, so the positions are frozen against the UNTRIMMED door: they
+// keep their CountRule (#1721) so that pass can re-distribute them over the
+// door's final length. The bool tells whether any pattern was expanded.
+func expandHingeCountRuleComponentsForUnit(agr domain.Agregado, inst domain.ModuleAgregadoInstance, catalog domain.Catalog, optionChoices map[string]string, unit agregadoUnit) ([]domain.ComponentInstance, bool) {
+	patterns := hingePatternsOf(agr)
+	if len(patterns) == 0 {
+		return agr.Components, false
 	}
-	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit, optionChoices)
-	preHingePolicy := catalog.ConstructionPolicy.HingeDemandForComponent(doorComp.ComponentID)
-	hardwareID := hingeCountRuleResolvedHardware(pattern, inst, optionChoices, preHingePolicy)
-	if hardwareID == "" {
-		return dropHingeCountRulePlacements(agr.Components), nil
-	}
-	if hingeCountRuleFixedSameHardware(catalog, agr, inst, optionChoices, hardwareID) {
-		return dropHingeCountRulePlacements(agr.Components), nil
-	}
-	hinge, hasHinge := findHardwareByID(catalog, hardwareID)
-	var hingeForDraw *domain.Hardware
-	if hasHinge {
-		hingeForDraw = &hinge
-	}
-	policy := catalog.ConstructionPolicy.HingeDemandForDoor(doorComp.ComponentID, hingeForDraw)
-	count := domain.ResolveHingeCount(doorHeight, int(math.Round(doorWidth)), policy)
-	ys := hingeCountRuleYs(pattern.CountRule.EndOffsetBottomMm, pattern.CountRule.EndOffsetTopMm, doorHeight, count.Hinges)
-	if len(ys) == 0 {
-		return dropHingeCountRulePlacements(agr.Components), nil
-	}
-	expansion := &hingePatternExpansion{
-		componentID: doorComp.ComponentID,
-		bottomMm:    pattern.CountRule.EndOffsetBottomMm,
-		topMm:       pattern.CountRule.EndOffsetTopMm,
-		count:       count.Hinges,
-	}
-
-	out := make([]domain.ComponentInstance, len(agr.Components))
-	copy(out, agr.Components)
-	for i := range out {
-		if &out[i] != doorComp && out[i].ComponentID != doorComp.ComponentID {
-			continue
+	positions := make(map[*domain.HardwarePlacement][]float64, len(patterns))
+	for _, p := range patterns {
+		if resolved, ok := resolveHingePattern(p, agr, inst, catalog, optionChoices, unit); ok {
+			positions[p.placement] = hingeCountRuleYs(p.placement.CountRule.EndOffsetBottomMm, p.placement.CountRule.EndOffsetTopMm, resolved.doorHeightMm, resolved.count.Hinges)
 		}
+	}
+	expandedAny := false
+	out := append([]domain.ComponentInstance(nil), agr.Components...)
+	for i := range out {
 		if out[i].Overrides == nil {
 			continue
 		}
-		placements := make([]domain.HardwarePlacement, 0, len(ys))
-		for _, p := range out[i].Overrides.HardwarePlacements {
-			if p.CountRule == nil {
-				placements = append(placements, p)
+		source := out[i].Overrides.HardwarePlacements
+		placements := make([]domain.HardwarePlacement, 0, len(source))
+		for pi := range source {
+			if source[pi].CountRule == nil {
+				placements = append(placements, source[pi])
 				continue
 			}
-			for _, y := range ys {
-				expanded := p
+			for _, y := range positions[&source[pi]] {
+				expanded := source[pi]
 				expanded.RelativePosition.YMm = y
 				expanded.RelativePosition.YFormula = ""
-				// #1721: the CountRule stays on the expanded placement — it is
-				// the marker the opening front pass pairs with the board's
-				// hingePatternExpansion to re-distribute over the trimmed
-				// length. This is the per-resolution view (#1710 clone); the
-				// catalog recipe is untouched.
 				placements = append(placements, expanded)
+				expandedAny = true
 			}
 		}
 		out[i].Overrides = cloneOverridesWithPlacements(out[i].Overrides, placements)
 	}
-	return out, expansion
+	return out, expandedAny
 }
 
 // cloneOverridesWithPlacements returns a NEW ComponentOverrides carrying the
@@ -279,36 +271,6 @@ func cloneOverridesWithPlacements(src *domain.ComponentInstanceOverrides, placem
 	return &clone
 }
 
-// dropHingeCountRulePlacements removes pattern placements (suppressed
-// patterns never draw — drilled equals bought).
-func dropHingeCountRulePlacements(components []domain.ComponentInstance) []domain.ComponentInstance {
-	out := make([]domain.ComponentInstance, len(components))
-	copy(out, components)
-	for i := range out {
-		if out[i].Overrides == nil {
-			continue
-		}
-		hasPattern := false
-		for _, p := range out[i].Overrides.HardwarePlacements {
-			if p.CountRule != nil {
-				hasPattern = true
-				break
-			}
-		}
-		if !hasPattern {
-			continue
-		}
-		placements := make([]domain.HardwarePlacement, 0, len(out[i].Overrides.HardwarePlacements))
-		for _, p := range out[i].Overrides.HardwarePlacements {
-			if p.CountRule == nil {
-				placements = append(placements, p)
-			}
-		}
-		out[i].Overrides = cloneOverridesWithPlacements(out[i].Overrides, placements)
-	}
-	return out
-}
-
 // findHardwareByID resolves one catalog hardware by exact id.
 func findHardwareByID(catalog domain.Catalog, id string) (domain.Hardware, bool) {
 	for _, hw := range catalog.Hardware {
@@ -317,138 +279,4 @@ func findHardwareByID(catalog domain.Catalog, id string) (domain.Hardware, bool)
 		}
 	}
 	return domain.Hardware{}, false
-}
-
-// countRuleCovers reports whether the recipe's pattern bought this hardware
-// (nil map = catalogs without patterns).
-func countRuleCovers(covered map[string]map[string]bool, effectiveID, hardwareID string) bool {
-	if hardwareID == "" {
-		return false
-	}
-	return covered[effectiveID][hardwareID]
-}
-
-// collectAgregadoHingeCountDemand derives the count-rule demand lines for
-// every aggregate instance of the module (structure + module), mirroring
-// TS resolveAgregadoInstance's count-rule path:
-//   - one hingeband-agr-<key>-u<idx>-<hw> line per resolved hardware,
-//     quantity = hinges × copies, overflow notice included;
-//   - `covered` keys effective agregado id → hardware ids the pattern bought
-//     (the recipe's bulk lines of those die in collectAllHardwareLines);
-//   - `prefixes` lists agr-<effectiveID>- for instances with a pattern (the
-//     module band collector excludes their door parts — no double line).
-//
-// The unit iteration mirrors expandComposedModulePartsWithDims exactly
-// (dims formulas, copy-index override, base filtering n/a for demand), so
-// unit indexes and door dimensions match the parts the BOM expands.
-func collectAgregadoHingeCountDemand(module domain.Module, catalog domain.Catalog, optionChoices map[string]string, moduleDims formulaDims, baseClearance int) (lines []domain.ResolvedHardwareLine, covered map[string]map[string]bool, prefixes []string) {
-	covered = map[string]map[string]bool{}
-	structure := domain.Structure{}
-	if strings.TrimSpace(module.StructureID) != "" {
-		if st, ok := findStructure(catalog, module.StructureID); ok {
-			structure = st
-		}
-	}
-	instances := append(append([]domain.ModuleAgregadoInstance{}, structure.Agregados...), module.Agregados...)
-	for _, inst := range instances {
-		effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
-		if effectiveID == "" {
-			continue
-		}
-		agr, ok := findAgregado(catalog, effectiveID)
-		if !ok {
-			continue
-		}
-		doorComp, _ := countRuleDoorOf(agr)
-		if doorComp == nil {
-			continue
-		}
-		prefixes = append(prefixes, fmt.Sprintf("agr-%s-", effectiveID))
-
-		parentDims := formulaDims{
-			W: moduleDims.W, H: moduleDims.H, D: moduleDims.D,
-			PW: moduleDims.W, PH: moduleDims.H, PD: moduleDims.D,
-			T: envelopeThicknessMm(module.StructureID, optionChoices, catalog), B: baseClearance,
-		}
-		spaceW, spaceH, spaceD := agregadoSubspaceBox(inst, agr, parentDims)
-
-		quantity := inst.Quantity
-		if quantity <= 0 {
-			quantity = 1
-		}
-		units := agregadoSubspaceUnits(quantity, spaceW, spaceH, spaceD, 0, 0, 0, inst.LayoutDirection, inst.GapMm)
-		if formulaUsesCopyIndex(inst.Position) {
-			units = units[:0]
-			for idx := 0; idx < quantity; idx++ {
-				units = append(units, agregadoUnit{index: idx, w: spaceW, h: spaceH, d: spaceD})
-			}
-		}
-		for _, unit := range units {
-			if instLines := hingeCountRuleDemandForInstance(inst, catalog, optionChoices, unit.index, unit, covered); len(instLines) > 0 {
-				lines = append(lines, instLines...)
-			}
-		}
-	}
-	return lines, covered, prefixes
-}
-
-// hingeCountRuleDemandForInstance derives the count-rule demand lines of ONE
-// agregado instance (mirroring TS resolveAgregadoInstance's count-rule path):
-// one hingeband-agr-… line per resolved hardware for this unit, quantity =
-// hinges × copies, with the overflow notice when the door exceeds the
-// table's last band. Nil/empty when the recipe declares no pattern, the role
-// has no choice, fixed placements of the same hardware win, or the count is
-// zero. `covered` receives every hardware the pattern bought (the recipe's
-// bulk lines of the same hardware die — single source of truth).
-func hingeCountRuleDemandForInstance(inst domain.ModuleAgregadoInstance, catalog domain.Catalog, optionChoices map[string]string, unitIndex int, unit agregadoUnit, covered map[string]map[string]bool) []domain.ResolvedHardwareLine {
-	effectiveID := ResolveEffectiveAgregadoID(inst, optionChoices)
-	agr, ok := findAgregado(catalog, effectiveID)
-	if !ok {
-		return nil
-	}
-	doorComp, pattern := countRuleDoorOf(agr)
-	if doorComp == nil || pattern == nil {
-		return nil
-	}
-	preHingePolicy := catalog.ConstructionPolicy.HingeDemandForComponent(doorComp.ComponentID)
-	hardwareID := hingeCountRuleResolvedHardware(pattern, inst, optionChoices, preHingePolicy)
-	if hardwareID == "" {
-		return nil
-	}
-	if hingeCountRuleFixedSameHardware(catalog, agr, inst, optionChoices, hardwareID) {
-		return nil
-	}
-	doorHeight, doorWidth := hingeCountRuleDoorDims(catalog, doorComp, unit, optionChoices)
-	hinge, hasHinge := findHardwareByID(catalog, hardwareID)
-	var hingeForPolicy *domain.Hardware
-	if hasHinge {
-		hingeForPolicy = &hinge
-	}
-	policy := catalog.ConstructionPolicy.HingeDemandForDoor(doorComp.ComponentID, hingeForPolicy)
-	count := domain.ResolveHingeCount(doorHeight, int(math.Round(doorWidth)), policy)
-	if count.Hinges <= 0 {
-		return nil
-	}
-	if covered[effectiveID] == nil {
-		covered[effectiveID] = map[string]bool{}
-	}
-	covered[effectiveID][hardwareID] = true
-	instanceKey := strings.TrimSpace(inst.ID)
-	if instanceKey == "" {
-		instanceKey = effectiveID
-	}
-	role := domain.HingeDemandEffectiveRole(policy)
-	line := domain.ResolvedHardwareLine{
-		ID: fmt.Sprintf("%sagr-%s-u%d-%s", domain.HingeDemandLinePrefix, instanceKey, unitIndex, hardwareID),
-		// TS parity (agregados.ts): la cantidad de la puerta en la receta
-		// multiplica la demanda del patrón.
-		Quantity:            float64(count.Hinges * max(doorComp.Quantity, 1)),
-		DescriptionOverride: domain.HingeDemandLineDescription,
-		OptionRole:          role,
-		HardwareID:          hardwareID,
-	}
-	if count.AboveLastBand {
-		line.Notice = domain.HingeDemandAboveLastBandMessage(doorHeight, count)
-	}
-	return []domain.ResolvedHardwareLine{line}
 }

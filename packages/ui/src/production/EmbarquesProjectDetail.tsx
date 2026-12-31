@@ -17,11 +17,12 @@ import type {
   Project,
 } from '@granete/domain';
 import {
-  calculateLoadingProgress,
   generateModuleLabels,
-  parsePieceLabelScan,
+  projectFloorLines,
 } from '@granete/domain';
 import { ProductionOrderDispatchPanel } from './ProductionOrderDispatchPanel';
+import type { ReleaseLabelsSource } from './ReleaseLabelsPanel';
+import { usePhysicalUnitLabels } from './usePhysicalUnitLabels';
 
 type CrossProjectAlert = {
   readonly scannedCode: string;
@@ -34,6 +35,8 @@ export type EmbarquesProjectDetailProps = {
   readonly modules: readonly Module[];
   readonly catalog?: Catalog | null;
   readonly moduleLabels?: readonly ModuleLabel[] | null;
+  /** Frozen names of a released obra; absent when the session cannot read them. */
+  readonly releaseLabels?: ReleaseLabelsSource;
   readonly customerName?: string;
   readonly onSetFloorStatus?: (
     itemId: string,
@@ -52,6 +55,7 @@ export function EmbarquesProjectDetail({
   modules,
   catalog,
   moduleLabels,
+  releaseLabels,
   customerName = '',
   onSetFloorStatus,
   canSetFloorStatus = true,
@@ -68,8 +72,11 @@ export function EmbarquesProjectDetail({
   } | null>(null);
   const crossAlert = lastAlert?.projectId === project.id ? lastAlert.alert : null;
 
+  const unitLabels = usePhysicalUnitLabels(project, releaseLabels);
+
   // Resolve module labels for cross-project validation and checklist
   const labels = useMemo(() => {
+    if (unitLabels) return unitLabels;
     if (moduleLabels && moduleLabels.length > 0) return moduleLabels;
     if (!catalog) return [];
     try {
@@ -80,7 +87,7 @@ export function EmbarquesProjectDetail({
     } catch {
       return [];
     }
-  }, [moduleLabels, project, catalog, customerName]);
+  }, [unitLabels, moduleLabels, project, catalog, customerName]);
 
   // Wrapped onSetFloorStatus with cross-project validation
   const handleSetFloorStatus = useCallback(
@@ -88,7 +95,7 @@ export function EmbarquesProjectDetail({
       if (!onSetFloorStatus) return;
 
       // Check if this itemId belongs to the current project
-      const belongsToProject = project.items.some((item) => item.id === itemId);
+      const belongsToProject = projectFloorLines(project).some((line) => line.id === itemId);
       if (!belongsToProject && status === 'loaded') {
         // Find the label to get a human-readable name
         const label = labels.find((l) => l.itemId === itemId);

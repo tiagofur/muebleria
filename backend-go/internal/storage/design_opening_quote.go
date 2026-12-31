@@ -46,6 +46,19 @@ type designOpeningCommercial struct {
 	Snapshot         []domain.QuoteCommercialOpeningBOM
 	DemandByInstance map[string][]engine.HardwareProfileDemandLine
 	Runs             []domain.QuoteCommercialGripRun
+	// Recipes (#1968) is the gola each furniture is priced with: its strips,
+	// its shorter fronts and the handles it replaces.
+	Recipes map[string]*domain.GripSnapshotRecipe
+	// instanceOf is the furniture of each Snapshot entry.
+	instanceOf []string
+}
+
+func (o *designOpeningCommercial) linesByInstance() map[string][]domain.QuoteCommercialOpeningBOMLine {
+	out := make(map[string][]domain.QuoteCommercialOpeningBOMLine, len(o.Snapshot))
+	for i, entry := range o.Snapshot {
+		out[o.instanceOf[i]] = entry.Lines
+	}
+	return out
 }
 
 // designOpeningUnitState is one gola unit after the first pass: everything
@@ -66,8 +79,8 @@ type designOpeningUnitState struct {
 // else the project's) yields the recipe for its furniture type, and the
 // engine resolves the BOM from the FROZEN profiles — the top run with the v1
 // rules plus one run of the between profile per between edge of the unit's
-// stack. nil return = nothing to contribute (no grip anywhere, or every
-// governed unit declares no members) — pricing stays byte-identical.
+// stack. nil return = no furniture takes a gola — pricing stays
+// byte-identical.
 //
 // #1584: adjacent units that mount the same frozen top profile form a gola
 // run (§15.2). The run quotes its profile, supports and caps once, through
@@ -92,6 +105,12 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 	if err != nil {
 		return nil, err
 	}
+	return s.resolveOpeningCommercial(ctx, grip, catalog, units, frozenRuns)
+}
+
+// resolveOpeningCommercial is deriveDesignOpeningCommercial over a grip and a
+// catalog already read.
+func (s *PostgresStore) resolveOpeningCommercial(ctx context.Context, grip *ProjectGrip, catalog domain.Catalog, units []designOpeningUnit, frozenRuns []domain.QuoteCommercialGripRun) (*designOpeningCommercial, error) {
 	states := make([]designOpeningUnitState, 0, len(units))
 	for _, unit := range units {
 		var override *domain.GripSnapshot
@@ -156,9 +175,11 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 	commercial := &designOpeningCommercial{
 		Snapshot:         []domain.QuoteCommercialOpeningBOM{},
 		DemandByInstance: map[string][]engine.HardwareProfileDemandLine{},
+		Recipes:          make(map[string]*domain.GripSnapshotRecipe, len(states)),
 	}
 	for _, state := range states {
 		unit, recipe := state.unit, state.recipe
+		commercial.Recipes[unit.FurnitureInstanceID] = recipe
 		placement := state.placement
 		run := runOf[unit.FurnitureInstanceID]
 		if run != nil {
@@ -237,9 +258,10 @@ func (s *PostgresStore) deriveDesignOpeningCommercial(ctx context.Context, proje
 			UnitQuantity: 1,
 			Lines:        quoteLines,
 		})
+		commercial.instanceOf = append(commercial.instanceOf, unit.FurnitureInstanceID)
 		commercial.DemandByInstance[unit.FurnitureInstanceID] = demand
 	}
-	if len(commercial.Snapshot) == 0 {
+	if len(commercial.Recipes) == 0 {
 		return nil, nil
 	}
 	return commercial, nil

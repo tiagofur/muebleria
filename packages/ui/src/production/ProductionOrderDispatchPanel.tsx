@@ -24,6 +24,7 @@ import {
   generateModuleLabels,
   ITEM_FLOOR_STATUS_LABELS_ES,
   parsePieceLabelScan,
+  projectFloorLines,
   releaseLabelItemId,
   releaseLabelRefusal,
 } from '@granete/domain';
@@ -85,6 +86,9 @@ export function ProductionOrderDispatchPanel({
   const [scanRefusal, setScanRefusal] = useState<string | null>(null);
   const lastScanAtRef = useRef<{ itemId: string; at: number } | null>(null);
 
+  /** #1966 — physical units move one step at a time and never go back. */
+  const physical = Boolean(project.moduleUnits?.length);
+
   // Compute live loading progress
   const progress = useMemo(
     () => calculateLoadingProgress(project),
@@ -124,6 +128,26 @@ export function ProductionOrderDispatchPanel({
       let targetItemId: string | null = null;
       let matchedLabel: ModuleLabel | undefined;
 
+      // #1966: with physical units the label names the exact unit.
+      const unitId =
+        parsed?.kind === 'modulePayload' && parsed.version === 3
+          ? parsed.fields.moduleUnitId
+          : undefined;
+      if (physical && unitId) {
+        const line = projectFloorLines(project).find((candidate) => candidate.id === unitId);
+        if (line && line.status !== 'packaged') {
+          setScanRefusal(
+            line.status === 'pending'
+              ? 'Este mueble todavía no está embalado: no se puede cargar.'
+              : `Este mueble ya figura como ${ITEM_FLOOR_STATUS_LABELS_ES[line.status].toLowerCase()}.`,
+          );
+          setScanMiss(false);
+          setLastScannedMessage(null);
+          playScanFeedback('miss');
+          return;
+        }
+      }
+
       // #682: a release label names its exact line; never match it by similarity.
       // The lines come from the obra: the live labels may not resolve anymore.
       const releaseItemId = releaseLabelItemId(
@@ -133,7 +157,11 @@ export function ProductionOrderDispatchPanel({
           moduleCode: labels.find((l) => l.itemId === item.id)?.moduleCode ?? '',
         })),
       );
-      if (releaseItemId !== undefined) {
+      if (physical) {
+        // Never by similarity: two equal cabinets are two different units.
+        targetItemId = unitId ?? null;
+        matchedLabel = labels.find((l) => l.itemId === unitId);
+      } else if (releaseItemId !== undefined) {
         targetItemId = releaseItemId;
         const unitIndex = parsed?.kind === 'modulePayload' ? parsed.fields.unitIndex : undefined;
         const ofItem = labels.filter((l) => l.itemId === releaseItemId);
@@ -173,7 +201,7 @@ export function ProductionOrderDispatchPanel({
         }
         lastScanAtRef.current = { itemId: targetItemId, at: now };
 
-        const targetStatus: ItemFloorStatus = autoMarkLoaded
+        const targetStatus: ItemFloorStatus = physical || autoMarkLoaded
           ? 'loaded'
           : 'packaged';
         void onSetFloorStatus(targetItemId, targetStatus);
@@ -192,7 +220,7 @@ export function ProductionOrderDispatchPanel({
         playScanFeedback('miss');
       }
     },
-    [labels, onSetFloorStatus, canSetFloorStatus, autoMarkLoaded, project, scanDebounceMs],
+    [labels, onSetFloorStatus, canSetFloorStatus, autoMarkLoaded, physical, project, scanDebounceMs],
   );
 
   useHidScanner({ onScan: handleScanText, enabled: !cameraOpen });
@@ -207,11 +235,9 @@ export function ProductionOrderDispatchPanel({
   // Find live item status for each label
   const itemsMap = useMemo(() => {
     const map = new Map<string, ItemFloorStatus>();
-    for (const item of project.items) {
-      map.set(item.id, item.floorStatus ?? 'pending');
-    }
+    for (const line of projectFloorLines(project)) map.set(line.id, line.status);
     return map;
-  }, [project.items]);
+  }, [project]);
 
   // Filtered labels
   const filteredLabels = useMemo(() => {
@@ -395,7 +421,7 @@ export function ProductionOrderDispatchPanel({
             <Camera size={16} /> Cámara
           </button>
 
-          <label className="prod-paperless__auto">
+          {physical ? null : <label className="prod-paperless__auto">
             <input
               type="checkbox"
               checked={autoMarkLoaded}
@@ -403,7 +429,7 @@ export function ProductionOrderDispatchPanel({
               data-testid="prod-dispatch-auto-loaded"
             />
             <span>Auto-marcar como Cargado al escanear</span>
-          </label>
+          </label>}
         </form>
 
         {lastScannedMessage ? (
@@ -511,7 +537,9 @@ export function ProductionOrderDispatchPanel({
                   }`}
                   data-testid={`prod-dispatch-status-${lbl.itemId}`}
                 >
-                  {ITEM_FLOOR_STATUS_LABELS_ES[status as ItemFloorStatus]}
+                  {physical && status === 'pending'
+                    ? 'En taller'
+                    : ITEM_FLOOR_STATUS_LABELS_ES[status as ItemFloorStatus]}
                 </span>
               </div>
 
@@ -542,7 +570,7 @@ export function ProductionOrderDispatchPanel({
                     <span className="prod-dispatch__loaded-tag">
                       <CheckCircle2 size={16} /> Cargado en Transporte
                     </span>
-                    {canSetFloorStatus && onSetFloorStatus ? (
+                    {canSetFloorStatus && onSetFloorStatus && !physical ? (
                       <button
                         type="button"
                         className="btn btn--small btn--ghost"
@@ -558,7 +586,9 @@ export function ProductionOrderDispatchPanel({
                   </div>
                 ) : (
                   <div className="prod-dispatch__card-action-buttons">
-                    {canSetFloorStatus && onSetFloorStatus ? (
+                    {physical && !isPackaged ? (
+                      <span className="ship-board__row-waiting">Todavía en el taller</span>
+                    ) : canSetFloorStatus && onSetFloorStatus ? (
                       <>
                         <button
                           type="button"

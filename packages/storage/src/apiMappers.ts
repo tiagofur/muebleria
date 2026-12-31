@@ -3,6 +3,7 @@
  * Go handlers decode by json tags on domain structs — wrong shape → zeros → PG 500.
  */
 
+import type { InstallationJob as InstallationJobBody } from './openapi/generated/types';
 import type {
   HardwareVisualGlbBinding,
   HardwareVisualMountFrameBinding,
@@ -3163,6 +3164,11 @@ export function installationJobToApi(j: InstallationJob): Record<string, unknown
     closeout: j.closeout ? clientCloseoutToApi(j.closeout) : null,
     created_at: j.createdAt,
   };
+}
+
+/** El trabajo como lo pide el contrato (#457): lo que falta no viaja, en vez de viajar vacío. */
+export function installationJobRequest(job: InstallationJob): InstallationJobBody {
+  return JSON.parse(JSON.stringify(installationJobToApi(job), (_key, value: unknown) => value ?? undefined)) as InstallationJobBody;
 }
 
 export function installationJobFromApi(raw: unknown): InstallationJob | undefined {

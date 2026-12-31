@@ -51,7 +51,7 @@ func CollectModuleConsumedHardwareRoles(module domain.Module, catalog domain.Cat
 		}
 	}
 
-	for _, aggInstance := range module.Agregados {
+	for _, aggInstance := range append(append([]domain.ModuleAgregadoInstance{}, structureAgregadosOf(module, catalog)...), module.Agregados...) {
 		agg, ok := findAgregado(catalog, aggInstance.AgregadoID)
 		if !ok {
 			continue

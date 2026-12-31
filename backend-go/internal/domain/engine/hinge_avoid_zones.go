@@ -188,7 +188,7 @@ type LayoutHingeNotice struct {
 // hingeAvoidObstaclesForDoor reads the same two signals from the resolved
 // parts (placement + pose, and the agregado's DrawerSystem marker).
 func hingeAvoidObstacle(board *layoutBoard, sizeZ float64) bool {
-	if board.hingePattern != nil || board.placement == string(domain.PlacementPuerta) || board.openingStrip {
+	if board.hingePattern || board.placement == string(domain.PlacementPuerta) || board.openingStrip {
 		return false
 	}
 	if board.drawerSystemMember {
@@ -215,7 +215,7 @@ func applyHingeAvoidZonesToBoards(boards []layoutBoard, clearanceMm float64) {
 	}
 	for di := range boards {
 		door := &boards[di]
-		if door.hingePattern == nil || len(door.hardware) == 0 {
+		if !door.hingePattern || len(door.hardware) == 0 {
 			continue
 		}
 		// Door-local Y runs along the board length; only a vertical door

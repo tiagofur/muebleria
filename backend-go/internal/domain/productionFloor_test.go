@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 )
 
@@ -80,5 +82,52 @@ func TestCalculateLoadingProgress(t *testing.T) {
 	}
 	if progress2.LoadingPercentage != 100.0 {
 		t.Errorf("expected 100%% loading percentage, got %f", progress2.LoadingPercentage)
+	}
+}
+
+// #1966: a canonical release only moves its physical units.
+func TestCalculateLoadingProgressPhysicalUnitsContract(t *testing.T) {
+	raw, err := os.ReadFile("../../../contracts/loadingProgressPhysicalUnits.contract.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var contract struct {
+		Cases []struct {
+			Name  string `json:"name"`
+			Items []struct {
+				Quantity    int    `json:"quantity"`
+				FloorStatus string `json:"floorStatus"`
+			} `json:"items"`
+			Units    []string `json:"units"`
+			Expected struct {
+				Total     int  `json:"total"`
+				Packaged  int  `json:"packaged"`
+				Loaded    int  `json:"loaded"`
+				Installed int  `json:"installed"`
+				AllLoaded bool `json:"allLoaded"`
+			} `json:"expected"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &contract); err != nil {
+		t.Fatal(err)
+	}
+	if len(contract.Cases) == 0 {
+		t.Fatal("contract without cases")
+	}
+	for _, c := range contract.Cases {
+		t.Run(c.Name, func(t *testing.T) {
+			project := &Project{}
+			for _, item := range c.Items {
+				project.Items = append(project.Items, ProjectItem{Quantity: item.Quantity, FloorStatus: item.FloorStatus})
+			}
+			for _, status := range c.Units {
+				project.ModuleUnits = append(project.ModuleUnits, ModuleUnitExecution{Status: ModuleUnitStatus(status)})
+			}
+			got, want := CalculateLoadingProgress(project), c.Expected
+			if got.TotalPackages != want.Total || got.PackagedPackages != want.Packaged || got.LoadedPackages != want.Loaded ||
+				got.InstalledPackages != want.Installed || got.AllLoaded != want.AllLoaded || got.CanReleaseToDelivery != want.AllLoaded {
+				t.Fatalf("got %+v, want %+v", got, want)
+			}
+		})
 	}
 }

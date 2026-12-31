@@ -222,7 +222,15 @@ func (s *PostgresStore) CreateInitialQuoteRevision(ctx context.Context, cmd Crea
 	// transaction: authoritative amounts computed once from the SAME editable
 	// commercial state being snapshotted, plus the customer-facing
 	// descriptors. Shares the item build's consistency boundary.
-	commercialSnapshot, err := s.buildInitialQuoteCommercialSnapshot(ctx, cmd.ProjectID, items, false, false, nil) // project-first: no design opening (design-scoped #1263); the preset gate stays (#1311)
+	// #1968: the grip is chosen in the project, before any design exists, so
+	// this quote charges its gola too. Without placement every furniture buys
+	// its own; the runs across furniture belong to the design (#1584). The
+	// preset gate stays (#1311).
+	opening, err := s.deriveQuoteLineOpenings(ctx, cmd.ProjectID, items)
+	if err != nil {
+		return nil, err
+	}
+	commercialSnapshot, err := s.buildInitialQuoteCommercialSnapshot(ctx, cmd.ProjectID, items, false, false, opening)
 	if err != nil {
 		return nil, err
 	}
