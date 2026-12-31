@@ -147,13 +147,12 @@ const build = (sc: Scenario): { module: Module; catalog: Catalog; choices: Optio
 //   - the module-door band collector sees the aggregate door (it keys on the
 //     'puerta' placement, not on the material role), so demand is N by height
 //     whatever the recipe authors;
-//   - role-based recipe placements contribute NO demand unless the instance
-//     itself overrides the role, so the drawn/drilled 2 positions never reach
-//     the quote;
+//   - #1969: positions the recipe places by group ARE demand and win over the
+//     band and the bulk line, so drawn = bought;
 //   - aggregate bulk lines are not deduped against the band (bulk + N).
 const pinned = (shape: 'placements' | 'placements+bulk' | 'bulk-only', height: number): readonly string[] => {
   const band = `hingeband-hw-bisagra×${height <= 900 ? 2 : height <= 1600 ? 3 : height <= 2000 ? 4 : 5}`;
-  return shape === 'placements' ? [band] : ['agr-bulk-agr-inst-door-u0×2', band].sort();
+  return shape !== 'bulk-only' ? ['placement-agr-inst-door-u0-hw-bisagra×2'] : ['agr-bulk-agr-inst-door-u0×2', band].sort();
 };
 
 describe('#1579 characterization — puertas-agregado (TS, comportamiento previo fijado)', () => {
