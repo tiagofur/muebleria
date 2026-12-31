@@ -4,7 +4,7 @@
  * obra stays in the warehouse until every one of them was handed over.
  */
 
-import type { MaterialRequirementLine } from './materialPlanning';
+import { warehouseQuantity, type MaterialRequirementLine } from './materialPlanning';
 import { materialEvidenceCorrelatesWithRelease } from './processStage';
 import { PICKING_MATERIALS, type PickingMaterial, type PickingStatus, type ProjectPickingState } from './purchasing';
 import { releaseAuthorityOf } from './releaseAuthority';
@@ -24,7 +24,7 @@ export type CanonicalDispatchStage =
 export interface CanonicalDispatchList {
   readonly material: PickingMaterial;
   readonly status: PickingStatus;
-  /** Frozen quantities; empty when `superseded`. */
+  /** Frozen quantities as the warehouse hands them over; empty when `superseded`. */
   readonly lines: readonly MaterialRequirementLine[];
 }
 
@@ -61,6 +61,10 @@ export function canonicalDispatchOf(
     designRevisionNumber: authority.designRevisionNumber,
   };
   const planning = project.materialPlanning;
+  const linesOf = (material: PickingMaterial): readonly MaterialRequirementLine[] =>
+    (planning?.requirements?.lines ?? [])
+      .filter((line) => line.kind === material)
+      .map((line) => ({ ...line, quantity: warehouseQuantity(line.quantity) }));
   if (!materialEvidenceCorrelatesWithRelease(planning?.requirements, authority)) {
     if (dispatched.size === 0) return undefined;
     return {
@@ -81,14 +85,14 @@ export function canonicalDispatchOf(
       lists: PICKING_MATERIALS.filter((m) => dispatched.has(m)).map((material) => ({
         material,
         status: 'despachado',
-        lines: planning?.requirements?.lines.filter((line) => line.kind === material) ?? [],
+        lines: linesOf(material),
       })),
     };
   }
   const lists = PICKING_MATERIALS.map((material): CanonicalDispatchList => ({
     material,
     status: dispatched.has(material) ? 'despachado' : 'pendiente',
-    lines: planning?.requirements?.lines.filter((line) => line.kind === material) ?? [],
+    lines: linesOf(material),
   })).filter((list) => list.lines.length > 0);
   const stage = !project.materialsRelease
     ? 'preparing'

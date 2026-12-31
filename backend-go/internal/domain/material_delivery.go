@@ -3,7 +3,6 @@ package domain
 import (
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"slices"
 	"time"
@@ -93,7 +92,7 @@ func (p *MaterialPlanning) pendingQuantity(line MaterialRequirementLine) float64
 	if p.IsDispatched(line.Kind) {
 		return 0
 	}
-	return math.Max(0, line.Quantity)
+	return warehouseQuantity(line)
 }
 
 // ValidateCanonicalMaterialCommand binds a command to the exact release its
@@ -129,7 +128,7 @@ func ResolvePickingLines(snap *MaterialPlanningSnapshot, cmd PickingDispatchComm
 	var lines []PickingDispatchLine
 	for _, line := range snap.Planning.Requirements.Lines {
 		if line.Kind == string(cmd.Material) {
-			lines = append(lines, PickingDispatchLine{MaterialID: line.MaterialID, Quantity: line.Quantity})
+			lines = append(lines, PickingDispatchLine{MaterialID: line.MaterialID, Quantity: warehouseQuantity(line)})
 		}
 	}
 	if len(lines) == 0 {

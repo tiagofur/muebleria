@@ -541,3 +541,25 @@ describe('shared reservation demand/stock caps', () => {
     });
   }
 });
+
+describe('warehouse hundredths shared with Go (#1967)', () => {
+  for (const tc of materialPlanningContract.roundingCases) {
+    it(tc.name, () => {
+      const line = { kind: 'cintillas' as const, materialId: 'edge-1', quantity: tc.required };
+      const planning = makePlanning({
+        requirements: { ...makePlanning().requirements!, lines: [line] },
+        reservations: tc.own
+          ? [{ id: 'own', kind: 'cintillas', materialId: 'edge-1', quantity: tc.own, status: 'active', reservedAt: '2026-12-30T00:00:00Z' }]
+          : [],
+      });
+      const stock = [{ kind: 'cintillas' as const, materialId: 'edge-1', quantity: tc.stock, minStock: 0 }];
+      const result = reserveProjectMaterials(makeProject({ materialPlanning: planning }), { plannings: [planning], stock });
+      expect(result.reservedLines.reduce((sum, l) => sum + l.quantity, 0)).toBe(tc.reserved);
+      expect(result.shortLines.reduce((sum, l) => sum + l.quantity, 0)).toBe(tc.short);
+      expect(evaluateMaterialsReleaseReadiness({ planning: result.planning, stock, plannings: [result.planning] }).ready).toBe(tc.ready);
+      const [coverage] = computeProjectMaterialCoverage(planning.projectId, { stock, plannings: [result.planning], purchaseOrders: [] });
+      expect(coverage).toMatchObject({ required: tc.handedOver, covered: tc.ready });
+      expect(result.planning.requirements?.lines[0]?.quantity).toBe(tc.required);
+    });
+  }
+});
