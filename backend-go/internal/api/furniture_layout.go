@@ -70,6 +70,11 @@ func (s *Server) HandleFurnitureDefinitionLayout(w http.ResponseWriter, r *http.
 		return
 	}
 
+	withheld, ok := s.recipesWithheld(w, r)
+	if !ok {
+		return
+	}
+
 	dims, err := layoutDimsFromQuery(r, module)
 	if err != nil {
 		respondWithError(w, http.StatusBadRequest, err.Error())
@@ -121,8 +126,15 @@ func (s *Server) HandleFurnitureDefinitionLayout(w http.ResponseWriter, r *http.
 
 	layout, err := engine.ResolveFurnitureLayout(*module, catalog, dims, choices)
 	if err != nil {
-		respondWithError(w, http.StatusUnprocessableEntity, err.Error())
+		message := err.Error()
+		if withheld {
+			message = engine.WithheldRecipeIssueMessage
+		}
+		respondWithError(w, http.StatusUnprocessableEntity, message)
 		return
+	}
+	if withheld {
+		engine.WithholdLayoutRecipe(&layout)
 	}
 
 	body, err := json.Marshal(layout)

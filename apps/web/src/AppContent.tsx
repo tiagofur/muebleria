@@ -1170,7 +1170,8 @@ export function AppContent({
   const profileDemand = useProjectProfileDemand({
     project: selectedProject ?? undefined,
     catalog: catalog ?? undefined,
-    enabled: session === 'auth' && Boolean(authToken),
+    // #454: sin la receta el precio lo da el servidor, no hay demanda que sumar acá.
+    enabled: session === 'auth' && Boolean(authToken) && !recipesWithheld,
     token: authToken ?? '',
     transports: {
       resolve: (token, request, signal) =>

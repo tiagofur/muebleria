@@ -618,9 +618,16 @@ recipe (formulas, joints, drillings, hardware lists, cut lists).
   `contracts/withheldRecipes.contract.json` pins that the web asks for the same
   groups with either. `resolveBom` refuses a withheld module, so no cut list or
   price comes out of an empty recipe.
-- **Pending.** The surfaces SketchUp uses (`/furniture/definitions`, its layout
-  and `/furniture/authoring/*`) still answer with pieces and drillings, and the
-  factory cannot yet mark a store that existed before.
+- **SketchUp.** The plugin builds real pieces, so `/furniture/definitions`, its
+  layout and `/furniture/authoring/resolve` still give a marked store every placed
+  piece and the hardware it draws. They leave out operations, derived hardware,
+  joinery statuses, profile demand, hardware that is not drawn, relationships the
+  client did not send, and the text of the issues that explain a joint. The server
+  derives all of it again on each resolve, and the fingerprint, the revision and
+  the blocked status stay the same. The answers keep their contract, so installed
+  plugins read them: `contracts/withheldAuthoringResolve.contract.json`.
+  `/furniture/authoring/preview` is refused.
+- **Pending.** The factory cannot yet mark a store that existed before.
 
 ### 5.9 Price ownership
 

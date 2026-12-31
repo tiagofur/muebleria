@@ -1,0 +1,945 @@
+{
+  "comment": "#454 — what SketchUp reads in a store without recipes. Written by the server: UPDATE_WITHHELD_RECIPES_CONTRACT=1 go test ./internal/api -run TestSketchUpDrawsWithoutTheRecipe",
+  "definitions": {
+    "schemaId": "granete.workshopFurnitureCatalog.v1",
+    "revisionId": "workshop-0ccfca55de4a",
+    "categories": [],
+    "materialCategories": [],
+    "definitions": {
+      "22222222-2222-2222-2222-222222222222": {
+        "furnitureDefinitionId": "22222222-2222-2222-2222-222222222222",
+        "code": "AUTH-600",
+        "name": "Gabinete Authoring 600",
+        "category": "Sin categoría",
+        "version": "1.0.0",
+        "schemaRevision": 1,
+        "definitionHash": "sha256-5352a182535cb4406ff1fe6a68169c460db3bd40c94309870ea6b2bad873715a",
+        "parameters": [
+          {
+            "name": "widthMm",
+            "label": "Ancho (mm)",
+            "sortOrder": 10,
+            "type": "number",
+            "defaultValue": 600,
+            "required": true,
+            "unit": "mm",
+            "category": "dimension",
+            "min": 300,
+            "max": 1200,
+            "step": 10,
+            "integer": true,
+            "binding": {
+              "version": 1,
+              "kind": "dimensionColumn",
+              "dimension": "widthMm"
+            }
+          },
+          {
+            "name": "heightMm",
+            "label": "Alto (mm)",
+            "sortOrder": 20,
+            "type": "number",
+            "defaultValue": 720,
+            "required": true,
+            "unit": "mm",
+            "category": "dimension",
+            "min": 360,
+            "max": 1440,
+            "step": 10,
+            "integer": true,
+            "binding": {
+              "version": 1,
+              "kind": "dimensionColumn",
+              "dimension": "heightMm"
+            }
+          },
+          {
+            "name": "depthMm",
+            "label": "Fondo (mm)",
+            "sortOrder": 30,
+            "type": "number",
+            "defaultValue": 560,
+            "required": true,
+            "unit": "mm",
+            "category": "dimension",
+            "min": 280,
+            "max": 1120,
+            "step": 10,
+            "integer": true,
+            "binding": {
+              "version": 1,
+              "kind": "dimensionColumn",
+              "dimension": "depthMm"
+            }
+          },
+          {
+            "name": "shelfCount",
+            "label": "Shelf count",
+            "sortOrder": 40,
+            "type": "number",
+            "defaultValue": 1,
+            "required": true,
+            "unit": "count",
+            "category": "configuration",
+            "min": 0,
+            "max": 5,
+            "step": 1,
+            "integer": true,
+            "binding": {
+              "version": 1,
+              "kind": "componentQuantity",
+              "componentId": "comp-shelf"
+            }
+          },
+          {
+            "name": "hasBackPanel",
+            "label": "Has back panel",
+            "sortOrder": 50,
+            "type": "boolean",
+            "defaultValue": true,
+            "required": true,
+            "category": "configuration",
+            "binding": {
+              "version": 1,
+              "kind": "componentCondition",
+              "componentId": "comp-back"
+            }
+          },
+          {
+            "name": "softClose",
+            "label": "Soft close",
+            "sortOrder": 50,
+            "type": "boolean",
+            "defaultValue": false,
+            "required": false,
+            "category": "metadata"
+          },
+          {
+            "name": "style",
+            "label": "Style",
+            "sortOrder": 60,
+            "type": "enum",
+            "defaultValue": "classic",
+            "required": true,
+            "category": "metadata",
+            "options": [
+              "classic",
+              "minimal"
+            ]
+          },
+          {
+            "name": "label",
+            "label": "Label",
+            "sortOrder": 70,
+            "type": "string",
+            "defaultValue": "standard",
+            "required": false,
+            "category": "metadata",
+            "maxLength": 80
+          },
+          {
+            "name": "tiltDeg",
+            "label": "Tilt",
+            "sortOrder": 80,
+            "type": "number",
+            "defaultValue": 0,
+            "required": false,
+            "unit": "deg",
+            "category": "metadata",
+            "min": 0,
+            "max": 90,
+            "step": 0.25
+          },
+          {
+            "name": "floorJoints",
+            "label": "Uniones del piso",
+            "sortOrder": 90,
+            "type": "number",
+            "defaultValue": 3,
+            "required": true,
+            "unit": "count",
+            "category": "configuration",
+            "min": 2,
+            "max": 6,
+            "step": 1,
+            "integer": true,
+            "binding": {
+              "version": 1,
+              "kind": "structureRelationship",
+              "componentId": "comp-base",
+              "relationship": {
+                "kind": "floor-side",
+                "sourceRole": "floor-edge",
+                "targets": [
+                  {
+                    "componentId": "comp-side",
+                    "role": "side",
+                    "face": "front"
+                  },
+                  {
+                    "componentId": "comp-side-r",
+                    "role": "side",
+                    "face": "back"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "estimatedPartCount": 7,
+        "estimatedHardwareCount": 2,
+        "materialRoles": [
+          {
+            "role": "FONDO",
+            "label": "FONDO",
+            "optionIds": [
+              "mat-oak18",
+              "mat-white18"
+            ]
+          },
+          {
+            "role": "INTERIOR",
+            "label": "",
+            "optionIds": [
+              "mat-white18"
+            ]
+          },
+          {
+            "role": "FRENTE",
+            "label": "",
+            "optionIds": [
+              "mat-oak18"
+            ]
+          },
+          {
+            "role": "LATERAL",
+            "label": "LATERAL",
+            "optionIds": [
+              "mat-oak18",
+              "mat-white18"
+            ]
+          }
+        ]
+      }
+    },
+    "presets": [],
+    "materials": [
+      {
+        "materialId": "mat-oak18",
+        "code": "ROBLE-CLARO",
+        "name": "Roble Claro",
+        "previewColor": "#c4a574",
+        "imageUrl": "/api/media/materials/roble-claro.webp",
+        "previewTextureUrl": "/api/media/materials/roble-claro-texture.webp",
+        "previewTextureTileWidthMm": 600,
+        "previewTextureTileLengthMm": 1200,
+        "previewRoughness": 0.42,
+        "previewMetalness": 0.08,
+        "previewClearcoat": 0.15,
+        "thicknessMm": 18,
+        "grain": true
+      },
+      {
+        "materialId": "mat-white18",
+        "code": "MEL-BLANCO",
+        "name": "Melamina Blanca",
+        "previewColor": "#f5f5f0",
+        "thicknessMm": 18,
+        "grain": false
+      }
+    ],
+    "hardware": [
+      {
+        "id": "hw-hinge-b",
+        "code": "BIS-CL100",
+        "name": "Bisagra CL100",
+        "category": "hinge",
+        "unit": "piece",
+        "active": true
+      },
+      {
+        "id": "hw-hinge",
+        "code": "BIS-CL110",
+        "name": "Bisagra CL110",
+        "category": "hinge",
+        "unit": "piece",
+        "active": true
+      },
+      {
+        "id": "hw-incompatible",
+        "code": "CORR-450",
+        "name": "Corredera Telescópica 450",
+        "category": "slide",
+        "unit": "piece",
+        "active": true
+      },
+      {
+        "id": "hw-minifix",
+        "code": "HER-MIN-15",
+        "name": "Minifix 15",
+        "category": "connector",
+        "unit": "piece",
+        "active": true
+      },
+      {
+        "id": "hw-dowel",
+        "code": "HER-TAQ-8X30",
+        "name": "Tarugo 8x30",
+        "category": "connector",
+        "unit": "piece",
+        "active": true
+      },
+      {
+        "id": "hw-handle",
+        "code": "MAN-160",
+        "name": "Manija 160",
+        "category": "handle",
+        "unit": "piece",
+        "active": true
+      }
+    ],
+    "optionGroups": [
+      {
+        "id": "",
+        "code": "BISAGRA",
+        "name": "",
+        "kind": "hardware",
+        "required": false,
+        "optionIds": [
+          "hw-hinge",
+          "hw-inactive"
+        ]
+      }
+    ]
+  },
+  "request": {
+    "schemaId": "granete.sketchup-authoring-resolve.v1",
+    "schemaName": "granete.sketchup-authoring-resolve",
+    "schemaVersion": "1.0",
+    "messageId": "msg-fixture-0001",
+    "idempotencyKey": "fixture:authoring-resolve:0001",
+    "sentAt": "2026-08-29T12:00:00Z",
+    "source": {
+      "client": "granete-for-sketchup",
+      "clientVersion": "0.1.0",
+      "host": "sketchup",
+      "hostVersion": "2026.2"
+    },
+    "units": {
+      "length": "mm",
+      "angle": "deg",
+      "precisionMm": 0.01
+    },
+    "coordinateSystem": {
+      "handedness": "right",
+      "upAxis": "z",
+      "projectFrameId": "frame-fixture"
+    },
+    "furniture": {
+      "furnitureDefinitionId": "22222222-2222-2222-2222-222222222222",
+      "catalogRevision": "workshop-0ccfca55de4a"
+    }
+  },
+  "response": {
+    "schemaId": "granete.sketchup-authoring-resolve.v1",
+    "schemaName": "granete.sketchup-authoring-resolve",
+    "schemaVersion": "1.0",
+    "resolveContract": "granete.sketchup-authoring-resolve.v1",
+    "responseMessageId": "resolve-msg-fixture-0001",
+    "inReplyToMessageId": "msg-fixture-0001",
+    "idempotencyKey": "fixture:authoring-resolve:0001",
+    "catalogRevision": "workshop-0ccfca55de4a",
+    "status": "accepted",
+    "normalizedSnapshot": {
+      "parameters": {
+        "depthMm": 560,
+        "floorJoints": 3,
+        "hasBackPanel": true,
+        "heightMm": 720,
+        "label": "standard",
+        "shelfCount": 1,
+        "softClose": false,
+        "style": "classic",
+        "tiltDeg": 0,
+        "widthMm": 600
+      },
+      "materialChoices": {},
+      "components": [
+        {
+          "componentInstanceId": "st-comp-side-copy-0",
+          "componentDefinitionId": "st-comp-side",
+          "catalogComponentId": "comp-side",
+          "role": "LATERAL"
+        },
+        {
+          "componentInstanceId": "st-comp-side-r-copy-0",
+          "componentDefinitionId": "st-comp-side-r",
+          "catalogComponentId": "comp-side-r",
+          "role": "LATERAL"
+        },
+        {
+          "componentInstanceId": "st-comp-base-copy-0",
+          "componentDefinitionId": "st-comp-base",
+          "catalogComponentId": "comp-base",
+          "role": "INTERIOR"
+        },
+        {
+          "componentInstanceId": "st-comp-top-copy-0",
+          "componentDefinitionId": "st-comp-top",
+          "catalogComponentId": "comp-top",
+          "role": "INTERIOR"
+        },
+        {
+          "componentInstanceId": "mod-comp-back-copy-0",
+          "componentDefinitionId": "mod-comp-back",
+          "catalogComponentId": "comp-back",
+          "role": "FONDO"
+        },
+        {
+          "componentInstanceId": "mod-comp-shelf-copy-0",
+          "componentDefinitionId": "mod-comp-shelf",
+          "catalogComponentId": "comp-shelf",
+          "role": "INTERIOR"
+        },
+        {
+          "componentInstanceId": "mod-comp-door-copy-0",
+          "componentDefinitionId": "mod-comp-door",
+          "catalogComponentId": "comp-door",
+          "role": "FRENTE"
+        }
+      ],
+      "relationships": [],
+      "hardwarePlacements": [
+        {
+          "hardwarePlacementId": "mod-comp-door-copy-0-hw-0",
+          "catalogHardwareId": "hw-hinge",
+          "hostComponentInstanceId": "mod-comp-door-copy-0",
+          "anchorFace": "front",
+          "offsetMm": [
+            298,
+            100
+          ]
+        },
+        {
+          "hardwarePlacementId": "mod-comp-door-copy-0-hw-1",
+          "catalogHardwareId": "hw-handle",
+          "hostComponentInstanceId": "mod-comp-door-copy-0",
+          "anchorFace": "front",
+          "offsetMm": [
+            40,
+            360
+          ]
+        }
+      ]
+    },
+    "resolved": {
+      "layout": {
+        "furnitureDefinitionId": "22222222-2222-2222-2222-222222222222",
+        "definitionName": "Gabinete Authoring 600",
+        "transformContract": "granete.local-basis.v1",
+        "dimensionsMm": [
+          600,
+          720,
+          560
+        ],
+        "components": [
+          {
+            "componentInstanceId": "st-comp-side-copy-0",
+            "componentDefinitionId": "st-comp-side",
+            "slotId": "lateral_izquierdo",
+            "role": "LATERAL",
+            "name": "Lateral",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                0,
+                0,
+                0
+              ]
+            },
+            "dimensionsMm": [
+              18,
+              560,
+              684
+            ],
+            "localTransform": {
+              "translationMm": [
+                0,
+                560,
+                0
+              ],
+              "basis": {
+                "x": [
+                  0,
+                  -1,
+                  0
+                ],
+                "y": [
+                  1,
+                  0,
+                  0
+                ],
+                "z": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            },
+            "lengthMm": 684,
+            "widthMm": 560,
+            "thicknessMm": 18,
+            "optionRole": "LATERAL",
+            "materialColorHex": "#c8b89a"
+          },
+          {
+            "componentInstanceId": "st-comp-side-r-copy-0",
+            "componentDefinitionId": "st-comp-side-r",
+            "slotId": "lateral_derecho",
+            "role": "LATERAL",
+            "name": "Lateral",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                582,
+                0,
+                0
+              ]
+            },
+            "dimensionsMm": [
+              18,
+              560,
+              684
+            ],
+            "localTransform": {
+              "translationMm": [
+                582,
+                560,
+                0
+              ],
+              "basis": {
+                "x": [
+                  0,
+                  -1,
+                  0
+                ],
+                "y": [
+                  1,
+                  0,
+                  0
+                ],
+                "z": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            },
+            "lengthMm": 684,
+            "widthMm": 560,
+            "thicknessMm": 18,
+            "optionRole": "LATERAL",
+            "materialColorHex": "#c8b89a"
+          },
+          {
+            "componentInstanceId": "st-comp-base-copy-0",
+            "componentDefinitionId": "st-comp-base",
+            "slotId": "base",
+            "role": "INTERIOR",
+            "name": "Piso",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                18,
+                0,
+                0
+              ]
+            },
+            "dimensionsMm": [
+              564,
+              542,
+              18
+            ],
+            "localTransform": {
+              "translationMm": [
+                18,
+                0,
+                0
+              ],
+              "basis": {
+                "x": [
+                  0,
+                  1,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ],
+                "z": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            },
+            "lengthMm": 564,
+            "widthMm": 542,
+            "thicknessMm": 18,
+            "optionRole": "INTERIOR",
+            "materialColorHex": "#d4c4a8"
+          },
+          {
+            "componentInstanceId": "st-comp-top-copy-0",
+            "componentDefinitionId": "st-comp-top",
+            "slotId": "superior",
+            "role": "INTERIOR",
+            "name": "Piso",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                18,
+                0,
+                702
+              ]
+            },
+            "dimensionsMm": [
+              564,
+              542,
+              18
+            ],
+            "localTransform": {
+              "translationMm": [
+                18,
+                0,
+                702
+              ],
+              "basis": {
+                "x": [
+                  0,
+                  1,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ],
+                "z": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            },
+            "lengthMm": 564,
+            "widthMm": 542,
+            "thicknessMm": 18,
+            "optionRole": "INTERIOR",
+            "materialColorHex": "#d4c4a8"
+          },
+          {
+            "componentInstanceId": "mod-comp-back-copy-0",
+            "componentDefinitionId": "mod-comp-back",
+            "slotId": "trasera",
+            "role": "FONDO",
+            "name": "Fondo",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                15,
+                0,
+                15
+              ]
+            },
+            "dimensionsMm": [
+              690,
+              15,
+              570
+            ],
+            "localTransform": {
+              "translationMm": [
+                15,
+                0,
+                15
+              ],
+              "basis": {
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ],
+                "z": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            },
+            "lengthMm": 570,
+            "widthMm": 690,
+            "thicknessMm": 15,
+            "optionRole": "FONDO",
+            "materialColorHex": "#8b7355"
+          },
+          {
+            "componentInstanceId": "mod-comp-shelf-copy-0",
+            "componentDefinitionId": "mod-comp-shelf",
+            "slotId": "interno",
+            "role": "INTERIOR",
+            "name": "Entrepaño",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                18,
+                18,
+                150
+              ]
+            },
+            "dimensionsMm": [
+              564,
+              542,
+              18
+            ],
+            "localTransform": {
+              "translationMm": [
+                18,
+                18,
+                150
+              ],
+              "basis": {
+                "x": [
+                  0,
+                  1,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ],
+                "z": [
+                  1,
+                  0,
+                  0
+                ]
+              }
+            },
+            "lengthMm": 564,
+            "widthMm": 542,
+            "thicknessMm": 18,
+            "authoringCapability": {
+              "movable": true,
+              "axis": "z"
+            },
+            "optionRole": "INTERIOR",
+            "materialColorHex": "#d4c4a8"
+          },
+          {
+            "componentInstanceId": "mod-comp-door-copy-0",
+            "componentDefinitionId": "mod-comp-door",
+            "slotId": "puerta",
+            "role": "FRENTE",
+            "name": "Puerta",
+            "kind": "board",
+            "transform": {
+              "translationMm": [
+                2,
+                560,
+                2
+              ]
+            },
+            "dimensionsMm": [
+              596,
+              18,
+              716
+            ],
+            "localTransform": {
+              "translationMm": [
+                2,
+                560,
+                2
+              ],
+              "basis": {
+                "x": [
+                  1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  1,
+                  0
+                ],
+                "z": [
+                  0,
+                  0,
+                  1
+                ]
+              }
+            },
+            "lengthMm": 716,
+            "widthMm": 596,
+            "thicknessMm": 18,
+            "optionRole": "FRENTE",
+            "materialColorHex": "#c4a574"
+          }
+        ],
+        "hardware": [
+          {
+            "placementId": "mod-comp-door-copy-0-hw-0",
+            "hardwareId": "hw-hinge",
+            "name": "Bisagra CL110",
+            "shape": "hinge",
+            "sizeMm": 96,
+            "diameterMm": 35,
+            "projectionMm": 25,
+            "colorHex": "#9aa0a6",
+            "hostComponentInstanceId": "mod-comp-door-copy-0",
+            "anchorFace": "front",
+            "placementKind": "manual",
+            "offsetMm": [
+              298,
+              100
+            ],
+            "transform": {
+              "translationMm": [
+                252,
+                578,
+                84.5
+              ]
+            },
+            "dimensionsMm": [
+              96,
+              25,
+              35
+            ],
+            "localTransform": {
+              "translationMm": [
+                300,
+                578,
+                102
+              ],
+              "basis": {
+                "x": [
+                  -1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ],
+                "z": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          },
+          {
+            "placementId": "mod-comp-door-copy-0-hw-1",
+            "hardwareId": "hw-handle",
+            "name": "Manija 160",
+            "shape": "bar-pull",
+            "sizeMm": 160,
+            "diameterMm": 32,
+            "projectionMm": 37,
+            "colorHex": "#9aa0a6",
+            "hostComponentInstanceId": "mod-comp-door-copy-0",
+            "anchorFace": "front",
+            "placementKind": "manual",
+            "offsetMm": [
+              40,
+              360
+            ],
+            "transform": {
+              "translationMm": [
+                478,
+                578,
+                346
+              ]
+            },
+            "dimensionsMm": [
+              160,
+              37,
+              32
+            ],
+            "localTransform": {
+              "translationMm": [
+                558,
+                578,
+                362
+              ],
+              "basis": {
+                "x": [
+                  -1,
+                  0,
+                  0
+                ],
+                "y": [
+                  0,
+                  0,
+                  1
+                ],
+                "z": [
+                  0,
+                  1,
+                  0
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "machining": {
+        "operations": [],
+        "derivedHardwarePlacements": [],
+        "manufacturingFingerprint": "sha256-5bb9128f2d45860fc70f817829ff483f5de1eb31bc1c3753de1b3964e4bab788"
+      },
+      "preflight": {
+        "scope": "authoring-resolve-subset",
+        "status": "blocked",
+        "issues": [
+          {
+            "code": "TECHNICAL_PROFILE_REQUIRED",
+            "message": "Hay algo por revisar en cómo se arma este mueble. La receta es de tu fábrica: consultale a ella.",
+            "severity": "error",
+            "path": "furniture"
+          },
+          {
+            "code": "DRILLING_CONFLICT",
+            "message": "Hay algo por revisar en cómo se arma este mueble. La receta es de tu fábrica: consultale a ella.",
+            "severity": "error",
+            "entityId": "mod-comp-door-copy-0",
+            "path": "furniture"
+          }
+        ],
+        "preflightContract": "granete.manufacturing-preflight.v1"
+      }
+    },
+    "issues": [
+      {
+        "code": "TECHNICAL_PROFILE_REQUIRED",
+        "message": "Hay algo por revisar en cómo se arma este mueble. La receta es de tu fábrica: consultale a ella.",
+        "severity": "error",
+        "path": "furniture"
+      },
+      {
+        "code": "DRILLING_CONFLICT",
+        "message": "Hay algo por revisar en cómo se arma este mueble. La receta es de tu fábrica: consultale a ella.",
+        "severity": "error",
+        "entityId": "mod-comp-door-copy-0",
+        "path": "furniture"
+      }
+    ]
+  }
+}

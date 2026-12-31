@@ -65,6 +65,13 @@ func (s *Server) HandleFurnitureDefinitions(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	catalog := snapshot.Projection
+	withheld, ok := s.recipesWithheld(w, r)
+	if !ok {
+		return
+	}
+	if withheld {
+		withholdDefinitionRecipes(&catalog)
+	}
 	body, err := json.Marshal(catalog)
 	if err != nil {
 		respondWithError(w, http.StatusInternalServerError, "error interno del servidor")

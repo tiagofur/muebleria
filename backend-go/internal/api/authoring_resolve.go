@@ -82,6 +82,11 @@ func (s *Server) HandleFurnitureAuthoringResolve(w http.ResponseWriter, r *http.
 		return
 	}
 
+	withheld, ok := s.recipesWithheld(w, r)
+	if !ok {
+		return
+	}
+
 	mediaType, _, contentTypeErr := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if contentTypeErr != nil || mediaType != "application/json" {
 		s.writeAuthoringResolveEnvelope(w, http.StatusUnsupportedMediaType, authoringResolveRequest{}, authoringStatusRejected, []domain.ContractIssue{{
@@ -361,6 +366,8 @@ func (s *Server) HandleFurnitureAuthoringResolve(w http.ResponseWriter, r *http.
 		return
 	}
 
+	// The resolve writes the pattern of the factory into the relationships.
+	requested := engine.CloneRelationshipIntents(req.Furniture.Relationships)
 	result, err := engine.ResolveAuthoringLayout(engine.AuthoringResolveInput{
 		Module:                    *module,
 		Catalog:                   catalog,
@@ -390,8 +397,12 @@ func (s *Server) HandleFurnitureAuthoringResolve(w http.ResponseWriter, r *http.
 		return
 	}
 	if err != nil {
+		message := err.Error()
+		if withheld {
+			message = engine.WithheldRecipeIssueMessage
+		}
 		s.writeAuthoringResolveEnvelope(w, http.StatusUnprocessableEntity, req, authoringStatusRejected, []domain.ContractIssue{{
-			Code: "RESOLVE_GEOMETRY_INVALID", Message: err.Error(),
+			Code: "RESOLVE_GEOMETRY_INVALID", Message: message,
 			Severity: domain.IssueSeverityError, Path: "furniture",
 			Remediation: "Adjust the parameters/material choices so the definition resolves.",
 		}})
@@ -406,6 +417,9 @@ func (s *Server) HandleFurnitureAuthoringResolve(w http.ResponseWriter, r *http.
 	// the profile resolution per verified contact — never from the
 	// drilling output.
 	result.Machining.HardwareProfileDemand = engine.DeriveHardwareProfileDemand(&result.Machining, serverInputs.ProfilesByID)
+	if withheld {
+		engine.WithholdAuthoringRecipe(result, requested)
+	}
 
 	s.writeAuthoringResolveAccepted(w, req, revision, serverInputs.LibraryReleaseID, result)
 }

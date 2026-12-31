@@ -2500,6 +2500,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
               canMutate={canMutateProjects}
               catalogMaterials={materials}
               innerEditsCatalog={{ components, hardware }}
+              recipesWithheld={workshopSettings.catalogRecipesWithheld === true}
               queryKeys={projectDesignsQueryKeys(
                 sessionScopeKey(sessionScope),
                 projectDesignsRoute.projectId,

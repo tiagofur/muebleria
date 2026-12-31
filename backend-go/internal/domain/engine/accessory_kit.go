@@ -328,6 +328,8 @@ func collectAccessoryKitHardwareLines(
 	return lines
 }
 
+const accessoryChoiceIssueCode = "ACCESSORY_CHOICE_REQUIRED"
+
 // accessoryChoiceContractIssues maps accessory-choice layout rejections onto
 // the closed contract issue code (#1502). Error severity drives the blocked
 // validation status while the layout itself is still returned: the user sees
@@ -339,7 +341,7 @@ func accessoryChoiceContractIssues(rejections []LayoutAssemblyRejection) []domai
 			continue
 		}
 		issues = append(issues, domain.ContractIssue{
-			Code:        "ACCESSORY_CHOICE_REQUIRED",
+			Code:        accessoryChoiceIssueCode,
 			Message:     fmt.Sprintf("la bahía %s monta un kit con inserto obligatorio y no lleva ninguno", rej.AssemblyInstanceID),
 			Severity:    domain.IssueSeverityError,
 			EntityID:    rej.AssemblyInstanceID,
