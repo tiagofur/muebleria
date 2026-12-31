@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Hardware, MaterialBoard } from '@granete/domain';
 import { APIWorkspaceRepository } from './apiWorkspaceRepository';
+import { catalogFromApi } from './apiMappers';
 import type { Catalog } from '@granete/domain';
 import { ProjectInlineUpdateHttpError } from './workspaceRepository';
 
@@ -267,6 +268,26 @@ describe('APIWorkspaceRepository', () => {
     const body = JSON.parse(putBodies[0]!);
     expect(body.width_mm).toBe(100);
     expect(body.board_price).toBe(10);
+  });
+
+  it('saveCatalog never writes back a recipe the server withheld (#454)', async () => {
+    const written: string[] = [];
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method && init.method !== 'GET') written.push(String(input));
+      return { ok: true, json: async () => ({ id: 'mat', version: 2 }) } as Response;
+    });
+    const catalog = catalogFromApi({
+      materials: [{ id: 'mat', code: 'M', name: 'Melamina', active: true }],
+      edges: [], hardware: [], optionGroups: [], categories: [], customers: [],
+      modules: [{ id: 'mod', code: 'M1', name: 'Bajo', recipe_withheld: true, option_roles: ['CUERPO'] }],
+      structures: [{ id: 'st', code: 'S', name: 'Cuerpo' }],
+      agregados: [{ id: 'agr', code: 'A', name: 'Cajón', recipe_withheld: true, option_roles: ['CORREDERA'] }],
+    });
+    expect(catalog.modules[0]).toMatchObject({ recipeWithheld: true, optionRoles: ['CUERPO'], agregadoChoices: [] });
+    expect(catalog.agregados![0]).toMatchObject({ recipeWithheld: true, optionRoles: ['CORREDERA'] });
+    await new APIWorkspaceRepository().saveCatalog(catalog);
+    expect(written).toHaveLength(1);
+    expect(written[0]).toContain('/catalog/materials/mat');
   });
 
   it('saveCatalog PUTs module parameter_definitions verbatim (#905)', async () => {

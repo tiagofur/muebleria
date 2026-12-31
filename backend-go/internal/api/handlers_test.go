@@ -28,6 +28,9 @@ type stubStore struct {
 	// #455: the retail price of every project, or nil.
 	retailSale    *domain.ProjectRetailSale
 	costsWithheld bool
+	// recipesWithheld: a store that reads its catalog without recipes (#454).
+	recipesWithheld    bool
+	recipesWithheldErr error
 	// #1830 M3 organization-admin device directory.
 	membershipDevices      []storage.MembershipDeviceEntry
 	revokeMembershipDevice func(cmd storage.RevokeMembershipDeviceCommand) (*storage.MembershipDeviceRevocation, error)

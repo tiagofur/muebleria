@@ -6,13 +6,11 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"time"
 
 	openapi "github.com/tiagofur/muebles-backend/internal/api/openapi/generated"
 	"github.com/tiagofur/muebles-backend/internal/auth"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/domain/engine"
-	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
 const (
@@ -41,24 +39,14 @@ type furniturePreviewItemResponse struct {
 // ride in request order; one furniture that cannot be resolved never hides
 // the others. Reads only: a POST because the choices of a whole project do
 // not fit a query string. Web sessions only — the SketchUp credential is
-// denied by default and keeps its own layout endpoint.
+// denied by default and keeps its own layout endpoint. No license is asked for,
+// as in the rest of the web catalog: a store that a factory creates has none.
 func (s *Server) HandleFurniturePreviews(w http.ResponseWriter, r *http.Request) {
 	claims, ok := r.Context().Value(UserContextKey).(*auth.Claims)
 	if !ok || claims == nil {
 		respondWithAPIError(w, http.StatusUnauthorized, openapi.ApiErrorCodeUnauthorized, "se requiere un token válido", nil)
 		return
 	}
-	org, err := s.Store.GetOrganizationByID(r.Context(), storage.OrgFromCtx(r.Context()))
-	if err != nil {
-		respondWithInternalError(w, err, "load organization license")
-		return
-	}
-	if org == nil || domain.LicenseStatusAt(org.LicensePlan, org.LicenseExpiresAt, time.Now()) != domain.LicenseStatusActive {
-		respondWithAPIError(w, http.StatusForbidden, openapi.ApiErrorCodeForbidden,
-			"la licencia del taller no está activa. Pedile al administrador del taller que la renueve (plan y vencimiento) para usar la biblioteca de Granete.", nil)
-		return
-	}
-
 	var req struct {
 		Items []furniturePreviewItemRequest `json:"items"`
 	}

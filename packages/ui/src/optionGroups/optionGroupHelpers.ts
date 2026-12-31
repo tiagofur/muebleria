@@ -9,6 +9,7 @@ import type {
   EdgeBand,
   Hardware,
   MaterialBoard,
+  Module,
   ModuleBaseMode,
   OptionChoices,
   OptionGroup,
@@ -151,6 +152,26 @@ function collectAgregadoRoles(
   }
 }
 
+/**
+ * #454: the groups of a furniture whose recipe the server withholds. The
+ * server says which ones the fixed part asks for; the ones of a swappable
+ * sub-assembly follow the pick, as with the recipe.
+ */
+export function withheldOptionRoles(
+  module: Pick<Module, 'optionRoles' | 'agregadoChoices'>,
+  catalogAgregados?: readonly Agregado[],
+  optionChoices?: OptionChoices | null,
+): string[] {
+  const roles = new Set(module.optionRoles ?? []);
+  for (const { optionRole, agregadoId } of module.agregadoChoices ?? []) {
+    const picked = optionChoices?.[optionRole]?.trim() || agregadoId;
+    for (const role of catalogAgregados?.find((a) => a.id === picked)?.optionRoles ?? []) {
+      roles.add(role);
+    }
+  }
+  return [...roles];
+}
+
 export type CatalogMember = {
   readonly id: string;
   readonly code: string;
@@ -266,7 +287,7 @@ export function canShowPricePreview(
 }
 
 /** Module shape the role collectors read (hardware, components, base mode). */
-export type ModuleLikeForRoles = {
+export type ModuleLikeForRoles = Pick<Module, 'recipeWithheld' | 'optionRoles' | 'agregadoChoices'> & {
   readonly hardwareLines: readonly {
     readonly optionRole: string;
     readonly hardwareId?: string;
@@ -362,7 +383,9 @@ function collectUsedOptionRoles(
   catalogOptionGroups?: readonly OptionGroup[],
   optionChoices?: OptionChoices | null,
 ): Set<string> {
-  const usedRoles = new Set<string>();
+  const usedRoles = new Set<string>(
+    module.recipeWithheld ? withheldOptionRoles(module, catalogAgregados, optionChoices) : [],
+  );
   for (const line of module.hardwareLines ?? []) {
     if (line.hardwareId) continue;
     if (line.optionRole?.trim()) usedRoles.add(line.optionRole.trim());

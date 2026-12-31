@@ -36,7 +36,7 @@ const breakdown = (salePrice: number): QuoteBreakdown =>
   }) as QuoteBreakdown;
 
 describe('quoteLessProjects', () => {
-  const catalog = { modules: [{ id: 'mod-1' }] };
+  const catalog = { modules: [{ id: 'mod-1' }] } as never;
 
   it('only targets projects without a frozen snapshot', () => {
     const frozen = project({ id: 'frozen', priceSnapshot: { breakdown: breakdown(10) } as Project['priceSnapshot'] });
@@ -54,6 +54,15 @@ describe('quoteLessProjects', () => {
       items: [],
     });
     expect(quoteLessProjects([uncomputable, computable], catalog).map((p) => p.id)).toEqual(['ok']);
+    // #454: sin la receta sólo se mira que no falte una opción obligatoria.
+    const store = {
+      materials: [], edges: [], hardware: [],
+      optionGroups: [{ id: 'g', code: 'CUERPO', name: 'Cuerpo', kind: 'board', required: true, optionIds: ['m'] }],
+      modules: [{ id: 'm1', code: 'M1', name: 'Bajo', hardwareLines: [], recipeWithheld: true, optionRoles: ['CUERPO'] }],
+    } as never;
+    const sold = (id: string, optionChoices: Record<string, string>) =>
+      project({ id, items: [{ id: 'i1', moduleId: 'm1', quantity: 1, optionChoices } as Project['items'][number]] });
+    expect(quoteLessProjects([sold('full', { CUERPO: 'm' }), sold('short', {})], store).map((p) => p.id)).toEqual(['full']);
     // Without a catalog nothing is provably computable: skip everything.
     expect(quoteLessProjects([computable], undefined)).toEqual([]);
   });

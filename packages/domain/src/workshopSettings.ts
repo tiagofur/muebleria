@@ -55,6 +55,7 @@ export function resolveWorkshopSettings(
 
   return {
     ...(settings.catalogCostsWithheld === true ? { catalogCostsWithheld: true } : {}),
+    ...(settings.catalogRecipesWithheld === true ? { catalogRecipesWithheld: true } : {}),
     defaultMarginFactor:
       typeof margin === 'number' && Number.isFinite(margin) && margin > 0
         ? margin

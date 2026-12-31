@@ -231,8 +231,8 @@ export function ProjectPresentationMode({
   const multiSpacePresentation = presentationSpaces.length > 1;
 
   const previewRequests = useMemo(
-    () => furniturePreviewRequests(presentationProject, catalog),
-    [presentationProject, catalog],
+    () => (open ? furniturePreviewRequests(presentationProject, catalog) : []),
+    [open, presentationProject, catalog],
   );
   const furniturePreviews = useFurniturePreviews(previewRequests);
   const preview = useMemo(

@@ -5231,6 +5231,11 @@ type CatalogAgregadoInstance struct {
 	OptionOverrides map[string]string          `json:"option_overrides,omitempty"`
 }
 
+type CatalogAgregadoChoice struct {
+	OptionRole string `json:"option_role"`
+	AgregadoID string `json:"agregado_id"`
+}
+
 type CatalogModule struct {
 	ID                   string                         `json:"id"`
 	Code                 string                         `json:"code"`
@@ -5252,6 +5257,9 @@ type CatalogModule struct {
 	ImageURL             *string                        `json:"image_url,omitempty"`
 	Notes                *string                        `json:"notes,omitempty"`
 	BoardParts           []CatalogBoardPart             `json:"board_parts,omitempty"`
+	RecipeWithheld       *bool                          `json:"recipe_withheld,omitempty"`
+	OptionRoles          []string                       `json:"option_roles,omitempty"`
+	AgregadoChoices      []CatalogAgregadoChoice        `json:"agregado_choices,omitempty"`
 	HardwareLines        []CatalogHardwareLine          `json:"hardware_lines,omitempty"`
 	Version              *int64                         `json:"version,omitempty"`
 	CreatedAt            *string                        `json:"created_at,omitempty"`

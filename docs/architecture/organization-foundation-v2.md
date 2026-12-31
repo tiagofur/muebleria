@@ -573,7 +573,8 @@ And the store side (#454, migration 000220):
   the copies and records which ones are the factory's.
 - **Pending.** `priceBookVersion` (#455), retiring the copies, marketing images
   of the store and access to the ones of the factory, the `auto_non_breaking`
-  policy and notices. Creating a store still clones the recipes of the factory.
+  policy and notices. Creating a store still clones the recipes of the factory, for
+  the server alone.
 - **Copies without costs (migration 000231).** The clone of a store or dealer
   gets zero for boards, edges, hardware and labor, and
   `workshop_settings.catalog_costs_withheld` says that those zeros are not
@@ -593,8 +594,7 @@ And the store side (#454, migration 000220):
   costs they had.
 
 Decided on 2026-12-31: a store sees the factory's furniture in 3D, and not its
-recipe (formulas, joints, drillings, hardware lists, cut lists). First step, no
-visible change yet:
+recipe (formulas, joints, drillings, hardware lists, cut lists).
 
 - **The server draws.** `POST /api/furniture/previews` resolves up to 200
   furnitures and answers what a 3D view needs: placed pieces with their final
@@ -605,8 +605,22 @@ visible change yet:
   drawing the browser makes with the recipe; the server must return it and the
   web must draw it from the server's answer.
 - **The web can ask.** The five 3D views ask the server for each module marked
-  `recipeWithheld`. Nothing sets that mark yet: withholding the recipes in new
-  stores is the next step.
+  `recipeWithheld`.
+- **New stores (migration 000242).** The clone keeps the recipe, because the
+  server prices, draws and publishes with it, and marks the store with
+  `workshop_settings.catalog_recipes_withheld`, which no request takes away.
+  With the mark, the catalog reads of modules, structures, components,
+  sub-assemblies, hardware drilling, joinery profiles and side assignments leave
+  the recipe out, and writing one is refused. The server fails instead of
+  answering when it cannot read the mark.
+- **Options without the recipe.** Each withheld module carries `option_roles` and
+  `agregado_choices`, derived from the recipe;
+  `contracts/withheldRecipes.contract.json` pins that the web asks for the same
+  groups with either. `resolveBom` refuses a withheld module, so no cut list or
+  price comes out of an empty recipe.
+- **Pending.** The surfaces SketchUp uses (`/furniture/definitions`, its layout
+  and `/furniture/authoring/*`) still answer with pieces and drillings, and the
+  factory cannot yet mark a store that existed before.
 
 ### 5.9 Price ownership
 

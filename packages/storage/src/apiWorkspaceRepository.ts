@@ -1467,9 +1467,13 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       );
     }
 
+    // #454: a store that reads its catalog without recipes never writes one
+    // back: what it holds is empty, not edited.
+    const ownRecipes = !catalog.modules.some((mod) => mod.recipeWithheld);
+
     // Components before structures/modules: structure_components and
     // module_components FK reference components(id).
-    for (const c of catalog.components ?? []) {
+    for (const c of ownRecipes ? (catalog.components ?? []) : []) {
       await this.upsertGuarded(
         `/catalog/components/${c.id}`,
         '/catalog/components',
@@ -1479,7 +1483,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       );
     }
 
-    for (const a of catalog.agregados ?? []) {
+    for (const a of ownRecipes ? (catalog.agregados ?? []) : []) {
       await this.upsertGuarded(
         `/catalog/agregados/${a.id}`,
         '/catalog/agregados',
@@ -1489,7 +1493,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       );
     }
 
-    for (const st of catalog.structures ?? []) {
+    for (const st of ownRecipes ? (catalog.structures ?? []) : []) {
       await this.upsertGuarded(
         `/catalog/structures/${st.id}`,
         '/catalog/structures',
@@ -1523,7 +1527,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       }
     }
 
-    for (const mod of catalog.modules) {
+    for (const mod of ownRecipes ? catalog.modules : []) {
       await this.upsertModule(mod);
     }
 

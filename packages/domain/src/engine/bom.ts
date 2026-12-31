@@ -1254,6 +1254,14 @@ export function resolveBom(
    */
   dimsOverride?: ItemCustomDims,
 ): ResolvedBom {
+  // #454: an empty recipe would resolve to a furniture without pieces, and a
+  // cut list or a price made with it would be wrong instead of missing.
+  if (module.recipeWithheld) {
+    throw new ResolutionError(
+      `La receta de "${module.name}" (${module.code}) es de tu fábrica: este dato lo tiene ella.`,
+      { moduleCode: module.code, field: 'recipeWithheld' },
+    );
+  }
   validateModule(module);
   if (dimsOverride && !module.structureId) {
     throw new ResolutionError(
