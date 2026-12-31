@@ -60,6 +60,22 @@ DT-1 may start**. Gate B no forma parte de este comando.
   al harness. La suite igual corre dentro de su `go test ./...` cuando hay DB
   alcanzable; el comando obligatorio pre-deploy es `scripts/pilot-gate.sh`.
 
+### Aviso cuando falla en `main` (#1919)
+
+`.github/workflows/pilot-gate-notice.yml` mira cada corrida de CI de `main` al
+terminar. Si falló `Foundation PostgreSQL proofs` o las pruebas de navegador de
+Gate A, abre un issue asignado al dueño del repositorio con lo que falló y los
+pasos a seguir. Cuando las dos vuelven a pasar, lo comenta y lo cierra. GitHub
+manda el correo de los dos avisos, según las notificaciones de esa cuenta.
+
+- Mientras el aviso está abierto no se abre otro.
+- Una corrida cancelada, o que no necesitó estas pruebas por lo que cambió, no
+  avisa ni resuelve. GitHub cuenta como cancelado un job que agotó su tiempo.
+- No mira un `scripts/pilot-gate.sh` corrido a mano: ahí el resultado está en la
+  terminal. Tampoco cambia qué se comprueba ni bloquea una fusión.
+
+La decisión está en `scripts/ci_pilot_notice.py`, con sus pruebas.
+
 ## 3. Cobertura (requisito → test)
 
 | Requisito | Test |

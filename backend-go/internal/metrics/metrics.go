@@ -24,9 +24,10 @@ var (
 	// AuditEvents counts what the API writes: not the events that database
 	// functions write themselves. One whose transaction later rolls back
 	// stays counted.
-	AuditEvents   = NewCounter("granete_audit_events_total", "Security audit events written, by type.", "type")
-	AuditFailures = NewCounter("granete_audit_failures_total", "Security audit events that could not be written.")
-	Emails        = NewCounter("granete_emails_total", "Delivery attempts of the email outbox, by kind and outcome.", "kind", "outcome")
+	AuditEvents        = NewCounter("granete_audit_events_total", "Security audit events written, by type.", "type")
+	AuditFailures      = NewCounter("granete_audit_failures_total", "Security audit events that could not be written.")
+	AuditPurgeFailures = NewCounter("granete_audit_purge_failures_total", "Times the events past their retention could not be deleted.")
+	Emails             = NewCounter("granete_emails_total", "Delivery attempts of the email outbox, by kind and outcome.", "kind", "outcome")
 	// Creating a workshop (#1918). It is one transaction: a failure leaves none.
 	WorkshopSetup         = NewHistogram("granete_workshop_setup_duration_seconds", "Time to create a workshop, from start to end.")
 	WorkshopSetupSteps    = NewHistogram("granete_workshop_setup_step_duration_seconds", "Time of each step of creating a workshop.", "step")
