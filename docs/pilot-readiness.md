@@ -177,13 +177,60 @@ paso usa lo que dejó el anterior.
 | `SuspendedRelationshipStopsNewWorkAndKeepsHistory` | Con el vínculo suspendido no entran pedidos ni se aceptan; lo hecho se sigue leyendo |
 | `SuspendedOrganizationStopsAtOnce` | Las sesiones de una tienda suspendida dejan de servir en el momento y sus pedidos siguen |
 | `TwoFactoriesRequireAChoice` | Con dos fábricas hay que elegir, y cada una ve sólo lo suyo |
+| `GenericSaveKeepsTheFactoryAndTheOrder` | Guardar la obra desde su formulario no cambia quién la fabrica ni su pedido |
+| `ListsDoNotSlowDownWithTheRows` | Con 2.000 pedidos, talleres y personas más, las listas hacen las mismas consultas y contestan a tiempo |
 
 Las variantes (concurrencia, fallas a mitad de camino, permisos de la base y
 migraciones con datos de antes) son las pruebas de `internal/storage` del archivo
 de pruebas exigidas.
 
-### Lo que falta para cerrar #462
+### Lo que no puede volver
 
-- Que el gate falle si vuelve alguno de los caminos viejos que enumera el issue.
-- Medir tiempos de las listas y dejar escritos los límites.
-- Reglas de repetición de avisos y correos dentro del recorrido.
+`TestNetworkLegacyPathsStayGone` busca cada camino viejo donde vivía:
+
+- Las rutas `/api/admin/users`, `/api/org/team`, `/api/org/members` y el registro
+  público no existen, tampoco para la plataforma, y ninguna pantalla las llama.
+- El vínculo con el taller que creó la tienda (`parent_organization_id`) sólo se
+  anota. Una función o política nueva que lo use para decidir hace fallar el gate.
+- Toda tabla con datos de un taller tiene su política. Las tres excepciones están
+  en la prueba con su motivo.
+- La sesión no viaja en la dirección de un archivo, y sólo un ingreso rechazado
+  sigue adelante si no se puede anotar en el historial.
+
+`TestSalesNetworkUpgrade` lleva una base anterior a la red, con una fábrica, su
+tienda y otro taller, por todas las migraciones: no cambia ningún dato de antes,
+la tienda queda vinculada y cada taller sigue viendo sólo lo suyo.
+
+### Tiempos medidos
+
+Medidos el 2026-12-31 con 2.000 filas de más de cada cosa, 40 pedidos seguidos a
+cada lista, con la base y el servidor en la misma máquina de desarrollo:
+
+| Qué | Consultas | p50 | p95 |
+|---|---:|---:|---:|
+| Cambiar de taller | 16 | 5 ms | 6 ms |
+| Equipo (2.000 personas) | 14 | 151 ms | 152 ms |
+| Talleres de la plataforma | 11 | 18 ms | 19 ms |
+| Tiendas de la fábrica | 12 | 16 ms | 17 ms |
+| Vínculos | 12 | 10 ms | 10 ms |
+| Pedidos, vistos por la fábrica | 14 | 15 ms | 20 ms |
+| Pedidos, vistos por la tienda | 14 | 12 ms | 13 ms |
+| Instalaciones | 12 | 8 ms | 8 ms |
+
+El gate falla si una lista hace más consultas con muchas filas que con pocas, o si
+el p95 pasa de un segundo. El límite es holgado porque las máquinas de la CI son
+más lentas; lo estricto es la cantidad de consultas.
+
+### Qué cubre cada criterio de #462
+
+| Criterio | Dónde se prueba |
+|---|---|
+| Gate A completo | §1 y `progress/gate_a_462_coverage.md` (34 de 34) |
+| Recorrido de la red y variantes maliciosas | `TestSalesNetworkGate`; descuentos en `TestQuoteDiscount*`; vínculo cortado en cada etapa en `TestManufacturingOrderWithAStoppedRelationship` y `TestInstallationOrder*` |
+| PostgreSQL, permisos, API, navegador y correos reales | Las dos etapas del gate; correos en `TestEmailOutbox*` y `TestCustomerNoticeSendIsQueuedOnce*` |
+| Actualización con datos de antes | `TestSalesNetworkUpgrade` y las pruebas `*Migration*` |
+| Nada salteado | `scripts/ci_sales_network_gate.py verify` |
+| Caminos viejos | `TestNetworkLegacyPathsStayGone` |
+| Fallas a mitad de camino | `*FailsWhole`, `*RollsBack` y `*ConcurrencyAndRollback` |
+| Diagnóstico sin secretos | El log de cada job. El navegador de la red no guarda trazas ni capturas en la CI, porque llevarían sesiones |
+| Bloquea la fusión y el despliegue | `Foundation Gate A` depende de `Sales Network Gate B`; `docs/deployment.md` §5.3 |

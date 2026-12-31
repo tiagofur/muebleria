@@ -48,6 +48,10 @@ func (s *stubStore) GetOrganizationBySlug(context.Context, string) (*domain.Orga
 	return nil, errors.New("organization not found")
 }
 
+func (s *stubStore) CountOrganizationMembers(context.Context, string) (map[string]int, error) {
+	return nil, nil
+}
+
 func (s *stubStore) ListOrganizations(context.Context) ([]domain.Organization, error) {
 	return nil, nil
 }

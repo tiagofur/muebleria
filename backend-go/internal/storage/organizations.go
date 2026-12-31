@@ -64,6 +64,27 @@ func (s *PostgresStore) GetOrganizationBySlug(ctx context.Context, slug string) 
 		`SELECT `+organizationColumns+` FROM organizations WHERE slug = $1`, slug))
 }
 
+// CountOrganizationMembers counts the memberships, in any state, of one
+// organization or of all with "". The platform counts them all and anybody
+// else, the ones of its request. One without members is not there.
+func (s *PostgresStore) CountOrganizationMembers(ctx context.Context, organizationID string) (map[string]int, error) {
+	rows, err := s.db(ctx).Query(ctx, `SELECT organization_id, members FROM organization_member_counts(NULLIF($1, '')::uuid)`, organizationID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var id string
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
 func (s *PostgresStore) ListOrganizations(ctx context.Context) ([]domain.Organization, error) {
 	rows, err := s.db(ctx).Query(ctx, `SELECT `+organizationColumns+` FROM organizations ORDER BY created_at`)
 	if err != nil {

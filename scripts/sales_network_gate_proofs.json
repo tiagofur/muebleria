@@ -14,10 +14,18 @@
     "TestSalesNetworkGate/SuspendedRelationshipStopsNewWorkAndKeepsHistory",
     "TestSalesNetworkGate/SuspendedOrganizationStopsAtOnce",
     "TestSalesNetworkGate/TwoFactoriesRequireAChoice",
+    "TestSalesNetworkGate/GenericSaveKeepsTheFactoryAndTheOrder",
+    "TestSalesNetworkGate/ListsDoNotSlowDownWithTheRows",
     "TestPartnerPricesHTTPLifecycle",
     "TestCatalogSubscriptionHTTPLifecycle",
     "TestOrganizationRelationshipHTTPProposalLifecycle",
-    "TestOrganizationRelationshipHTTPStoreCreatesWorkForItsFactory"
+    "TestOrganizationRelationshipHTTPStoreCreatesWorkForItsFactory",
+    "TestNetworkLegacyPathsStayGone/RemovedRoutes",
+    "TestNetworkLegacyPathsStayGone/ParentLinkIsNotAnAuthority",
+    "TestNetworkLegacyPathsStayGone/EveryWorkshopTableHasItsPolicy",
+    "TestNetworkLegacyPathsStayGone/Source",
+    "TestMediaAuthorizationHTTPEndToEnd",
+    "TestPilotReadiness_ProjectOwnershipCannotTargetForeignOrg"
   ],
   "internal/storage": [
     "TestOrganizationRelationshipIsVisibleOnlyToItsParties",
@@ -56,7 +64,12 @@
     "TestOrganizationRelationshipMigrationKeepsOnlyValidParentLinks",
     "TestProjectManufacturingRelationshipMigration",
     "TestManufacturingOrdersMigration",
-    "TestInstallationOrdersMigration"
+    "TestInstallationOrdersMigration",
+    "TestSalesNetworkUpgrade",
+    "TestEmailOutboxFollowsTheRequestAndRepeatsTheSameMessage",
+    "TestEmailOutboxConcurrentClaimersAreDisjoint",
+    "TestEmailOutboxClaimLeaseRetryCancelAndPayloadClearing",
+    "TestCustomerNoticeSendIsQueuedOnceAndSentAtSMTPAcceptance"
   ],
   "browser": [
     "tests/organization/organization-relationships.spec.ts",

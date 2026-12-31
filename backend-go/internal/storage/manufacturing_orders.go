@@ -55,25 +55,29 @@ type ManufacturingOrderMoveCommand struct {
 const manufacturingOrderClosed = `(o.status IN ('rejected', 'cancelled') OR (o.status = 'completed'
 	AND (o.manufacturing_organization_id = app_current_organization_id() OR 'manufacturing_order:view_status' = ANY (r.capabilities))))`
 
+// The orders are chosen before their details are read: a page of a factory with
+// thousands costs what the page does.
 const manufacturingOrderSelect = `
 	SELECT o.id, o.project_id, p.name, o.relationship_id, o.sales_organization_id, store.name, o.manufacturing_organization_id, factory.name,
 	       o.status, o.version, o.submission_number, q.status <> 'accepted', o.created_at, o.updated_at, COALESCE(last.note, ''),
-	       o.committed_date, 'manufacturing_order:view_status' = ANY (r.capabilities), COALESCE(said.version, 0), said.created_at, COALESCE(said.note, '')
-	  FROM manufacturing_orders o
+	       o.committed_date, 'manufacturing_order:view_status' = ANY (o.capabilities), COALESCE(said.version, 0), said.created_at, COALESCE(said.note, '')
+	  FROM (SELECT o.*, r.capabilities
+	          FROM manufacturing_orders o
+	          JOIN organization_relationships r ON r.id = o.relationship_id
+	         WHERE app_current_organization_id() IN (o.sales_organization_id, o.manufacturing_organization_id) %s) o
 	  JOIN projects p ON p.id = o.project_id
 	  JOIN organizations store ON store.id = o.sales_organization_id
 	  JOIN organizations factory ON factory.id = o.manufacturing_organization_id
 	  JOIN manufacturing_order_submissions s ON s.order_id = o.id AND s.number = o.submission_number
 	  JOIN quote_revisions q ON q.id = s.quote_revision_id
-	  JOIN organization_relationships r ON r.id = o.relationship_id
 	  LEFT JOIN manufacturing_order_events said ON said.order_id = o.id AND said.to_status = 'accepted'
 	  JOIN manufacturing_order_events last ON last.order_id = o.id AND last.version = o.version
-	 WHERE app_current_organization_id() IN (o.sales_organization_id, o.manufacturing_organization_id)`
+	 ORDER BY o.created_at DESC, o.id DESC`
 
 // manufacturingOrders reads the orders with their last submission, or with all
 // of them and the conversation.
 func (s *PostgresStore) manufacturingOrders(ctx context.Context, whole bool, where string, args ...any) ([]domain.ManufacturingOrder, error) {
-	rows, err := s.db(ctx).Query(ctx, manufacturingOrderSelect+where, args...)
+	rows, err := s.db(ctx).Query(ctx, fmt.Sprintf(manufacturingOrderSelect, where), args...)
 	if err != nil {
 		return nil, err
 	}

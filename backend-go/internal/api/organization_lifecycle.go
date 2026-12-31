@@ -297,11 +297,12 @@ func (s *Server) HandleOrganizationLifecycleCommand(w http.ResponseWriter, r *ht
 		respondWithOrganizationCommandError(w, err)
 		return
 	}
-	memberCount := 0
-	if members, listErr := s.Store.ListOrgTeam(r.Context(), organization.ID, claims.UserID); listErr == nil {
-		memberCount = len(members)
+	members, err := s.Store.CountOrganizationMembers(r.Context(), organization.ID)
+	if err != nil {
+		respondWithInternalError(w, err, "organization command: members")
+		return
 	}
-	response := openapi.OrganizationLifecycleMutationResponse{Organization: toPlatformOrgDTO(*organization, memberCount)}
+	response := openapi.OrganizationLifecycleMutationResponse{Organization: toPlatformOrgDTO(*organization, members[organization.ID])}
 	if readiness != nil {
 		value := toOrganizationReadiness(*readiness)
 		response.Readiness = &value

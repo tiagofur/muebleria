@@ -51,6 +51,8 @@ func TestSalesNetworkGate(t *testing.T) {
 		{"SuspendedRelationshipStopsNewWorkAndKeepsHistory", networkSuspendedRelationship},
 		{"SuspendedOrganizationStopsAtOnce", networkSuspendedOrganization},
 		{"TwoFactoriesRequireAChoice", networkTwoFactories},
+		{"GenericSaveKeepsTheFactoryAndTheOrder", networkGenericSave},
+		{"ListsDoNotSlowDownWithTheRows", networkVolume},
 	} {
 		if !t.Run(step.name, func(t *testing.T) { step.run(t, g) }) {
 			t.Fatalf("%s failed: the next steps depend on it", step.name)
