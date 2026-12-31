@@ -44,6 +44,7 @@ func TestNetworkLegacyPathsStayGone(t *testing.T) {
 			"command_create_organization", "command_transition_organization_status", // record it and lock the new store
 			"guard_organization_relationship", // only the store just created starts related
 			"store_catalog_costs_review",      // which costs were copied from the factory (#455)
+			"store_catalog_recipes_review",    // the same for its recipes (#454)
 		}
 		for _, name := range networkNames(t, `
 			SELECT DISTINCT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace

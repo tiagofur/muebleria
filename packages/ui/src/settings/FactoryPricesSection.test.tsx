@@ -277,6 +277,45 @@ describe('FactoryPricesSection', () => {
     expect(screen.queryByRole('button', { name: 'Quitar los costos' })).toBeNull();
   });
 
+  const recipes = (over: Record<string, unknown> = {}) => ({ state: 'with_recipes', withholdable: true, blockers: [], furniture_count: 5, ...over });
+  const recipesPath = `/partner-prices/${id(3)}/recipes`;
+
+  it('oculta las recetas a una tienda después de confirmarlo', async () => {
+    const user = userEvent.setup();
+    let asked = 0;
+    const { commands } = setup({ respond: (call) => {
+      if (call.path === recipesPath) return json(recipes());
+      if (call.path !== `${recipesPath}/withhold`) return undefined;
+      asked += 1;
+      return asked === 1 ? apiError('CONFLICT', 'Todavía no se le pueden ocultar las recetas a esta tienda; revisá qué falta', 409)
+        : json(recipes({ state: 'without_recipes', withholdable: false }));
+    } });
+    await user.click(await screen.findByRole('button', { name: 'Ver si Tienda Sur ve tus recetas' }));
+    await screen.findByText(/cómo se arma cada mueble: 5 muebles/);
+    const hide = () => screen.getByRole('button', { name: 'Ocultar las recetas' }) as HTMLButtonElement;
+    expect(hide().disabled).toBe(true);
+    await user.click(screen.getByLabelText('Entiendo que no se puede deshacer'));
+    await user.click(hide());
+    expect((await screen.findByRole('alert')).textContent).toContain('Todavía no se le pueden ocultar');
+    await user.click(hide());
+    await screen.findByText('Tienda Sur ya no ve tus recetas.');
+    expect(commands().map((call) => call.path)).toEqual([`${recipesPath}/withhold`, `${recipesPath}/withhold`]);
+  });
+
+  it.each([
+    ['primero los costos', recipes({ withholdable: false, blockers: ['costs_not_removed'] }), true, /Primero quitáselos/],
+    ['tiene muebles propios', recipes({ withholdable: false, blockers: ['store_has_own_recipes'] }), true, /también dejaría de ver esas recetas/],
+    ['ya no las ve', recipes({ state: 'without_recipes', withholdable: false }), true, /Esta tienda no ve tus recetas/],
+    ['no la creó esta fábrica', recipes({ state: 'not_copied', withholdable: false, furniture_count: 0 }), true, /Tu fábrica no creó esta tienda/],
+    ['gerencia de ventas sólo mira', recipes(), false, /Ocultar las recetas le toca a administración/],
+  ])('recetas de una tienda: %s', async (_name, answer, canCommit, text) => {
+    const user = userEvent.setup();
+    setup({ canCommit, respond: (call) => (call.path === recipesPath ? json(answer) : undefined) });
+    await user.click(await screen.findByRole('button', { name: 'Ver si Tienda Sur ve tus recetas' }));
+    await screen.findByText(text);
+    expect(screen.queryByRole('button', { name: 'Ocultar las recetas' })).toBeNull();
+  });
+
   it('un error de carga no se muestra como «sin listas»', async () => {
     setup({ respond: () => apiError('INTERNAL_ERROR', 'x', 500) });
     await screen.findByText('No se pudieron cargar los precios');

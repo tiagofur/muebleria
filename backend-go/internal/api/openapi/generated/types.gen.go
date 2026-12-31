@@ -1908,6 +1908,29 @@ type RemoveStoreCostsRequest struct {
 	UnpricedFurnitureCount int64 `json:"unpriced_furniture_count"`
 }
 
+type StoreRecipesState string
+
+const (
+	StoreRecipesStateWithRecipes    StoreRecipesState = "with_recipes"
+	StoreRecipesStateWithoutRecipes StoreRecipesState = "without_recipes"
+	StoreRecipesStateNotCopied      StoreRecipesState = "not_copied"
+)
+
+type StoreRecipesBlocker string
+
+const (
+	StoreRecipesBlockerRelationshipNotUsable StoreRecipesBlocker = "relationship_not_usable"
+	StoreRecipesBlockerCostsNotRemoved       StoreRecipesBlocker = "costs_not_removed"
+	StoreRecipesBlockerStoreHasOwnRecipes    StoreRecipesBlocker = "store_has_own_recipes"
+)
+
+type StoreRecipesReview struct {
+	State          StoreRecipesState     `json:"state"`
+	Withholdable   bool                  `json:"withholdable"`
+	Blockers       []StoreRecipesBlocker `json:"blockers"`
+	FurnitureCount int64                 `json:"furniture_count"`
+}
+
 type StorePriceSummary struct {
 	RelationshipID string                        `json:"relationship_id"`
 	Factory        OrganizationRelationshipParty `json:"factory"`

@@ -22,6 +22,8 @@ func registerPartnerPriceRoutes(server *Server, mux *http.ServeMux, authMW func(
 	mux.Handle("POST /api/partner-prices/preview", authMW(http.HandlerFunc(server.HandlePreviewPartnerPrices)))
 	mux.Handle("GET /api/partner-prices/{relationshipId}/costs", authMW(http.HandlerFunc(server.HandleReviewStoreCosts)))
 	mux.Handle("POST /api/partner-prices/{relationshipId}/costs/remove", authMW(server.RequireIdempotency("partner_prices.remove_costs", http.HandlerFunc(server.HandleRemoveStoreCosts))))
+	mux.Handle("GET /api/partner-prices/{relationshipId}/recipes", authMW(http.HandlerFunc(server.HandleReviewStoreRecipes)))
+	mux.Handle("POST /api/partner-prices/{relationshipId}/recipes/withhold", authMW(server.RequireIdempotency("partner_prices.withhold_recipes", http.HandlerFunc(server.HandleWithholdStoreRecipes))))
 	mux.Handle("GET /api/store-prices", authMW(http.HandlerFunc(server.HandleListStorePrices)))
 	mux.Handle("GET /api/store-prices/{relationshipId}", authMW(http.HandlerFunc(server.HandleGetStorePrices)))
 }
@@ -174,6 +176,57 @@ func toStoreCostsReviewDTO(value domain.StoreCostsReview) openapi.StoreCostsRevi
 	return out
 }
 
+func (s *Server) HandleReviewStoreRecipes(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.partnerPriceAccess(w, r, true, false, domain.RoleCanPrepareFactoryPrices)
+	if !ok {
+		return
+	}
+	id := r.PathValue("relationshipId")
+	if !isValidUUID(id) {
+		respondWithPartnerPriceError(w, storage.ErrRelationshipNotFound)
+		return
+	}
+	review, err := service.ReviewStoreRecipes(r.Context(), actor, id)
+	if err != nil {
+		respondWithPartnerPriceError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toStoreRecipesReviewDTO(*review))
+}
+
+func (s *Server) HandleWithholdStoreRecipes(w http.ResponseWriter, r *http.Request) {
+	service, actor, ok := s.partnerPriceAccess(w, r, true, true, domain.RoleCanCommitFactoryPrices)
+	if !ok {
+		return
+	}
+	id := r.PathValue("relationshipId")
+	if !isValidUUID(id) {
+		respondWithPartnerPriceError(w, storage.ErrRelationshipNotFound)
+		return
+	}
+	review, err := service.WithholdStoreRecipes(r.Context(), actor, id)
+	if err != nil {
+		respondWithPartnerPriceError(w, err)
+		return
+	}
+	respondWithJSON(w, http.StatusOK, toStoreRecipesReviewDTO(*review))
+}
+
+func toStoreRecipesReviewDTO(value domain.StoreRecipesReview) openapi.StoreRecipesReview {
+	state := openapi.StoreRecipesState("with_recipes")
+	switch {
+	case value.Withheld:
+		state = "without_recipes"
+	case !value.Copied:
+		state = "not_copied"
+	}
+	out := openapi.StoreRecipesReview{State: state, Withholdable: value.Withholdable(), Blockers: []openapi.StoreRecipesBlocker{}, FurnitureCount: value.Furniture}
+	for _, blocker := range value.Blockers() {
+		out.Blockers = append(out.Blockers, openapi.StoreRecipesBlocker(blocker))
+	}
+	return out
+}
+
 func decodePartnerPrices(w http.ResponseWriter, r *http.Request, actor application.RelationshipActor) (application.PartnerPriceCommand, bool) {
 	cmd := application.PartnerPriceCommand{RelationshipActor: actor}
 	var body openapi.PartnerPriceRequest
@@ -287,6 +340,8 @@ func respondWithPartnerPriceError(w http.ResponseWriter, err error) {
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "Todavía no se le pueden quitar los costos a esta tienda; revisá qué falta", nil)
 	case errors.Is(err, storage.ErrStoreCostsChanged):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeVersionConflict, "Cambió la cantidad de muebles sin precio; revisala antes de confirmar", nil)
+	case errors.Is(err, storage.ErrStoreRecipesNotReady):
+		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeConflict, "Todavía no se le pueden ocultar las recetas a esta tienda; revisá qué falta", nil)
 	case errors.Is(err, storage.ErrVersionConflict):
 		respondWithAPIError(w, http.StatusConflict, openapi.ApiErrorCodeVersionConflict, "Los precios de esta tienda cambiaron; actualizá e intentá de nuevo", nil)
 	case errors.Is(err, storage.ErrRelationshipNotFound):

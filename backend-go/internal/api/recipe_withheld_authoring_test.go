@@ -110,7 +110,7 @@ func TestSketchUpDrawsWithoutTheRecipe(t *testing.T) {
 	}
 
 	definitions := getWithheld(server, token, "/api/furniture/definitions", server.HandleFurnitureDefinitions)
-	if definitions.Code != http.StatusOK || definitions.Header().Get("ETag") != fullDefinitions.Header().Get("ETag") {
+	if definitions.Code != http.StatusOK || definitions.Header().Get("ETag") == fullDefinitions.Header().Get("ETag") {
 		t.Errorf("definitions = %d %q", definitions.Code, definitions.Header().Get("ETag"))
 	}
 	if !strings.Contains(fullDefinitions.Body.String(), "startMarginMm") || !strings.Contains(fullDefinitions.Body.String(), "shelf-support") {

@@ -57,6 +57,8 @@ type PartnerPriceStore interface {
 	ListStorePrices(context.Context) ([]domain.StorePriceList, error)
 	ReviewStoreCatalogCosts(context.Context, string) (*domain.StoreCostsReview, error)
 	RemoveStoreCatalogCosts(context.Context, string, int64) (int64, error)
+	ReviewStoreCatalogRecipes(context.Context, string) (*domain.StoreRecipesReview, error)
+	WithholdStoreCatalogRecipes(context.Context, string) error
 }
 
 type PartnerPriceService struct {
@@ -170,6 +172,45 @@ func (s *PartnerPriceService) RemoveStoreCosts(ctx context.Context, actor Relati
 		details["removed_count"], details["unpriced_count"] = removed, unpriced
 		return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{EventType: "relationship_store_costs_removed",
 			ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID, Details: details})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// ReviewStoreRecipes says whether the factory can hide its recipes from a store
+// it created before stores stopped reading them (#454).
+func (s *PartnerPriceService) ReviewStoreRecipes(ctx context.Context, actor RelationshipActor, relationshipID string) (*domain.StoreRecipesReview, error) {
+	var out *domain.StoreRecipesReview
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor), func(ctx context.Context) error {
+		if _, err := s.relationship(ctx, PartnerPriceCommand{RelationshipActor: actor, RelationshipID: relationshipID}, false); err != nil {
+			return err
+		}
+		var err error
+		out, err = s.store.ReviewStoreCatalogRecipes(ctx, relationshipID)
+		return err
+	})
+	return out, err
+}
+
+// WithholdStoreRecipes hides the recipes for good.
+func (s *PartnerPriceService) WithholdStoreRecipes(ctx context.Context, actor RelationshipActor, relationshipID string) (*domain.StoreRecipesReview, error) {
+	var out *domain.StoreRecipesReview
+	err := s.store.WithinTenantTx(ctx, tenantOf(ctx, actor), func(ctx context.Context) error {
+		relationship, err := s.relationship(ctx, PartnerPriceCommand{RelationshipActor: actor, RelationshipID: relationshipID}, false)
+		if err != nil {
+			return err
+		}
+		if err := s.store.WithholdStoreCatalogRecipes(ctx, relationshipID); err != nil {
+			return err
+		}
+		if out, err = s.store.ReviewStoreCatalogRecipes(ctx, relationshipID); err != nil {
+			return err
+		}
+		return s.store.InsertRelationshipAuditEvent(ctx, relationship.ID, storage.SecurityAuditEvent{EventType: "relationship_store_recipes_withheld",
+			ActorUserID: actor.UserID, OrganizationID: actor.OrganizationID, IP: actor.IP, RequestID: actor.RequestID,
+			Details: relationshipAuditDetails(actor, "", *relationship)})
 	})
 	if err != nil {
 		return nil, err
