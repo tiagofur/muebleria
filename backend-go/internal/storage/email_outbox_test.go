@@ -8,8 +8,11 @@ package storage_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"sort"
 	"strings"
 	"sync"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/tiagofur/muebles-backend/internal/api"
 	"github.com/tiagofur/muebles-backend/internal/domain"
 	"github.com/tiagofur/muebles-backend/internal/emailoutbox"
 	"github.com/tiagofur/muebles-backend/internal/mail"
@@ -402,6 +406,88 @@ type unrecordedQueue struct{ *storage.PostgresStore }
 
 func (unrecordedQueue) MarkEmailSent(context.Context, string, string) (bool, error) {
 	return false, errors.New("connection lost")
+}
+
+// #1918: one request id leads from the web request to its queries and to the
+// email it queued, and no line says who it was about.
+func TestRequestTraceFollowsQueriesAndQueuedEmail(t *testing.T) {
+	migrationPool, bare := emailOutboxDB(t)
+	emailOutboxUser(t, migrationPool, "ana.traza@example.com", "active")
+	store, err := storage.NewPostgresStore(storage.TestDatabaseURLForDB(t, migrationPool.Config().ConnConfig.Database))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	store.EmailCipher = bare.EmailCipher
+	server := api.NewServer(store, strings.Repeat("trace-secret-", 4), nil, 100, 100)
+	server.EmailDelivery = &api.EmailDeliveryConfig{PublicAppURL: "https://app.granete.test", Location: time.UTC}
+	handler := api.RegisterRoutes(server)
+	var logs bytes.Buffer
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, nil)))
+	defer slog.SetDefault(previous)
+	ask := func(requestID string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/api/auth/password-resets", strings.NewReader(`{"email":"ana.traza@example.com"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("X-Request-ID", requestID)
+		rr := httptest.NewRecorder()
+		handler.ServeHTTP(rr, request)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%d %s", rr.Code, rr.Body.String())
+		}
+	}
+
+	api.SetTraceSampleRate(1)
+	defer api.SetTraceSampleRate(0)
+	ask("request-1918")
+	sender := &recordingSender{}
+	if _, err := (&emailoutbox.Worker{Queue: store, Sender: sender, Logger: slog.Default()}).RunOnce(context.Background()); err != nil || len(sender.sent) != 1 {
+		t.Fatalf("sent %d, %v", len(sender.sent), err)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(logs.String()), "\n") {
+		if strings.Contains(line, "ana.traza") || strings.Contains(line, "token=") {
+			t.Errorf("the log says who: %s", line)
+		}
+	}
+	var trace struct {
+		Msg       string                `json:"msg"`
+		Reason    string                `json:"reason"`
+		DBQueries int                   `json:"db_queries"`
+		Queries   []storage.TracedQuery `json:"queries"`
+	}
+	found := map[string]bool{}
+	for _, line := range strings.Split(logs.String(), "\n") {
+		if !strings.Contains(line, `"request_id":"request-1918"`) {
+			continue
+		}
+		if strings.Contains(line, `"outbox_id"`) {
+			found["email"] = true
+		}
+		if strings.Contains(line, `"msg":"request trace"`) {
+			found["trace"] = true
+			if err := json.Unmarshal([]byte(line), &trace); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if !found["email"] || !found["trace"] || trace.Reason != "sample" || trace.DBQueries == 0 || len(trace.Queries) != trace.DBQueries {
+		t.Fatalf("found %v, trace %+v\n%s", found, trace, logs.String())
+	}
+	enqueued := false
+	for _, q := range trace.Queries {
+		enqueued = enqueued || strings.Contains(q.Statement, "email_outbox")
+	}
+	if !enqueued {
+		t.Errorf("the query that queued the email is missing: %+v", trace.Queries)
+	}
+
+	api.SetTraceSampleRate(0)
+	logs.Reset()
+	ask("request-1919")
+	if strings.Contains(logs.String(), `"msg":"request trace"`) || !strings.Contains(logs.String(), `"db_queries":`) {
+		t.Errorf("an ordinary request that was not sampled: %s", logs.String())
+	}
 }
 
 // #461: the delivery is traced to the request that asked for it, and the only

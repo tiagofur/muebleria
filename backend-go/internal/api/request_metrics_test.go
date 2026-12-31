@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"github.com/tiagofur/muebles-backend/internal/storage"
@@ -85,5 +86,23 @@ func TestRequestIsCountedAndLoggedByItsRoute(t *testing.T) {
 	}
 	if line := get("/api/health/ready"); line != "" {
 		t.Errorf("a healthy probe fills the log: %s", line)
+	}
+}
+
+func TestTraceReason(t *testing.T) {
+	defer SetTraceSampleRate(0)
+	for _, c := range []struct {
+		status  int
+		elapsed time.Duration
+		rate    float64
+		want    string
+	}{
+		{200, time.Millisecond, 0, ""}, {404, time.Millisecond, 0, ""}, {200, time.Millisecond, 1, "sample"},
+		{200, slowRequest, 0, "slow"}, {500, time.Millisecond, 0, "error"},
+	} {
+		SetTraceSampleRate(c.rate)
+		if got := traceReason(c.status, c.elapsed); got != c.want {
+			t.Errorf("%+v: got %q", c, got)
+		}
 	}
 }

@@ -470,6 +470,7 @@ umount /mnt/usb
 | `GRANETE_EMAIL_TIMEZONE` | No | `UTC` | Zona IANA para las fechas de vencimiento impresas en los emails |
 | `ALERT_EMAILS` | Recomendada | — | Quién recibe las alertas del servidor (#461), separados por coma. Necesita `SMTP_HOST`; una dirección inválida impide el arranque |
 | `BACKUP_ALERT_AFTER` | No | `36h` | Antigüedad del último respaldo a partir de la cual avisa (#461), desde `1h`. `0` si no usás `scripts/backup.sh` |
+| `TRACE_SAMPLE_PERCENT` | No | `1` | De cada cien peticiones normales, cuántas dejan sus consultas en el log (#1918), de `0` a `100`. Las lentas y las que fallan las dejan siempre. Otro valor impide el arranque |
 | `METRICS_ADDR` | Fijado | `:9091` (compose) | Dirección de `/metrics`, sin autenticación y sólo dentro de la red de compose. Vacío lo apaga. No puede ser el puerto de la API |
 | `GRANETE_MIGRATION_TIMEOUT` | No | `5m` | Tiempo total del arranque para esperar el lock de migraciones y aplicar las pendientes, duración Go entre `10s` y `1h`; fuera de rango el backend no arranca |
 | `GRANETE_EMAIL_OUTBOX_POLL_INTERVAL` | No | `10s` | Intervalo de sondeo del outbox de email, duración Go entre `1s` y `5m`; fuera de rango el backend no arranca |
@@ -621,5 +622,45 @@ está en la respuesta (`X-Request-ID`), en el Historial de seguridad, en los avi
 de la base y en cada intento de enviar el correo que la petición pidió. La
 línea no trae la dirección completa, el cuerpo ni credenciales. Docker guarda hasta
 200 MB de log por contenedor y descarta lo más viejo.
+
+### Seguir una petición (#1918)
+
+El `request_id` es también el identificador de la traza. La web lo crea en casi todas
+sus llamadas y, si falta, lo crea el backend. En el navegador está en la pestaña Red,
+en la cabecera `X-Request-ID` de la respuesta. Con él se ve todo lo que hizo esa petición:
+
+```bash
+docker compose -f docker-compose.prod.yml logs --no-log-prefix backend | grep 'EL_REQUEST_ID'
+```
+
+| Línea | Qué dice |
+| --- | --- |
+| `http request` | Resultado y duración, y con `db_queries` y `db_ms` cuántas consultas hizo y cuánto sumaron |
+| `request trace` | Cada consulta: cuándo empezó (`start_ms`, desde el inicio de la petición), cuánto tardó, su texto y si falló |
+| `slow query` | Una consulta de un segundo o más, también fuera de una petición |
+| Envío de correo | Cada intento de enviar el correo que la petición dejó en la cola. Llega después, con el mismo `request_id` |
+
+`db_ms` puede superar la duración de la petición si hizo consultas a la vez. Un lote
+de sentencias cuenta como una consulta, con el texto de la primera.
+
+**Qué se guarda (muestreo).** `http request` sale en todas las peticiones, salvo las
+comprobaciones de salud que responden bien. `request trace` sale siempre que la petición
+tarda un segundo o más (`reason: slow`) o termina en error del servidor (`error`), y en
+una de cada cien de las demás (`sample`, `TRACE_SAMPLE_PERCENT`). Trae hasta 60 consultas;
+los totales las cuentan todas. Para investigar un caso, subí el porcentaje, reiniciá el
+backend y volvé a bajarlo después: con `100` el log crece mucho más rápido y descarta
+antes lo viejo.
+
+**Datos personales.** El texto de las consultas lleva marcadores (`$1`) en lugar de
+los valores y se corta en 200 caracteres. Nunca se guardan los valores, las filas, el detalle
+del error, el cuerpo, la dirección completa, credenciales ni destinatarios de correo.
+`http request` sí trae los identificadores internos de la persona y del taller, sin nombre
+ni correo; `request trace` no los repite, pero se llega a ellos con el `request_id`, así que el
+log se trata como dato personal: sólo lo ve quien administra el servidor y no se comparte entero.
+Quien agregue una consulta debe pasar los valores como argumentos, nunca escritos en su texto.
+
+**Dónde queda.** En el log del backend, con el mismo límite de 200 MB, y no sale del servidor.
+No hay un servicio de trazas ni OpenTelemetry: con un solo backend y una sola base,
+el log alcanza. Si algún día hay más servicios, ahí conviene sumarlo.
 
 - **Admin CLI**: Contraseña sin eco en terminal, no se imprime en logs.

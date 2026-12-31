@@ -46,3 +46,16 @@ func TestParseBackupAlertAfter(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTraceSamplePercent(t *testing.T) {
+	for raw, want := range map[string]float64{"": 1, "0": 0, "0.5": 0.5, "100": 100} {
+		if got, err := parseTraceSamplePercent(raw); err != nil || got != want {
+			t.Errorf("%q = %v, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"-1", "101", "NaN", "Inf", "1%"} {
+		if _, err := parseTraceSamplePercent(raw); err == nil {
+			t.Errorf("%q was accepted", raw)
+		}
+	}
+}
