@@ -1673,7 +1673,9 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
             const target = projectPath(id);
             if (location.pathname !== target) navigate(target);
           }}
-          onCancelProject={(id) => projectActions.cancelProject(id)}
+          onCancelProject={(id) => {
+            void projectActions.changeCommercialStatus(id, 'cancelled', authUser ? { id: authUser.id, role: authUser.role } : undefined);
+          }}
           isVendedor={actorRoles.includes('vendedor')}
           currentUserId={authUser?.id}
           vendedores={assignableOwners.map((u) => ({ id: u.id, name: u.name }))}

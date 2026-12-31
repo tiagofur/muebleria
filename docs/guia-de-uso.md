@@ -233,6 +233,12 @@ se mantiene abierto para corregirlo sin perder tus cambios.
    ordenadas por días desde la aceptación, con el total por moneda. El vendedor
    ve sólo sus obras. En **Clientes**, cada ficha muestra su **cuenta
    corriente**: todas sus obras aceptadas con total, cobrado y saldo.
+   **Cancelar una cotización:** en la lista del Dashboard de Ventas tocá
+   **Cancelar** y confirmá. Queda guardada como cancelada para todo el equipo y
+   sale de las obras abiertas. Si te equivocaste, abrí la obra y volvé a ponerla
+   en **Borrador** o **Cotizado** en su estado comercial. El botón no aparece en una obra ya
+   liberada a producción. Si no tenés permiso o el cambio no corresponde, la
+   pantalla te dice el motivo y no cambia nada.
 9. **Entrega comprometida** (Herramientas → Resumen de obra): al aceptar el
    pedido, tocá **Comprometer fecha** y elegí el día acordado con el cliente.
    Para moverla después usá **Cambiar fecha**: pide un **motivo**, que queda en
@@ -466,6 +472,11 @@ quedó bien:** el badge de la tarjeta pasa a *Fábrica*, y al abrir el preview
 de costo de un mueble con puerta (cuya bisagra no declare tabla) la cantidad
 de bisagras refleja la política activada — la cotización del servidor cotiza
 lo mismo.
+
+**Qué piezas cuentan como puerta:** las que están colocadas como **Puerta**, en
+el componente o en el mueble. El grupo de material no influye: un frente de
+cajón no suma bisagras aunque comparta el acabado de las puertas. Si el mueble
+lleva una puerta, la web pide elegir la bisagra antes de mostrar el precio.
 
 ### Herrajes que ya vienen en la puerta o el cajón
 

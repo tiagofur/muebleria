@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   canReleaseMaterials,
   projectAllowsProductionAccess,
+  projectIsInPlant,
   projectProcessStage,
   releaseAuthorityLabel,
   releaseAuthorityOf,
@@ -252,5 +253,20 @@ describe('releaseWorkContinuityOf (#741 PR 1 — the work owns its release)', ()
       moduleUnits: [{ productionRevision: 'rel-p1', status: 'awaiting_parts' }],
     });
     expect(continuity?.hasPhysicalProgress).toBe(false);
+  });
+});
+
+describe('projectIsInPlant (#1966): a cancelled obra leaves the plant', () => {
+  const released = {
+    status: 'draft',
+    hasDigitalThreadContext: true,
+    resolvedProductionRelease: { source: 'canonical' as const, releaseId: 'rel-1' },
+  };
+
+  it('reads the cancellation the server records and the one of this browser', () => {
+    expect(projectIsInPlant({ ...released, commercialStatus: 'won' })).toBe(true);
+    expect(projectIsInPlant({ ...released, commercialStatus: 'cancelled' })).toBe(false);
+    expect(projectIsInPlant({ ...released, cancelledAt: '2026-12-31T00:00:00.000Z' })).toBe(false);
+    expect(projectProcessStage({ ...released, commercialStatus: 'cancelled' } as unknown as Project)).toBe('ventas');
   });
 });

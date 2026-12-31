@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   Agregado,
+  Component,
   EdgeBand,
   Hardware,
   MaterialBoard,
@@ -443,6 +444,46 @@ describe('consumption por banda de bisagras (#1078)', () => {
       ],
     };
     expect(requiredGroupCodesForModule(doorless, groups)).toEqual([]);
+  });
+
+  // #1983: the instance may leave the placement to its component.
+  const placedComponent = (placement: Component['placement']) =>
+    ({ id: 'comp-pue', placement, optionRoles: ['FRENTES'] }) as unknown as Component;
+
+  it('a door whose placement comes from the component demands the hinge group', () => {
+    const inherited = { hardwareLines: [], components: [{ componentId: 'comp-pue' }] };
+    expect(
+      requiredGroupCodesForModule(inherited, groups, [placedComponent('puerta')]),
+    ).toContain('BISAGRA');
+    expect(
+      requiredGroupCodesForModule(inherited, groups, [placedComponent('frente_cajon')]),
+    ).not.toContain('BISAGRA');
+
+    const structure = {
+      id: 'str-1',
+      code: 'STR-GAB',
+      name: 'Cuerpo gabinete',
+      components: [{ id: 'i1', componentId: 'comp-pue', quantity: 1 }],
+      active: true,
+    };
+    expect(
+      requiredGroupCodesForModule(
+        { hardwareLines: [], structureId: 'str-1', components: [] },
+        groups,
+        [placedComponent('puerta')],
+        [structure],
+      ),
+    ).toContain('BISAGRA');
+  });
+
+  it('the instance placement wins over the component placement', () => {
+    const moved = {
+      hardwareLines: [],
+      components: [{ componentId: 'comp-pue', placementOverride: 'interno' as const }],
+    };
+    expect(
+      requiredGroupCodesForModule(moved, groups, [placedComponent('puerta')]),
+    ).not.toContain('BISAGRA');
   });
 });
 

@@ -389,9 +389,9 @@ function collectUsedOptionRoles(
   // #1078 — a module with a placed door buys hinges by height band even when
   // no bulk line authors them anymore: the band consumes the group's choice
   // at quote time exactly like a placement does, so the gate (and the item
-  // picker) must see the group. Authored placement data — no catalog needed
-  // (same regression guard as the placement roles above).
-  if (moduleHasPlacedDoor(module, catalogStructures)) {
+  // picker) must see the group. An instance placement needs no catalog (same
+  // regression guard as the placement roles above).
+  if (moduleHasPlacedDoor(module, catalogStructures, catalogComponents)) {
     usedRoles.add(HINGE_DEMAND_ROLE);
   }
   return usedRoles;
@@ -399,22 +399,27 @@ function collectUsedOptionRoles(
 
 /**
  * #1078: does any component instance (module or its referenced structure)
- // place a door? Authored placement only — no catalog roundtrip.
+ * place a door? The instance placement wins; without one the component's own
+ * placement decides (#1983), exactly like the engine places the piece.
  */
 export function moduleHasPlacedDoor(
   module: Pick<ModuleLikeForRoles, 'components' | 'structureId'>,
   catalogStructures?: readonly Structure[],
+  catalogComponents?: readonly Component[],
 ): boolean {
-  if (module.components?.some((c) => c.placementOverride === 'puerta')) {
-    return true;
-  }
-  if (module.structureId && catalogStructures) {
-    const structure = catalogStructures.find((s) => s.id === module.structureId);
-    if (structure?.components?.some((c) => c.placementOverride === 'puerta')) {
-      return true;
-    }
-  }
-  return false;
+  const isDoor = (instance: {
+    readonly componentId: string;
+    readonly placementOverride?: string;
+  }): boolean => {
+    const placement =
+      instance.placementOverride?.trim() ||
+      catalogComponents?.find((c) => c.id === instance.componentId)?.placement;
+    return placement === 'puerta';
+  };
+  if (module.components?.some(isDoor)) return true;
+  if (!module.structureId) return false;
+  const structure = catalogStructures?.find((s) => s.id === module.structureId);
+  return structure?.components?.some(isDoor) ?? false;
 }
 
 /**

@@ -9,10 +9,9 @@
  * choice fails closed. The fixed bulk BISAGRA line stops governing once the
  * band covers its resolved hardware.
  *
- * Door identification: composed parts carry componentPlacement 'puerta' (Go
- * keys on the material role FRENTE — the seed/UI couple both to the same
- * component, and the shared contract fixture pins the COUNT authority on
- * both stacks).
+ * Door identification (#1983): the piece PLACED as 'puerta', never its material
+ * role. Go applies the same rule (placedAsDoor, door_rule.go); the shared
+ * contract agregadoHardwareDemand pins it on both stacks.
  */
 import {
   HINGE_DEMAND_DESCRIPTION,

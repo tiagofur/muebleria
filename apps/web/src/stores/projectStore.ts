@@ -97,6 +97,7 @@ import {
   rejectChangeOrder,
   createDesignRevision,
   createApproval,
+  COMMERCIAL_STATUS_LABELS_ES,
   setProjectCommercialStatus,
   recordDepositReceived,
   validateDepositPayload,
@@ -449,7 +450,6 @@ export interface ProjectState {
    * (`canReleaseMaterials`).
    */
   readonly releaseProjectMaterials: (id: string, byUserId: string) => void;
-  readonly cancelProject: (id: string) => void;
   /** Generic status transition: draft→quoted, quoted→accepted (gap #3). */
   readonly changeProjectStatus: (
     id: string,
@@ -1562,17 +1562,6 @@ export function createProjectStore(options: InternalOptions) {
       toast({ type: 'success', message: '✓ Material completo — liberada a producción' });
     },
 
-    /** Explicit cancel: stamps cancelledAt, excludes from pipeline. */
-    cancelProject: (id) => {
-      const project = get().projects.find((p) => p.id === id);
-      if (!project || project.cancelledAt) return;
-      const now = new Date().toISOString();
-      patch(set, get, (ps) =>
-        ps.map((p) => (p.id === id ? { ...p, cancelledAt: now } : p)),
-      );
-      toast({ type: 'info', message: 'Cotización cancelada' });
-    },
-
     /** Gap #3: draft→quoted, quoted→accepted. Reuses the same transition +
      *  snapshot machinery as markProduced/reopen. */
     changeProjectStatus: (id, status, catalog, profileDemand) => {
@@ -2682,7 +2671,7 @@ export function createProjectStore(options: InternalOptions) {
           const result = await commercialCommands.setStatus(projectId, status, key);
           settleCommandIntent('status', projectId);
           applyServerCommercialEvent(set, get, projectId, result.event, result.commercialStatus);
-          toast({ type: 'info', message: `Estado comercial actualizado: ${result.commercialStatus}` });
+          toast({ type: 'info', message: `Estado comercial actualizado: ${COMMERCIAL_STATUS_LABELS_ES[result.commercialStatus]}` });
           return true;
         } catch (err) {
           settleCommandIntent('status', projectId, err);
@@ -2693,7 +2682,7 @@ export function createProjectStore(options: InternalOptions) {
       const byUserId = actor?.id ?? 'usuario';
       const result = setProjectCommercialStatus(p, status, byUserId);
       patch(set, get, (list) => list.map((pr) => (pr.id === projectId ? result.project : pr)));
-      toast({ type: 'info', message: `Estado comercial actualizado: ${status}` });
+      toast({ type: 'info', message: `Estado comercial actualizado: ${COMMERCIAL_STATUS_LABELS_ES[status]}` });
       return true;
     },
 

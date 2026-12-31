@@ -68,6 +68,8 @@ const WORKS = [
   obra('liberada', released(physical('awaiting_parts', 'queued'))),
   obra('sin-liberar', { status: 'accepted' }),
   obra('cancelada', released({ cancelledAt: '2026-12-03T00:00:00.000Z', ...physical('loaded') })),
+  // Así llega del servidor: sólo el estado comercial, sin fecha de cancelación.
+  obra('cancelada-servidor', released({ commercialStatus: 'cancelled', ...physical('loaded') })),
   obra('anterior', { status: 'accepted', hasDigitalThreadContext: false }),
 ];
 
@@ -84,7 +86,7 @@ describe('#1966 — obras del flujo actual en la planta', () => {
     expect(screen.getByText('Obra liberada')).toBeTruthy();
     expect(screen.getByText('Obra anterior')).toBeTruthy();
     expect(screen.queryByText('Obra sin-liberar')).toBeNull();
-    expect(screen.queryByText('Obra cancelada')).toBeNull();
+    expect(screen.queryByText(/^Obra cancelada/)).toBeNull();
     expect(screen.queryByText('Borrador')).toBeNull();
     expect(screen.getByText('Liberada')).toBeTruthy();
   });
@@ -106,7 +108,7 @@ describe('#1966 — obras del flujo actual en la planta', () => {
     render(<PlantBoardScreen projects={WORKS} />);
     expect(screen.getByText('Obra liberada')).toBeTruthy();
     expect(screen.queryByText('Obra sin-liberar')).toBeNull();
-    expect(screen.queryByText('Obra cancelada')).toBeNull();
+    expect(screen.queryByText(/^Obra cancelada/)).toBeNull();
 
     const cards = fabricProjectCards({
       projects: WORKS, station: 'cutting', metricsByProject: {}, pickingStates: [], activeClaims: [],

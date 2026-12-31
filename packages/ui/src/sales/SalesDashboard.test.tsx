@@ -66,6 +66,30 @@ describe('SalesDashboard', () => {
     expect(screen.getByText('Totales')).toBeDefined();
   });
 
+  it('una obra cancelada en el servidor se ve cancelada, y sólo se cancela lo que no está en planta (#1966)', () => {
+    const onCancelProject = vi.fn();
+    render(
+      <SalesDashboard
+        projects={[
+          { ...makeProject({ id: 'p1', name: 'Abierta', status: 'quoted' }) },
+          { ...makeProject({ id: 'p2', name: 'Ya cancelada', status: 'quoted' }), commercialStatus: 'cancelled' },
+          {
+            ...makeProject({ id: 'p3', name: 'En planta' }),
+            resolvedProductionRelease: { source: 'canonical', releaseId: 'rel-1' },
+          },
+        ]}
+        onOpenProject={vi.fn()}
+        onCancelProject={onCancelProject}
+      />,
+    );
+    expect(screen.getAllByText('Cancelada')).toHaveLength(1);
+    const cancel = screen.getAllByTitle('Cancelar cotización');
+    expect(cancel).toHaveLength(1);
+    fireEvent.click(cancel[0]!);
+    fireEvent.click(screen.getByText('Sí, cancelar'));
+    expect(onCancelProject).toHaveBeenCalledWith('p1');
+  });
+
   it('renders client rankings', () => {
     const projects = [
       makeProject({ id: 'p1', name: 'A', status: 'quoted', customerId: 'c1' }),
