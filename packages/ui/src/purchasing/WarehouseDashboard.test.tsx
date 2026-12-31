@@ -15,6 +15,7 @@ describe('WarehouseDashboard', () => {
       name: 'Cocina Moderna',
       customerLabel: 'Juan Pérez',
       status: 'accepted',
+      hasDigitalThreadContext: false,
       materialsRelease: false,
       createdAt: '2026-08-10T10:00:00.000Z',
       items: [{ quantity: 3 }, { quantity: 2 }],
@@ -27,6 +28,7 @@ describe('WarehouseDashboard', () => {
       name: 'Vestidor Principal',
       customerLabel: 'Ana Gómez',
       status: 'accepted',
+      hasDigitalThreadContext: false,
       materialsRelease: true,
       createdAt: '2026-08-15T12:00:00.000Z',
       items: [{ quantity: 4 }],
@@ -170,11 +172,11 @@ describe('WarehouseDashboard', () => {
 });
 
 it('keeps frozen sheets separate from area and mutable item counts', () => {
-  const frozen: WarehouseProjectInput = { id: 'frozen', name: 'Frozen', status: 'accepted', items: [{ quantity: 999 }], frozenBoardSheets: 2, boardAreaM2: 0, edgeLengthMl: 0, hardwareCount: 0 };
+  const frozen: WarehouseProjectInput = { id: 'frozen', name: 'Frozen', status: 'accepted', hasDigitalThreadContext: false, items: [{ quantity: 999 }], frozenBoardSheets: 2, boardAreaM2: 0, edgeLengthMl: 0, hardwareCount: 0 };
   const view = render(<WarehouseDashboard projects={[frozen]} />);
   expect(screen.getByTestId('wh-stat-boards').textContent).toContain('2 planchas');
   expect(screen.getByTestId('wh-stat-boards').textContent).not.toContain('m²');
-  view.rerender(<WarehouseDashboard projects={[frozen, { id: 'older', name: 'Older', status: 'accepted', boardAreaM2: 3 }]} />);
+  view.rerender(<WarehouseDashboard projects={[frozen, { id: 'older', name: 'Older', status: 'accepted', hasDigitalThreadContext: false, boardAreaM2: 3 }]} />);
   expect(screen.getByTestId('wh-stat-boards').textContent).toContain('2 planchas + 3 m² sin convertir');
   cleanup();
 });

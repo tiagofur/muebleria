@@ -1422,6 +1422,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 shipmentProject.customerId,
                 customers,
               )}
+              releaseLabels={releaseLabelsFor(shipmentProject.id)}
               onSetFloorStatus={
                 session === 'auth'
                   ? (itemId, status) =>
@@ -1487,6 +1488,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 (canMarkProduced || canExportProductionUnion)
               }
               onAdvance={handleFloorAdvance}
+              releaseLabels={releaseLabelsFor(installationProject.id)}
               canManageJob={
                 session === 'auth' &&
                 canStartInstallation

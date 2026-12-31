@@ -39,6 +39,8 @@ import {
   deriveProjectStage,
   getProjectStalenessReport,
   evaluateProductionReleaseGates,
+  releaseAuthorityLabel,
+  releaseAuthorityOf,
   getProjectApprovals,
   getProjectDesignRevisions,
   getProjectChangeOrders,
@@ -85,6 +87,8 @@ export function LifecyclePanel({
   const stage = deriveProjectStage(project);
   const staleness = getProjectStalenessReport(project);
   const gates = evaluateProductionReleaseGates(project);
+  const canonicalRelease =
+    releaseAuthorityOf(project)?.source === 'canonical' ? releaseAuthorityLabel(project) : null;
   const revisions = getProjectDesignRevisions(project);
   const approvals = getProjectApprovals(project);
   const changeOrders = getProjectChangeOrders(project);
@@ -179,7 +183,12 @@ export function LifecyclePanel({
         <div className="lifecycle-overview-card__item">
           <span className="lifecycle-overview-card__label">Liberación a Producción</span>
           <div className="lifecycle-release-status">
-            {staleness.isReleased ? (
+            {canonicalRelease ? (
+              <span className="badge badge--success-subtle">
+                <ShieldCheck size={14} aria-hidden="true" />
+                {canonicalRelease}
+              </span>
+            ) : staleness.isReleased ? (
               <span className="badge badge--success-subtle">
                 <ShieldCheck size={14} aria-hidden="true" />
                 Liberado

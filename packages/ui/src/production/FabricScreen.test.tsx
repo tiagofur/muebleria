@@ -27,6 +27,7 @@ function makeProject(
     name: `Obra ${id}`,
     customerId: 'c1',
     status,
+    hasDigitalThreadContext: false,
     currency: 'MXN',
     createdAt: '2026-08-01T00:00:00.000Z',
     updatedAt: '2026-08-17T00:00:00.000Z',
@@ -640,6 +641,7 @@ describe('FabricScreen — project board actions (F096)', () => {
       ],
       currentOperationIndex: 0,
       status,
+      hasDigitalThreadContext: false,
     });
     const multiUnitProject = {
       ...makeProject('p1', [{ ...makeItem('item-1', 'edged'), quantity: 2 }]),

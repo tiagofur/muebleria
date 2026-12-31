@@ -143,7 +143,10 @@ func (s *Server) HandleProjectTechnicalWorkflow(w http.ResponseWriter, r *http.R
 	if req.TechnicalStatus != nil && strings.TrimSpace(*req.TechnicalStatus) != "" {
 		targetStatus = domain.TechnicalStatus(strings.TrimSpace(*req.TechnicalStatus))
 	}
-	if !domain.TechnicalTransitionAllowed(currentStatus, targetStatus) {
+	// #1966: with every physical unit on the truck, the workshop already proved
+	// the steps in between; the current flow never records them by hand.
+	unitsLoaded := targetStatus == domain.TechStatusReadyToInstall && len(project.ModuleUnits) > 0 && domain.AllModulesLoaded(project)
+	if !unitsLoaded && !domain.TechnicalTransitionAllowed(currentStatus, targetStatus) {
 		respondWithError(w, http.StatusBadRequest,
 			fmt.Sprintf("transición técnica inválida: %s → %s", currentStatus, targetStatus))
 		return

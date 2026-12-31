@@ -13,11 +13,13 @@ import { ArrowLeft, Hammer, Mail, MapPin, Phone } from 'lucide-react';
 
 import {
   ITEM_FLOOR_STATUS_LABELS_ES,
-  normalizeItemFloorStatus,
+  projectFloorLines,
   type ItemFloorStatus,
   type Project,
 } from '@granete/domain';
 import { InstallationJobPanel, type InstallationJobPanelHandlers } from './InstallationJobPanel';
+import type { ReleaseLabelsSource } from './ReleaseLabelsPanel';
+import { usePhysicalUnitLabels } from './usePhysicalUnitLabels';
 import { installationJobCardView } from './installationJobView';
 
 export type InstalacionesProjectDetailProps = {
@@ -29,6 +31,8 @@ export type InstalacionesProjectDetailProps = {
   /** Advance one loaded item to installed (Marcar Instalado). */
   readonly canAdvance?: boolean;
   readonly onAdvance?: (projectId: string, itemId: string, target: ItemFloorStatus) => void;
+  /** Frozen names of a released obra; absent when the session cannot read them. */
+  readonly releaseLabels?: ReleaseLabelsSource;
   /** Installation roles may work the job (visits, issues, punch). */
   readonly canManageJob?: boolean;
   /** Closeout roles may sign off and close the project. */
@@ -46,6 +50,7 @@ export function InstalacionesProjectDetail({
   customerEmail,
   canAdvance = false,
   onAdvance,
+  releaseLabels,
   canManageJob = false,
   canCloseout = false,
   jobHandlers,
@@ -61,9 +66,15 @@ export function InstalacionesProjectDetail({
   } | null>(null);
   const lastInstalled =
     lastInstalledFor?.projectId === project.id ? lastInstalledFor : null;
-  const toInstall = project.items.filter(
-    (item) => normalizeItemFloorStatus(item.floorStatus) === 'loaded',
-  );
+  const unitLabels = usePhysicalUnitLabels(project, releaseLabels);
+  const toInstall = projectFloorLines(project).flatMap((line) => {
+    if (line.status !== 'loaded') return [];
+    const unit = unitLabels?.find((label) => label.itemId === line.id);
+    const name = unit
+      ? [unit.factoryCode, unit.moduleName].filter(Boolean).join(' · ')
+      : (project.items.find((item) => item.id === line.id)?.moduleId ?? line.id);
+    return [{ ...line, name }];
+  });
 
   return (
     <section
@@ -178,12 +189,10 @@ export function InstalacionesProjectDetail({
                 data-testid={`instalaciones-install-${item.id}`}
               >
                 <div className="ship-board__row-main">
-                  <span className="ship-board__row-module">{item.moduleId}</span>
+                  <span className="ship-board__row-module">{item.name}</span>
                   <span className="ship-board__row-meta">
                     {item.quantity} {item.quantity === 1 ? 'mueble' : 'muebles'} · está en{' '}
-                    {ITEM_FLOOR_STATUS_LABELS_ES[
-                      normalizeItemFloorStatus(item.floorStatus)
-                    ]}
+                    {ITEM_FLOOR_STATUS_LABELS_ES[item.status]}
                   </span>
                 </div>
                 {canAdvance && onAdvance ? (
@@ -192,7 +201,10 @@ export function InstalacionesProjectDetail({
                     className="btn btn--primary"
                     onClick={() => {
                       onAdvance(project.id, item.id, 'installed');
-                      setLastInstalledFor({ projectId: project.id, itemId: item.id });
+                      // A physical unit never goes back: no undo to offer (#1966).
+                      if (!unitLabels) {
+                        setLastInstalledFor({ projectId: project.id, itemId: item.id });
+                      }
                     }}
                     data-testid={`instalaciones-advance-${item.id}`}
                   >

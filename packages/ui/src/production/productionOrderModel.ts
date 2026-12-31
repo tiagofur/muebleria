@@ -4,7 +4,6 @@
  */
 
 import { projectAllowsProductionAccess, type Project, type ProductionCutRow } from '@granete/domain';
-import { isProductionQueueStatus } from './productionHelpers';
 
 /**
  * Sub-views of a production order hub (docs/production-module.md §5.1).

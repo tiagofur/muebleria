@@ -3,6 +3,7 @@ import { stockStatus } from './stock';
 import type { PurchaseOrder } from './purchasingOrders';
 import type { Project } from './types';
 import type { DataTruthOrigin } from './dataTruth';
+import { projectIsInPlant } from './releaseAuthority';
 
 /** Material types with a picking list per project. */
 export const PICKING_MATERIALS = ['herrajes', 'tableros', 'cintillas'] as const;
@@ -128,6 +129,8 @@ export type WarehouseProjectInput = (Project | {
   readonly name: string;
   readonly customerLabel?: string;
   readonly status: string;
+  readonly hasDigitalThreadContext?: boolean;
+  readonly cancelledAt?: string;
   readonly materialsRelease?: boolean;
   readonly createdAt?: string;
   readonly items?: readonly { readonly quantity?: number }[];
@@ -166,10 +169,7 @@ export function computeWarehouseDashboardStats(
     }
   }
 
-  // Active projects in warehouse: status accepted or produced
-  const activeProjects = projects.filter(
-    (p) => p.status === 'accepted' || p.status === 'produced',
-  );
+  const activeProjects = projects.filter(projectIsInPlant);
 
   let totalFrozenBoardSheets = 0;
   let totalBoardAreaM2 = 0;

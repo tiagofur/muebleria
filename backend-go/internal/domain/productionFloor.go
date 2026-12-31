@@ -55,7 +55,9 @@ type LoadingProgress struct {
 	CanReleaseToDelivery bool    `json:"can_release_to_delivery"`
 }
 
-// CalculateLoadingProgress calculates loading and packaging metrics for all project items.
+// CalculateLoadingProgress calculates loading and packaging metrics of the obra.
+// The physical units are the truth once they exist: a canonical release never
+// writes the quote line's floor status (#1966). Parity: projectFloorLines.
 func CalculateLoadingProgress(project *Project) LoadingProgress {
 	if project == nil || len(project.Items) == 0 {
 		return LoadingProgress{
@@ -80,13 +82,9 @@ func CalculateLoadingProgress(project *Project) LoadingProgress {
 	loadedRank := FloorStatusRank("loaded")
 	installedRank := FloorStatusRank("installed")
 
-	for _, item := range project.Items {
-		qty := int(item.Quantity)
-		if qty < 1 {
-			qty = 1
-		}
+	count := func(status string, qty int) {
 		total += qty
-		rank := FloorStatusRank(item.FloorStatus)
+		rank := FloorStatusRank(status)
 		if rank >= packagedRank {
 			packaged += qty
 		}
@@ -95,6 +93,14 @@ func CalculateLoadingProgress(project *Project) LoadingProgress {
 		}
 		if rank >= installedRank {
 			installed += qty
+		}
+	}
+	for _, unit := range project.ModuleUnits {
+		count(NormalizeItemFloorStatus(string(unit.Status)), 1)
+	}
+	if len(project.ModuleUnits) == 0 {
+		for _, item := range project.Items {
+			count(item.FloorStatus, max(int(item.Quantity), 1))
 		}
 	}
 

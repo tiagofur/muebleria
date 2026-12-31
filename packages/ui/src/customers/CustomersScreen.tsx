@@ -396,7 +396,7 @@ export function CustomersScreen({
 													>
 														<div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
 															<span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</span>
-															<StatusBadge status={p.status} />
+															<StatusBadge project={p} />
 															<span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
 																· {p.items.length} mueble{p.items.length === 1 ? '' : 's'}
 															</span>

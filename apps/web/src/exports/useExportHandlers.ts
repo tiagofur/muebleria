@@ -121,7 +121,7 @@ export interface ExportHandlersDeps {
       technicalStatus?: ProjectTechnicalStatus;
       comment?: string;
     },
-  ) => Promise<unknown>;
+  ) => Promise<boolean>;
 }
 
 export function useExportHandlers(deps: ExportHandlersDeps) {
@@ -819,11 +819,12 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       const project = projects.find((p) => p.id === projectId);
       if (!project) return;
       try {
-        await updateProjectTechnicalWorkflow(projectId, {
+        const released = await updateProjectTechnicalWorkflow(projectId, {
           technicalStatus: 'ready_to_install',
           comment:
             '✓ 100% de los bultos cargados en el transporte. Orden liberada para entrega.',
         });
+        if (!released) return;
         toast({
           type: 'success',
           message: '✓ Orden liberada exitosamente a entrega / transporte',

@@ -279,7 +279,7 @@ export interface ProjectDetailViewProps {
     surveyCompletedAt?: string;
     installationScheduledDate?: string;
     comment?: string;
-  }) => Promise<void> | void;
+  }) => void | Promise<unknown>;
   readonly assignableOwners?: readonly { readonly id: string; readonly name: string; readonly role?: string }[];
   readonly currentUserId?: string;
 

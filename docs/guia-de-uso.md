@@ -1225,7 +1225,8 @@ seleccionar uno de esos muebles, el Inspector muestra el rol como **Diseño**.
 
 ## 9. Producción y Taller
 
-Con la cotización **aceptada**:
+Con la obra **liberada a producción** (aceptar la cotización sola no la manda al
+taller):
 
 1. **Órdenes** (o "Abrir en Producción" desde la cotización): la cola de
    órdenes de trabajo para planta.
@@ -1237,6 +1238,17 @@ Con la cotización **aceptada**:
    - **Documentos:** pack ZIP maestro de producción (incluye Optimizer, herrajes, elevaciones, hojas de armado, cut-list CSV configurable y etiquetas de piezas y bultos).
    - Las vistas técnicas (Módulos, Despiece, Vistas/Elevaciones, Optimización) viven en **Ingeniería**; el **Control de Carga** (checklist de bultos para el flete con escaneo y % de carga — bloquea la salida hasta que el 100% esté a bordo) vive en **Embarques**, con el botón "Ver control de carga" desde la obra.
 3. El banner de la orden avisa si el diseño cambió después del último pack.
+
+**Dónde está cada obra (#1966).** Al liberarla, la obra aparece sola en
+**Órdenes** y en **Estado de Planta** con la marca **Liberada**, y la orden dice
+si todavía la tiene Ingeniería o Almacén. Entra en **Producción** cuando Almacén
+autoriza el material, en **Embarques** cuando hay al menos un mueble embalado y
+en **Instalaciones** cuando hay al menos uno cargado. Las canceladas no aparecen.
+
+En Embarques e Instalaciones se avanza **mueble por mueble**: escanea el QR del
+bulto o usa **Marcar Cargado** / **Marcar Instalado**. Si el mueble todavía no
+está embalado, la pantalla lo dice y no lo carga. Estos avances no se deshacen.
+La salida a entrega se habilita cuando están todos arriba del transporte.
 
 **Despachar material desde Almacén.** En Almacén, **Marcar despachado** entrega
 la lista completa de la obra (herrajes, tableros o cintillas): descuenta el
