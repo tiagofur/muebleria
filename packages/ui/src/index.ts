@@ -521,6 +521,8 @@ export {
   type MaterialTextureEntry,
   type MaterialTextureLookup,
   type Project3DPreviewResult,
+  FurniturePreviewSourceProvider,
+  type FurniturePreviewSource,
   type GlbAssetSource,
   type GlbAssetAuthority,
   GlbAssetSourceProvider,

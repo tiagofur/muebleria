@@ -172,9 +172,10 @@ import {
   createApiHardwareAssetService,
   type WorkshopKitTemplateRow,
 } from '@granete/storage';
-import { GlbAssetSourceProvider, PlanSceneSourceProvider, type ExportPlanPdf } from '@granete/ui';
+import { FurniturePreviewSourceProvider, GlbAssetSourceProvider, PlanSceneSourceProvider, type ExportPlanPdf } from '@granete/ui';
 import { makeUsePlanScene } from './engineeringPlanScene';
 import { downloadPlanSheetPdf, type PlanPdfFacts } from './exportPlanSheet';
+import { useApiFurniturePreviewSource } from './furniturePreviewSource';
 import { useApiGlbAssetSource } from './glbAssetSource';
 import { overlayOverridesToPolicy } from '@granete/domain';
 import {
@@ -1160,6 +1161,12 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     DEFAULT_API_BASE,
     sessionScope ? `${sessionScope.userId}:${sessionScope.organizationId ?? 'none'}` : session,
   );
+  // #454: the 3D view of a furniture whose recipe this workshop does not have.
+  const furniturePreviewSource = useApiFurniturePreviewSource(
+    modulePreviewClient,
+    session === 'auth' ? authToken : null,
+    sessionScope ? `${sessionScope.userId}:${sessionScope.organizationId ?? 'none'}` : session,
+  );
   const quoteAuthorityView = quoteAuthority.kind === 'idle'
     ? undefined
     : quoteAuthority.kind === 'ready'
@@ -1221,6 +1228,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
   return (
 
     <GlbAssetSourceProvider source={glbAssetSource}>
+    <FurniturePreviewSourceProvider source={furniturePreviewSource}>
     <PlanSceneSourceProvider usePlanScene={usePlanScene} exportPlanPdf={exportPlanPdf}>
     <AppShell
       activeId={navId}
@@ -2975,6 +2983,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
       <UsabilityBenchmarkPanel />
     </AppShell>
     </PlanSceneSourceProvider>
+    </FurniturePreviewSourceProvider>
     </GlbAssetSourceProvider>
   );
 }

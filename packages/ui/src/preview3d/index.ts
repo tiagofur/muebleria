@@ -81,6 +81,13 @@ export {
   type ProjectLayoutResult,
 } from './project3dLayout';
 export {
+  FurniturePreviewSourceProvider,
+  useFurniturePreviews,
+  type FurniturePreviewSource,
+} from './furniturePreviewSource';
+export type { FurniturePreviewLookup } from './furniturePreview';
+export {
+  furniturePreviewRequests,
   resolveProject3DPreview,
   resolveModuleHardwarePlacements,
   resolveModuleAssemblies,

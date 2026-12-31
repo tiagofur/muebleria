@@ -12,6 +12,7 @@ import type {
   OptionGroup,
   ProjectedAssembly,
   ResolvedBoardPart,
+  ResolvedHardwarePlacement,
   Structure,
   Component,
   MaterialBoard,
@@ -28,6 +29,12 @@ import {
 import { resolveModuleAssemblies } from '../preview3d/project3dPreview';
 import { DEFAULT_MODULE_FOOTPRINT_MM } from '../preview3d/project3dLayout';
 import { defaultOptionChoicesForModule } from './moduleHelpers';
+import type { FurniturePreviewItemRequest } from '@granete/storage';
+import {
+  drawableFurniture,
+  FURNITURE_PREVIEW_LOADING,
+  type FurniturePreviewLookup,
+} from '../preview3d/furniturePreview';
 
 export type Module3DPreviewResult = {
   readonly parts: readonly ResolvedBoardPart[];
@@ -44,6 +51,11 @@ export type Module3DPreviewResult = {
    * are none or when the recipe fails (diagnostic in `error`, parts kept).
    */
   readonly assemblies: readonly ProjectedAssembly[];
+  /**
+   * #454: placed hardware the server resolved with the pieces. Absent when the
+   * browser resolved the recipe (the view then places it itself).
+   */
+  readonly resolvedHardwarePlacements?: readonly ResolvedHardwarePlacement[];
   readonly error: string | null;
   readonly empty: boolean;
 };
@@ -105,6 +117,19 @@ function dimsFromModule(
   return { ...DEFAULT_MODULE_FOOTPRINT_MM };
 }
 
+/** #454: what to ask the server to draw a furniture whose recipe it withholds. */
+export function modulePreviewRequest(
+  module: Module,
+  measurePresetId: string | undefined,
+  optionChoices: OptionChoices,
+): FurniturePreviewItemRequest {
+  return {
+    furnitureDefinitionId: module.id,
+    ...(measurePresetId ? { measurePresetId } : {}),
+    optionChoices: { ...optionChoices },
+  };
+}
+
 /**
  * Resolve 3D preview for a module template.
  * @param measurePresetIdOverride when user picks a commercial size in the modal
@@ -115,6 +140,7 @@ export function resolveModule3DPreview(
   catalogInput: Module3DCatalogInput,
   measurePresetIdOverride?: string | null,
   optionChoicesOverride?: OptionChoices | null,
+  furniturePreviews?: FurniturePreviewLookup,
 ): Module3DPreviewResult {
   const presets = module.presets ?? [];
   const measurePresetId =
@@ -139,6 +165,24 @@ export function resolveModule3DPreview(
     ...defaults,
     ...(optionChoicesOverride ?? {}),
   };
+
+  if (module.recipeWithheld) {
+    const answer = furniturePreviews?.(modulePreviewRequest(module, measurePresetId, choices));
+    const drawable = answer?.preview ? drawableFurniture(answer.preview, catalogInput.hardware) : undefined;
+    return {
+      parts: drawable?.parts ?? [],
+      assemblies: drawable?.assemblies ?? [],
+      resolvedHardwarePlacements: drawable?.resolvedHardwarePlacements ?? [],
+      width: answer?.preview?.widthMm ?? dims.width,
+      height: answer?.preview?.heightMm ?? dims.height,
+      depth: answer?.preview?.depthMm ?? dims.depth,
+      measurePresetId,
+      presets,
+      optionChoices: choices,
+      error: drawable ? null : (answer?.error ?? FURNITURE_PREVIEW_LOADING),
+      empty: !drawable || (drawable.parts.length === 0 && drawable.assemblies.length === 0),
+    };
+  }
 
   const catalog: Catalog = {
     materials: catalogInput.materials,

@@ -1506,6 +1506,99 @@ type InstallationOrderPage struct {
 	NextCursor *string             `json:"next_cursor,omitempty"`
 }
 
+type FurniturePreviewItemRequest struct {
+	FurnitureDefinitionId string            `json:"furnitureDefinitionId"`
+	MeasurePresetId       *string           `json:"measurePresetId,omitempty"`
+	CustomDims            map[string]any    `json:"customDims,omitempty"`
+	OptionChoices         map[string]string `json:"optionChoices"`
+	BaseMode              *string           `json:"baseMode,omitempty"`
+	BaseClearanceMm       *int64            `json:"baseClearanceMm,omitempty"`
+}
+
+type FurniturePreviewRequest struct {
+	Items []FurniturePreviewItemRequest `json:"items"`
+}
+
+type FurniturePreviewBoard struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Placement   string  `json:"placement"`
+	OptionRole  string  `json:"optionRole"`
+	MaterialId  string  `json:"materialId"`
+	Grain       bool    `json:"grain"`
+	LengthMm    float64 `json:"lengthMm"`
+	WidthMm     float64 `json:"widthMm"`
+	ThicknessMm float64 `json:"thicknessMm"`
+	X           float64 `json:"x"`
+	Y           float64 `json:"y"`
+	Z           float64 `json:"z"`
+	RotateX     float64 `json:"rotateX"`
+	RotateY     float64 `json:"rotateY"`
+	RotateZ     float64 `json:"rotateZ"`
+}
+
+type FurniturePreviewHardware struct {
+	BoardId     string    `json:"boardId"`
+	HardwareId  string    `json:"hardwareId"`
+	PositionMm  []float64 `json:"positionMm"`
+	Normal      []float64 `json:"normal"`
+	StandoffMm  float64   `json:"standoffMm"`
+	RotationDeg []float64 `json:"rotationDeg"`
+	Scale       float64   `json:"scale"`
+}
+
+type FurniturePreviewBasis struct {
+	X []float64 `json:"x"`
+	Y []float64 `json:"y"`
+	Z []float64 `json:"z"`
+}
+
+type FurniturePreviewMember struct {
+	MemberId      string                `json:"memberId"`
+	Role          string                `json:"role"`
+	HardwareId    string                `json:"hardwareId"`
+	Hand          string                `json:"hand"`
+	TranslationMm []float64             `json:"translationMm"`
+	Basis         FurniturePreviewBasis `json:"basis"`
+}
+
+type FurniturePreviewAssembly struct {
+	AssemblyInstanceId string                   `json:"assemblyInstanceId"`
+	OriginMm           []float64                `json:"originMm"`
+	Members            []FurniturePreviewMember `json:"members"`
+	HeightHardwareIds  []string                 `json:"heightHardwareIds"`
+}
+
+type FurniturePreviewRejection struct {
+	AssemblyInstanceId string  `json:"assemblyInstanceId"`
+	AgregadoCode       string  `json:"agregadoCode"`
+	Reason             string  `json:"reason"`
+	BayHeightMm        float64 `json:"bayHeightMm"`
+}
+
+type FurniturePreview struct {
+	FurnitureDefinitionId string                      `json:"furnitureDefinitionId"`
+	WidthMm               int64                       `json:"widthMm"`
+	HeightMm              int64                       `json:"heightMm"`
+	DepthMm               int64                       `json:"depthMm"`
+	BaseMode              string                      `json:"baseMode"`
+	BaseClearanceMm       int64                       `json:"baseClearanceMm"`
+	Boards                []FurniturePreviewBoard     `json:"boards"`
+	Hardware              []FurniturePreviewHardware  `json:"hardware"`
+	Assemblies            []FurniturePreviewAssembly  `json:"assemblies"`
+	AssemblyRejections    []FurniturePreviewRejection `json:"assemblyRejections"`
+	HingeNotices          []string                    `json:"hingeNotices"`
+}
+
+type FurniturePreviewItem struct {
+	Preview *FurniturePreview `json:"preview,omitempty"`
+	Error   *string           `json:"error,omitempty"`
+}
+
+type FurniturePreviewResponse struct {
+	Items []FurniturePreviewItem `json:"items"`
+}
+
 type CreateInstallationOrderRequest struct {
 	ProjectID      string                `json:"project_id"`
 	Installer      InstallationInstaller `json:"installer"`
