@@ -237,6 +237,21 @@ type LayoutHardware struct {
 	ValidationState  string                     `json:"validationState,omitempty"`
 	PreparationState string                     `json:"preparationState,omitempty"`
 	MountFrame       *domain.HardwareMountFrame `json:"mountFrame,omitempty"`
+	// boardMount (#454) is the same mount in the host board's local frame —
+	// what the web 3D view draws. Never on this wire: see FurniturePreview.
+	boardMount hardwareBoardMount
+}
+
+// hardwareBoardMount is one placed hardware in its host board's local frame,
+// exactly the shape TS resolveHardwarePlacement returns.
+type hardwareBoardMount struct {
+	// hardwareID is the row actually drawn: the piece of a kit, not the kit.
+	hardwareID  string
+	drawable    bool // false = no preview shape: cost-only for the web
+	positionMm  [3]float64
+	normal      [3]float64
+	rotationDeg [3]float64
+	scale       float64
 }
 
 const (
@@ -413,6 +428,17 @@ type resolveOptions struct {
 	// openingBodyModifiers (#1287 / §13.3): the resolved declared effects the
 	// notch pass materializes on the side boards. nil = nothing declared.
 	openingBodyModifiers []ResolvedOpeningBodyModifier
+	// baseClearanceMm (#454) is the plinth height the quote line resolved
+	// from its plan; nil = the module's own (the historical layout).
+	baseClearanceMm *int
+}
+
+// clearanceFor is the base height B every pass of one resolve shares.
+func (o resolveOptions) clearanceFor(module domain.Module, baseMode string) int {
+	if o.baseClearanceMm != nil {
+		return maxInt(0, *o.baseClearanceMm)
+	}
+	return baseClearanceForLayout(module, baseMode)
 }
 
 // ResolveFurnitureLayout resolves a module's full visual composition — every
@@ -659,7 +685,7 @@ func resolveFurnitureLayoutOpts(module domain.Module, catalog domain.Catalog, di
 	}
 
 	// #670 / #1435: Emit resolved assemblies and their rigid members for SketchUp layout consumption.
-	layout.Assemblies, layout.AssemblyRejections = resolveLayoutAssemblies(module, catalog, dims, baseClearanceForLayout(module, module.BaseMode), optionChoices)
+	layout.Assemblies, layout.AssemblyRejections = resolveLayoutAssemblies(module, catalog, dims, opts.clearanceFor(module, module.BaseMode), optionChoices)
 	// #1714: hinges still on an obstacle after the avoidance pass.
 	for i := range boards {
 		layout.HingeNotices = append(layout.HingeNotices, boards[i].hingeNotices...)
@@ -1372,7 +1398,7 @@ func resolveLayoutBoards(module domain.Module, catalog domain.Catalog, dims Layo
 	if strings.TrimSpace(baseMode) == "" {
 		baseMode = "none"
 	}
-	b := baseClearanceForLayout(module, baseMode)
+	b := opts.clearanceFor(module, baseMode)
 
 	boards := []layoutBoard{}
 
@@ -2616,7 +2642,7 @@ func kitChildHingeAtMax(board *layoutBoard, hp domain.HardwarePlacement, hw doma
 // the door has no panel to sit on: its mount point on the door is the
 // reference, and x/y/z shift the closed pose from there (0/0/0 — what the
 // editor seeds — keeps it in place). OffsetMm keeps the authored placement.
-func applyKitPieceDeltas(resolved *LayoutHardware, decl kitChildPlacement, actor string, hinged bool, hingeAtMax bool) {
+func applyKitPieceDeltas(board *layoutBoard, resolved *LayoutHardware, decl kitChildPlacement, actor string, hinged bool, hingeAtMax bool) {
 	if !decl.ok || (actor != "body" && !hinged) {
 		return
 	}
@@ -2629,6 +2655,13 @@ func applyKitPieceDeltas(resolved *LayoutHardware, decl kitChildPlacement, actor
 			resolved.Transform.TranslationMm[axis] += d
 			resolved.LocalTransform.TranslationMm[axis] += d
 		}
+	}
+	// The same shift in the board frame: workshop → render (swap Y/Z), then
+	// the inverse of the board's rotation (TS kitPieceWorkshopDeltaToBoardLocal).
+	m := eulerXyzMatrix(board.rotX, board.rotY, board.rotZ)
+	r := [3]float64{delta[0], delta[2], delta[1]}
+	for k := 0; k < 3; k++ {
+		resolved.boardMount.positionMm[k] = snapMm(resolved.boardMount.positionMm[k] + m[k]*r[0] + m[k+3]*r[1] + m[k+6]*r[2])
 	}
 }
 
@@ -2741,7 +2774,7 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 				// the normalized snapshot's catalogHardwareId.
 				resolved.HardwareID = hw.ID
 				resolved.ActorMembership = item.actor
-				applyKitPieceDeltas(&resolved, decl, item.actor, hinged, hingeAtMax)
+				applyKitPieceDeltas(board, &resolved, decl, item.actor, hinged, hingeAtMax)
 				out = append(out, resolved)
 			} else {
 				partPlacementID := fmt.Sprintf("%s-part-%d", placementID, len(out))
@@ -2750,7 +2783,7 @@ func resolveHardwareOrKitToWorld(board *layoutBoard, hp domain.HardwarePlacement
 					continue
 				}
 				resolved.ActorMembership = item.actor
-				applyKitPieceDeltas(&resolved, decl, item.actor, hinged, hingeAtMax)
+				applyKitPieceDeltas(board, &resolved, decl, item.actor, hinged, hingeAtMax)
 				out = append(out, resolved)
 			}
 		}
@@ -3014,7 +3047,19 @@ func resolveHardwareRowToWorld(board *layoutBoard, hp domain.HardwarePlacement, 
 	if len(placementKind) > 0 && placementKind[0] != "" {
 		kind = placementKind[0]
 	}
+	scale := 1.0
+	if hp.Scale != nil && !math.IsNaN(*hp.Scale) && !math.IsInf(*hp.Scale, 0) {
+		scale = *hp.Scale
+	}
 	return LayoutHardware{
+		boardMount: hardwareBoardMount{
+			hardwareID:  hw.ID,
+			drawable:    shape != "custom",
+			positionMm:  [3]float64{snapMm(local[0]), snapMm(local[1]), snapMm(local[2])},
+			normal:      normal,
+			rotationDeg: [3]float64{rotXDeg, rotYDeg, rotZDeg},
+			scale:       scale,
+		},
 		PlacementID:             placementID,
 		HardwareID:              hw.ID,
 		Name:                    hw.Name,

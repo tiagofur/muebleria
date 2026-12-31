@@ -35,7 +35,8 @@ import { PresentationSummarySlide } from './presentation/PresentationSummarySlid
 import { Presentation3DViewSlide } from './presentation/Presentation3DViewSlide';
 import { PresentationNavFooter } from './presentation/PresentationNavFooter';
 import { PresentationShortcutsModal } from './presentation/PresentationShortcutsModal';
-import { resolveProject3DPreview } from '../../preview3d/project3dPreview';
+import { furniturePreviewRequests, resolveProject3DPreview } from '../../preview3d/project3dPreview';
+import { useFurniturePreviews } from '../../preview3d/furniturePreviewSource';
 
 const TOTAL_SLIDES = 4;
 const SLIDE_LABELS = ['Resumen', 'Planta', 'Opciones', 'Vista 3D'] as const;
@@ -229,9 +230,14 @@ export function ProjectPresentationMode({
 
   const multiSpacePresentation = presentationSpaces.length > 1;
 
-  const preview = useMemo(
-    () => resolveProject3DPreview(presentationProject, catalog),
+  const previewRequests = useMemo(
+    () => furniturePreviewRequests(presentationProject, catalog),
     [presentationProject, catalog],
+  );
+  const furniturePreviews = useFurniturePreviews(previewRequests);
+  const preview = useMemo(
+    () => resolveProject3DPreview(presentationProject, catalog, { furniturePreviews }),
+    [presentationProject, catalog, furniturePreviews],
   );
 
   useEffect(() => {

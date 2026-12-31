@@ -21,8 +21,10 @@ import type { Module3DCatalogInput } from '../../modules/module3dPreview';
 import {
   describeAssemblyRejection,
   drawerHeightLabels,
+  furniturePreviewRequests,
   resolveProject3DPreview,
 } from '../../preview3d/project3dPreview';
+import { useFurniturePreviews } from '../../preview3d/furniturePreviewSource';
 import '../../common/furniture3dViewer.css';
 
 export type Project3DModalProps = {
@@ -59,17 +61,23 @@ export function Project3DModal({
     setUseR3f(canUseWebGL());
   }, [open]);
 
+  const previewRequests = useMemo(
+    () => (project ? furniturePreviewRequests(project, catalog, focus?.item.id) : []),
+    [project, catalog, focus?.item.id],
+  );
+  const furniturePreviews = useFurniturePreviews(previewRequests);
   const preview = useMemo(() => {
     if (!project) return null;
     const hasKitchenWalls = Boolean(
       project.kitchenLayout && project.kitchenLayout.walls.length > 0,
     );
     return resolveProject3DPreview(project, catalog, {
+      furniturePreviews,
       itemId: focus?.item.id,
       // Quote run with a plan: hide unplaced (place them in Proyectar).
       unplacedPolicy: hasKitchenWalls ? 'hide' : 'tail',
     });
-  }, [project, catalog, focus?.item.id]);
+  }, [project, catalog, focus?.item.id, furniturePreviews]);
 
   // #1493 slice 2: etiqueta de cajón por altura resuelta — data-driven del
   // catálogo (el nombre del herraje de la variante), nunca un mapeo duro.

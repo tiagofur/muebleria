@@ -13,6 +13,8 @@ func registerLibraryRoutes(server *Server, mux *http.ServeMux, authMW func(http.
 	// Layout completo resuelto (componentes + herrajes) de una definición a
 	// medidas concretas — la extensión de SketchUp inserta desde aquí.
 	mux.Handle("GET /api/furniture/definitions/{definitionId}/layout", authMW(http.HandlerFunc(server.HandleFurnitureDefinitionLayout)))
+	// #454 — vista 3D de varios muebles para la web, sin entregar la receta.
+	mux.Handle("POST /api/furniture/previews", authMW(http.HandlerFunc(server.HandleFurniturePreviews)))
 	// #477 — resolve de autoría semántica rica (stateless, versionado): la
 	// extensión envía su snapshot de autoría como body estructurado y recibe
 	// el resultado resuelto autoritativo. POST explícito; sin query params.

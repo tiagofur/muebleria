@@ -784,6 +784,12 @@ export interface Module {
    * Source of truth for sellable sizes — not Structure.presets.
    */
   readonly presets?: readonly DimensionPreset[];
+  /**
+   * #454: the server keeps this furniture's recipe to itself (a store drawing
+   * its factory's furniture). `components`, `agregados` and the hardware lines
+   * are then absent, not empty: draw it with the server's preview.
+   */
+  readonly recipeWithheld?: boolean;
   readonly baseLaborCost?: number;
   /** Relative media URL for sales showcase (F040). */
   readonly imageUrl?: string;

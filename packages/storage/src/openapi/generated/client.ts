@@ -88,6 +88,8 @@ import type {
   FurnitureDefinitionLayout,
   FurnitureGripOverridesWrite,
   FurnitureInstance,
+  FurniturePreviewRequest,
+  FurniturePreviewResponse,
   GolaProfileSuggestion,
   GripStyle,
   GripStyleDeleted,
@@ -639,5 +641,6 @@ export abstract class GeneratedGraneteApiClient {
   deactivateOpeningProfile(token: string, profileId: string, version: number, signal?: AbortSignal): Promise<OpeningProfile> { return this.request("DELETE", `/catalog/opening-profiles/${encodeURIComponent(profileId)}`, { schema: "OpeningProfile", token, ifMatch: version, signal }); }
   listFurnitureDefinitions(token: string, signal?: AbortSignal): Promise<WorkshopFurnitureCatalogEnvelope> { return this.request("GET", "/furniture/definitions", { schema: "WorkshopFurnitureCatalogEnvelope", token, signal }); }
   getFurnitureDefinitionLayout(token: string, definitionId: string, signal?: AbortSignal): Promise<FurnitureDefinitionLayout> { return this.request("GET", `/furniture/definitions/${encodeURIComponent(definitionId)}/layout`, { schema: "FurnitureDefinitionLayout", token, signal }); }
+  resolveFurniturePreviews(token: string, body: FurniturePreviewRequest, signal?: AbortSignal): Promise<FurniturePreviewResponse> { return this.request("POST", "/furniture/previews", { schema: "FurniturePreviewResponse", token, bodySchema: "FurniturePreviewRequest", body, signal }); }
   resolveAuthoringLayout(token: string, body: AuthoringResolveRequest, signal?: AbortSignal): Promise<AuthoringResolveResponse> { return this.request("POST", "/furniture/authoring/resolve", { schema: "AuthoringResolveResponse", token, bodySchema: "AuthoringResolveRequest", body, signal }); }
 }

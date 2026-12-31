@@ -21,10 +21,12 @@ import {
   materialColorMap,
   materialTextureMap,
   resolveModuleHardwarePlacements,
+  useFurniturePreviews,
 } from '../../preview3d';
 import {
   resolveModule3DPreview,
   type Module3DCatalogInput,
+  modulePreviewRequest,
 } from '../module3dPreview';
 import {
   boardFinishPickerGroupsForModule,
@@ -135,6 +137,16 @@ export function Module3DModal({
     );
   }, [module, catalog]);
 
+  // #454: a furniture whose recipe the server withholds is drawn by the server.
+  const previewRequests = useMemo(() => {
+    if (!module?.recipeWithheld) return [];
+    const { measurePresetId, optionChoices } = resolveModule3DPreview(
+      module, catalog, presetId || undefined, finishChoices,
+    );
+    return [modulePreviewRequest(module, measurePresetId, optionChoices)];
+  }, [module, catalog, presetId, finishChoices]);
+  const furniturePreviews = useFurniturePreviews(previewRequests);
+
   const preview = useMemo(() => {
     if (!module) return null;
     const override: OptionChoices | null =
@@ -144,8 +156,9 @@ export function Module3DModal({
       catalog,
       presetId || undefined,
       override,
+      furniturePreviews,
     );
-  }, [module, catalog, presetId, finishChoices]);
+  }, [module, catalog, presetId, finishChoices, furniturePreviews]);
 
   const materialColors = useMemo(
     () => materialColorMap(catalog.materials),
@@ -164,6 +177,7 @@ export function Module3DModal({
   // so FurnitureScene3D stays byte-identical to the pre-Fase-2 scene.
   const resolvedHardwarePlacements = useMemo(() => {
     if (!module || !preview) return [];
+    if (preview.resolvedHardwarePlacements) return preview.resolvedHardwarePlacements;
     const choices = defaultOptionChoicesForModule(
       module,
       catalog.optionGroups,
@@ -172,7 +186,7 @@ export function Module3DModal({
       catalog.agregados,
     );
     return resolveModuleHardwarePlacements(
-      module,
+      { ...module, widthMm: preview.width },
       preview.parts,
       catalog.hardware,
       {

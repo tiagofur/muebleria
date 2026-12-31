@@ -13282,6 +13282,37 @@
         }
       }
     },
+    "/furniture/previews": {
+      "post": {
+        "operationId": "resolveFurniturePreviews",
+        "description": "Resolves the 3D view of several furnitures, in request order, without exposing their recipe (#454). Reads only. Requires an active workshop license; web sessions only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FurniturePreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One answer per requested furniture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FurniturePreviewResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/furniture/authoring/resolve": {
       "post": {
         "operationId": "resolveAuthoringLayout",
@@ -18754,6 +18785,434 @@
           },
           "next_cursor": {
             "type": "string"
+          }
+        }
+      },
+      "FurniturePreviewItemRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furnitureDefinitionId",
+          "optionChoices"
+        ],
+        "properties": {
+          "furnitureDefinitionId": {
+            "type": "string"
+          },
+          "measurePresetId": {
+            "type": "string"
+          },
+          "customDims": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "widthMm",
+              "heightMm",
+              "depthMm"
+            ],
+            "properties": {
+              "widthMm": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "heightMm": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "depthMm": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "optionChoices": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "baseMode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "plinth_board",
+              "plinth_strip",
+              "legs"
+            ]
+          },
+          "baseClearanceMm": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "FurniturePreviewRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewItemRequest"
+            },
+            "minItems": 1,
+            "maxItems": 200
+          }
+        }
+      },
+      "FurniturePreviewBoard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "placement",
+          "optionRole",
+          "materialId",
+          "grain",
+          "lengthMm",
+          "widthMm",
+          "thicknessMm",
+          "x",
+          "y",
+          "z",
+          "rotateX",
+          "rotateY",
+          "rotateZ"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "placement": {
+            "type": "string"
+          },
+          "optionRole": {
+            "type": "string"
+          },
+          "materialId": {
+            "type": "string"
+          },
+          "grain": {
+            "type": "boolean"
+          },
+          "lengthMm": {
+            "type": "number"
+          },
+          "widthMm": {
+            "type": "number"
+          },
+          "thicknessMm": {
+            "type": "number"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "z": {
+            "type": "number"
+          },
+          "rotateX": {
+            "type": "number"
+          },
+          "rotateY": {
+            "type": "number"
+          },
+          "rotateZ": {
+            "type": "number"
+          }
+        }
+      },
+      "FurniturePreviewHardware": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "boardId",
+          "hardwareId",
+          "positionMm",
+          "normal",
+          "standoffMm",
+          "rotationDeg",
+          "scale"
+        ],
+        "properties": {
+          "boardId": {
+            "type": "string"
+          },
+          "hardwareId": {
+            "type": "string"
+          },
+          "positionMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "normal": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "standoffMm": {
+            "type": "number"
+          },
+          "rotationDeg": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "scale": {
+            "type": "number"
+          }
+        }
+      },
+      "FurniturePreviewBasis": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y",
+          "z"
+        ],
+        "properties": {
+          "x": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "y": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "z": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        }
+      },
+      "FurniturePreviewMember": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "memberId",
+          "role",
+          "hardwareId",
+          "hand",
+          "translationMm",
+          "basis"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "hardwareId": {
+            "type": "string"
+          },
+          "hand": {
+            "type": "string"
+          },
+          "translationMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "basis": {
+              "$ref": "#/components/schemas/FurniturePreviewBasis"
+            }
+        }
+      },
+      "FurniturePreviewAssembly": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assemblyInstanceId",
+          "originMm",
+          "members",
+          "heightHardwareIds"
+        ],
+        "properties": {
+          "assemblyInstanceId": {
+            "type": "string"
+          },
+          "originMm": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewMember"
+            }
+          },
+          "heightHardwareIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FurniturePreviewRejection": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "assemblyInstanceId",
+          "agregadoCode",
+          "reason",
+          "bayHeightMm"
+        ],
+        "properties": {
+          "assemblyInstanceId": {
+            "type": "string"
+          },
+          "agregadoCode": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "bayHeightMm": {
+            "type": "number"
+          }
+        }
+      },
+      "FurniturePreview": {
+        "description": "#454: one furniture ready to draw. Placed boxes, finishes and visible hardware only: never formulas, joints, drillings, edge banding, kits or purchase quantities.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "furnitureDefinitionId",
+          "widthMm",
+          "heightMm",
+          "depthMm",
+          "baseMode",
+          "baseClearanceMm",
+          "boards",
+          "hardware",
+          "assemblies",
+          "assemblyRejections",
+          "hingeNotices"
+        ],
+        "properties": {
+          "furnitureDefinitionId": {
+            "type": "string"
+          },
+          "widthMm": {
+            "type": "integer"
+          },
+          "heightMm": {
+            "type": "integer"
+          },
+          "depthMm": {
+            "type": "integer"
+          },
+          "baseMode": {
+            "type": "string",
+            "enum": [
+              "none",
+              "plinth_board",
+              "plinth_strip",
+              "legs"
+            ]
+          },
+          "baseClearanceMm": {
+            "type": "integer"
+          },
+          "boards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewBoard"
+            }
+          },
+          "hardware": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewHardware"
+            }
+          },
+          "assemblies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewAssembly"
+            }
+          },
+          "assemblyRejections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewRejection"
+            }
+          },
+          "hingeNotices": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FurniturePreviewItem": {
+        "description": "Either the preview or the reason it could not be resolved.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "preview": {
+            "$ref": "#/components/schemas/FurniturePreview"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "FurniturePreviewResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurniturePreviewItem"
+            }
           }
         }
       },

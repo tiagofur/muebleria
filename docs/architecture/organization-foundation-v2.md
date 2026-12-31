@@ -592,6 +592,22 @@ And the store side (#454, migration 000220):
   rest is not touched. Quotes and the price history of the store stay, with the
   costs they had.
 
+Decided on 2026-12-31: a store sees the factory's furniture in 3D, and not its
+recipe (formulas, joints, drillings, hardware lists, cut lists). First step, no
+visible change yet:
+
+- **The server draws.** `POST /api/furniture/previews` resolves up to 200
+  furnitures and answers what a 3D view needs: placed pieces with their final
+  size and material, drawn hardware, and mechanical assemblies. It never sends a
+  formula, a quantity or an edge band, and a failure gives a general reason
+  without quoting the recipe. Web sessions only.
+- **Same drawing.** `contracts/furniturePreview3d.contract.json` holds the
+  drawing the browser makes with the recipe; the server must return it and the
+  web must draw it from the server's answer.
+- **The web can ask.** The five 3D views ask the server for each module marked
+  `recipeWithheld`. Nothing sets that mark yet: withholding the recipes in new
+  stores is the next step.
+
 ### 5.9 Price ownership
 
 ```text

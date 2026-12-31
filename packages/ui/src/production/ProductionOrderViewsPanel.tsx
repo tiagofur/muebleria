@@ -20,7 +20,8 @@ import {
   type BoardColorMode,
   type MaterialSurfaceMode,
 } from '../preview3d/boardPartVisual';
-import { resolveProject3DPreview } from '../preview3d/project3dPreview';
+import { furniturePreviewRequests, resolveProject3DPreview } from '../preview3d/project3dPreview';
+import { useFurniturePreviews } from '../preview3d/furniturePreviewSource';
 import type { Module3DCatalogInput } from '../modules/module3dPreview';
 import { PaintModeField } from '../preview3d/PaintModeField';
 import { MaterialSurfaceModeField } from '../preview3d/MaterialSurfaceModeField';
@@ -100,9 +101,14 @@ export function ProductionOrderViewsPanel({
     [project, activeSpaceId],
   );
 
-  const preview = useMemo(
-    () => resolveProject3DPreview(previewProject, catalog),
+  const previewRequests = useMemo(
+    () => furniturePreviewRequests(previewProject, catalog),
     [previewProject, catalog],
+  );
+  const furniturePreviews = useFurniturePreviews(previewRequests);
+  const preview = useMemo(
+    () => resolveProject3DPreview(previewProject, catalog, { furniturePreviews }),
+    [previewProject, catalog, furniturePreviews],
   );
 
   // Per-space scoping hides truly-unplaced items from every 3D view; surface

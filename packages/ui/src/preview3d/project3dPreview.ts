@@ -48,6 +48,12 @@ import {
 } from '@granete/domain';
 import { defaultOptionChoicesForModule } from '../modules/moduleHelpers';
 import type { Module3DCatalogInput } from '../modules/module3dPreview';
+import type { FurniturePreviewItemRequest } from '@granete/storage';
+import {
+  drawableFurniture,
+  FURNITURE_PREVIEW_LOADING,
+  type FurniturePreviewLookup,
+} from './furniturePreview';
 import {
   DEFAULT_MODULE_FOOTPRINT_MM,
   layoutProjectRun,
@@ -148,6 +154,77 @@ function dimsForModule(
   };
 }
 
+/** Everything a line's choices, size and base resolve to without a recipe. */
+function resolveItemContext(
+  item: ProjectItem,
+  module: Module,
+  project: Project,
+  catalogInput: Module3DCatalogInput,
+) {
+  const measurePresetId =
+    item.measurePresetId?.trim() ||
+    defaultMeasurePresetId(module) ||
+    undefined;
+  const defaults = defaultOptionChoicesForModule(
+    module,
+    catalogInput.optionGroups,
+    catalogInput.components,
+    catalogInput.structures,
+    catalogInput.agregados,
+  );
+  const choices: OptionChoices = {
+    ...defaults,
+    ...(project.projectLevelChoices ?? {}),
+    ...item.optionChoices,
+  };
+
+  // #1496: dims del panel con el eje derivado del material de frentes —
+  // mismas choices que verá el BOM del preview (defaults + proyecto + ítem).
+  const dims = dimsForModule(
+    module,
+    measurePresetId,
+    catalogInput.structures,
+    item.customDims,
+    { optionChoices: choices, materials: catalogInput.materials },
+  );
+
+  // F087 — base treatment for the 3D scene: mode (item → module) plus the
+  // melamine material / purchased-hardware color the meshes should wear.
+  const baseContext: BaseResolutionContext = baseContextForItem(project, item);
+  const baseMode = resolveBaseModeWithContext(module, baseContext);
+  const baseClearanceMm = resolveBaseClearanceWithContext(module, baseContext);
+  const plinthMaterialId = resolveBoardOptionChoiceId(
+    ZOCLO_BOARD_ROLE,
+    choices,
+  );
+  const plinthHardwareId =
+    choices[ZOCLO_STRIP_ROLE]?.trim() || choices[PATAS_ROLE]?.trim();
+  const plinthHardware = plinthHardwareId
+    ? catalogInput.hardware.find((h) => h.id === plinthHardwareId)
+    : undefined;
+  const plinthMaterial = plinthMaterialId
+    ? catalogInput.materials.find((m) => m.id === plinthMaterialId)
+    : undefined;
+
+  return {
+    measurePresetId,
+    choices,
+    dims,
+    baseContext,
+    base: {
+      baseMode,
+      baseClearanceMm,
+      ...(plinthMaterialId ? { plinthMaterialId } : {}),
+      ...(plinthHardware?.previewColor
+        ? { plinthHardwareColor: plinthHardware.previewColor }
+        : {}),
+      ...(plinthMaterial?.thicknessMm
+        ? { plinthMaterialThicknessMm: plinthMaterial.thicknessMm }
+        : {}),
+    },
+  };
+}
+
 function resolveItemBom(
   item: ProjectItem,
   module: Module,
@@ -176,31 +253,8 @@ function resolveItemBom(
   plinthHardwareColor?: string;
   plinthMaterialThicknessMm?: number;
 } {
-  const measurePresetId =
-    item.measurePresetId?.trim() ||
-    defaultMeasurePresetId(module) ||
-    undefined;
-  const defaults = defaultOptionChoicesForModule(
-    module,
-    catalogInput.optionGroups,
-    catalogInput.components,
-    catalogInput.structures,
-    catalogInput.agregados,
-  );
-  const choices: OptionChoices = {
-    ...defaults,
-    ...(project.projectLevelChoices ?? {}),
-    ...item.optionChoices,
-  };
-
-  // #1496: dims del panel con el eje derivado del material de frentes —
-  // mismas choices que verá el BOM del preview (defaults + proyecto + ítem).
-  const dims = dimsForModule(
-    module,
-    measurePresetId,
-    catalogInput.structures,
-    item.customDims,
-    { optionChoices: choices, materials: catalogInput.materials },
+  const { measurePresetId, choices, dims, baseContext, base } = resolveItemContext(
+    item, module, project, catalogInput,
   );
 
   const catalog: Catalog = {
@@ -220,24 +274,6 @@ function resolveItemBom(
     constructionPolicy: catalogInput.constructionPolicy,
   };
 
-  // F087 — base treatment for the 3D scene: mode (item → module) plus the
-  // melamine material / purchased-hardware color the meshes should wear.
-  const baseContext: BaseResolutionContext = baseContextForItem(project, item);
-  const baseMode = resolveBaseModeWithContext(module, baseContext);
-  const baseClearanceMm = resolveBaseClearanceWithContext(module, baseContext);
-  const plinthMaterialId = resolveBoardOptionChoiceId(
-    ZOCLO_BOARD_ROLE,
-    choices,
-  );
-  const plinthHardwareId =
-    choices[ZOCLO_STRIP_ROLE]?.trim() || choices[PATAS_ROLE]?.trim();
-  const plinthHardware = plinthHardwareId
-    ? catalogInput.hardware.find((h) => h.id === plinthHardwareId)
-    : undefined;
-  const plinthMaterial = plinthMaterialId
-    ? catalogInput.materials.find((m) => m.id === plinthMaterialId)
-    : undefined;
-
   const detailed = resolveModuleAgregadoAssembliesDetailed(
     module,
     dims,
@@ -256,7 +292,9 @@ function resolveItemBom(
     const bom = resolveBom(module, choices, catalog, measurePresetId, undefined, baseContext, item.customDims);
     const hingeNotices = new Set<string>();
     const resolvedHardwarePlacements = resolveModuleHardwarePlacements(
-      module,
+      // #1592: a fixed plate mounts on the side panel's inner face, which only
+      // exists with the width this line resolved (server parity, #454).
+      { ...module, widthMm: dims.width },
       bom.boardParts,
       catalogInput.hardware,
       {
@@ -279,15 +317,7 @@ function resolveItemBom(
       // omite un cajón sin decirlo (sólo viajan cuando existen).
       ...(detailed.rejections.length > 0 ? { assemblyRejections: detailed.rejections } : {}),
       ...dims,
-      baseMode,
-      baseClearanceMm,
-      ...(plinthMaterialId ? { plinthMaterialId } : {}),
-      ...(plinthHardware?.previewColor
-        ? { plinthHardwareColor: plinthHardware.previewColor }
-        : {}),
-      ...(plinthMaterial?.thicknessMm
-        ? { plinthMaterialThicknessMm: plinthMaterial.thicknessMm }
-        : {}),
+      ...base,
       error:
         bom.boardParts.length === 0
           ? 'Sin piezas (faltan estructura/componentes).'
@@ -303,18 +333,87 @@ function resolveItemBom(
       // resolvieron — se superficen igual (nunca ocultar una bahía).
       ...(detailed.rejections.length > 0 ? { assemblyRejections: detailed.rejections } : {}),
       ...dims,
-      baseMode,
-      baseClearanceMm,
-      ...(plinthMaterialId ? { plinthMaterialId } : {}),
-      ...(plinthHardware?.previewColor
-        ? { plinthHardwareColor: plinthHardware.previewColor }
-        : {}),
-      ...(plinthMaterial?.thicknessMm
-        ? { plinthMaterialThicknessMm: plinthMaterial.thicknessMm }
-        : {}),
+      ...base,
       error: e instanceof Error ? e.message : 'Error al resolver el mueble.',
     };
   }
+}
+
+/**
+ * #454: the server requests a project's 3D needs — one per distinct line whose
+ * recipe the server withholds. Empty for a workshop with its own recipes.
+ */
+export function furniturePreviewRequests(
+  project: Project,
+  catalogInput: Module3DCatalogInput,
+  itemId?: string,
+): FurniturePreviewItemRequest[] {
+  const modules = new Map(catalogInput.modules.map((m) => [m.id, m]));
+  const requests: FurniturePreviewItemRequest[] = [];
+  for (const item of project.items) {
+    const module = modules.get(item.moduleId);
+    if (!module?.recipeWithheld || (itemId && item.id !== itemId)) continue;
+    requests.push(itemPreviewRequest(item, module, resolveItemContext(item, module, project, catalogInput)));
+  }
+  return requests;
+}
+
+function itemPreviewRequest(
+  item: ProjectItem,
+  module: Module,
+  context: ReturnType<typeof resolveItemContext>,
+): FurniturePreviewItemRequest {
+  const { baseClearanceMm } = context.baseContext;
+  return {
+    furnitureDefinitionId: module.id,
+    ...(context.measurePresetId ? { measurePresetId: context.measurePresetId } : {}),
+    ...(item.customDims
+      ? {
+          customDims: {
+            widthMm: item.customDims.widthMm,
+            heightMm: item.customDims.heightMm,
+            depthMm: item.customDims.depthMm,
+          },
+        }
+      : {}),
+    optionChoices: { ...context.choices },
+    ...(item.baseMode ? { baseMode: item.baseMode } : {}),
+    ...(baseClearanceMm === undefined ? {} : { baseClearanceMm }),
+  };
+}
+
+/** #454: the same row, drawn from the server's answer. */
+function resolveItemFromServer(
+  item: ProjectItem,
+  module: Module,
+  project: Project,
+  catalogInput: Module3DCatalogInput,
+  options: ResolveProject3DOptions,
+): ItemBomResult {
+  const context = resolveItemContext(item, module, project, catalogInput);
+  const answer = options.furniturePreviews?.(itemPreviewRequest(item, module, context));
+  const preview = answer?.preview;
+  if (!preview) {
+    return {
+      parts: [], resolvedHardwarePlacements: [], resolvedAssemblies: [], assemblies: [],
+      ...context.dims, ...context.base,
+      error: answer?.error ?? FURNITURE_PREVIEW_LOADING,
+    };
+  }
+  const { assemblyRejections, ...drawable } = drawableFurniture(preview, catalogInput.hardware, options);
+  return {
+    ...drawable,
+    ...(assemblyRejections.length > 0 ? { assemblyRejections } : {}),
+    ...(preview.hingeNotices.length > 0
+      ? { hingeNotices: preview.hingeNotices.map((notice) => `${module.code} — ${module.name}: ${notice}`) }
+      : {}),
+    ...context.base,
+    width: preview.widthMm,
+    height: preview.heightMm,
+    depth: preview.depthMm,
+    baseClearanceMm: preview.baseClearanceMm,
+    error: preview.boards.length === 0 ? 'Este mueble no tiene piezas para mostrar.' : null,
+  };
 }
 
 /**
@@ -971,6 +1070,8 @@ export type ResolveProject3DOptions = {
   readonly kitchenWallsOnly?: boolean;
   readonly availableAssets?: ReadonlySet<string>;
   readonly visualAssetLookup?: VisualAssetLookup;
+  /** #454: server answers for furnitures whose recipe is withheld. */
+  readonly furniturePreviews?: FurniturePreviewLookup;
 };
 
 /**
@@ -1075,10 +1176,12 @@ export function resolveProject3DPreview(
         baseClearanceMm: 0,
       };
     }
-    const resolved = resolveItemBomCached(item, module, project, catalogInput, {
-      availableAssets: options.availableAssets,
-      visualAssetLookup: options.visualAssetLookup,
-    });
+    const resolved = module.recipeWithheld
+      ? resolveItemFromServer(item, module, project, catalogInput, options)
+      : resolveItemBomCached(item, module, project, catalogInput, {
+          availableAssets: options.availableAssets,
+          visualAssetLookup: options.visualAssetLookup,
+        });
     return {
       item,
       module,

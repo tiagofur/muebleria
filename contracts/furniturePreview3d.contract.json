@@ -1,0 +1,1934 @@
+{
+ "schemaId": "granete.furniturePreview3d.v1",
+ "comment": "#454: la vista 3D que calcula el servidor (Go ResolveFurniturePreview) dibuja lo mismo que la que calcula el navegador con la receta (TS resolveProject3DPreview). Catálogo en la forma TS; 'expected' sale del motor TS con UPDATE_FURNITURE_PREVIEW_CONTRACT=1.",
+ "catalog": {
+  "materials": [
+   {
+    "id": "mat-18",
+    "code": "MAT-18",
+    "name": "mat-18",
+    "widthMm": 1830,
+    "lengthMm": 2440,
+    "thicknessMm": 18,
+    "grainDefault": true,
+    "boardPrice": 1,
+    "wastePercent": 0,
+    "costPerM2": 1,
+    "defaultEdgeBandId": "edge-1",
+    "active": true
+   },
+   {
+    "id": "mat-15",
+    "code": "MAT-15",
+    "name": "mat-15",
+    "widthMm": 1830,
+    "lengthMm": 2440,
+    "thicknessMm": 15,
+    "grainDefault": false,
+    "boardPrice": 1,
+    "wastePercent": 0,
+    "costPerM2": 1,
+    "defaultEdgeBandId": "edge-1",
+    "active": true
+   }
+  ],
+  "edges": [
+   {
+    "id": "edge-1",
+    "code": "EDGE-1",
+    "name": "Canto",
+    "thicknessMm": 1,
+    "costPerMl": 1,
+    "active": true
+   }
+  ],
+  "hardware": [
+   {
+    "id": "hw-pull",
+    "code": "HW-PULL",
+    "name": "Jaladera",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "previewShape": "bar-pull",
+    "previewSizeMm": 128,
+    "previewDiameterMm": 12,
+    "previewProjectionMm": 32
+   },
+   {
+    "id": "hw-hinge",
+    "code": "HW-HINGE",
+    "name": "Bisagra",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "previewShape": "hinge",
+    "hingeDemand": {
+     "bands": [
+      {
+       "upToHeightMm": 900,
+       "hinges": 2
+      },
+      {
+       "upToHeightMm": 1600,
+       "hinges": 3
+      },
+      {
+       "upToHeightMm": 2400,
+       "hinges": 4
+      }
+     ],
+     "widthSurgeOverMm": 900
+    }
+   },
+   {
+    "id": "hw-kit",
+    "code": "HW-KIT",
+    "name": "Bisagra con placa",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "previewShape": "hinge"
+   },
+   {
+    "id": "hw-kit-cup",
+    "code": "HW-KIT-CUP",
+    "name": "Cazoleta",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "kitHardwareId": "hw-kit",
+    "previewShape": "hinge",
+    "designParts": [
+     {
+      "componentName": "BRAZO",
+      "actorMembership": "actor:door",
+      "label": "pos:hinge:6:-7:5"
+     }
+    ]
+   },
+   {
+    "id": "hw-kit-plate",
+    "code": "HW-KIT-PLATE",
+    "name": "Placa",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "kitHardwareId": "hw-kit",
+    "previewShape": "hinge",
+    "designParts": [
+     {
+      "componentName": "PLACA",
+      "actorMembership": "body",
+      "label": "pos:hinge:0:-37:0"
+     }
+    ]
+   },
+   {
+    "id": "hw-cost-only",
+    "code": "HW-COST-ONLY",
+    "name": "Tornillo",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true
+   },
+   {
+    "id": "hw-side-m",
+    "code": "HW-SIDE-M",
+    "name": "Lateral M",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "previewShape": "slide",
+    "dimensions": {
+     "widthMm": 13,
+     "heightMm": 108,
+     "depthMm": 450
+    }
+   },
+   {
+    "id": "hw-side-e",
+    "code": "HW-SIDE-E",
+    "name": "Lateral E",
+    "unit": "piece",
+    "costPerUnit": 1,
+    "active": true,
+    "previewShape": "slide",
+    "dimensions": {
+     "widthMm": 13,
+     "heightMm": 209,
+     "depthMm": 450
+    }
+   }
+  ],
+  "optionGroups": [
+   {
+    "id": "og-c",
+    "code": "CUERPO",
+    "name": "Cuerpo",
+    "kind": "board",
+    "required": true,
+    "optionIds": [
+     "mat-18",
+     "mat-15"
+    ]
+   },
+   {
+    "id": "og-f",
+    "code": "FRENTES",
+    "name": "Frentes",
+    "kind": "board",
+    "required": true,
+    "optionIds": [
+     "mat-18",
+     "mat-15"
+    ]
+   },
+   {
+    "id": "og-b",
+    "code": "BISAGRA",
+    "name": "Bisagra",
+    "kind": "hardware",
+    "required": true,
+    "optionIds": [
+     "hw-hinge"
+    ]
+   }
+  ],
+  "components": [
+   {
+    "id": "side-l",
+    "code": "SIDE-L",
+    "name": "Lateral izquierdo",
+    "placement": "lateral_izquierdo",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 720,
+     "widthMm": 560,
+     "thicknessMm": 18,
+     "lengthFormula": "PH-B",
+     "widthFormula": "PD"
+    },
+    "xFormula": "0",
+    "yFormula": "0",
+    "zFormula": "B",
+    "rotateX": 0,
+    "rotateY": 0,
+    "rotateZ": 90,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "CUERPO"
+    ],
+    "active": true
+   },
+   {
+    "id": "side-r",
+    "code": "SIDE-R",
+    "name": "Lateral derecho",
+    "placement": "lateral_derecho",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 720,
+     "widthMm": 560,
+     "thicknessMm": 18,
+     "lengthFormula": "PH-B",
+     "widthFormula": "PD"
+    },
+    "xFormula": "PW-T",
+    "yFormula": "0",
+    "zFormula": "B",
+    "rotateX": 0,
+    "rotateY": 0,
+    "rotateZ": 90,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "CUERPO"
+    ],
+    "active": true
+   },
+   {
+    "id": "floor",
+    "code": "FLOOR",
+    "name": "Piso",
+    "placement": "base",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 564,
+     "widthMm": 560,
+     "thicknessMm": 18,
+     "lengthFormula": "PW-2*T",
+     "widthFormula": "PD"
+    },
+    "xFormula": "T",
+    "yFormula": "0",
+    "zFormula": "B",
+    "rotateX": 0,
+    "rotateY": 0,
+    "rotateZ": 0,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "CUERPO"
+    ],
+    "active": true
+   },
+   {
+    "id": "shelf",
+    "code": "SHELF",
+    "name": "Entrepaño",
+    "placement": "interno",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 564,
+     "widthMm": 540,
+     "thicknessMm": 18,
+     "lengthFormula": "PW-2*T",
+     "widthFormula": "PD-20"
+    },
+    "xFormula": "T",
+    "yFormula": "0",
+    "zFormula": "B+(i+1)*(PH-B)/(N+1)",
+    "rotateX": 0,
+    "rotateY": 0,
+    "rotateZ": 0,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "CUERPO"
+    ],
+    "active": true
+   },
+   {
+    "id": "door",
+    "code": "DOOR",
+    "name": "Puerta",
+    "placement": "puerta",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 714,
+     "widthMm": 594,
+     "thicknessMm": 18,
+     "lengthFormula": "PH-B-6",
+     "widthFormula": "PW-6"
+    },
+    "xFormula": "3",
+    "yFormula": "PD",
+    "zFormula": "B+3",
+    "rotateX": 0,
+    "rotateY": 180,
+    "rotateZ": 0,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "FRENTES"
+    ],
+    "active": true
+   },
+   {
+    "id": "front",
+    "code": "FRONT",
+    "name": "Frente de cajón",
+    "placement": "frente_cajon",
+    "geometry": {
+     "kind": "rectangular_board",
+     "lengthMm": 200,
+     "widthMm": 594,
+     "thicknessMm": 18,
+     "lengthFormula": "PW-6",
+     "widthFormula": "PH-6"
+    },
+    "xFormula": "3",
+    "yFormula": "PD",
+    "zFormula": "3",
+    "rotateX": 0,
+    "rotateY": 0,
+    "rotateZ": 0,
+    "defaultEdges": [
+     {
+      "side": "L1",
+      "enabled": false
+     },
+     {
+      "side": "L2",
+      "enabled": false
+     },
+     {
+      "side": "W1",
+      "enabled": false
+     },
+     {
+      "side": "W2",
+      "enabled": false
+     }
+    ],
+    "optionRoles": [
+     "FRENTES"
+    ],
+    "active": true
+   }
+  ],
+  "structures": [
+   {
+    "id": "st-body",
+    "code": "ST-BODY",
+    "name": "Cuerpo",
+    "active": true,
+    "agregados": [],
+    "components": [
+     {
+      "componentId": "side-l",
+      "quantity": 1
+     },
+     {
+      "componentId": "side-r",
+      "quantity": 1
+     },
+     {
+      "componentId": "floor",
+      "quantity": 1
+     }
+    ]
+   },
+   {
+    "id": "st-panel",
+    "code": "ST-PANEL",
+    "name": "Panel",
+    "active": true,
+    "agregados": [],
+    "components": []
+   }
+  ],
+  "agregados": [
+   {
+    "id": "agr-door",
+    "code": "AGR-DOOR",
+    "name": "Puerta con patrón",
+    "active": true,
+    "hardwareLines": [],
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "countRule": {
+          "kind": "hingeDemand",
+          "endOffsetBottomMm": 90,
+          "endOffsetTopMm": 90
+         },
+         "relativePosition": {
+          "xMm": 20.5,
+          "yMm": 90
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "id": "agr-drawer",
+    "code": "AGR-DRAWER",
+    "name": "Cajón",
+    "active": true,
+    "hardwareLines": [],
+    "components": [],
+    "rigidMembers": [
+     {
+      "memberId": "side-left",
+      "role": "drawer_side_left",
+      "source": {
+       "kind": "variant",
+       "variant": {
+        "variantSetId": "alto"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 4
+       },
+       "y": {
+        "ref": "max",
+        "offsetMm": -20
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 12
+       }
+      },
+      "bomRole": "separately_purchased"
+     },
+     {
+      "memberId": "side-right",
+      "role": "drawer_side_right",
+      "source": {
+       "kind": "variant",
+       "variant": {
+        "variantSetId": "alto"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "max",
+        "offsetMm": -4
+       },
+       "y": {
+        "ref": "max",
+        "offsetMm": -20
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 12
+       }
+      },
+      "bomRole": "separately_purchased"
+     }
+    ],
+    "variantSets": [
+     {
+      "id": "alto",
+      "dimension": "height",
+      "variants": [
+       {
+        "nominalDimensionMm": 209,
+        "hardwareId": "hw-side-e"
+       },
+       {
+        "nominalDimensionMm": 108,
+        "hardwareId": "hw-side-m"
+       }
+      ]
+     }
+    ],
+    "compatibilityRules": [
+     {
+      "variantSetId": "alto",
+      "clearanceMm": 10,
+      "selectionStrategy": "max_fitting"
+     }
+    ]
+   }
+  ],
+  "modules": [
+   {
+    "id": "mod-base",
+    "code": "BASE",
+    "name": "Bajo con puerta",
+    "structureId": "st-body",
+    "externalDims": {
+     "width": 600,
+     "height": 720,
+     "depth": 560
+    },
+    "baseMode": "plinth_board",
+    "baseClearanceMm": 100,
+    "hardwareLines": [],
+    "presets": [
+     {
+      "id": "p600",
+      "name": "600",
+      "width": 600,
+      "height": 720,
+      "depth": 560
+     },
+     {
+      "id": "p800",
+      "name": "800",
+      "width": 800,
+      "height": 720,
+      "depth": 580
+     }
+    ],
+    "components": [
+     {
+      "componentId": "shelf",
+      "quantity": 2
+     },
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "hardwareId": "hw-kit",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20.5,
+          "yMm": 100
+         }
+        },
+        {
+         "hardwareId": "hw-pull",
+         "anchorFace": "front",
+         "relativePosition": {
+          "xMm": -40,
+          "yMm": 80,
+          "xRef": "max"
+         },
+         "rotationDeg": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+         },
+         "scale": 1.5
+        },
+        {
+         "hardwareId": "hw-cost-only",
+         "anchorFace": "front",
+         "relativePosition": {
+          "xMm": 10,
+          "yMm": 10
+         }
+        }
+       ]
+      }
+     }
+    ]
+   },
+   {
+    "id": "mod-tall",
+    "code": "TORRE",
+    "name": "Torre",
+    "structureId": "st-body",
+    "externalDims": {
+     "width": 600,
+     "height": 2100,
+     "depth": 560
+    },
+    "baseMode": "none",
+    "hardwareLines": [],
+    "components": [
+     {
+      "componentId": "shelf",
+      "quantity": 1,
+      "overrides": {
+       "zFormula": "82"
+      }
+     },
+     {
+      "componentId": "shelf",
+      "quantity": 1,
+      "overrides": {
+       "zFormula": "700"
+      }
+     }
+    ],
+    "agregados": [
+     {
+      "id": "inst-door",
+      "agregadoId": "agr-door",
+      "quantity": 1
+     }
+    ]
+   },
+   {
+    "id": "mod-drawers",
+    "code": "CAJONERA",
+    "name": "Cajonera",
+    "structureId": "st-body",
+    "externalDims": {
+     "width": 600,
+     "height": 720,
+     "depth": 560
+    },
+    "baseMode": "none",
+    "hardwareLines": [],
+    "components": [],
+    "agregados": [
+     {
+      "id": "inst-dr",
+      "agregadoId": "agr-drawer",
+      "quantity": 3,
+      "layoutDirection": "vertical",
+      "gapMm": 4
+     }
+    ]
+   },
+   {
+    "id": "mod-panel",
+    "code": "PANEL",
+    "name": "Costado visto",
+    "structureId": "st-panel",
+    "panelThicknessDim": "width",
+    "externalDims": {
+     "width": 18,
+     "height": 720,
+     "depth": 560
+    },
+    "baseMode": "none",
+    "hardwareLines": [],
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "overrides": {
+       "lengthFormula": "PH",
+       "widthFormula": "PD",
+       "xFormula": "PW",
+       "yFormula": "0",
+       "zFormula": "0"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "scenarios": [
+  {
+   "name": "preset con zócalo, entrepaños repetidos y kit de bisagra",
+   "moduleId": "mod-base",
+   "measurePresetId": "p800",
+   "optionChoices": {
+    "CUERPO": "mat-18",
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge"
+   },
+   "expected": {
+    "dims": [
+     800,
+     720,
+     580
+    ],
+    "baseMode": "plinth_board",
+    "baseClearanceMm": 100,
+    "boards": [
+     {
+      "id": "st-side-l-copy-0",
+      "name": "Lateral izquierdo",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_izquierdo",
+      "size": [
+       580,
+       18,
+       620
+      ],
+      "at": [
+       0,
+       0,
+       100
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-side-r-copy-0",
+      "name": "Lateral derecho",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_derecho",
+      "size": [
+       580,
+       18,
+       620
+      ],
+      "at": [
+       782,
+       0,
+       100
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-floor-copy-0",
+      "name": "Piso",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "base",
+      "size": [
+       580,
+       18,
+       764
+      ],
+      "at": [
+       18,
+       0,
+       100
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-0",
+      "name": "Entrepaño",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "interno",
+      "size": [
+       560,
+       18,
+       764
+      ],
+      "at": [
+       18,
+       0,
+       307
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-1",
+      "name": "Entrepaño",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "interno",
+      "size": [
+       560,
+       18,
+       764
+      ],
+      "at": [
+       18,
+       0,
+       513
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-door-copy-0",
+      "name": "Puerta",
+      "materialId": "mat-18",
+      "optionRole": "FRENTES",
+      "grain": true,
+      "placement": "puerta",
+      "size": [
+       794,
+       18,
+       614
+      ],
+      "at": [
+       3,
+       580,
+       103
+      ],
+      "rotate": [
+       90,
+       180,
+       0
+      ]
+     }
+    ],
+    "hardware": [
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-kit-cup",
+      "at": [
+       26.5,
+       -7,
+       105
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-kit-plate",
+      "at": [
+       15,
+       -37,
+       100
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-pull",
+      "at": [
+       754,
+       18,
+       80
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ],
+      "standoff": 32,
+      "rotate": [
+       0,
+       90,
+       0
+      ],
+      "scale": 1.5
+     }
+    ],
+    "assemblies": [],
+    "rejections": [],
+    "hingeNotices": []
+   }
+  },
+  {
+   "name": "medida propia, tablero de 15 y base del plano",
+   "moduleId": "mod-base",
+   "measurePresetId": "p600",
+   "customDims": {
+    "widthMm": 735,
+    "heightMm": 780,
+    "depthMm": 600
+   },
+   "optionChoices": {
+    "CUERPO": "mat-15",
+    "FRENTES": "mat-15",
+    "BISAGRA": "hw-hinge"
+   },
+   "baseMode": "legs",
+   "baseClearanceMm": 150,
+   "expected": {
+    "dims": [
+     735,
+     780,
+     600
+    ],
+    "baseMode": "legs",
+    "baseClearanceMm": 150,
+    "boards": [
+     {
+      "id": "st-side-l-copy-0",
+      "name": "Lateral izquierdo",
+      "materialId": "mat-15",
+      "optionRole": "CUERPO",
+      "grain": false,
+      "placement": "lateral_izquierdo",
+      "size": [
+       600,
+       15,
+       630
+      ],
+      "at": [
+       0,
+       0,
+       150
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-side-r-copy-0",
+      "name": "Lateral derecho",
+      "materialId": "mat-15",
+      "optionRole": "CUERPO",
+      "grain": false,
+      "placement": "lateral_derecho",
+      "size": [
+       600,
+       15,
+       630
+      ],
+      "at": [
+       720,
+       0,
+       150
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-floor-copy-0",
+      "name": "Piso",
+      "materialId": "mat-15",
+      "optionRole": "CUERPO",
+      "grain": false,
+      "placement": "base",
+      "size": [
+       600,
+       15,
+       705
+      ],
+      "at": [
+       15,
+       0,
+       150
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-0",
+      "name": "Entrepaño",
+      "materialId": "mat-15",
+      "optionRole": "CUERPO",
+      "grain": false,
+      "placement": "interno",
+      "size": [
+       580,
+       15,
+       705
+      ],
+      "at": [
+       15,
+       0,
+       360
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-1",
+      "name": "Entrepaño",
+      "materialId": "mat-15",
+      "optionRole": "CUERPO",
+      "grain": false,
+      "placement": "interno",
+      "size": [
+       580,
+       15,
+       705
+      ],
+      "at": [
+       15,
+       0,
+       570
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-door-copy-0",
+      "name": "Puerta",
+      "materialId": "mat-15",
+      "optionRole": "FRENTES",
+      "grain": false,
+      "placement": "puerta",
+      "size": [
+       729,
+       15,
+       624
+      ],
+      "at": [
+       3,
+       600,
+       153
+      ],
+      "rotate": [
+       90,
+       180,
+       0
+      ]
+     }
+    ],
+    "hardware": [
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-kit-cup",
+      "at": [
+       26.5,
+       -7,
+       105
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-kit-plate",
+      "at": [
+       12,
+       -37,
+       100
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "mod-door-copy-0",
+      "hardwareId": "hw-pull",
+      "at": [
+       689,
+       15,
+       80
+      ],
+      "normal": [
+       0,
+       1,
+       0
+      ],
+      "standoff": 32,
+      "rotate": [
+       0,
+       90,
+       0
+      ],
+      "scale": 1.5
+     }
+    ],
+    "assemblies": [],
+    "rejections": [],
+    "hingeNotices": []
+   }
+  },
+  {
+   "name": "torre: patrón de bisagras que esquiva y aviso del extremo",
+   "moduleId": "mod-tall",
+   "optionChoices": {
+    "CUERPO": "mat-18",
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge"
+   },
+   "expected": {
+    "dims": [
+     600,
+     2100,
+     560
+    ],
+    "baseMode": "none",
+    "baseClearanceMm": 0,
+    "boards": [
+     {
+      "id": "st-side-l-copy-0",
+      "name": "Lateral izquierdo",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_izquierdo",
+      "size": [
+       560,
+       18,
+       2100
+      ],
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-side-r-copy-0",
+      "name": "Lateral derecho",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_derecho",
+      "size": [
+       560,
+       18,
+       2100
+      ],
+      "at": [
+       582,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-floor-copy-0",
+      "name": "Piso",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "base",
+      "size": [
+       560,
+       18,
+       564
+      ],
+      "at": [
+       18,
+       0,
+       0
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-0",
+      "name": "Entrepaño",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "interno",
+      "size": [
+       540,
+       18,
+       564
+      ],
+      "at": [
+       18,
+       0,
+       82
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "mod-shelf-copy-1",
+      "name": "Entrepaño",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "interno",
+      "size": [
+       540,
+       18,
+       564
+      ],
+      "at": [
+       18,
+       0,
+       700
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     },
+     {
+      "id": "agr-agr-door-u0-door-copy-0",
+      "name": "Puerta",
+      "materialId": "mat-18",
+      "optionRole": "FRENTES",
+      "grain": true,
+      "placement": "puerta",
+      "size": [
+       594,
+       18,
+       2094
+      ],
+      "at": [
+       3,
+       560,
+       3
+      ],
+      "rotate": [
+       90,
+       180,
+       0
+      ]
+     }
+    ],
+    "hardware": [
+     {
+      "board": "agr-agr-door-u0-door-copy-0",
+      "hardwareId": "hw-hinge",
+      "at": [
+       20.5,
+       0,
+       1366
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "agr-agr-door-u0-door-copy-0",
+      "hardwareId": "hw-hinge",
+      "at": [
+       20.5,
+       0,
+       2004
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "agr-agr-door-u0-door-copy-0",
+      "hardwareId": "hw-hinge",
+      "at": [
+       20.5,
+       0,
+       755
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     },
+     {
+      "board": "agr-agr-door-u0-door-copy-0",
+      "hardwareId": "hw-hinge",
+      "at": [
+       20.5,
+       0,
+       90
+      ],
+      "normal": [
+       0,
+       -1,
+       0
+      ],
+      "standoff": 25,
+      "rotate": [
+       0,
+       0,
+       0
+      ],
+      "scale": 1
+     }
+    ],
+    "assemblies": [],
+    "rejections": [],
+    "hingeNotices": [
+     "La bisagra a 90 mm del borde inferior de la puerta «Puerta» cae sobre un entrepaño o cajón interno y no tiene hueco libre: se conserva su posición nominal."
+    ]
+   }
+  },
+  {
+   "name": "cajonera: altura de lateral por bahía",
+   "moduleId": "mod-drawers",
+   "optionChoices": {
+    "CUERPO": "mat-18",
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge"
+   },
+   "expected": {
+    "dims": [
+     600,
+     720,
+     560
+    ],
+    "baseMode": "none",
+    "baseClearanceMm": 0,
+    "boards": [
+     {
+      "id": "st-side-l-copy-0",
+      "name": "Lateral izquierdo",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_izquierdo",
+      "size": [
+       560,
+       18,
+       720
+      ],
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-side-r-copy-0",
+      "name": "Lateral derecho",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_derecho",
+      "size": [
+       560,
+       18,
+       720
+      ],
+      "at": [
+       582,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-floor-copy-0",
+      "name": "Piso",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "base",
+      "size": [
+       560,
+       18,
+       564
+      ],
+      "at": [
+       18,
+       0,
+       0
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     }
+    ],
+    "hardware": [],
+    "assemblies": [
+     {
+      "id": "inst-dr:u0",
+      "origin": [
+       0,
+       0,
+       0
+      ],
+      "heights": [
+       "hw-side-e"
+      ],
+      "members": [
+       {
+        "id": "side-left",
+        "role": "drawer_side_left",
+        "hardwareId": "hw-side-e",
+        "at": [
+         4,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       },
+       {
+        "id": "side-right",
+        "role": "drawer_side_right",
+        "hardwareId": "hw-side-e",
+        "at": [
+         596,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "inst-dr:u1",
+      "origin": [
+       0,
+       0,
+       241.3333
+      ],
+      "heights": [
+       "hw-side-e"
+      ],
+      "members": [
+       {
+        "id": "side-left",
+        "role": "drawer_side_left",
+        "hardwareId": "hw-side-e",
+        "at": [
+         4,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       },
+       {
+        "id": "side-right",
+        "role": "drawer_side_right",
+        "hardwareId": "hw-side-e",
+        "at": [
+         596,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "inst-dr:u2",
+      "origin": [
+       0,
+       0,
+       482.6667
+      ],
+      "heights": [
+       "hw-side-e"
+      ],
+      "members": [
+       {
+        "id": "side-left",
+        "role": "drawer_side_left",
+        "hardwareId": "hw-side-e",
+        "at": [
+         4,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       },
+       {
+        "id": "side-right",
+        "role": "drawer_side_right",
+        "hardwareId": "hw-side-e",
+        "at": [
+         596,
+         540,
+         12
+        ],
+        "basis": [
+         [
+          1,
+          0,
+          0
+         ],
+         [
+          0,
+          1,
+          0
+         ],
+         [
+          0,
+          0,
+          1
+         ]
+        ]
+       }
+      ]
+     }
+    ],
+    "rejections": [],
+    "hingeNotices": []
+   }
+  },
+  {
+   "name": "cajonera baja: ninguna altura cabe",
+   "moduleId": "mod-drawers",
+   "customDims": {
+    "widthMm": 600,
+    "heightMm": 300,
+    "depthMm": 560
+   },
+   "optionChoices": {
+    "CUERPO": "mat-18",
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge"
+   },
+   "expected": {
+    "dims": [
+     600,
+     300,
+     560
+    ],
+    "baseMode": "none",
+    "baseClearanceMm": 0,
+    "boards": [
+     {
+      "id": "st-side-l-copy-0",
+      "name": "Lateral izquierdo",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_izquierdo",
+      "size": [
+       560,
+       18,
+       300
+      ],
+      "at": [
+       0,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-side-r-copy-0",
+      "name": "Lateral derecho",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "lateral_derecho",
+      "size": [
+       560,
+       18,
+       300
+      ],
+      "at": [
+       582,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       90
+      ]
+     },
+     {
+      "id": "st-floor-copy-0",
+      "name": "Piso",
+      "materialId": "mat-18",
+      "optionRole": "CUERPO",
+      "grain": true,
+      "placement": "base",
+      "size": [
+       560,
+       18,
+       564
+      ],
+      "at": [
+       18,
+       0,
+       0
+      ],
+      "rotate": [
+       0,
+       90,
+       0
+      ]
+     }
+    ],
+    "hardware": [],
+    "assemblies": [],
+    "rejections": [
+     [
+      "inst-dr:u0",
+      "AGR-DRAWER",
+      "variant_not_found",
+      97.3333
+     ],
+     [
+      "inst-dr:u1",
+      "AGR-DRAWER",
+      "variant_not_found",
+      97.3333
+     ],
+     [
+      "inst-dr:u2",
+      "AGR-DRAWER",
+      "variant_not_found",
+      97.3333
+     ]
+    ],
+    "hingeNotices": []
+   }
+  },
+  {
+   "name": "panel: el espesor del material manda en su eje",
+   "moduleId": "mod-panel",
+   "optionChoices": {
+    "CUERPO": "mat-15",
+    "FRENTES": "mat-15",
+    "BISAGRA": "hw-hinge"
+   },
+   "expected": {
+    "dims": [
+     15,
+     720,
+     560
+    ],
+    "baseMode": "none",
+    "baseClearanceMm": 0,
+    "boards": [
+     {
+      "id": "mod-door-copy-0",
+      "name": "Puerta",
+      "materialId": "mat-15",
+      "optionRole": "FRENTES",
+      "grain": false,
+      "placement": "puerta",
+      "size": [
+       560,
+       15,
+       720
+      ],
+      "at": [
+       15,
+       0,
+       0
+      ],
+      "rotate": [
+       90,
+       180,
+       0
+      ]
+     }
+    ],
+    "hardware": [],
+    "assemblies": [],
+    "rejections": [],
+    "hingeNotices": []
+   }
+  }
+ ]
+}

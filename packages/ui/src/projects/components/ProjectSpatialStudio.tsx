@@ -151,8 +151,10 @@ import {
 import type { Module3DCatalogInput } from '../../modules/module3dPreview';
 import {
   project3dPreviewStats,
+  furniturePreviewRequests,
   resolveProject3DPreview,
 } from '../../preview3d/project3dPreview';
+import { useFurniturePreviews } from '../../preview3d/furniturePreviewSource';
 import {
   initProyectarPerf,
   recordBomResolve,
@@ -921,10 +923,16 @@ export function ProjectSpatialStudio({
       ? targetWallId
       : (layout.walls[0]?.id ?? null);
 
+  const previewRequests = useMemo(
+    () => furniturePreviewRequests(project, catalog),
+    [project, catalog],
+  );
+  const furniturePreviews = useFurniturePreviews(previewRequests);
   const preview = useMemo(() => {
     // F147 — costo del resolve dominio→escena (telemetría de performance #312).
     const t0 = performance.now();
     const result = resolveProject3DPreview(project, catalog, {
+      furniturePreviews,
       unplacedPolicy: 'hide',
       kitchenWallsOnly: true,
       // #669: attach the exact visual pins (#668 binding) so members with a
@@ -938,7 +946,7 @@ export function ProjectSpatialStudio({
       { ...project3dPreviewStats.missReasons },
     );
     return result;
-  }, [project, catalog]);
+  }, [project, catalog, furniturePreviews]);
 
   const materialColors = useMemo(
     () => materialColorMap(catalog.materials),
