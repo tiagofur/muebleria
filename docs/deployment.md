@@ -592,7 +592,24 @@ si el respaldo llegó a otro lugar ni si se puede restaurar: probalo.
 accesos rechazados por la base, consultas lentas, eventos de auditoría, correos,
 conexiones, componentes, y cuántos talleres, membresías e invitaciones hay en cada
 estado. No nombra a ningún taller ni persona, y sólo se ve desde
-el servidor:
+el servidor. La red de talleres y las altas (#1918) también son sólo totales y
+tiempos:
+
+| Métrica | Qué dice |
+| --- | --- |
+| `granete_relationships` | Vínculos entre talleres por estado; `expired` es uno activo cuya fecha de fin ya pasó |
+| `granete_catalog_subscriptions` | Tiendas que usan el catálogo de su fábrica: al día (`up_to_date`), con una versión más nueva sin aplicar (`behind`), suspendidas o terminadas |
+| `granete_store_quotes` | Cotizaciones de obras que un taller vende y otro fabrica, por estado |
+| `granete_manufacturing_orders`, `granete_installation_orders` | Pedidos a la fábrica e instalaciones encargadas, por estado |
+| `granete_oldest_order_wait_seconds` | Cuánto hace que cambió el pedido más viejo que espera respuesta de la fábrica, de la tienda o de quien instala |
+| `granete_invitation_acceptance_seconds` | Tiempo entre el primer envío de una invitación y su aceptación |
+| `granete_workshop_setup_duration_seconds`, `…_step_duration_seconds` | Cuánto tarda crear un taller, en total y por paso |
+| `granete_workshop_setup_failures_total` | Talleres que no se crearon, por el paso que lo frenó. Incluye los rechazos, como un nombre repetido; los datos inválidos se rechazan antes y no cuentan |
+
+Las de crear talleres (`granete_workshop_setup_…`) empiezan de cero al reiniciar el
+backend y no incluyen los creados con el Admin CLI. Las demás se leen de la base al consultarlas. Si una lectura falla, la
+métrica sale sin valor, nunca en cero.
+
 
 ```bash
 docker compose -f docker-compose.prod.yml exec backend wget -qO- http://localhost:9091/metrics

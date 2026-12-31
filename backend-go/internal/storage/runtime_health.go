@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/db"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 )
 
 // Contrato: lo que la disponibilidad del servidor consulta en la base (#461).
@@ -54,9 +55,13 @@ func (s *PostgresStore) EmailOutboxLag(ctx context.Context) (time.Duration, erro
 // FoundationCounts is how many organizations, memberships or invitations are in
 // each status, over every workshop, for the private metrics.
 func (s *PostgresStore) FoundationCounts(ctx context.Context, subject string) (map[string]float64, error) {
-	rows, err := s.db(ctx).Query(ctx, `SELECT status, total FROM foundation_counts() WHERE subject = $1`, subject)
+	return s.statusTotals(ctx, "foundation", `SELECT status, total FROM foundation_counts() WHERE subject = $1`, subject)
+}
+
+func (s *PostgresStore) statusTotals(ctx context.Context, what, query, subject string) (map[string]float64, error) {
+	rows, err := s.db(ctx).Query(ctx, query, subject)
 	if err != nil {
-		return nil, fmt.Errorf("read foundation counts: %w", err)
+		return nil, fmt.Errorf("read %s counts: %w", what, err)
 	}
 	defer rows.Close()
 	counts := map[string]float64{}
@@ -64,14 +69,37 @@ func (s *PostgresStore) FoundationCounts(ctx context.Context, subject string) (m
 		var status string
 		var total int64
 		if err := rows.Scan(&status, &total); err != nil {
-			return nil, fmt.Errorf("read foundation counts: %w", err)
+			return nil, fmt.Errorf("read %s counts: %w", what, err)
 		}
 		counts[status] = float64(total)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("read foundation counts: %w", err)
+		return nil, fmt.Errorf("read %s counts: %w", what, err)
 	}
 	return counts, nil
+}
+
+// NetworkCounts is how many relationships, catalog subscriptions, store quotes
+// and orders between workshops are in each status, over every workshop, for
+// the private metrics (#1918). The subject "oldest_order_wait" gives seconds.
+func (s *PostgresStore) NetworkCounts(ctx context.Context, subject string) (map[string]float64, error) {
+	return s.statusTotals(ctx, "network", `SELECT status, total FROM network_counts($1)`, subject)
+}
+
+// InvitationAcceptanceTimes is how long the accepted invitations took since
+// they were first sent, over every workshop.
+func (s *PostgresStore) InvitationAcceptanceTimes(ctx context.Context, limits []float64) (metrics.Distribution, error) {
+	var within []int64
+	var total int64
+	var out metrics.Distribution
+	if err := s.db(ctx).QueryRow(ctx, `SELECT within, total, seconds FROM invitation_acceptance_times($1)`, limits).Scan(&within, &total, &out.Seconds); err != nil {
+		return metrics.Distribution{}, fmt.Errorf("read invitation acceptance times: %w", err)
+	}
+	out.Count = uint64(total)
+	for _, n := range within {
+		out.Within = append(out.Within, uint64(n))
+	}
+	return out, nil
 }
 
 // VerifyRuntimePrivileges fails when the application role can do what the

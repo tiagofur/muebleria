@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -27,7 +28,15 @@ func TestHandlerWritesPrometheusText(t *testing.T) {
 	bare := Gauge{Name: "test_bare", Help: "Bare.", Read: func() map[string]float64 { return map[string]float64{"": 2.5} }}
 
 	rr := httptest.NewRecorder()
-	Handler(gauge, bare).ServeHTTP(rr, httptest.NewRequest("GET", "/metrics", nil))
+	stored := StoredHistogram{Name: "test_stored_seconds", Help: "Stored.", Limits: []float64{60, 3600},
+		Read: func(limits []float64) (Distribution, error) {
+			return Distribution{Within: []uint64{1, 3}, Count: 4, Seconds: 9000}, nil
+		}}
+	broken := StoredHistogram{Name: "test_broken_seconds", Help: "Broken.", Limits: []float64{60},
+		Read: func([]float64) (Distribution, error) {
+			return Distribution{Within: []uint64{0}}, errors.New("no database")
+		}}
+	Handler(gauge, bare, stored, broken).ServeHTTP(rr, httptest.NewRequest("GET", "/metrics", nil))
 	body := rr.Body.String()
 	for _, want := range []string{
 		"# TYPE test_requests_total counter\n",
@@ -41,10 +50,15 @@ func TestHandlerWritesPrometheusText(t *testing.T) {
 		`test_seconds_count{route="GET /a/{id}"} 2` + "\n",
 		`test_up{component="email"} 0` + "\n",
 		"test_bare 2.5\n",
+		"# TYPE test_stored_seconds histogram\n" + `test_stored_seconds_bucket{le="60"} 1` + "\n" + `test_stored_seconds_bucket{le="3600"} 3` + "\n" +
+			`test_stored_seconds_bucket{le="+Inf"} 4` + "\ntest_stored_seconds_sum 9000\ntest_stored_seconds_count 4\n",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q in:\n%s", want, body)
 		}
+	}
+	if strings.Contains(body, "test_broken_seconds_") {
+		t.Error("a histogram that could not be read says zero")
 	}
 	if got := counter.Sum(func(l []string) bool { return l[1] == "500" }); got != 1 {
 		t.Errorf("Sum of 500 = %d", got)
