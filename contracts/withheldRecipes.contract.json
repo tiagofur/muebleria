@@ -1,0 +1,610 @@
+{
+  "description": "#454: what a store reads of a catalog whose recipes are withheld. Go produces `withheld` from `catalog`; the web must ask for the same option groups with either.",
+  "catalog": {
+    "optionGroups": [
+      {
+        "id": "g1",
+        "code": "INTERIOR",
+        "name": "Interior",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ]
+      },
+      {
+        "id": "g2",
+        "code": "FRENTE",
+        "name": "Frente",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ]
+      },
+      {
+        "id": "g3",
+        "code": "JALADERA",
+        "name": "Jaladera",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ]
+      },
+      {
+        "id": "g4",
+        "code": "BISAGRA",
+        "name": "Bisagra",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ]
+      },
+      {
+        "id": "g5",
+        "code": "CAJON",
+        "name": "Cajón",
+        "kind": "agregado",
+        "required": true,
+        "option_ids": [
+          "drawer-a",
+          "drawer-b"
+        ]
+      },
+      {
+        "id": "g6",
+        "code": "CORREDERA",
+        "name": "Corredera",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ]
+      },
+      {
+        "id": "g7",
+        "code": "INSERTO",
+        "name": "Inserto",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "kit_hardware_id": "kit-b",
+        "default_choice": "none"
+      },
+      {
+        "id": "g8",
+        "code": "FIJO",
+        "name": "Fijo",
+        "kind": "board",
+        "required": false,
+        "option_ids": [
+          "m1"
+        ]
+      },
+      {
+        "id": "g9",
+        "code": "SIN-USO",
+        "name": "Sin uso",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ]
+      },
+      {
+        "id": "g10",
+        "code": "PATAS",
+        "name": "Patas",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ]
+      }
+    ],
+    "components": [
+      {
+        "id": "side",
+        "code": "SIDE",
+        "name": "Costado",
+        "placement": "lateral_izquierdo",
+        "option_roles": [
+          "INTERIOR"
+        ],
+        "length_formula": "PH-SECRETO"
+      },
+      {
+        "id": "door",
+        "code": "DOOR",
+        "name": "Puerta",
+        "placement": "puerta",
+        "option_roles": [
+          "FRENTE"
+        ]
+      },
+      {
+        "id": "front",
+        "code": "FRONT",
+        "name": "Frente de cajón",
+        "placement": "frente_cajon",
+        "option_roles": [
+          "FRENTE"
+        ]
+      },
+      {
+        "id": "fixed",
+        "code": "FIXED",
+        "name": "Pieza fija",
+        "placement": "interno",
+        "option_roles": [
+          "FIJO"
+        ]
+      }
+    ],
+    "structures": [
+      {
+        "id": "body",
+        "code": "BODY",
+        "name": "Cuerpo",
+        "active": true,
+        "components": [
+          {
+            "componentId": "side",
+            "quantity": 2
+          }
+        ],
+        "agregados": [
+          {
+            "agregado_id": "drawer-a",
+            "option_role": "CAJON",
+            "quantity": 3
+          }
+        ],
+        "joint_drilling_rules": {
+          "gridMm": 32
+        }
+      }
+    ],
+    "agregados": [
+      {
+        "id": "drawer-a",
+        "code": "DA",
+        "name": "Cajón de tablero",
+        "active": true,
+        "components": [
+          {
+            "componentId": "front",
+            "quantity": 1
+          }
+        ],
+        "hardware_lines": [
+          {
+            "id": "l1",
+            "quantity": 1,
+            "option_role": "CORREDERA"
+          }
+        ]
+      },
+      {
+        "id": "drawer-b",
+        "code": "DB",
+        "name": "Cajón de juego",
+        "active": true,
+        "commercial_kit_hardware_id": "kit-a",
+        "variant_sets": [
+          {
+            "id": "v",
+            "dimension": "height",
+            "variants": [
+              {
+                "id": "v1",
+                "hardwareId": "kit-b",
+                "commercialKitHardwareId": "kit-b"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "shelf",
+        "code": "SH",
+        "name": "Entrepaño",
+        "active": true,
+        "components": [
+          {
+            "componentId": "fixed",
+            "quantity": 1
+          }
+        ]
+      }
+    ],
+    "modules": [
+      {
+        "id": "drawers",
+        "code": "M1",
+        "name": "Cajonera",
+        "width_mm": 600,
+        "height_mm": 720,
+        "depth_mm": 560,
+        "structure_id": "body",
+        "base_mode": "legs",
+        "agregados": [
+          {
+            "agregado_id": "shelf",
+            "quantity": 1
+          },
+          {
+            "agregado_id": "drawer-a",
+            "option_role": "CAJON",
+            "option_overrides": {
+              "CAJON": "drawer-b"
+            },
+            "quantity": 1
+          }
+        ],
+        "board_parts": [],
+        "hardware_lines": [],
+        "parameter_definitions": [
+          {
+            "name": "shelfCount",
+            "label": "Entrepaños",
+            "type": "integer",
+            "required": false,
+            "category": "composition",
+            "binding": {
+              "kind": "component_quantity",
+              "targetId": "fixed"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doors",
+        "code": "M2",
+        "name": "Con puerta",
+        "width_mm": 400,
+        "height_mm": 720,
+        "depth_mm": 560,
+        "structure_id": "body",
+        "components": [
+          {
+            "componentId": "door",
+            "quantity": 1,
+            "overrides": {
+              "hardwarePlacements": [
+                {
+                  "optionRole": "JALADERA",
+                  "anchorFace": "front",
+                  "relativePosition": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                },
+                {
+                  "hardwareId": "h1",
+                  "optionRole": "SIN-USO",
+                  "anchorFace": "front",
+                  "relativePosition": {
+                    "x": 0.5,
+                    "y": 0.5
+                  }
+                }
+              ]
+            }
+          }
+        ],
+        "board_parts": [],
+        "hardware_lines": []
+      },
+      {
+        "id": "plain",
+        "code": "M3",
+        "name": "Sólo herraje",
+        "width_mm": 100,
+        "height_mm": 100,
+        "depth_mm": 100,
+        "board_parts": [],
+        "hardware_lines": [
+          {
+            "id": "l2",
+            "quantity": 4,
+            "option_role": "CORREDERA"
+          },
+          {
+            "id": "l3",
+            "quantity": 1,
+            "hardware_id": "h1",
+            "option_role": "SIN-USO"
+          }
+        ]
+      }
+    ],
+    "hardware": [
+      {
+        "id": "h1",
+        "code": "H1",
+        "name": "Herraje",
+        "unit": "pieza",
+        "active": true,
+        "machining": {
+          "parts": []
+        }
+      }
+    ]
+  },
+  "withheld": {
+    "optionGroups": [
+      {
+        "id": "g1",
+        "code": "INTERIOR",
+        "name": "Interior",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g2",
+        "code": "FRENTE",
+        "name": "Frente",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g3",
+        "code": "JALADERA",
+        "name": "Jaladera",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g4",
+        "code": "BISAGRA",
+        "name": "Bisagra",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g5",
+        "code": "CAJON",
+        "name": "Cajón",
+        "kind": "agregado",
+        "required": true,
+        "option_ids": [
+          "drawer-a",
+          "drawer-b"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g6",
+        "code": "CORREDERA",
+        "name": "Corredera",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g7",
+        "code": "INSERTO",
+        "name": "Inserto",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "kit_hardware_id": "kit-b",
+        "default_choice": "none",
+        "version": 0
+      },
+      {
+        "id": "g8",
+        "code": "FIJO",
+        "name": "Fijo",
+        "kind": "board",
+        "required": false,
+        "option_ids": [
+          "m1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g9",
+        "code": "SIN-USO",
+        "name": "Sin uso",
+        "kind": "board",
+        "required": true,
+        "option_ids": [
+          "m1"
+        ],
+        "version": 0
+      },
+      {
+        "id": "g10",
+        "code": "PATAS",
+        "name": "Patas",
+        "kind": "hardware",
+        "required": true,
+        "option_ids": [
+          "h1"
+        ],
+        "version": 0
+      }
+    ],
+    "components": [],
+    "structures": [
+      {
+        "id": "body",
+        "code": "BODY",
+        "name": "Cuerpo",
+        "active": true,
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "version": 0
+      }
+    ],
+    "agregados": [
+      {
+        "id": "drawer-a",
+        "code": "DA",
+        "name": "Cajón de tablero",
+        "active": true,
+        "recipe_withheld": true,
+        "option_roles": [
+          "CORREDERA",
+          "FRENTE"
+        ],
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "version": 0
+      },
+      {
+        "id": "drawer-b",
+        "code": "DB",
+        "name": "Cajón de juego",
+        "active": true,
+        "recipe_withheld": true,
+        "option_roles": [
+          "INSERTO"
+        ],
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "version": 0
+      },
+      {
+        "id": "shelf",
+        "code": "SH",
+        "name": "Entrepaño",
+        "active": true,
+        "recipe_withheld": true,
+        "option_roles": [
+          "FIJO"
+        ],
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "version": 0
+      }
+    ],
+    "modules": [
+      {
+        "id": "drawers",
+        "code": "M1",
+        "name": "Cajonera",
+        "base_labor_cost": 0,
+        "width_mm": 600,
+        "height_mm": 720,
+        "depth_mm": 560,
+        "structure_id": "body",
+        "base_mode": "legs",
+        "parameter_definitions": [
+          {
+            "name": "shelfCount",
+            "label": "Entrepaños",
+            "type": "integer",
+            "required": false,
+            "category": "composition"
+          }
+        ],
+        "board_parts": [],
+        "hardware_lines": [],
+        "recipe_withheld": true,
+        "option_roles": [
+          "CAJON",
+          "FIJO",
+          "INSERTO",
+          "INTERIOR"
+        ],
+        "agregado_choices": [
+          {
+            "option_role": "CAJON",
+            "agregado_id": "drawer-a"
+          }
+        ],
+        "version": 0,
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      {
+        "id": "doors",
+        "code": "M2",
+        "name": "Con puerta",
+        "base_labor_cost": 0,
+        "width_mm": 400,
+        "height_mm": 720,
+        "depth_mm": 560,
+        "structure_id": "body",
+        "board_parts": [],
+        "hardware_lines": [],
+        "recipe_withheld": true,
+        "option_roles": [
+          "BISAGRA",
+          "CAJON",
+          "FRENTE",
+          "INTERIOR",
+          "JALADERA"
+        ],
+        "agregado_choices": [
+          {
+            "option_role": "CAJON",
+            "agregado_id": "drawer-a"
+          }
+        ],
+        "version": 0,
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      },
+      {
+        "id": "plain",
+        "code": "M3",
+        "name": "Sólo herraje",
+        "base_labor_cost": 0,
+        "width_mm": 100,
+        "height_mm": 100,
+        "depth_mm": 100,
+        "board_parts": [],
+        "hardware_lines": [],
+        "recipe_withheld": true,
+        "option_roles": [
+          "CORREDERA"
+        ],
+        "version": 0,
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z"
+      }
+    ],
+    "hardware": [
+      {
+        "id": "h1",
+        "code": "H1",
+        "name": "Herraje",
+        "unit": "pieza",
+        "cost_per_unit": 0,
+        "active": true,
+        "created_at": "0001-01-01T00:00:00Z",
+        "updated_at": "0001-01-01T00:00:00Z",
+        "version": 0
+      }
+    ]
+  }
+}

@@ -84,6 +84,12 @@ func respondWithHardwareProfileIssues(w http.ResponseWriter, issues []domain.Con
 func (s *Server) HandleHardwareProfiles(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.recipesWithheld(w, r); !ok || withheld {
+			if ok {
+				respondWithJSON(w, http.StatusOK, []domain.HardwareProfile{})
+			}
+			return
+		}
 		profiles, err := s.Store.ListHardwareProfiles(r.Context())
 		if err != nil {
 			respondWithInternalError(w, err, "list hardware profiles")
@@ -92,7 +98,7 @@ func (s *Server) HandleHardwareProfiles(w http.ResponseWriter, r *http.Request) 
 		respondWithJSON(w, http.StatusOK, profiles)
 	case http.MethodPost:
 		claims := claimsFromRequest(r)
-		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden crear perfiles de herrajes") {
+		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden crear perfiles de herrajes") || !s.requireOwnRecipes(w, r) {
 			return
 		}
 		var body hardwareProfileWriteBody
@@ -126,6 +132,9 @@ func (s *Server) HandleHardwareProfileByID(w http.ResponseWriter, r *http.Reques
 	id := r.PathValue("id")
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireOwnRecipes(w, r) {
+			return
+		}
 		profile, err := s.Store.GetHardwareProfileByID(r.Context(), id)
 		if err != nil {
 			if strings.Contains(err.Error(), "not found") {
@@ -139,7 +148,7 @@ func (s *Server) HandleHardwareProfileByID(w http.ResponseWriter, r *http.Reques
 		respondWithJSON(w, http.StatusOK, profile)
 	case http.MethodPut:
 		claims := claimsFromRequest(r)
-		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden editar perfiles de herrajes") {
+		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden editar perfiles de herrajes") || !s.requireOwnRecipes(w, r) {
 			return
 		}
 		current, err := s.Store.GetHardwareProfileByID(r.Context(), id)
@@ -183,7 +192,7 @@ func (s *Server) HandleHardwareProfileByID(w http.ResponseWriter, r *http.Reques
 		respondWithJSON(w, http.StatusOK, profile)
 	case http.MethodDelete:
 		claims := claimsFromRequest(r)
-		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden desactivar perfiles de herrajes") {
+		if !requirePermission(w, domain.AnyRole(actorRoles(claims), domain.RoleCanMutateCatalog), "sólo roles con permiso de catálogo pueden desactivar perfiles de herrajes") || !s.requireOwnRecipes(w, r) {
 			return
 		}
 		expectedVersion, ok := RequireIfMatch(w, r)

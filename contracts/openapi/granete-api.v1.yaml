@@ -13285,7 +13285,7 @@
     "/furniture/previews": {
       "post": {
         "operationId": "resolveFurniturePreviews",
-        "description": "Resolves the 3D view of several furnitures, in request order, without exposing their recipe (#454). Reads only. Requires an active workshop license; web sessions only.",
+        "description": "Resolves the 3D view of several furnitures, in request order, without exposing their recipe (#454). Reads only, web sessions only.",
         "requestBody": {
           "required": true,
           "content": {
@@ -33032,6 +33032,22 @@
           "quantity"
         ]
       },
+      "CatalogAgregadoChoice": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "option_role": {
+            "type": "string"
+          },
+          "agregado_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "option_role",
+          "agregado_id"
+        ]
+      },
       "CatalogModule": {
         "type": "object",
         "additionalProperties": false,
@@ -33114,6 +33130,24 @@
             "items": {
               "$ref": "#/components/schemas/CatalogBoardPart"
             }
+          },
+          "recipe_withheld": {
+            "type": "boolean",
+            "description": "The reader is a store that sees the furniture of its factory without its recipe (#454): components, sub-assemblies, hardware lines and parameter bindings are absent. Draw it with /furniture/previews."
+          },
+          "option_roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only with recipe_withheld: codes of the option groups the recipe asks for, without the ones of the base."
+          },
+          "agregado_choices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogAgregadoChoice"
+            },
+            "description": "Only with recipe_withheld: the sub-assemblies a person can swap. The groups of the picked one add to option_roles."
           },
           "hardware_lines": {
             "type": [

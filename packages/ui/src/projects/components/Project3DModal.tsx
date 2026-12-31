@@ -62,8 +62,8 @@ export function Project3DModal({
   }, [open]);
 
   const previewRequests = useMemo(
-    () => (project ? furniturePreviewRequests(project, catalog, focus?.item.id) : []),
-    [project, catalog, focus?.item.id],
+    () => (open && project ? furniturePreviewRequests(project, catalog, focus?.item.id) : []),
+    [open, project, catalog, focus?.item.id],
   );
   const furniturePreviews = useFurniturePreviews(previewRequests);
   const preview = useMemo(() => {

@@ -924,8 +924,8 @@ export function ProjectSpatialStudio({
       : (layout.walls[0]?.id ?? null);
 
   const previewRequests = useMemo(
-    () => furniturePreviewRequests(project, catalog),
-    [project, catalog],
+    () => (open ? furniturePreviewRequests(project, catalog) : []),
+    [open, project, catalog],
   );
   const furniturePreviews = useFurniturePreviews(previewRequests);
   const preview = useMemo(() => {

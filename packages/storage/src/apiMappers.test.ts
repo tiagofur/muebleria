@@ -915,6 +915,8 @@ describe('apiMappers', () => {
     expect(breakdownFromApi({ sale_price: 0, price_missing: 'Falta el precio' }).priceMissing).toBe('Falta el precio');
     expect(breakdownFromApi({ sale_price: 10 })).not.toHaveProperty('priceMissing');
     expect(workshopSettingsFromApi({ catalog_costs_withheld: true }).catalogCostsWithheld).toBe(true);
+    expect(workshopSettingsFromApi({ catalog_recipes_withheld: true }).catalogRecipesWithheld).toBe(true);
+    expect(workshopSettingsFromApi({})).not.toHaveProperty('catalogRecipesWithheld');
     expect(workshopSettingsFromApi({})).not.toHaveProperty('catalogCostsWithheld');
     expect(workshopSettingsToApi(workshopSettingsFromApi({ catalog_costs_withheld: true }))).not.toHaveProperty('catalog_costs_withheld');
   });

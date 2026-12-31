@@ -790,6 +790,10 @@ export interface Module {
    * are then absent, not empty: draw it with the server's preview.
    */
   readonly recipeWithheld?: boolean;
+  /** Only with `recipeWithheld`: the option groups the recipe asks for, without the ones of the base. */
+  readonly optionRoles?: readonly string[];
+  /** Only with `recipeWithheld`: the sub-assemblies a person can swap. */
+  readonly agregadoChoices?: readonly ModuleAgregadoChoice[];
   readonly baseLaborCost?: number;
   /** Relative media URL for sales showcase (F040). */
   readonly imageUrl?: string;
@@ -1157,6 +1161,12 @@ export type AgregadoPresentationMotion =
  * Examples: a drawer, a door with hinges and handle, a divider panel group.
  * Added to a module via ModuleAgregadoInstance (quantity + optional mirror flag).
  */
+/** #454: which group picks a sub-assembly and which one it carries by default. */
+export interface ModuleAgregadoChoice {
+  readonly optionRole: string;
+  readonly agregadoId: string;
+}
+
 export interface Agregado {
   readonly id: string;
   readonly code: string;
@@ -1164,6 +1174,9 @@ export interface Agregado {
   readonly description?: string;
   readonly notes?: string;
   readonly active?: boolean;
+  /** #454: as in `Module`; `optionRoles` are the groups this sub-assembly asks for. */
+  readonly recipeWithheld?: boolean;
+  readonly optionRoles?: readonly string[];
   /**
    * Reference (bounding-box) dimensions for the sub-assembly.
    * W/H/D formulas in child components resolve against these.
@@ -2043,6 +2056,11 @@ export interface WorkshopSettings {
    * zeros of that catalog are not costs. Read only, the server decides it.
    */
   readonly catalogCostsWithheld?: boolean;
+  /**
+   * This store sees the furniture of its factory without the recipe (#454).
+   * Read only, the server decides it.
+   */
+  readonly catalogRecipesWithheld?: boolean;
   /** Workshop / business name shown in PDF exports branding. */
   readonly workshopName?: string;
   /** Default saw blade kerf thickness (mm) for 2D guillotine optimization (e.g. 4.4 mm). */

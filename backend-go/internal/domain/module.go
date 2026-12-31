@@ -62,6 +62,12 @@ type Module struct {
 	BoardParts    []BoardPart    `json:"board_parts"`
 	HardwareLines []HardwareLine `json:"hardware_lines"`
 	Notes         string         `json:"notes,omitempty"`
+	// RecipeWithheld (#454): the reader is a store that sees the furniture of
+	// its factory and not its recipe. OptionRoles and AgregadoChoices then say
+	// which groups it asks for. Written by WithholdCatalogRecipes, never stored.
+	RecipeWithheld  bool                   `json:"recipe_withheld,omitempty"`
+	OptionRoles     []string               `json:"option_roles,omitempty"`
+	AgregadoChoices []ModuleAgregadoChoice `json:"agregado_choices,omitempty"`
 	// Version is the server-owned optimistic-concurrency token (strong ETag
 	// "v<N>", #497): create starts at 1 and every accepted update increments
 	// it inside the update transaction. Request bodies never set it — the
@@ -285,8 +291,11 @@ type Agregado struct {
 	PresentationMotion map[string]any `json:"presentation_motion,omitempty"`
 	CurrentRevisionID  *string        `json:"current_revision_id,omitempty"`
 	Active             bool           `json:"active"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	// RecipeWithheld / OptionRoles (#454): as in Module, never stored.
+	RecipeWithheld bool      `json:"recipe_withheld,omitempty"`
+	OptionRoles    []string  `json:"option_roles,omitempty"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 	// Version is server-owned optimistic-concurrency state (#443/#448):
 	// writes carry the expected version as If-Match and the server bumps it.
 	Version int64 `json:"version"`

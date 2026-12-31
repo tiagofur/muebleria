@@ -1586,6 +1586,12 @@ no pueden cotizar hasta que completes tres pasos:
 Las tiendas que ya existían conservan la copia que recibieron, con costos, hasta
 que tu fábrica se los quite (11.2b).
 
+Tampoco ven **tus recetas**. En la web, la tienda elige tus muebles, sus medidas y
+sus opciones, los cotiza y los ve en 3D, pero no recibe las fórmulas, las uniones,
+las perforaciones, las listas de herrajes ni el despiece, y no puede cambiar cómo
+se arma un mueble. Las tiendas que ya existían siguen viendo la copia que
+recibieron.
+
 ### 11.2b Precios para tus tiendas
 
 **Quién:** en una fábrica, administración y gerencia de ventas preparan listas y
@@ -1667,6 +1673,11 @@ consulta y edita los muebles. **Dónde:** Ajustes → **Talleres vinculados** �
 Nada de esto cambia tus muebles, tus precios ni las cotizaciones hechas. Para
 cotizar todavía se usan los muebles de tu propio catálogo. Si la fábrica creó tu
 tienda sin sus costos, los catálogos no muestran la columna de costo.
+
+Si la fábrica creó tu tienda sin sus recetas, los muebles se cotizan y se ven en 3D
+como siempre. Las pantallas para armar muebles, estructuras, componentes y agregados
+no aparecen, y el despiece y las listas de corte los hace la fábrica. Si necesitás
+que un mueble cambie, pedíselo a ella.
 
 ### 11.3b Lo que pagás y lo que cobrás (tiendas)
 

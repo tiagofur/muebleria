@@ -615,6 +615,15 @@ func (s *Server) HandleHardwares(w http.ResponseWriter, r *http.Request) {
 		if !s.actorCanViewCosts(r) {
 			domain.RedactHardwareList(list)
 		}
+		withheld, ok := s.recipesWithheld(w, r)
+		if !ok {
+			return
+		}
+		if withheld {
+			for i := range list {
+				list[i].Machining = nil
+			}
+		}
 		respondWithJSON(w, http.StatusOK, list)
 
 	case http.MethodPost:
@@ -716,6 +725,13 @@ func (s *Server) HandleHardwareByID(w http.ResponseWriter, r *http.Request) {
 		if !s.actorCanViewCosts(r) {
 			domain.RedactHardwareCosts(h)
 		}
+		withheld, ok := s.recipesWithheld(w, r)
+		if !ok {
+			return
+		}
+		if withheld {
+			h.Machining = nil
+		}
 		// #1084 (#443 slice 1): the strong version ETag is the If-Match token
 		// writers must echo back on PUT/DELETE.
 		w.Header().Set("ETag", FormatVersionETag(h.Version))
@@ -770,6 +786,15 @@ func (s *Server) HandleHardwareByID(w http.ResponseWriter, r *http.Request) {
 		// review #1701).
 		if cur != nil && !present["hinge_demand"] {
 			h.HingeDemand = cur.HingeDemand
+		}
+		// #454: a store without recipes never read the drilling of this
+		// hardware, so an empty one is not a wish to delete it.
+		withheld, ok := s.recipesWithheld(w, r)
+		if !ok {
+			return
+		}
+		if cur != nil && withheld && h.Machining == nil {
+			h.Machining = cur.Machining
 		}
 		if h.KitHardwareID != nil && *h.KitHardwareID != "" {
 			if err := s.validateHardwareKitLink(r.Context(), &h, id); err != nil {
@@ -865,6 +890,9 @@ func (s *Server) HandleHardwareByID(w http.ResponseWriter, r *http.Request) {
 		}
 		if prevImage != h.ImageURL {
 			deleteMediaFileByURL(r.Context(), s.MediaDir, prevImage)
+		}
+		if withheld {
+			h.Machining = nil
 		}
 		w.Header().Set("ETag", FormatVersionETag(h.Version))
 		respondWithJSON(w, http.StatusOK, h)

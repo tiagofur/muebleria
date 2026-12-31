@@ -5,6 +5,7 @@
 import type {
   Agregado,
   Component,
+  Module,
   ModuleBaseMode,
   OptionGroup,
   OptionGroupKind,
@@ -16,9 +17,9 @@ import {
   ZOCLO_BOARD_ROLE,
   ZOCLO_STRIP_ROLE,
 } from '@granete/domain';
-import { kitAccessoryGroupCodes, moduleHasPlacedDoor } from '../../optionGroups/optionGroupHelpers';
+import { kitAccessoryGroupCodes, moduleHasPlacedDoor, withheldOptionRoles } from '../../optionGroups/optionGroupHelpers';
 
-export type ModuleRolesSource = {
+export type ModuleRolesSource = Pick<Module, 'recipeWithheld' | 'optionRoles' | 'agregadoChoices'> & {
   readonly components?: readonly {
     readonly componentId: string;
     /** #1700: authored placement drives the door presence check. */
@@ -63,7 +64,9 @@ export function usedOptionRolesForModule(
   // #1502: grupos de accesorios declarados por los kits que los agregados montan.
   catalogOptionGroups?: readonly OptionGroup[],
 ): Set<string> {
-  const usedRoles = new Set<string>();
+  const usedRoles = new Set<string>(
+    module.recipeWithheld ? withheldOptionRoles(module, catalogAgregados) : [],
+  );
 
   const addComponentRoles = (componentId: string) => {
     if (!catalogComponents) return;

@@ -103,11 +103,12 @@ func TestFurniturePreviewsAreNotForTheExtension(t *testing.T) {
 	}
 }
 
-func TestFurniturePreviewsNeedAnActiveLicense(t *testing.T) {
+// A store that a factory creates has no license of its own: it draws anyway.
+func TestFurniturePreviewsNeedNoLicense(t *testing.T) {
 	store := furniturePreviewStore()
 	expired := time.Now().Add(-time.Hour)
 	store.orgLicenseExpiresAt = &expired
-	if rr := postFurniturePreviews(store, `{"items":[{"furnitureDefinitionId":"ok","optionChoices":{}}]}`); rr.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rr.Code)
+	if rr := postFurniturePreviews(store, `{"items":[{"furnitureDefinitionId":"ok","optionChoices":{"CUERPO":"mat"}}]}`); rr.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rr.Code)
 	}
 }

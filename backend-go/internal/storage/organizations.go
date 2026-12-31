@@ -510,8 +510,8 @@ func (s *PostgresStore) CloneCatalog(ctx context.Context, srcOrg, dstOrg string)
 }
 
 // withholdCatalogCosts marks the destination of a clone as a store without
-// costs, if it is one. The settings exist before the catalog: without them the
-// zeros of the copy could be taken for costs, so there is no copy.
+// costs (#455) and without recipes to read (#454), if it is one. The settings
+// exist before the catalog: without them the zeros of the copy could be taken for costs, so there is no copy.
 func (s *PostgresStore) withholdCatalogCosts(ctx context.Context, organizationID string) (bool, error) {
 	var kind domain.OrganizationType
 	if err := s.db(ctx).QueryRow(ctx, `SELECT type FROM organizations WHERE id = $1`, organizationID).Scan(&kind); err != nil {
@@ -520,7 +520,7 @@ func (s *PostgresStore) withholdCatalogCosts(ctx context.Context, organizationID
 	if kind != domain.OrganizationTypeStore && kind != domain.OrganizationTypeDealer {
 		return false, nil
 	}
-	marked, err := s.db(ctx).Exec(ctx, `UPDATE workshop_settings SET catalog_costs_withheld = TRUE WHERE organization_id = $1`, organizationID)
+	marked, err := s.db(ctx).Exec(ctx, `UPDATE workshop_settings SET catalog_costs_withheld = TRUE, catalog_recipes_withheld = TRUE WHERE organization_id = $1`, organizationID)
 	if err != nil {
 		return false, fmt.Errorf("withhold the costs of the catalog: %w", err)
 	}

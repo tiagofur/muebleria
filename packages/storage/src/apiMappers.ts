@@ -1115,7 +1115,23 @@ export function moduleFromApi(raw: Record<string, unknown>): Module {
       typeof raw.version === 'number' && Number.isInteger(raw.version) && raw.version > 0
         ? raw.version
         : undefined,
+    ...(raw.recipe_withheld === true
+      ? {
+          recipeWithheld: true,
+          optionRoles: stringsFromApi(raw.option_roles),
+          agregadoChoices: Array.isArray(raw.agregado_choices)
+            ? (raw.agregado_choices as Record<string, unknown>[]).map((choice) => ({
+                optionRole: str(choice.option_role),
+                agregadoId: str(choice.agregado_id),
+              }))
+            : [],
+        }
+      : {}),
   };
+}
+
+function stringsFromApi(raw: unknown): string[] {
+  return Array.isArray(raw) ? raw.filter((v): v is string => typeof v === 'string') : [];
 }
 
 // --- Structures (F049 / #99) ---
@@ -3830,6 +3846,7 @@ export function workshopSettingsFromApi(raw: unknown): WorkshopSettings {
       row.vendedor_can_view_costs ?? row.vendedorCanViewCosts,
     ),
     catalogCostsWithheld: row.catalog_costs_withheld === true,
+    catalogRecipesWithheld: row.catalog_recipes_withheld === true,
     workshopName: str(
       row.workshop_name ?? row.workshopName,
     ),
@@ -4012,6 +4029,9 @@ export function agregadoFromApi(raw: Record<string, unknown>): import('@granete/
       (raw.commercial_kit_hardware_id ?? raw.commercialKitHardwareId) as string | undefined,
     drawerSystem: drawerSystemFromApi(raw.drawer_system ?? raw.drawerSystem),
     active: raw.active !== false,
+    ...(raw.recipe_withheld === true
+      ? { recipeWithheld: true, optionRoles: stringsFromApi(raw.option_roles) }
+      : {}),
   };
 }
 

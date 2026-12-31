@@ -286,6 +286,9 @@ type WorkshopSettings struct {
 	// CatalogCostsWithheld: the factory gave this store its catalog without
 	// what it costs (#455). Read only: no settings request changes it.
 	CatalogCostsWithheld bool `json:"catalog_costs_withheld,omitempty"`
+	// CatalogRecipesWithheld: this store sees the furniture of its factory
+	// without the recipe (#454). Read only, like the mark above.
+	CatalogRecipesWithheld bool `json:"catalog_recipes_withheld,omitempty"`
 }
 
 // WorkshopTrimMargins matches TS WorkshopTrimMargins (mm per board side).

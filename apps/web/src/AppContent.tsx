@@ -634,10 +634,13 @@ export function AppContent({
     baseUrl: DEFAULT_API_BASE, token: authToken, sessionScope,
     enabled: session === 'auth' && activeOrg?.type === 'factory' && anyRole(actorRoles, roleCanReadStoreOrders),
   });
+  // #454: the recipes of a store belong to its factory, whatever its library.
+  const recipesWithheld = session === 'auth' && workspace?.settings?.catalogRecipesWithheld === true;
+  const libraryType = recipesWithheld ? 'factory' : activeOrg?.library_type;
   const allowedNavIds = useMemo(() => {
     const ids = new Set(
       navIdsForRoles(session === 'auth' ? rolesOfUser(authUser ?? { role: null }) : [], {
-        libraryType: session === 'auth' ? activeOrg?.library_type : null,
+        libraryType: session === 'auth' ? libraryType : null,
       }),
     );
     if (session === 'auth' && authUser?.platform_admin) {
@@ -647,7 +650,7 @@ export function AppContent({
     }
     if (!hasStoreOrders) ids.delete('storeOrders');
     return ids;
-  }, [session, authUser, activeOrg?.library_type, hasStoreOrders]);
+  }, [session, authUser, libraryType, hasStoreOrders]);
   // F094 — own station assignments (Mi Estación). Loaded for scoped
   // operator roles; null = unrestricted / local mode.
   const isSectorScoped = rolesAllScopedBySector(actorRoles);
@@ -958,11 +961,11 @@ export function AppContent({
     }
     const blocked =
       (session === 'auth' || session === 'guest') &&
-      navBlockedForSession(session, actorRoles, resolved, isPlatformAdmin, activeOrg?.library_type);
+      navBlockedForSession(session, actorRoles, resolved, isPlatformAdmin, libraryType);
     if (blocked) {
       const standardLibraryBlock =
         session === 'auth' &&
-        activeOrg?.library_type === 'standard' &&
+        (recipesWithheld || libraryType === 'standard') &&
         !navBlockedForSession(session, actorRoles, resolved, isPlatformAdmin, null);
       toast({
         type: 'error',
@@ -970,12 +973,14 @@ export function AppContent({
           session === 'guest'
             ? 'Esta sección necesita sesión con el servidor. Salí del modo local y entrá con tu cuenta.'
             : standardLibraryBlock
-              ? 'Tu taller usa la biblioteca estándar de Granete. Esta sección requiere el módulo de personalización de biblioteca.'
+              ? recipesWithheld
+                ? 'Los muebles de tu catálogo son de tu fábrica. Esta sección la usa ella para armarlos.'
+                : 'Tu taller usa la biblioteca estándar de Granete. Esta sección requiere el módulo de personalización de biblioteca.'
               : 'No tenés permiso para esta sección. Pedile a un admin que te asigne el puesto correcto.',
       });
       navigate(pathForNav('home'), { replace: true });
     }
-  }, [location.pathname, navigate, session, actorRole, toast, actorRoles, isPlatformAdmin, activeOrg?.library_type]);
+  }, [location.pathname, navigate, session, actorRole, toast, actorRoles, isPlatformAdmin, libraryType, recipesWithheld]);
 
   const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
   const [showOnboardingTour, setShowOnboardingTour] = useState(false);

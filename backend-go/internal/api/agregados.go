@@ -78,6 +78,12 @@ func (s *Server) validateAgregadoKitParts(w http.ResponseWriter, r *http.Request
 func (s *Server) HandleAgregados(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.withheldCatalog(w, r); !ok || withheld != nil {
+			if ok {
+				respondWithJSON(w, http.StatusOK, withheld.Agregados)
+			}
+			return
+		}
 		// #1369/#1393: filas + receta vigente en UNA transacción. Antes la
 		// hidratación pagaba un runInTenantTx POR agregado (N+1 de
 		// transacciones); un error real de lectura sigue invalidando TODA la
@@ -135,6 +141,12 @@ func (s *Server) HandleAgregadoByID(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.withheldCatalog(w, r); !ok || withheld != nil {
+			if ok {
+				respondWithheldByID(w, withheld.Agregados, id, func(a domain.Agregado) (string, int64) { return a.ID, a.Version }, "agregado not found")
+			}
+			return
+		}
 		// #1369/#1393: fila + receta vigente en UNA transacción — la lectura
 		// separada dejaba una ventana donde un PUT concurrente servía versión
 		// vieja con receta nueva. Sin receta visible la UI muestra «0
@@ -282,7 +294,7 @@ func (s *Server) HandleAgregadoRecipeSimulation(w http.ResponseWriter, r *http.R
 		respondWithError(w, http.StatusBadRequest, "missing agregado id")
 		return
 	}
-	if !requirePermission(w, domain.AnyRole(actorRoles(claimsFromRequest(r)), domain.RoleCanMutateCatalog), "no tenés permiso para modificar el catálogo") {
+	if !requirePermission(w, domain.AnyRole(actorRoles(claimsFromRequest(r)), domain.RoleCanMutateCatalog), "no tenés permiso para modificar el catálogo") || !s.requireOwnRecipes(w, r) {
 		return
 	}
 	var req recipeChangeSimulationRequest

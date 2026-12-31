@@ -32,8 +32,12 @@ func (s *Server) requireGeometryAuthoringFor(w http.ResponseWriter, r *http.Requ
 			"Tu taller usa la biblioteca estándar de Granete. La edición de "+surface+" requiere el módulo de personalización de biblioteca.", nil)
 		return false
 	}
-	return true
+	return surface == geometrySurfaceFinishes || s.requireOwnRecipes(w, r)
 }
+
+// geometrySurfaceFinishes: ambient finishes carry no recipe, so a store
+// without recipes keeps the rule of its library (#454).
+const geometrySurfaceFinishes = "acabados"
 
 // validateModuleHardwareLines rejects module writes whose fixed hardware
 // lines reference kit design parts (#1436): the part is not purchasable on
@@ -81,10 +85,17 @@ func (s *Server) validateModulePanelFields(w http.ResponseWriter, m *domain.Modu
 func (s *Server) HandleModules(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		withheld, ok := s.recipesWithheld(w, r)
+		if !ok {
+			return
+		}
 		catalog, err := s.Store.GetFullCatalog(r.Context())
 		if err != nil {
 			respondWithInternalError(w, err, "handler")
 			return
+		}
+		if withheld {
+			domain.WithholdCatalogRecipes(&catalog)
 		}
 		if !s.actorCanViewCosts(r) {
 			domain.RedactModulesList(catalog.Modules)
@@ -139,6 +150,15 @@ func (s *Server) HandleModuleByID(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.withheldCatalog(w, r); !ok || withheld != nil {
+			if ok {
+				if !s.actorCanViewCosts(r) {
+					domain.RedactModulesList(withheld.Modules)
+				}
+				respondWithheldByID(w, withheld.Modules, id, func(m domain.Module) (string, int64) { return m.ID, m.Version }, "module not found")
+			}
+			return
+		}
 		m, err := s.Store.GetModuleByID(r.Context(), id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "module not found")
@@ -245,6 +265,12 @@ func (s *Server) HandleModuleByID(w http.ResponseWriter, r *http.Request) {
 func (s *Server) HandleStructures(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.withheldCatalog(w, r); !ok || withheld != nil {
+			if ok {
+				respondWithJSON(w, http.StatusOK, withheld.Structures)
+			}
+			return
+		}
 		list, err := s.Store.ListStructures(r.Context())
 		if err != nil {
 			respondWithInternalError(w, err, "handler")
@@ -285,6 +311,12 @@ func (s *Server) HandleStructureByID(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.withheldCatalog(w, r); !ok || withheld != nil {
+			if ok {
+				respondWithheldByID(w, withheld.Structures, id, func(st domain.Structure) (string, int64) { return st.ID, st.Version }, "structure not found")
+			}
+			return
+		}
 		st, err := s.Store.GetStructureByID(r.Context(), id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "structure not found")
@@ -477,6 +509,12 @@ func (s *Server) HandleCategoryByID(w http.ResponseWriter, r *http.Request) {
 func (s *Server) HandleComponents(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.recipesWithheld(w, r); !ok || withheld {
+			if ok {
+				respondWithJSON(w, http.StatusOK, []domain.Component{})
+			}
+			return
+		}
 		list, err := s.Store.ListComponents(r.Context())
 		if err != nil {
 			respondWithInternalError(w, err, "handler")
@@ -524,6 +562,12 @@ func (s *Server) HandleComponentByID(w http.ResponseWriter, r *http.Request) {
 
 	switch r.Method {
 	case http.MethodGet:
+		if withheld, ok := s.recipesWithheld(w, r); !ok || withheld {
+			if ok {
+				respondWithError(w, http.StatusNotFound, "component not found")
+			}
+			return
+		}
 		c, err := s.Store.GetComponentByID(r.Context(), id)
 		if err != nil {
 			respondWithError(w, http.StatusNotFound, "component not found")

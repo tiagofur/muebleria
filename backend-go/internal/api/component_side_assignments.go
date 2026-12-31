@@ -25,6 +25,9 @@ func (s *Server) HandleComponentSideAssignments(w http.ResponseWriter, r *http.R
 	componentID := r.PathValue("id")
 	switch r.Method {
 	case http.MethodGet:
+		if !s.requireOwnRecipes(w, r) {
+			return
+		}
 		assignments, err := s.Store.ListComponentSideAssignments(r.Context(), componentID)
 		if err != nil {
 			respondWithInternalError(w, err, "list component side assignments")

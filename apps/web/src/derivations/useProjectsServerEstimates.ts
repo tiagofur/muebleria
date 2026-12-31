@@ -3,14 +3,12 @@ import { useMemo, useRef } from 'react';
 import { useQueries } from '@tanstack/react-query';
 
 import { breakdownFromApi, type ServedBreakdown } from '@granete/storage';
-import type { Project } from '@granete/domain';
+import type { Project, Workspace } from '@granete/domain';
 
 import { calcProjectBreakdownWithProfileDemand } from '@granete/domain';
-import { PROJECT_SERVER_ESTIMATES_QUERY_KEY } from '@granete/ui';
+import { canShowProjectPricePreview, PROJECT_SERVER_ESTIMATES_QUERY_KEY } from '@granete/ui';
 
-interface CatalogLike {
-  readonly modules: readonly { readonly id: string }[];
-}
+type CatalogLike = Workspace['catalog'];
 
 /**
  * Speculative fetches must never produce console noise: the browser logs a
@@ -24,8 +22,17 @@ export function locallyComputable(
   catalog: CatalogLike | undefined,
 ): boolean {
   if (!catalog) return false;
+  // #454: without the recipe only the server can calculate; what the web still
+  // knows is whether a required option is missing.
+  const modules = new Map(catalog.modules.map((module) => [module.id, module]));
+  if (project.items.some((item) => modules.get(item.moduleId)?.recipeWithheld)) {
+    return canShowProjectPricePreview(
+      project, catalog.modules, catalog.optionGroups, catalog.components,
+      catalog.structures, catalog.agregados, catalog.optionGroups, catalog.hardware,
+    ).ok;
+  }
   try {
-    calcProjectBreakdownWithProfileDemand(project, catalog as never);
+    calcProjectBreakdownWithProfileDemand(project, catalog);
     return true;
   } catch {
     return false;
