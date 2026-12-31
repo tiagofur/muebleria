@@ -301,7 +301,7 @@ describe('AgregadoDetailView', () => {
     expect(screen.getByTestId('agregado-detail-hw-member-1').textContent).toContain('se mueve con «drawer»');
 
     // The commercial kit is named once.
-    expect(screen.getByText(/Kit: CORR-450 — este agregado no lo suma a la cotización\./)).toBeTruthy();
+    expect(screen.getByText(/Kit: CORR-450 — la cotización cobra un juego por cada uno\./)).toBeTruthy();
   });
 
   it('renders Vista 3D button when onView3D is provided and triggers callback on click', () => {

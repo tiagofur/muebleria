@@ -122,6 +122,17 @@ describe('offerAgregadoKitModels (#1435)', () => {
     expect(hardwareOf(next, { 'MODELO-CAJ': next.agregados![1]!.id })).toEqual(['kit-b', 'kit-b']);
   });
 
+  it('un cajón cobra su juego sin la casilla, y cada modelo el suyo (#1969)', () => {
+    const base = catalogWith();
+    const next = offer(
+      { ...base, hardware: base.hardware.map((h) => (h.id === 'kit-a' ? { ...h, previewShape: 'slide' as const } : h)) },
+      false,
+    );
+    expect(next.agregados![0]).toBe(drawer);
+    expect(hardwareOf(next, {})).toEqual(['kit-a', 'kit-a']);
+    expect(hardwareOf(next, { 'MODELO-CAJ': next.agregados![1]!.id })).toEqual(['kit-b', 'kit-b']);
+  });
+
   it('una colocación que ya elige por grupo suma los modelos a ESE grupo', () => {
     const base = catalogWith();
     const next = offer({

@@ -1,6 +1,6 @@
 {
  "schemaId": "granete.agregadoHardwareDemand.v1",
- "comment": "#1969: what an agregado's recipe places or counts per door is bought, once. TS and Go must give the same quantities; recipes follow the shapes of the real catalogue (two leaves, one leaf with its handle, drawer front). Go reads snake_case for formulas, groups and shapes, so those fields appear in both spellings.",
+ "comment": "#1969: what an agregado's recipe places or counts per door is bought, once. A drawer buys the kit it declares, one per drawer, unless the recipe or the furniture already lists it. TS and Go must give the same quantities; recipes follow the shapes of the real catalogue (two leaves, one leaf with its handle, drawer front). Go reads snake_case for formulas, groups and shapes, so those fields appear in both spellings.",
  "catalog": {
   "structures": [
    {
@@ -398,6 +398,363 @@
      }
     ],
     "hardwareLines": []
+   },
+   {
+    "id": "kit-drawer-moving",
+    "code": "KIT-DRAWER-MOVING",
+    "name": "KIT-DRAWER-MOVING",
+    "active": true,
+    "commercialKitHardwareId": "kit-box",
+    "components": [],
+    "hardwareLines": [],
+    "rigidMembers": [
+     {
+      "memberId": "moving_rail",
+      "role": "moving_rail",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:drawer"
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-box",
+    "rigid_members": [
+     {
+      "memberId": "moving_rail",
+      "role": "moving_rail",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:drawer"
+     }
+    ]
+   },
+   {
+    "id": "kit-drawer-slide",
+    "code": "KIT-DRAWER-SLIDE",
+    "name": "KIT-DRAWER-SLIDE",
+    "active": true,
+    "commercialKitHardwareId": "kit-slide",
+    "components": [],
+    "hardwareLines": [],
+    "commercial_kit_hardware_id": "kit-slide"
+   },
+   {
+    "id": "kit-drawer-front",
+    "code": "KIT-DRAWER-FRONT",
+    "name": "KIT-DRAWER-FRONT",
+    "active": true,
+    "commercialKitHardwareId": "kit-box",
+    "components": [
+     {
+      "componentId": "front",
+      "quantity": 1,
+      "placementOverride": "frente_cajon"
+     }
+    ],
+    "hardwareLines": [],
+    "commercial_kit_hardware_id": "kit-box"
+   },
+   {
+    "id": "kit-drawer-family",
+    "code": "KIT-DRAWER-FAMILY",
+    "name": "KIT-DRAWER-FAMILY",
+    "active": true,
+    "commercialKitHardwareId": "kit-box",
+    "components": [],
+    "hardwareLines": [],
+    "drawerSystem": {},
+    "commercial_kit_hardware_id": "kit-box",
+    "drawer_system": {}
+   },
+   {
+    "id": "kit-drawer-manual",
+    "code": "KIT-DRAWER-MANUAL",
+    "name": "KIT-DRAWER-MANUAL",
+    "active": true,
+    "commercialKitHardwareId": "kit-slide",
+    "components": [],
+    "hardwareLines": [
+     {
+      "id": "manual",
+      "optionRole": "FIXED",
+      "hardwareId": "kit-slide",
+      "quantity": 1
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-slide"
+   },
+   {
+    "id": "kit-drawer-group",
+    "code": "KIT-DRAWER-GROUP",
+    "name": "KIT-DRAWER-GROUP",
+    "active": true,
+    "commercialKitHardwareId": "kit-slide",
+    "components": [],
+    "hardwareLines": [
+     {
+      "id": "group",
+      "optionRole": "CORREDERA_KIT",
+      "quantity": 1
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-slide"
+   },
+   {
+    "id": "kit-drawer-placed",
+    "code": "KIT-DRAWER-PLACED",
+    "name": "KIT-DRAWER-PLACED",
+    "active": true,
+    "commercialKitHardwareId": "kit-slide",
+    "components": [
+     {
+      "componentId": "front",
+      "quantity": 1,
+      "placementOverride": "frente_cajon",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "hardwareId": "kit-slide",
+         "anchorFace": "front",
+         "relativePosition": {
+          "xMm": 30,
+          "yMm": 50
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [],
+    "commercial_kit_hardware_id": "kit-slide"
+   },
+   {
+    "id": "kit-drawer-too-deep",
+    "code": "KIT-DRAWER-TOO-DEEP",
+    "name": "KIT-DRAWER-TOO-DEEP",
+    "active": true,
+    "commercialKitHardwareId": "kit-slide",
+    "components": [],
+    "hardwareLines": [],
+    "variantSets": [
+     {
+      "id": "largo",
+      "dimension": "depth",
+      "variants": [
+       {
+        "nominalDimensionMm": 900,
+        "hardwareId": "hw-slide"
+       }
+      ]
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-slide",
+    "variant_sets": [
+     {
+      "id": "largo",
+      "dimension": "depth",
+      "variants": [
+       {
+        "nominalDimensionMm": 900,
+        "hardwareId": "hw-slide"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "kit-door",
+    "code": "KIT-DOOR",
+    "name": "KIT-DOOR",
+    "active": true,
+    "commercialKitHardwareId": "kit-hinge",
+    "components": [
+     {
+      "componentId": "door",
+      "quantity": 1,
+      "placementOverride": "puerta",
+      "overrides": {
+       "hardwarePlacements": [
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20,
+          "yMm": 90
+         }
+        },
+        {
+         "optionRole": "BISAGRA",
+         "anchorFace": "back",
+         "relativePosition": {
+          "xMm": 20,
+          "yMm": 600
+         }
+        }
+       ]
+      }
+     }
+    ],
+    "hardwareLines": [],
+    "rigidMembers": [
+     {
+      "memberId": "hinge_cup",
+      "role": "hinge_cup",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:door"
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-hinge",
+    "rigid_members": [
+     {
+      "memberId": "hinge_cup",
+      "role": "hinge_cup",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:door"
+     }
+    ]
+   },
+   {
+    "id": "kit-lift",
+    "code": "KIT-LIFT",
+    "name": "KIT-LIFT",
+    "active": true,
+    "commercialKitHardwareId": "kit-lift",
+    "components": [],
+    "hardwareLines": [],
+    "rigidMembers": [
+     {
+      "memberId": "lift_arm",
+      "role": "lift_arm",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:door"
+     }
+    ],
+    "commercial_kit_hardware_id": "kit-lift",
+    "rigid_members": [
+     {
+      "memberId": "lift_arm",
+      "role": "lift_arm",
+      "source": {
+       "kind": "fixed",
+       "fixed": {
+        "hardwareId": "hw-slide"
+       }
+      },
+      "placement": {
+       "x": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "y": {
+        "ref": "min",
+        "offsetMm": 0
+       },
+       "z": {
+        "ref": "min",
+        "offsetMm": 0
+       }
+      },
+      "bomRole": "included_in_kit",
+      "actorMembership": "actor:door"
+     }
+    ]
    }
   ],
   "optionGroups": [
@@ -441,6 +798,28 @@
     "optionIds": [
      "hw-stop"
     ]
+   },
+   {
+    "id": "og-corredera-kit",
+    "code": "CORREDERA_KIT",
+    "name": "CORREDERA_KIT",
+    "kind": "hardware",
+    "required": false,
+    "optionIds": [
+     "kit-slide",
+     "kit-box"
+    ]
+   },
+   {
+    "id": "og-inserto",
+    "code": "INSERTO",
+    "name": "INSERTO",
+    "kind": "hardware",
+    "required": false,
+    "optionIds": [
+     "kit-insert"
+    ],
+    "kitHardwareId": "kit-box"
    }
   ],
   "materials": [
@@ -498,6 +877,48 @@
     "unit": "piece",
     "costPerUnit": 10,
     "active": true
+   },
+   {
+    "id": "kit-slide",
+    "code": "KIT-SLIDE",
+    "name": "kit-slide",
+    "unit": "set",
+    "costPerUnit": 10,
+    "active": true,
+    "previewShape": "slide",
+    "preview_shape": "slide"
+   },
+   {
+    "id": "kit-box",
+    "code": "KIT-BOX",
+    "name": "kit-box",
+    "unit": "set",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "kit-insert",
+    "code": "KIT-INSERT",
+    "name": "kit-insert",
+    "unit": "set",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "kit-hinge",
+    "code": "KIT-HINGE",
+    "name": "kit-hinge",
+    "unit": "set",
+    "costPerUnit": 10,
+    "active": true
+   },
+   {
+    "id": "kit-lift",
+    "code": "KIT-LIFT",
+    "name": "kit-lift",
+    "unit": "set",
+    "costPerUnit": 10,
+    "active": true
    }
   ],
   "modules": [],
@@ -541,6 +962,28 @@
     "required": false,
     "option_ids": [
      "hw-stop"
+    ]
+   },
+   {
+    "id": "og-corredera-kit",
+    "code": "CORREDERA_KIT",
+    "name": "CORREDERA_KIT",
+    "kind": "hardware",
+    "required": false,
+    "option_ids": [
+     "kit-slide",
+     "kit-box"
+    ]
+   },
+   {
+    "id": "og-inserto",
+    "code": "INSERTO",
+    "name": "INSERTO",
+    "kind": "hardware",
+    "required": false,
+    "kit_hardware_id": "kit-box",
+    "option_ids": [
+     "kit-insert"
     ]
    }
   ]
@@ -723,6 +1166,301 @@
    ],
    "choices": {
     "FRENTES": "mat-18",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {}
+  },
+  {
+   "name": "three drawers buy three kits and their inserts",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-moving",
+     "quantity": 3,
+     "layoutDirection": "vertical"
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-box": 3,
+    "kit-insert": 3
+   }
+  },
+  {
+   "name": "a kit drawn as a slide is a drawer kit",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-slide",
+     "quantity": 2,
+     "layoutDirection": "vertical"
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-slide": 2
+   }
+  },
+  {
+   "name": "a drawer front makes the recipe a drawer",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-front",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-box": 1,
+    "kit-insert": 1
+   }
+  },
+  {
+   "name": "the drawer family marker is enough",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-family",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-box": 1,
+    "kit-insert": 1
+   }
+  },
+  {
+   "name": "a kit the recipe lists by hand is not doubled",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-manual",
+     "quantity": 2,
+     "layoutDirection": "vertical"
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-slide": 2
+   }
+  },
+  {
+   "name": "a kit the recipe lists by group is not doubled",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-group",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide",
+    "CORREDERA_KIT": "kit-slide"
+   },
+   "expected": {
+    "kit-slide": 1
+   }
+  },
+  {
+   "name": "a kit chosen for this instance is not doubled",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-group",
+     "quantity": 1,
+     "optionOverrides": {
+      "CORREDERA_KIT": "kit-slide"
+     }
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide",
+    "CORREDERA_KIT": "kit-box"
+   },
+   "expected": {
+    "kit-slide": 1
+   }
+  },
+  {
+   "name": "another slide listed by group does not replace the declared kit",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-group",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide",
+    "CORREDERA_KIT": "kit-box"
+   },
+   "expected": {
+    "kit-box": 1,
+    "kit-slide": 1
+   }
+  },
+  {
+   "name": "a kit placed on a board is not doubled",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-placed",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-slide": 1
+   }
+  },
+  {
+   "name": "a kit the furniture lists by hand is not doubled",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-slide",
+     "quantity": 2,
+     "layoutDirection": "vertical"
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "moduleHardwareLines": [
+    {
+     "id": "own",
+     "quantity": 2,
+     "optionRole": "FIXED",
+     "hardwareId": "kit-slide"
+    }
+   ],
+   "expected": {
+    "kit-slide": 2
+   }
+  },
+  {
+   "name": "the insert is still bought when the furniture lists the kit",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-moving",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "moduleHardwareLines": [
+    {
+     "id": "own",
+     "quantity": 1,
+     "optionRole": "FIXED",
+     "hardwareId": "kit-box"
+    }
+   ],
+   "expected": {
+    "kit-box": 1,
+    "kit-insert": 1
+   }
+  },
+  {
+   "name": "no length fits: the declared kit is still bought",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-drawer-too-deep",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "kit-slide": 1
+   }
+  },
+  {
+   "name": "a hinge kit adds nothing over the hinges of the door",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-door",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
+    "JALADERA": "hw-handle",
+    "CORREDERA": "hw-slide"
+   },
+   "expected": {
+    "hw-hinge": 2
+   }
+  },
+  {
+   "name": "a lift kit is not a drawer kit",
+   "agregados": [
+    {
+     "id": "bay",
+     "agregadoId": "kit-lift",
+     "quantity": 1
+    }
+   ],
+   "choices": {
+    "FRENTES": "mat-18",
+    "BISAGRA": "hw-hinge",
     "JALADERA": "hw-handle",
     "CORREDERA": "hw-slide"
    },

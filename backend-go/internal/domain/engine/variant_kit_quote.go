@@ -17,32 +17,39 @@ import (
 // resuelve SU variante y aporta la línea del kit efectivo (1 por bahía).
 //
 // Contrato:
-//   - Sólo recetas que declaran kits POR VARIANTE generan líneas: las recetas
-//     legacy (kit a nivel agregado o sin kit) quedan byte-idénticas.
-//   - Una bahía donde ninguna variante cabe NO aporta kit (el layout la
+//   - #1969: un cajón que declara UN kit para todo el conjunto lo compra una
+//     vez por cajón (drawerCommercialKit). Otros ensambles con kit a nivel
+//     agregado (bisagras, elevadores) no aportan líneas.
+//   - Una bahía donde ninguna variante cabe NO aporta kit de variante (el layout la
 //     rechaza visiblemente via assemblyRejections; la cotización no inventa
 //     demanda para un cajón que no se dibuja).
-//   - Si la receta ya autoriza una línea bulk que resuelve al mismo kit, no
-//     se duplica (posiciones/autoría mandan, mismo orden de dedupe que TS).
+//   - Si la receta ya compra ese kit por posición o por línea bulk, o el
+//     mueble ya lo lleva en su propia lista (sólo kit de conjunto), no se
+//     duplica (posiciones/autoría mandan, mismo orden de dedupe que TS).
 func collectVariantKitHardwareLines(
 	module domain.Module,
 	catalog domain.Catalog,
 	optionChoices map[string]string,
 	dims formulaDims,
 	baseClearance int,
+	bought map[string]map[string]bool,
+	moduleOwn map[string]bool,
 ) []domain.HardwareLine {
 	lines := make([]domain.HardwareLine, 0)
 	forEachAgregadoBay(module, catalog, optionChoices, dims, baseClearance, func(inst domain.ModuleAgregadoInstance, effectiveID string, agr domain.Agregado, quantity int, unit agregadoUnit) {
-		if !agregadoDeclaresVariantKit(agr) {
-			return
+		drawerKit := drawerCommercialKit(agr, catalog)
+		kit := drawerKit
+		if agregadoDeclaresVariantKit(agr) {
+			params := AssemblyResolutionParams{WidthMm: unit.w, HeightMm: unit.h, DepthMm: unit.d}
+			selected, err := SelectAgregadoVariants(agr, params)
+			if err != nil {
+				return
+			}
+			if kit, err = EffectiveKitHardwareID(agr, selected); err != nil {
+				return
+			}
 		}
-		params := AssemblyResolutionParams{WidthMm: unit.w, HeightMm: unit.h, DepthMm: unit.d}
-		selected, err := SelectAgregadoVariants(agr, params)
-		if err != nil {
-			return
-		}
-		kit, err := EffectiveKitHardwareID(agr, selected)
-		if err != nil || kit == "" {
+		if kit == "" {
 			return
 		}
 		instanceKey := strings.TrimSpace(inst.ID)
@@ -55,7 +62,8 @@ func collectVariantKitHardwareLines(
 		// nunca sus accesorios). Sin elección cotiza la primera opción
 		// activa, la misma que el layout dibuja (effectiveAccessoryChoice).
 		lines = append(lines, collectAccessoryKitHardwareLines(catalog, optionChoices, kit, instanceKey, unit.index, agregadoAssemblyInstanceID(inst, quantity, unit.index))...)
-		if agregadoBulkLinesReferenceKit(agr, optionChoices, kit) {
+		if bought[agregadoInstanceKey(inst, effectiveID)][kit] || (drawerKit != "" && moduleOwn[kit]) ||
+			bulkLinesReferenceKit(agregadoBulkLines(inst, catalog, optionChoices, nil), optionChoices, kit) {
 			return
 		}
 		lines = append(lines, domain.HardwareLine{
@@ -185,14 +193,10 @@ func agregadoDeclaresVariantKit(agr domain.Agregado) bool {
 	return false
 }
 
-// agregadoBulkLinesReferenceKit reports whether the recipe's authored bulk
-// hardware lines already resolve to the given kit (authoring wins, no
-// duplicate demand).
-func agregadoBulkLinesReferenceKit(agr domain.Agregado, optionChoices map[string]string, kitID string) bool {
-	if kitID == "" {
-		return false
-	}
-	for _, hl := range agr.HardwareLines {
+// bulkLinesReferenceKit reports whether authored bulk hardware lines already
+// resolve to the given kit (authoring wins, no duplicate demand).
+func bulkLinesReferenceKit(lines []domain.HardwareLine, optionChoices map[string]string, kitID string) bool {
+	for _, hl := range lines {
 		if resolvedBulkHardwareID(hl, optionChoices) == kitID {
 			return true
 		}

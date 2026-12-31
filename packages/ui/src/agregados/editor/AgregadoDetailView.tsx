@@ -296,8 +296,8 @@ export function AgregadoDetailView({
                 {a.commercialKitHardwareId ? (
                   <p className="eng-detail__list-sub">
                     Kit: {hwLookup.get(a.commercialKitHardwareId)?.code ?? a.commercialKitHardwareId} —{' '}
-                    {(a.variantSets ?? []).length > 0 || agregadoChargesKit(a)
-                      ? 'el juego cotiza una vez.'
+                    {agregadoChargesKit(a, { components: catalogComponents, hardware: catalogHardware })
+                      ? 'la cotización cobra un juego por cada uno.'
                       : 'este agregado no lo suma a la cotización.'}
                   </p>
                 ) : null}

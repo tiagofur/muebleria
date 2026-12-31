@@ -310,10 +310,10 @@ func resolveBomCommon(
 	if withoutHandles {
 		hardware = withoutHandleLines(hardware)
 	}
-	// #1493 slice 3: el kit comercial de la variante se cotiza por bahía —
-	// las recetas legacy (sin kits de variante) no aportan líneas nuevas.
+	// #1493 slice 3: el kit comercial de la variante se cotiza por bahía;
+	// #1969: el kit que un cajón declara para todo el conjunto, uno por cajón.
 	if moduleDims.W > 0 && moduleDims.H > 0 && moduleDims.D > 0 {
-		hardware = append(hardware, collectVariantKitHardwareLines(module, catalog, optionChoices, moduleDims, baseClearance)...)
+		hardware = append(hardware, collectVariantKitHardwareLines(module, catalog, optionChoices, moduleDims, baseClearance, agregadoDemand.bought, moduleOwnHardware(module, optionChoices, placementCounts))...)
 	}
 	var sides *PlinthSides
 	if baseContext != nil {
