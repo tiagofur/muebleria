@@ -24,6 +24,7 @@ func TestAgregadoHardwareDemandSharedContract(t *testing.T) {
 		Scenarios []struct {
 			Name          string                          `json:"name"`
 			Agregados     []domain.ModuleAgregadoInstance `json:"agregados"`
+			OwnLines      []domain.HardwareLine           `json:"moduleHardwareLines"`
 			Choices       map[string]string               `json:"choices"`
 			Expected      map[string]float64              `json:"expected"`
 			ExpectedError string                          `json:"expectedError"`
@@ -41,6 +42,7 @@ func TestAgregadoHardwareDemandSharedContract(t *testing.T) {
 				module := domain.Module{
 					ID: "mod", Code: "MOD", Name: "Mueble", StructureID: structureID,
 					WidthMm: 800, HeightMm: 720, DepthMm: 560, Agregados: scenario.Agregados,
+					HardwareLines: scenario.OwnLines,
 				}
 				bom, err := engine.ResolveBom(module, scenario.Choices, fixture.Catalog)
 				if scenario.ExpectedError != "" {

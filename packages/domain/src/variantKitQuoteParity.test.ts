@@ -101,7 +101,7 @@ const catalog = {
 } as unknown as Catalog;
 
 describe('#1493 slice 3 — cotización del kit por bahía (paridad con Go)', () => {
-  it('cajonera 3 cajones ½+¼+¼: 1×kit-E + 2×kit-M y cero líneas para la receta legacy', () => {
+  it('cajonera 3 cajones ½+¼+¼: 1×kit-E + 2×kit-M, y el juego de conjunto de la receta legacy (#1969)', () => {
     const bom = resolveBom(module, {}, catalog);
     const kitLines = bom.hardwareLines.filter((line) => line.optionRole === 'COMMERCIAL_KIT');
 
@@ -112,8 +112,6 @@ describe('#1493 slice 3 — cotización del kit por bahía (paridad con Go)', ()
       expect(got.hardwareId).toBe(want.hardwareId);
       expect(got.quantity).toBe(want.quantity);
     });
-    // La receta legacy (kit a nivel agregado) NO aporta líneas de kit.
-    expect(kitLines.every((line) => !line.id.startsWith('kit-agr-inst-legacy'))).toBe(true);
   });
 
   it('dedupe: una línea bulk de la receta que resuelve al kit efectivo no se duplica', () => {

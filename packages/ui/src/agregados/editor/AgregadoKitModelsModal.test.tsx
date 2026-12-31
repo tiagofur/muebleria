@@ -51,6 +51,14 @@ describe('AgregadoKitModelsModal (#1435)', () => {
     expect(screen.getByTestId('agregado-kit-models-double-charge').textContent).toContain('MOD-1 ya cobra KIT-A');
   });
 
+  it('un cajón ya cobra su juego: no pregunta y avisa del que está a mano (#1969)', () => {
+    const drawer: Agregado = { ...agregado, drawerSystem: {} };
+    render(<AgregadoKitModelsModal agregado={drawer} catalog={catalog(true)} onSubmit={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByTestId('agregado-kit-models-charge')).toBeNull();
+    screen.getByTestId('agregado-kit-models-charged');
+    expect(screen.getByTestId('agregado-kit-models-double-charge').textContent).toContain('MOD-1 lleva KIT-A');
+  });
+
   it('un guardado rechazado deja la ventana abierta con el motivo', async () => {
     const onClose = vi.fn();
     render(

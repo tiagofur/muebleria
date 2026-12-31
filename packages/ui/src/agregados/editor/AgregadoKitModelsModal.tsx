@@ -38,7 +38,7 @@ export function AgregadoKitModelsModal({
   const candidates = agregadoKitModelCandidates(catalog, agregado);
   const { models, pendingPlacements } = offeredAgregadoKitModels(catalog, agregado);
   const modules = modulesPlacingAgregado(catalog, agregado.id);
-  const alreadyCharged = agregadoChargesKit(agregado);
+  const alreadyCharged = agregadoChargesKit(agregado, catalog);
   const chargedByModule = modules.filter((m) =>
     m.hardwareLines.some((l) => l.hardwareId === kitId),
   );
@@ -146,9 +146,17 @@ export function AgregadoKitModelsModal({
       </fieldset>
 
       {alreadyCharged ? (
-        <p className="catalog-form__hint" data-testid="agregado-kit-models-charged">
-          La cotización ya cobra el juego de este agregado. Cada modelo cobra el suyo.
-        </p>
+        <>
+          <p className="catalog-form__hint" data-testid="agregado-kit-models-charged">
+            La cotización ya cobra el juego de este agregado. Cada modelo cobra el suyo.
+          </p>
+          {chargedByModule.length > 0 ? (
+            <p className="catalog-form__warning" data-testid="agregado-kit-models-double-charge">
+              {chargedByModule.map((m) => m.code).join(', ')} lleva {kitCode} en su lista de
+              herrajes. Quitalo de ahí, o el mueble que elija otro modelo paga los dos juegos.
+            </p>
+          ) : null}
+        </>
       ) : (
         <>
           <label className="agregado-kit-models__option">

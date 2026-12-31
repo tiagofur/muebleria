@@ -113,7 +113,7 @@ test('un cajón ofrece dos juegos y cada mueble elige y paga el suyo (#1435)', a
     ],
   });
 
-  // Hoy nadie cobra el juego de un agregado que tiene uno solo.
+  // La receta no declara ninguna parte de cajón: su juego no se cobra solo (#1969).
   expect(await directCost(token)).toBe(0);
 
   await login(page);

@@ -30,6 +30,7 @@ import {
   type AssemblyResolutionParams,
   type SelectedAssemblyVariant,
 } from '../agregadoAssembly';
+import { declaresVariantKit, drawerCommercialKit } from '../drawerKit';
 import { hingeDemandRole } from '../hingeDemand';
 import { envelopeThicknessMm, getComponentThickness, LEGACY_ENVELOPE_THICKNESS_MM } from './envelopeThickness';
 import { agregadoBayKey, effectiveAccessoryChoice, isNoAccessoryChoice } from '../hardwareKit';
@@ -684,7 +685,10 @@ export interface ComposedModuleInput {
   readonly module?: Pick<
     Module,
     'baseMode' | 'baseClearanceMm' | 'furnitureType' | 'agregados'
-  >;
+  > &
+    // What the furniture buys by itself: a drawer kit listed or placed there
+    // is not bought again (#1969).
+    Partial<Pick<Module, 'hardwareLines' | 'components'>>;
   /** Quote-line base context (F087): item baseMode + plan height B. */
   readonly baseContext?: BaseResolutionContext;
 }
@@ -776,6 +780,14 @@ export function resolveComposedModule(
   let agregadosHardware: HardwareLine[] = [];
   const notices: string[] = [];
   const catalogAgregados = catalog.agregados ?? [];
+  const moduleOwnHardware = new Set(
+    [
+      ...(module?.hardwareLines ?? []),
+      ...[...(structure.components ?? []), ...(module?.components ?? componentInstances)].flatMap(
+        (c) => c.overrides?.hardwarePlacements ?? [],
+      ),
+    ].map((demand) => demand.hardwareId?.trim() || optionChoices?.[demand.optionRole ?? '']?.trim()),
+  );
   const allAgregadoInstances = [
     ...(structure.agregados ?? []),
     ...(module?.agregados ?? []),
@@ -917,13 +929,12 @@ export function resolveComposedModule(
       // contra las dimensiones de la unidad (una altura = un kit). Una bahía
       // donde nada cabe no aporta kit — el layout la rechaza visiblemente.
       const unitAgregado = catalogAgregados.find((a) => a.id === effectiveAgregadoId);
-      // Gate idéntico al Go (agregadoDeclaresVariantKit): sólo recetas que
-      // DECLARAN kits por variante generan líneas — las legacy con sets sin
-      // kits no caen al fallback del agregado (byte-idénticas).
-      const declaresVariantKit = (unitAgregado?.variantSets ?? []).some((vs) =>
-        (vs.variants ?? []).some((v) => (v.commercialKitHardwareId ?? '').trim() !== ''),
-      );
-      let unitKitId: string | undefined;
+      const hasVariantKit = unitAgregado !== undefined && declaresVariantKit(unitAgregado);
+      // #1969: el kit que un CAJÓN declara para todo el conjunto se compra una
+      // vez por cajón, quepan o no sus variantes; con kits por variante manda
+      // la variante (abajo). Espejo de collectVariantKitHardwareLines en Go.
+      const drawerKitId = unitAgregado && drawerCommercialKit(unitAgregado, catalog);
+      let unitKitId: string | undefined = drawerKitId;
       // #1493: la selección de variantes de ESTA bahía alimenta el kit
       // comercial Y las reglas de dimensión declarativas de los componentes
       // (el respaldo per-bahía) — mismo criterio que el layout Go.
@@ -944,7 +955,7 @@ export function resolveComposedModule(
             params: unitParams,
             selected: new Map(selected.map((sv) => [sv.variantSetId, sv] as const)),
           };
-          if (declaresVariantKit) {
+          if (hasVariantKit) {
             const kit = effectiveKitHardwareId(
               unitAgregado as unknown as AgregadoAssemblyInput,
               selected,
@@ -956,12 +967,11 @@ export function resolveComposedModule(
           // A broken recipe (ambiguous kit, unknown dimension) is not a bay
           // that does not fit: its own reason is what the user must read.
           if (error instanceof AssemblyVariantNotFoundError) {
-            unitKitId = undefined;
             unitVariantRules = undefined;
           }
           const notice =
             error instanceof AssemblyVariantNotFoundError
-              ? variantNotFittingNotice(agregado.code, error, declaresVariantKit)
+              ? variantNotFittingNotice(agregado.code, error, hasVariantKit)
               : `Agregado ${agregado.code}: ${error instanceof Error ? error.message : String(error)}`;
           if (!notices.includes(notice)) notices.push(notice);
         }
@@ -1045,7 +1055,9 @@ export function resolveComposedModule(
         // Item 2: las puertas-agregado compran con la MISMA banda de
         // fábrica que el servidor cotiza.
         catalog.constructionPolicy?.doorHingeDemand,
-        unitKitId,
+        // Un juego que el mueble ya lleva en su propia lista o en una
+        // posición no se compra otra vez; sus insertos sí.
+        drawerKitId && moduleOwnHardware.has(drawerKitId) ? undefined : unitKitId,
         countRuleContext,
       );
       agregadosHardware.push(...res.hardwareLines);

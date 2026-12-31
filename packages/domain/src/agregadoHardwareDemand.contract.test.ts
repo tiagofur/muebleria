@@ -13,6 +13,7 @@ const fixture = JSON.parse(
   readonly scenarios: readonly {
     readonly name: string;
     readonly agregados: Module['agregados'];
+    readonly moduleHardwareLines?: Module['hardwareLines'];
     readonly choices: OptionChoices;
     readonly expected?: Readonly<Record<string, number>>;
     readonly expectedError?: string;
@@ -29,7 +30,7 @@ describe('agregadoHardwareDemand contract (#1969)', () => {
       const module: Module = {
         id: 'mod', code: 'MOD', name: 'Mueble', structureId,
         externalDims: { width: 800, height: 720, depth: 560 },
-        agregados: scenario.agregados, hardwareLines: [],
+        agregados: scenario.agregados, hardwareLines: scenario.moduleHardwareLines ?? [],
       };
       const resolveIt = () => resolveBom(module, scenario.choices, fixture.catalog);
       if (scenario.expectedError) {

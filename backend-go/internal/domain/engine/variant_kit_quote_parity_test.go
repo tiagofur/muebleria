@@ -103,7 +103,7 @@ func TestVariantKitQuoteParitySharedContract_1493(t *testing.T) {
 	variantAgregado := buildVariantKitQuoteAgregado(f)
 
 	// Control legacy: la MISMA receta con el kit a nivel agregado y SIN kits
-	// de variante — la cotización no aporta líneas de kit.
+	// de variante — es un cajón: compra ese kit una vez (#1969).
 	legacyKits := []domain.ProductVariant{}
 	for _, h := range f.Heights {
 		legacyKits = append(legacyKits, domain.ProductVariant{
@@ -134,8 +134,7 @@ func TestVariantKitQuoteParitySharedContract_1493(t *testing.T) {
 		)
 	}
 
-	// La receta legacy viaja en el MISMO módulo (inst-legacy): sus líneas de
-	// kit no deben existir — el kit a nivel agregado no se cotiza por variante.
+	// La receta legacy viaja en el MISMO módulo (inst-legacy).
 	mod := domain.Module{
 		ID: "mod-cajonera", Code: "CAJONERA-3", Name: "Cajonera 3 cajones",
 		StructureID: "st-base",

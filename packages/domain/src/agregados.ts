@@ -416,11 +416,16 @@ export function resolveAgregadoInstance(
   );
 
   // #1493 slice 3: la línea del kit comercial por bahía — sólo cuando el
-  // caller resolvió el kit efectivo de la variante y la receta no autoriza
-  // ya una línea bulk que resuelva al mismo kit (la autoría manda).
-  const resolvedBulkIds = new Set(bulkHardwareLines.map((h) => h.hardwareId));
+  // caller resolvió el kit efectivo y la receta no lo compra ya por línea
+  // bulk (fija, por excepción o por grupo) o por posición (la autoría manda).
+  const recipeHardwareIds = new Set([
+    ...bulkHardwareLines.map(
+      (h) => h.hardwareId || countRuleContext?.effectiveChoices?.[h.optionRole]?.trim(),
+    ),
+    ...placementCounts.keys(),
+  ]);
   const kitLines: HardwareLine[] =
-    commercialKitHardwareId && !resolvedBulkIds.has(commercialKitHardwareId)
+    commercialKitHardwareId && !recipeHardwareIds.has(commercialKitHardwareId)
       ? [
           {
             id: `kit-agr-${instanceKey}${unitSuffix}`,

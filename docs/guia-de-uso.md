@@ -478,6 +478,16 @@ todo lo que trae cada agregado (puerta, par de puertas, frente de cajón).
   receta además la declara como línea de herraje, no se cobra dos veces.
 - Si ubicaste bisagras fijas, se compran esas, sin sumar las de la tabla por
   altura.
+- Un cajón que tiene un juego comercial (por ejemplo, las correderas) compra **un
+  juego por cajón**, con su inserto si lleva. Si el juego ya está en la receta
+  del cajón o en la lista de herrajes del mueble, no se cobra dos veces: vale la
+  cantidad que escribiste ahí. En los sistemas por altura manda el juego de cada
+  altura. **Cómo saber que quedó bien:** la ficha del agregado, en Herrajes, dice
+  «la cotización cobra un juego por cada uno». Si dice que no lo suma, el
+  agregado no tiene ninguna parte de cajón: marcá las guías móviles como «Viaja
+  con el cajón al abrir».
+- Los juegos de bisagra y de elevador no se suman solos: agregalos como línea de
+  herraje o ubicalos en la receta.
 - Si falta elegir el herraje de un grupo obligatorio, el mueble no se calcula y
   el mensaje nombra el grupo y el agregado: «falta elegir el herraje del grupo
   "JALADERA" que lleva el agregado…». Elegilo en las opciones y volvé a calcular.
@@ -712,11 +722,14 @@ ofrecelos desde la ficha del agregado y elegí en cada mueble.
 2. **Agregados** → abrí el cajón o la puerta → tarjeta **Receta** → **Ofrecer
    otros modelos**.
 3. Marcá los juegos. La ventana dice qué muebles van a poder elegir.
-4. **Cobrar el juego en la cotización** viene marcada: suma un juego por cada
-   cajón, también en los muebles que sigan con el original. Si la desmarcás, el
-   precio no cambia al elegir otro modelo. Viene sin marcar cuando algún mueble
-   ya tiene ese juego en su propia lista de herrajes, para no cobrarlo dos
-   veces.
+4. Un **cajón** ya cobra un juego por cada uno, y cada modelo cobra el suyo. Si
+   un mueble tiene el juego original en su propia lista de herrajes, la ventana
+   lo avisa: quitalo de ahí, o al elegir otro modelo pagás los dos.
+   En los **demás agregados** (por ejemplo, una puerta) aparece **Cobrar el juego
+   en la cotización**, marcada: suma un juego por cada uno, también en los
+   muebles que sigan con el original. Si la desmarcás, el precio no cambia al
+   elegir otro modelo. Viene sin marcar cuando algún mueble ya tiene ese juego en
+   su propia lista de herrajes, para no cobrarlo dos veces.
 5. En la cotización, cada mueble muestra **Modelo de…** con las opciones. El que
    no elige usa el modelo de la obra y, si la obra tampoco eligió, el original.
 

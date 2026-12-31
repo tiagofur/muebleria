@@ -9,6 +9,7 @@
  * agregado original (`resolveEffectiveAgregadoId`).
  */
 
+import { declaresVariantKit, drawerCommercialKit } from './drawerKit';
 import { suggestDuplicateCode, duplicateAgregado } from './duplicate';
 import {
   accessoryKitMemberHardwareIds,
@@ -31,7 +32,7 @@ const MAX_CODE_LENGTH = 50;
 /** Lo que hace falta del catálogo para decidir qué se puede ofrecer. */
 export type AgregadoKitModelsCatalog = Pick<
   Catalog,
-  'modules' | 'structures' | 'optionGroups' | 'agregados' | 'hardware'
+  'modules' | 'structures' | 'optionGroups' | 'agregados' | 'hardware' | 'components'
 >;
 
 /** Por qué un agregado no puede ofrecer otros juegos (undefined = sí puede). */
@@ -85,11 +86,20 @@ export function modulesPlacingAgregado(
   );
 }
 
-/** ¿La receta del agregado ya cobra su propio juego? */
-export function agregadoChargesKit(agregado: Agregado): boolean {
+/**
+ * ¿La cotización ya cobra el juego de este agregado? Un cajón cobra siempre el
+ * suyo (#1969) y las variantes con juego, el de la variante; los demás, sólo
+ * si su receta lo lista o lo coloca.
+ */
+export function agregadoChargesKit(
+  agregado: Agregado,
+  catalog: Pick<Catalog, 'components' | 'hardware'>,
+): boolean {
   const kitId = agregado.commercialKitHardwareId?.trim();
   if (!kitId) return false;
   return (
+    declaresVariantKit(agregado) ||
+    drawerCommercialKit(agregado, catalog) !== undefined ||
     (agregado.hardwareLines ?? []).some((l) => l.hardwareId === kitId) ||
     (agregado.components ?? []).some((c) =>
       (c.overrides?.hardwarePlacements ?? []).some((p) => p.hardwareId === kitId),
@@ -249,8 +259,8 @@ export function offerAgregadoKitModels(
     if (!kit) throw new Error('Uno de los juegos ya no está disponible. Recargá el catálogo.');
     return kit;
   });
-  const charged = (agregado: Agregado): Agregado =>
-    req.chargeKit && !agregadoKitModelsBlocker(agregado) && !agregadoChargesKit(agregado)
+  const charged = (agregado: Agregado, chargeKit = req.chargeKit): Agregado =>
+    chargeKit && !agregadoKitModelsBlocker(agregado) && !agregadoChargesKit(agregado, catalog)
       ? {
           ...agregado,
           hardwareLines: [
@@ -267,13 +277,18 @@ export function offerAgregadoKitModels(
   const original = charged(source);
 
   const agregadoCodes = agregados.map((a) => a.code);
+  // Si el original cobra su juego, cada modelo cobra el suyo.
+  const chargesKit = agregadoChargesKit(original, catalog);
   const models = kits.map((kit) =>
-    withKit(
-      original,
-      kit,
-      catalog,
-      { id: newId(), code: uniqueCode(`${source.code}-${kit.code}`, agregadoCodes) },
-      newId,
+    charged(
+      withKit(
+        original,
+        kit,
+        catalog,
+        { id: newId(), code: uniqueCode(`${source.code}-${kit.code}`, agregadoCodes) },
+        newId,
+      ),
+      chargesKit,
     ),
   );
   const modelIds = models.map((m) => m.id);
