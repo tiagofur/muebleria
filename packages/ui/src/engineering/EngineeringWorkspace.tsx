@@ -166,7 +166,6 @@ const LIVE_TAB_NOUN_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
   resumen: 'el resumen',
   modulos: 'los módulos',
   despiece: 'el despiece',
-  herrajes: 'los herrajes',
   vistas: 'las vistas',
   optimizacion: 'la optimización',
 };
@@ -176,7 +175,6 @@ const LIVE_TAB_NOUN_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
 const LIVE_TAB_CAVEAT_ES: Readonly<Partial<Record<EngineeringTab, string>>> = {
   despiece: 'El despiece exacto de esta liberación no está disponible aún.',
   optimizacion: 'La optimización exacta de esta liberación no está disponible aún.',
-  herrajes: 'El listado de herrajes de esta liberación vive en sus documentos.',
   vistas: 'Las vistas congeladas de la liberación no están disponibles aún.',
 };
 
@@ -688,7 +686,7 @@ export function EngineeringWorkspace({
       {/* #738 — canonical obra: the data tabs that still read the live
           editable project/catalog stay explicitly separated from the frozen
           release content (never labeled as liberation documents). */}
-      {hasReleaseContext && !tabUsesFrozenContent && !['documentos', 'plano', 'etiquetas'].includes(activeTab) ? (
+      {hasReleaseContext && !tabUsesFrozenContent && !['documentos', 'plano', 'etiquetas', 'herrajes'].includes(activeTab) ? (
         <p className="eng-workspace__live-notice eng-workspace__live-notice--compact" data-testid="eng-live-view-notice">
           <span className="eng-workspace__live-notice-icon" aria-hidden>ⓘ</span>
           Vista provisional: {LIVE_TAB_NOUN_ES[activeTab] ?? 'estos datos'} calculados desde el proyecto/catálogo actuales. {LIVE_TAB_CAVEAT_ES[activeTab] ?? 'El contenido congelado de la liberación vive en sus documentos.'}

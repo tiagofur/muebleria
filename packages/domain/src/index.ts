@@ -840,6 +840,13 @@ export {
   type ReleaseBomItem,
   type ReleaseRequirementLine,
 } from './releaseBomContext';
+export {
+  releaseHardwareList,
+  releaseItemHardware,
+  type ReleaseHardwareLine,
+  type ReleaseHardwareUnitView,
+  type ReleaseHardwareView,
+} from './releaseHardware';
 
 export {
   buildCncPilotDocument,

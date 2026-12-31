@@ -52,7 +52,6 @@ import type {
 } from '@granete/domain';
 import {
   generateCutRows,
-  generateHardwareList,
   anyRole,
   roleCanExportProduction,
   roleCanMutateProjects,
@@ -249,6 +248,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { NavigateFunction } from 'react-router-dom';
 import { useEngineeringShellState } from './engineering/useEngineeringShellState';
 import { EngineeringWorkspaceView } from './engineering/EngineeringWorkspaceView';
+import { hardwareTabOf, useProjectHardware, type ReleaseHardwareLoader } from './releaseHardware';
 
 export interface ShellViewCtx {
   readonly acquirePlanEditSession: (projectId: string) => boolean;
@@ -426,6 +426,7 @@ export interface ShellViewCtx {
   readonly handleExportModuleLabels: (projectId?: string | undefined, labelOptions?: ModuleLabelsExportOptions | undefined) => Promise<void>;
   readonly handleExportOptimizer: (projectId?: string | undefined) => Promise<void>;
   readonly releaseLabelsFor: (projectId: string) => import('@granete/ui').ReleaseLabelsSource | undefined;
+  readonly releaseHardwareFor: (projectId: string) => ReleaseHardwareLoader | undefined;
   readonly handleExportPieceLabels: (projectId?: string | undefined, labelOptions?: PieceLabelsExportOptions | undefined) => Promise<void>;
   readonly handleExportProductionPack: (projectId?: string | undefined) => Promise<void>;
   readonly handleFabricBatchAdvance: (projectId: string, itemIds: readonly string[], target: ItemFloorStatus) => void;
@@ -776,6 +777,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     handleExportOptimizer,
     handleExportPieceLabels,
     releaseLabelsFor,
+    releaseHardwareFor,
     handleExportProductionPack,
     handleFabricBatchAdvance,
     handleFabricClaim,
@@ -1093,6 +1095,14 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     runReleaseEngineeringCommand,
     saveComponentConstructionException,
   } = engineeringShell;
+  // #1990: hardware of the obra open in Producción or Ingeniería.
+  const hardwareProjectId = routeEngineeringProjectId ?? routeProductionOrderId;
+  const openProjectHardware = useProjectHardware({
+    project: projects.find((p) => p.id === hardwareProjectId),
+    releaseId: routeEngineeringProjectId ? routeEngineeringReleaseId : null,
+    load: hardwareProjectId ? releaseHardwareFor(hardwareProjectId) : undefined,
+    scope: sessionScope ? sessionScopeKey(sessionScope) : ['no-session'],
+  });
   const refreshAfterQuoteSent = useCallback(() => {
     void refreshWorkspace?.();
   }, [refreshWorkspace]);
@@ -1586,6 +1596,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
         <EngineeringWorkspaceView
           ctx={ctx}
           engineeringShell={engineeringShell}
+          projectHardware={openProjectHardware}
           runPlanPdf={runPlanPdf}
           canExportProductionUnion={canExportProductionUnion}
         />
@@ -1840,26 +1851,8 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                 }
               : undefined
           }
-          resolveHardware={
-            catalog
-              ? (projectId) => {
-                  const project = projects.find((p) => p.id === projectId);
-                  if (!project) {
-                    return { rows: null, error: 'Proyecto no encontrado' };
-                  }
-                  try {
-                    return { rows: generateHardwareList(project, catalog) };
-                  } catch (err) {
-                    return {
-                      rows: null,
-                      error:
-                        err instanceof Error
-                          ? err.message
-                          : 'Error al resolver herrajes',
-                    };
-                  }
-                }
-              : undefined
+          resolveHardware={(project, scoped) =>
+            hardwareTabOf(project, catalog, openProjectHardware, scoped)
           }
           modules={modules}
           catalog={catalog}

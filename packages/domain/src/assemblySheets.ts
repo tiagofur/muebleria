@@ -11,6 +11,7 @@ import { resolveBom } from './engine/bom';
 import { findModule } from './engine/shared';
 import { normalizeItemFloorStatus, type ItemFloorStatus } from './productionFloor';
 import { ResolutionError, ValidationError } from './errors';
+import { missingReleasedHardware, releaseItemHardware, type ReleaseHardwareView } from './releaseHardware';
 
 export type AssemblySheetHardwareLine = {
   readonly code: string;
@@ -59,17 +60,22 @@ function dims(
 /**
  * Build one assembly sheet per project line item.
  * Optional `itemIds` filters to a production scope (e.g. one kitchen space).
+ * With a release (#1990) the sheets are those of the furniture it released,
+ * with the hardware it froze; a line added afterwards has no sheet.
  */
 export function buildAssemblySheets(
   project: Project,
   catalog: Catalog,
   itemIds?: ReadonlySet<string> | null,
+  release?: ReleaseHardwareView,
 ): AssemblySheet[] {
   const codeCounts = new Map<string, number>();
   const sheets: AssemblySheet[] = [];
 
   for (const item of project.items) {
     if (itemIds && !itemIds.has(item.id)) continue;
+    const released = release && releaseItemHardware(release, item.id);
+    if (released && released.units === 0) continue;
     if (!(item.quantity > 0)) {
       throw new ValidationError(
         `Project item quantity must be > 0 (got ${item.quantity})`,
@@ -110,10 +116,14 @@ export function buildAssemblySheets(
       string,
       { code: string; description: string; quantity: number; unit: string }
     >();
-    for (const line of bom.hardwareLines) {
+    const hardwareLines =
+      released?.lines ??
+      bom.hardwareLines.map((line) => ({ ...line, quantity: line.quantity * item.quantity }));
+    for (const line of hardwareLines) {
       const hw = catalog.hardware.find((h) => h.id === line.hardwareId);
+      if (!hw && released) throw missingReleasedHardware(line.hardwareId);
       if (!hw) continue;
-      const qty = line.quantity * item.quantity;
+      const qty = line.quantity;
       const prev = hardwareMap.get(hw.id);
       if (prev) {
         prev.quantity += qty;
@@ -132,7 +142,7 @@ export function buildAssemblySheets(
       factoryCode,
       moduleCode,
       moduleName: module.name,
-      quantity: item.quantity,
+      quantity: released?.units ?? item.quantity,
       widthMm: d.width,
       heightMm: d.height,
       depthMm: d.depth,

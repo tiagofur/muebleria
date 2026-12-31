@@ -7,7 +7,7 @@
 import type { ReactNode } from 'react';
 import { FileQuestion } from 'lucide-react';
 import type { ProductionCutRow, ReleaseCuttingDemandBase } from '@granete/domain';
-import { awaitsMaterialRequirements, generateHardwareList, releaseBaseFromDemand, releaseCutRowsFromDemand } from '@granete/domain';
+import { awaitsMaterialRequirements, releaseBaseFromDemand, releaseCutRowsFromDemand } from '@granete/domain';
 import { EmptyState, ScreenBoundary, EngineeringWorkspace, resolveCustomerName, buildProductionOrderReadiness } from '@granete/ui';
 import { downloadPlanSheetPdf } from '../exportPlanSheet';
 import { deriveEngineeringWorkshopOccurrenceView, resolveEffectiveOccurrenceContext } from '../workshopOccurrenceContext';
@@ -18,10 +18,13 @@ import { loadReleaseCutPlan, saveReleaseCutPlan } from '@granete/storage';
 import { getProjectStoreState } from '../stores';
 import type { ShellViewCtx } from '../ShellView';
 import type { useEngineeringShellState } from './useEngineeringShellState';
+import { hardwareTabOf, type ProjectHardware } from '../releaseHardware';
 
 export interface EngineeringWorkspaceViewProps {
   readonly ctx: ShellViewCtx;
   readonly engineeringShell: ReturnType<typeof useEngineeringShellState>;
+  /** #1990: hardware of the open obra; null while it is being read. */
+  readonly projectHardware: ProjectHardware | null;
   readonly runPlanPdf: (run: () => ReturnType<typeof downloadPlanSheetPdf>) => Promise<void>;
   readonly canExportProductionUnion: boolean;
 }
@@ -29,6 +32,7 @@ export interface EngineeringWorkspaceViewProps {
 export function EngineeringWorkspaceView({
   ctx,
   engineeringShell,
+  projectHardware,
   runPlanPdf,
   canExportProductionUnion,
 }: EngineeringWorkspaceViewProps): ReactNode {
@@ -286,15 +290,7 @@ export function EngineeringWorkspaceView({
         const engLabelsError = engWorkshopView.labelsError;
         const engModuleLabels = engWorkshopView.moduleLabels;
         const engModuleLabelsError = engWorkshopView.moduleLabelsError;
-        let engHardwareRows: ReturnType<typeof generateHardwareList> | null = null;
-        let engHardwareError: string | null = null;
-        if (catalog) {
-          try {
-            engHardwareRows = generateHardwareList(engProject, catalog);
-          } catch (err) {
-            engHardwareError = err instanceof Error ? err.message : 'Error al resolver herrajes';
-          }
-        }
+        const engHardware = hardwareTabOf(engProject, catalog, projectHardware);
         return (
           <>
             {/* #781 micro-task #3 — while the exact release's frozen
@@ -355,8 +351,8 @@ export function EngineeringWorkspaceView({
             moduleLabelsError={engModuleLabelsError}
             pinnedReleaseId={routeEngineeringReleaseId}
             releaseLabels={releaseLabelsFor(engProject.id)}
-            hardwareRows={engHardwareRows}
-            hardwareError={engHardwareError}
+            hardwareRows={engHardware.rows}
+            hardwareError={engHardware.error}
             customerLabel={resolveCustomerName(engProject.customerId, customers)}
             initialTab={routeEngineeringTab ?? undefined}
             onTabChange={(tab) => {

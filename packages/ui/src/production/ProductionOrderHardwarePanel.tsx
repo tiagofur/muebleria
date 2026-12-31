@@ -8,6 +8,7 @@ import { Wrench } from 'lucide-react';
 import { formatMoneyDisplay } from '../common/formatMoneyDisplay';
 
 export type ProductionOrderHardwarePanelProps = {
+  /** `null` without an error while the list is being read. */
   readonly rows: readonly HardwarePurchaseRow[] | null;
   readonly error?: string | null;
   readonly onExportHardware?: () => void | Promise<void>;
@@ -60,9 +61,15 @@ export function ProductionOrderHardwarePanel({
       </div>
 
       {rows === null ? (
-        <p className="prod-hub__ready-banner prod-hub__ready-banner--blocked">
-          {error || 'No se pudo resolver la lista de herrajes.'}
-        </p>
+        error ? (
+          <p className="prod-hub__ready-banner prod-hub__ready-banner--blocked" role="alert">
+            {error}
+          </p>
+        ) : (
+          <p className="prod-hub__placeholder-body" role="status">
+            Cargando herrajes…
+          </p>
+        )
       ) : rows.length === 0 ? (
         <p className="prod-hub__placeholder-body">
           No hay herrajes en esta orden.

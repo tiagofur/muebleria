@@ -10,6 +10,7 @@ import {
   type Project,
 } from '@granete/domain';
 import { assemblySheetsPdfExport } from '@granete/excel';
+import type { ProjectHardware } from './releaseHardware';
 import { deliverExcelFile } from './exportOptimizer';
 
 export type ExportAssemblySheetsResult =
@@ -31,12 +32,17 @@ export async function buildAssemblySheetsExport(
   project: Project,
   catalog: Catalog,
   customerName?: string,
+  hardware: ProjectHardware = { kind: 'live' },
 ): Promise<ExportAssemblySheetsResult> {
+  if (hardware.kind === 'unavailable') {
+    return { ok: false, issues: [{ message: hardware.reason, field: 'releaseHardware' }] };
+  }
   try {
     const bytes = await assemblySheetsPdfExport({
       project,
       catalog,
       customerName,
+      ...(hardware.kind === 'release' ? { releaseHardware: hardware.release } : {}),
     });
     return {
       ok: true,

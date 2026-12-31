@@ -17,7 +17,6 @@ import type {
 import {
   ensureProductionRevision,
   generateCutRows,
-  generateHardwareList,
   generatePieceLabels,
   generateModuleLabels,
   getProductionStaleInfo,
@@ -66,7 +65,8 @@ export type ProductionWorkspaceProps = {
     readonly rows: readonly ProductionCutRow[] | null;
     readonly error?: string | null;
   };
-  readonly resolveHardware?: (projectId: string) => {
+  /** Hardware the lines of `project` mount; `scoped` when it is one space. */
+  readonly resolveHardware?: (project: Project, scoped: boolean) => {
     readonly rows: readonly HardwarePurchaseRow[] | null;
     readonly error?: string | null;
   };
@@ -321,23 +321,10 @@ export function ProductionWorkspace({
       cutRows: scopedCutRows,
       cutListError: scopedCutError,
     });
-    let hardware: {
-      readonly rows: readonly HardwarePurchaseRow[] | null;
-      readonly error?: string | null;
-    } = resolveHardware
-      ? resolveHardware(orderProject.id)
-      : { rows: null, error: null };
-    if (productionScopeId !== PRODUCTION_SCOPE_ALL && catalog) {
-      try {
-        hardware = { rows: generateHardwareList(scopedProject, catalog), error: null };
-      } catch (err) {
-        hardware = {
-          rows: null,
-          error:
-            err instanceof Error ? err.message : 'Error al resolver herrajes',
-        };
-      }
-    }
+    const hardware = resolveHardware?.(
+      scopedProject,
+      productionScopeId !== PRODUCTION_SCOPE_ALL,
+    ) ?? { rows: null, error: null };
     // #682 — an obra with a release prints its frozen labels; only the obras
     // from before the releases resolve them from the live data.
     let pieceLabels: readonly PieceLabel[] | null = null;

@@ -235,6 +235,41 @@ export function roundHardwarePurchaseQuantity(
 }
 
 /**
+ * Purchase rows of already resolved quantities, sorted by code.
+ * `purchaseQuantity` is what was already asked for; without it the packages
+ * are rounded here.
+ */
+export function hardwarePurchaseRows(
+  entries: readonly {
+    readonly quantity: number;
+    readonly purchaseQuantity?: number;
+    readonly hardware: Hardware;
+  }[],
+): HardwarePurchaseRow[] {
+  const rows = entries.map(({ quantity, purchaseQuantity, hardware }): HardwarePurchaseRow => {
+    const rounded = roundHardwarePurchaseQuantity(quantity, hardware.packageSize);
+    const asked = purchaseQuantity ?? rounded.purchaseQuantity;
+    // A package size changed since then does not describe what was asked for.
+    const packages = asked === rounded.purchaseQuantity ? rounded : undefined;
+    return {
+      hardwareId: hardware.id,
+      code: hardware.code,
+      description: hardware.name,
+      unit: hardware.unit,
+      quantity,
+      purchaseQuantity: asked,
+      ...(packages?.purchasePackages === undefined ? {} : { purchasePackages: packages.purchasePackages }),
+      ...(packages?.packageSize === undefined ? {} : { packageSize: packages.packageSize }),
+      costPerUnit: hardware.costPerUnit,
+      lineCost: asked * hardware.costPerUnit,
+    };
+  });
+  return rows.sort(
+    (a, b) => a.code.localeCompare(b.code) || a.description.localeCompare(b.description),
+  );
+}
+
+/**
  * Aggregate project hardware into a purchase list (PRD EXP-08).
  * Quantity = hardwareLine.quantity × item.quantity, summed by hardwareId.
  * Board parts are never included. Sorted by code, then description.
@@ -326,36 +361,5 @@ export function generateHardwareList(
     });
   }
 
-  const rows: HardwarePurchaseRow[] = [...totals.values()].map(
-    ({ quantity, hardware }) => {
-      const rounded = roundHardwarePurchaseQuantity(
-        quantity,
-        hardware.packageSize,
-      );
-      return {
-        hardwareId: hardware.id,
-        code: hardware.code,
-        description: hardware.name,
-        unit: hardware.unit,
-        quantity,
-        purchaseQuantity: rounded.purchaseQuantity,
-        ...(rounded.purchasePackages === undefined
-          ? {}
-          : { purchasePackages: rounded.purchasePackages }),
-        ...(rounded.packageSize === undefined
-          ? {}
-          : { packageSize: rounded.packageSize }),
-        costPerUnit: hardware.costPerUnit,
-        lineCost: rounded.purchaseQuantity * hardware.costPerUnit,
-      };
-    },
-  );
-
-  rows.sort((a, b) => {
-    const byCode = a.code.localeCompare(b.code);
-    if (byCode !== 0) return byCode;
-    return a.description.localeCompare(b.description);
-  });
-
-  return rows;
+  return hardwarePurchaseRows([...totals.values()]);
 }

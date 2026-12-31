@@ -9,6 +9,7 @@ import {
   type AssemblySheet,
   type Catalog,
   type Project,
+  type ReleaseHardwareView,
 } from '@granete/domain';
 
 export type AssemblySheetsPdfInput = {
@@ -16,6 +17,8 @@ export type AssemblySheetsPdfInput = {
   readonly catalog: Catalog;
   readonly customerName?: string;
   readonly itemIds?: ReadonlySet<string> | null;
+  /** #1990: frozen hardware of the release; absent for obras without one. */
+  readonly releaseHardware?: ReleaseHardwareView;
 };
 
 const PAGE_W = 595.28;
@@ -136,6 +139,7 @@ export async function assemblySheetsPdfExport(
     input.project,
     input.catalog,
     input.itemIds,
+    input.releaseHardware,
   );
   if (sheets.length === 0) {
     throw new Error('No hay modulos para hojas de armado');

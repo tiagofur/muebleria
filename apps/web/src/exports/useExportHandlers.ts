@@ -22,6 +22,7 @@ import {
 } from '@granete/domain';
 import { printedLabelIds, resolveCustomerName, type ReleaseLabelsSource } from '@granete/ui';
 import { loadPackLabels, recordPackLabels } from '../releaseLabels';
+import { loadProjectHardware, type ReleaseHardwareLoader } from '../releaseHardware';
 
 import type { SessionMode } from '../session';
 import type { ToastFn } from '../stores/catalogStore';
@@ -91,6 +92,8 @@ export interface ExportHandlersDeps {
   readonly releasedPlanFetcher?: ReleasedPlanFetcher;
   /** #682: frozen labels of an obra's releases; absent when this session has none. */
   readonly releaseLabelsFor?: (projectId: string) => ReleaseLabelsSource | undefined;
+  /** #1990: reads the frozen hardware of an obra's release. */
+  readonly releaseHardwareFor?: (projectId: string) => ReleaseHardwareLoader | undefined;
   readonly selectedProject: Project | null | undefined;
   readonly catalog: Catalog | null;
   readonly customers: readonly Customer[];
@@ -132,6 +135,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
     frozenDrillingFetcher,
     releasedPlanFetcher,
     releaseLabelsFor,
+    releaseHardwareFor,
     customers,
     session,
     actorRole,
@@ -202,19 +206,26 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       }
       const stampId = projectId ?? project.id;
       await runExport({
-        build: () => buildHardwareListExport(project, catalog),
+        build: async () =>
+          buildHardwareListExport(
+            project,
+            catalog,
+            await loadProjectHardware(project, releaseHardwareFor?.(project.id)),
+          ),
         onIssues:
           projectId != null
-            ? () =>
+            ? (issues) =>
                 toast({
                   type: 'error',
-                  message: 'No se pudo exportar herrajes: revisá el pedido',
+                  message:
+                    issues.find((issue) => issue.field === 'releaseHardware')?.message ??
+                    'No se pudo exportar herrajes: revisá el pedido',
                 })
             : undefined,
         stamp: () => stampEngineeringGeneration(stampId),
       });
     },
-    [selectedProject, projects, catalog, toast, session, actorRole],
+    [selectedProject, projects, catalog, toast, session, actorRole, releaseHardwareFor],
   );
 
   const handleExportPieceLabels = useCallback(
@@ -440,18 +451,24 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       }
       const stampId = projectId ?? project.id;
       await runExport({
-        build: () =>
+        build: async () =>
           buildAssemblySheetsExport(
             project,
             catalog,
             resolveCustomerName(project.customerId, customers),
+            await loadProjectHardware(project, releaseHardwareFor?.(project.id)),
           ),
-        onIssues: () =>
-          toast({ type: 'error', message: 'No se pudo generar hojas de armado' }),
+        onIssues: (issues) =>
+          toast({
+            type: 'error',
+            message:
+              issues.find((issue) => issue.field === 'releaseHardware')?.message ??
+              'No se pudo generar hojas de armado',
+          }),
         stamp: () => stampEngineeringGeneration(stampId),
       });
     },
-    [selectedProject, projects, catalog, customers, toast, session, actorRole],
+    [selectedProject, projects, catalog, customers, toast, session, actorRole, releaseHardwareFor],
   );
 
   const handleExportCutListCsv = useCallback(
@@ -895,6 +912,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
           // their receipt; those without a receipt stay out of it.
           const labelSource = releaseLabelsFor?.(project.id);
           const labels = await loadPackLabels(project, labelSource);
+          const hardware = await loadProjectHardware(project, releaseHardwareFor?.(project.id));
           const buildPack = (packLabels: typeof labels) =>
             buildProductionPackExport(
               project,
@@ -904,6 +922,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
               frozen ?? undefined,
               plan,
               packLabels,
+              hardware,
             );
           let result = await buildPack(labels);
           if (result.ok && labels?.kind === 'release' && labelSource) {
@@ -950,6 +969,7 @@ export function useExportHandlers(deps: ExportHandlersDeps) {
       cuttingOutputSelectionState,
       releasedPlanFetcher,
       releaseLabelsFor,
+      releaseHardwareFor,
     ],
   );
 

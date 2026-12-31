@@ -33,8 +33,13 @@ func releaseFixtureWithOpeningHardware(t *testing.T) *releaseFixture {
 // as the workshop's catalog does (FRENTES).
 func releaseFixtureWithDoorRole(t *testing.T, doorRole string) *releaseFixture {
 	t.Helper()
+	return releaseFixtureWithOpeningChoices(t, doorRole, map[string]string{"BODY": releaseMaterial, doorRole: releaseMaterial}, "")
+}
+
+func releaseFixtureWithOpeningChoices(t *testing.T, doorRole string, choices map[string]string, catalogSQL string) *releaseFixture {
+	t.Helper()
 	return setupReleaseFixtureWithOptions(t, releaseFixtureOptions{
-		choices: map[string]string{"BODY": releaseMaterial, doorRole: releaseMaterial},
+		choices: choices,
 		seedCatalog: func(t *testing.T, admin *pgxpool.Pool) {
 			multiOrgExec(t, admin, `
 				INSERT INTO components (id, code, name, placement, length_mm, width_mm, thickness_mm, option_roles, construction, organization_id) VALUES
@@ -48,7 +53,7 @@ func releaseFixtureWithDoorRole(t *testing.T, doorRole string) *releaseFixture {
 				INSERT INTO hardwares (id, code, name, unit, cost_per_unit, organization_id)
 				VALUES ('`+openingHWProfile+`', '8006', 'Perfil GOLA L 8006', 'meter', 100, '`+rlsOrgA+`'),
 				       ('`+openingHWSupport+`', 'SU116', 'Soporte GOLA atornillar', 'piece', 10, '`+rlsOrgA+`'),
-				       ('`+openingHWCap+`', 'CF8006TP', 'Juego tapas terminales', 'piece', 5, '`+rlsOrgA+`');`)
+				       ('`+openingHWCap+`', 'CF8006TP', 'Juego tapas terminales', 'piece', 5, '`+rlsOrgA+`');`+catalogSQL)
 		},
 	})
 }

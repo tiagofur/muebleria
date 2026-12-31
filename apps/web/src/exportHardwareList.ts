@@ -6,12 +6,12 @@ import {
   collectExportIssues,
   domainErrorToExportIssue,
   DomainError,
-  generateHardwareList,
   type Catalog,
   type ExportIssue,
   type Project,
 } from '@granete/domain';
 import { hardwareListExport } from '@granete/excel';
+import { projectHardwareRows, type ProjectHardware } from './releaseHardware';
 import {
   downloadOptimizerXlsx,
   type DownloadDeps,
@@ -46,14 +46,22 @@ function toUint8Array(data: ArrayBuffer | Uint8Array): Uint8Array {
 export async function buildHardwareListExport(
   project: Project,
   catalog: Catalog,
+  hardware: ProjectHardware = { kind: 'live' },
 ): Promise<ExportHardwareListResult> {
-  const issues = collectExportIssues(project, catalog);
+  if (hardware.kind === 'unavailable') {
+    return { ok: false, issues: [{ message: hardware.reason, field: 'releaseHardware' }] };
+  }
+  // What a release froze does not depend on the current obra or catalog.
+  const issues = hardware.kind === 'live' ? collectExportIssues(project, catalog) : [];
   if (issues.length > 0) {
     return { ok: false, issues };
   }
 
   try {
-    const rows = generateHardwareList(project, catalog);
+    const rows = projectHardwareRows(project, catalog, hardware);
+    if (rows.length === 0) {
+      return { ok: false, issues: [{ message: 'La liberación no lleva herrajes', field: 'releaseHardware' }] };
+    }
     const buffer = await hardwareListExport(rows);
     const bytes = toUint8Array(buffer);
     return {
