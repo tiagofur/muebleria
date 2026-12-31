@@ -97,6 +97,9 @@ type Config struct {
 	// BackupAlertAfter is how old the last backup may be before an alert
 	// (BACKUP_ALERT_AFTER, default 36h, #461). 0: not watched.
 	BackupAlertAfter time.Duration
+	// TraceSamplePercent is how many of every hundred ordinary requests log
+	// their queries (TRACE_SAMPLE_PERCENT, default 1, #1918).
+	TraceSamplePercent float64
 	// MigrationTimeout bounds the whole startup migration run, including the
 	// wait for another instance's advisory lock (#1835).
 	MigrationTimeout time.Duration
@@ -246,6 +249,10 @@ func LoadConfig() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	traceSamplePercent, err := parseTraceSamplePercent(os.Getenv("TRACE_SAMPLE_PERCENT"))
+	if err != nil {
+		return Config{}, err
+	}
 	backupAlertAfter, err := parseBackupAlertAfter(os.Getenv("BACKUP_ALERT_AFTER"))
 	if err != nil {
 		return Config{}, err
@@ -286,6 +293,7 @@ func LoadConfig() (Config, error) {
 		AlertEmails:                      alertEmails,
 		MetricsAddr:                      metricsAddr,
 		BackupAlertAfter:                 backupAlertAfter,
+		TraceSamplePercent:               traceSamplePercent,
 		MigrationTimeout:                 migrationTimeout,
 		Production:                       graneteEnv == "production",
 	}, nil

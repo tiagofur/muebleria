@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tiagofur/muebles-backend/internal/domain"
+	"github.com/tiagofur/muebles-backend/internal/metrics"
 	"github.com/tiagofur/muebles-backend/internal/storage"
 )
 
@@ -317,22 +318,23 @@ func TestProvisionOrganizationRollsBackEveryMaterialStepFailure(t *testing.T) {
 	injected := errors.New("injected provisioning step failure")
 	tests := []struct {
 		name      string
+		step      string
 		configure func(*organizationStoreFake, *ProvisionOrganizationCommand)
 	}{
-		{"entitlements", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.entitlementErr = injected }},
-		{"settings", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.settingsErr = injected }},
-		{"bootstrap membership", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.membershipErr = injected }},
-		{"catalog clone", func(store *organizationStoreFake, cmd *ProvisionOrganizationCommand) {
+		{"entitlements", "settings", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.entitlementErr = injected }},
+		{"settings", "settings", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.settingsErr = injected }},
+		{"bootstrap membership", "membership", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.membershipErr = injected }},
+		{"catalog clone", "catalog", func(store *organizationStoreFake, cmd *ProvisionOrganizationCommand) {
 			store.cloneErr = injected
 			cmd.AllowEmptyCatalog = false
 			cmd.CloneCatalogFrom = "00000000-0000-0000-0000-000000000333"
 		}},
-		{"provisioning start audit", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) {
+		{"provisioning start audit", "activation", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) {
 			store.auditErrEvent = "organization_provisioning_started"
 		}},
-		{"readiness", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.readinessErr = injected }},
-		{"activation", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.transitionErr = injected }},
-		{"provisioning completion audit", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) {
+		{"readiness", "activation", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.readinessErr = injected }},
+		{"activation", "activation", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) { store.transitionErr = injected }},
+		{"provisioning completion audit", "activation", func(store *organizationStoreFake, _ *ProvisionOrganizationCommand) {
 			store.auditErrEvent = "organization_provisioning_completed"
 		}},
 	}
@@ -345,8 +347,15 @@ func TestProvisionOrganizationRollsBackEveryMaterialStepFailure(t *testing.T) {
 				LicensePlan: domain.LicensePlanPro, AllowEmptyCatalog: true,
 			}
 			test.configure(store, &cmd)
+			failures := func(step string) uint64 {
+				return metrics.WorkshopSetupFailures.Sum(func(l []string) bool { return step == "" || l[0] == step })
+			}
+			all, here := failures(""), failures(test.step)
 			if _, err := NewOrganizationService(store).ProvisionOrganization(context.Background(), cmd); err == nil {
 				t.Fatal("injected step failure must reject provisioning")
+			}
+			if failures("") != all+1 || failures(test.step) != here+1 {
+				t.Errorf("the failure did not count once in %q", test.step)
 			}
 			if store.organization != nil || store.entitlements != nil || len(store.audits) != 0 {
 				t.Fatalf("transaction leaked organization=%+v entitlements=%+v audits=%+v", store.organization, store.entitlements, store.audits)

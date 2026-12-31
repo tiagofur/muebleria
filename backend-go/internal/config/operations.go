@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -61,4 +62,18 @@ func parseBackupAlertAfter(raw string) (time.Duration, error) {
 		return 0, fmt.Errorf("BACKUP_ALERT_AFTER must be 0 or a duration of 1h or more, got %q", raw)
 	}
 	return after, nil
+}
+
+// parseTraceSamplePercent reads how many of every hundred ordinary requests
+// leave their queries in the log; slow and failed ones always do.
+func parseTraceSamplePercent(raw string) (float64, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 1, nil
+	}
+	percent, err := strconv.ParseFloat(raw, 64)
+	if err != nil || !(percent >= 0 && percent <= 100) {
+		return 0, fmt.Errorf("TRACE_SAMPLE_PERCENT must be a number from 0 to 100, got %q", raw)
+	}
+	return percent, nil
 }

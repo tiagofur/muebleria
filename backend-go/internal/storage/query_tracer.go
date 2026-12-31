@@ -57,11 +57,33 @@ func (queryTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.Trac
 		slog.Warn("postgres authorization denied", "sqlstate", "42501",
 			"statement", statementForLog(query.sql), "request_id", RequestIDFromContext(ctx))
 	}
-	if elapsed := time.Since(query.start); !query.start.IsZero() && elapsed >= slowQuery {
+	if query.start.IsZero() {
+		return
+	}
+	elapsed := time.Since(query.start)
+	if trace, ok := ctx.Value(requestTraceKey{}).(*RequestTrace); ok {
+		trace.add(query.sql, query.start, elapsed, data.Err != nil)
+	}
+	if elapsed >= slowQuery {
 		metrics.DBSlow.Inc()
 		slog.Warn("slow query", "duration_ms", elapsed.Milliseconds(),
 			"statement", statementForLog(query.sql), "request_id", RequestIDFromContext(ctx))
 	}
+}
+
+// A batch counts as one query, with the text of its first statement.
+func (t queryTracer) TraceBatchStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
+	var sql string
+	if data.Batch != nil && len(data.Batch.QueuedQueries) > 0 {
+		sql = data.Batch.QueuedQueries[0].SQL
+	}
+	return t.TraceQueryStart(ctx, conn, pgx.TraceQueryStartData{SQL: sql})
+}
+
+func (queryTracer) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (t queryTracer) TraceBatchEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceBatchEndData) {
+	t.TraceQueryEnd(ctx, conn, pgx.TraceQueryEndData{Err: data.Err})
 }
 
 func statementForLog(sql string) string {

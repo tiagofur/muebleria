@@ -67,6 +67,8 @@ services:
       # #461 server alerts by email. Empty = only in the log.
       ALERT_EMAILS: ${ALERT_EMAILS:-}
       BACKUP_ALERT_AFTER: ${BACKUP_ALERT_AFTER:-}
+      # #1918 how many of every hundred ordinary requests log their queries.
+      TRACE_SAMPLE_PERCENT: ${TRACE_SAMPLE_PERCENT:-}
       # #461 /metrics has no authentication: this port stays inside the
       # compose network. Never publish it nor proxy it from Caddy.
       METRICS_ADDR: ":9091"

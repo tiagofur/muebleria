@@ -216,11 +216,15 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		actor.MembershipID = cmd.ActorMembershipID
 	}
 	var result ProvisionOrganizationResult
+	timer := newSetupTimer(s.now)
+	timer.start("begin")
 	err := s.store.WithinTenantTx(ctx, actor, func(txCtx context.Context) error {
+		timer.start("bootstrap_admin")
 		bootstrap, err := s.store.GetUserByID(txCtx, cmd.BootstrapAdminUserID)
 		if err != nil || bootstrap == nil || bootstrap.AccountStatus != domain.AccountStatusActive {
 			return fmt.Errorf("%w: bootstrap admin must be an active user", ErrInvalidOrganizationCommand)
 		}
+		timer.start("organization")
 		org := domain.Organization{
 			Name: cmd.Name, Slug: cmd.Slug, Type: cmd.Type,
 			LicensePlan: cmd.LicensePlan, LicenseExpiresAt: cmd.LicenseExpiresAt, LibraryType: cmd.LibraryType,
@@ -230,6 +234,7 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		if err := s.store.CreateOrganization(txCtx, &org); err != nil {
 			return fmt.Errorf("create organization: %w", err)
 		}
+		timer.start("settings")
 		entitlements.OrganizationID = org.ID
 		entitlements.Version = 1
 		if _, err := s.store.UpdateOrganizationEntitlementsVersion(txCtx, entitlements, 1); err != nil {
@@ -238,9 +243,11 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		if _, err := s.store.UpsertWorkshopSettingsForOrganization(txCtx, org.ID, domain.DefaultWorkshopSettings()); err != nil {
 			return fmt.Errorf("write workshop settings: %w", err)
 		}
+		timer.start("membership")
 		if err := s.store.EnsureMembership(txCtx, org.ID, cmd.BootstrapAdminUserID, []domain.UserRole{domain.RoleAdmin}); err != nil {
 			return fmt.Errorf("create bootstrap admin membership: %w", err)
 		}
+		timer.start("catalog")
 		if cmd.CloneCatalogFrom != "" {
 			if err := s.store.CloneCatalog(txCtx, cmd.CloneCatalogFrom, org.ID); err != nil {
 				return fmt.Errorf("clone catalog: %w", err)
@@ -248,6 +255,7 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 		} else if !cmd.AllowEmptyCatalog {
 			return errors.New("catalog strategy is required")
 		}
+		timer.start("activation")
 		if err := s.store.InsertSecurityAuditEvent(txCtx, storage.SecurityAuditEvent{
 			EventType: "organization_provisioning_started", ActorUserID: cmd.ActorUserID,
 			OrganizationID: org.ID, IP: cmd.IP,
@@ -275,13 +283,16 @@ func (s *OrganizationService) ProvisionOrganization(ctx context.Context, cmd Pro
 			return fmt.Errorf("audit provisioning completion: %w", err)
 		}
 		if cmd.ParentOrganizationID != nil {
+			timer.start("relationship")
 			if err := s.connectProvisionedStore(txCtx, cmd, *active); err != nil {
 				return fmt.Errorf("connect the new organization: %w", err)
 			}
 		}
 		result = ProvisionOrganizationResult{Organization: *active, Readiness: readiness}
+		timer.start("commit")
 		return nil
 	})
+	timer.finish(err)
 	if err != nil {
 		return nil, err
 	}

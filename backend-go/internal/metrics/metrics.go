@@ -27,6 +27,10 @@ var (
 	AuditEvents   = NewCounter("granete_audit_events_total", "Security audit events written, by type.", "type")
 	AuditFailures = NewCounter("granete_audit_failures_total", "Security audit events that could not be written.")
 	Emails        = NewCounter("granete_emails_total", "Delivery attempts of the email outbox, by kind and outcome.", "kind", "outcome")
+	// Creating a workshop (#1918). It is one transaction: a failure leaves none.
+	WorkshopSetup         = NewHistogram("granete_workshop_setup_duration_seconds", "Time to create a workshop, from start to end.")
+	WorkshopSetupSteps    = NewHistogram("granete_workshop_setup_step_duration_seconds", "Time of each step of creating a workshop.", "step")
+	WorkshopSetupFailures = NewCounter("granete_workshop_setup_failures_total", "Workshops not created, by the step that stopped them. A refused one, such as a repeated name, counts too.", "step")
 )
 
 // Outcomes of Emails.
@@ -36,14 +40,15 @@ const (
 	EmailFailed   = "failed" // given up: nobody will receive it
 )
 
-type metric interface{ write(w io.Writer) }
+// Metric is one name of /metrics with its series.
+type Metric interface{ write(w io.Writer) }
 
 var (
 	registryMu sync.Mutex
-	registry   []metric
+	registry   []Metric
 )
 
-func register(m metric) {
+func register(m Metric) {
 	registryMu.Lock()
 	defer registryMu.Unlock()
 	registry = append(registry, m)
@@ -205,21 +210,49 @@ func (g Gauge) write(w io.Writer) {
 	}
 }
 
-// Handler publishes every counter and the given gauges. It has no
+// StoredHistogram is a histogram whose durations live somewhere else, so a
+// restart does not lose them. Within has, for each limit in seconds, how many
+// took that long or less.
+type StoredHistogram struct {
+	Name, Help string
+	Limits     []float64
+	Read       func(limits []float64) (Distribution, error)
+}
+
+// Distribution is what a StoredHistogram reads.
+type Distribution struct {
+	Within  []uint64
+	Count   uint64
+	Seconds float64
+}
+
+func (h StoredHistogram) write(w io.Writer) {
+	fmt.Fprintf(w, "# HELP %s %s\n# TYPE %s histogram\n", h.Name, h.Help, h.Name)
+	d, err := h.Read(h.Limits)
+	if err != nil || len(d.Within) != len(h.Limits) {
+		return // no value at all: zeros would say that there are none
+	}
+	for i, limit := range h.Limits {
+		fmt.Fprintf(w, "%s_bucket{le=\"%s\"} %d\n", h.Name, formatFloat(limit), d.Within[i])
+	}
+	fmt.Fprintf(w, "%s_bucket{le=\"+Inf\"} %d\n%s_sum %s\n%s_count %d\n", h.Name, d.Count, h.Name, formatFloat(d.Seconds), h.Name, d.Count)
+}
+
+// Handler publishes every counter and what is read on demand. It has no
 // authentication: serve it only on an address the internet cannot reach.
-func Handler(gauges ...Gauge) http.Handler {
+func Handler(read ...Metric) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		// In memory first: the metrics are locked while they are written, and
 		// a client that stops reading must not stop the requests that count.
 		out := &bytes.Buffer{}
 		registryMu.Lock()
-		all := append([]metric{}, registry...)
+		all := append([]Metric{}, registry...)
 		registryMu.Unlock()
 		for _, m := range all {
 			m.write(out)
 		}
-		for _, g := range gauges {
-			g.write(out)
+		for _, m := range read {
+			m.write(out)
 		}
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		_, _ = w.Write(out.Bytes())
