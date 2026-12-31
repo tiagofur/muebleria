@@ -378,20 +378,23 @@ export function useEngineeringShellState({
   const [engineeringCommandBusy, setEngineeringCommandBusy] = useState(false);
   const [engineeringCommandError, setEngineeringCommandError] = useState<string | null>(null);
   const runReleaseEngineeringCommand = useCallback(
-    async (run: () => Promise<unknown>) => {
-      if (!authToken || !routeEngineeringProjectId || !routeEngineeringReleaseId) return;
+    /** `true` = recorded and the workspace refreshed. */
+    async (run: () => Promise<unknown>): Promise<boolean> => {
+      if (!authToken || !routeEngineeringProjectId || !routeEngineeringReleaseId) return false;
       setEngineeringCommandBusy(true);
       setEngineeringCommandError(null);
       try {
         await run();
         await engineeringQueryClient.invalidateQueries({ queryKey: engineeringStateKey });
         await refreshWorkspace();
+        return true;
       } catch (err) {
         setEngineeringCommandError(
           err instanceof Error
             ? err.message
             : 'No se pudo actualizar el estado de Ingeniería',
         );
+        return false;
       } finally {
         setEngineeringCommandBusy(false);
       }

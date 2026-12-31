@@ -1279,6 +1279,13 @@ bulto o usa **Marcar Cargado** / **Marcar Instalado**. Si el mueble todavía no
 está embalado, la pantalla lo dice y no lo carga. Estos avances no se deshacen.
 La salida a entrega se habilita cuando están todos arriba del transporte.
 
+**Los materiales se calculan al terminar Ingeniería.** Al tocar **Completar
+Ingeniería**, Granete calcula los herrajes, tableros y cintillas de esa
+liberación y la obra aparece en **Almacén** lista para reservar. Si el cálculo
+no se pudo hacer, la obra igual aparece en Almacén con **Falta calcular
+materiales**: tocá **Calcular materiales** (o **Reintentar**, si ya falló; la
+tarjeta dice por qué). Repetirlo no duplica nada.
+
 **Despachar material desde Almacén.** En Almacén, **Marcar despachado** entrega
 la lista completa de la obra (herrajes, tableros o cintillas): descuenta el
 stock, consume lo reservado para esa obra y marca la lista, todo junto. Si falta

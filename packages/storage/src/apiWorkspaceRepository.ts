@@ -3421,8 +3421,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       }),
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Failed to derive requirements: ${res.status} ${text}`);
+      throw this.apiErrorFromPayload(res.status, await res.json().catch(() => null), 'No se pudieron calcular los materiales');
     }
     return this.parseMaterialPlanningView((await res.json()) as Record<string, unknown>);
   }
@@ -3473,8 +3472,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       } satisfies ReserveMaterialsRequest),
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Failed to reserve materials: ${res.status} ${text}`);
+      throw this.apiErrorFromPayload(res.status, await res.json().catch(() => null), 'No se pudo reservar el material');
     }
     return this.parseMaterialPlanningView((await res.json()) as Record<string, unknown>);
   }
@@ -3493,8 +3491,7 @@ export class APIWorkspaceRepository implements WorkspaceRepository {
       );
     }
     if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Failed to release materials: ${res.status} ${text}`);
+      throw this.apiErrorFromPayload(res.status, await res.json().catch(() => null), 'No se pudo liberar el material');
     }
     return this.parseMaterialPlanningView((await res.json()) as Record<string, unknown>);
   }

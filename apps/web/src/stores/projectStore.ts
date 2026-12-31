@@ -587,7 +587,8 @@ export interface ProjectState {
   /** Apply a locally-computed installation action (offline/local workspace):
    * job plus the pure-action lifecycle events, persisted by the normal channel. */
   readonly applyInstallationProject: (projectId: string, project: Project) => void;
-  readonly applyMaterialPlanningProject: (projectId: string, project: Project) => void;
+  /** `savedByServer`: the server already stored it, so it is shown, not saved again. */
+  readonly applyMaterialPlanningProject: (projectId: string, project: Project, savedByServer?: boolean) => void;
   readonly applyQualityProject: (projectId: string, project: Project) => void;
   /** Job costing (#304): apply a costing action result to the stored project. */
   readonly applyCostingProject: (projectId: string, project: Project) => void;
@@ -2145,9 +2146,13 @@ export function createProjectStore(options: InternalOptions) {
     // --- Material planning + quality (#302) — same mirror pattern: the API
     // path calls the dedicated endpoints and applies the server-returned
     // project; local mode runs the pure actions and applies the result.
-    applyMaterialPlanningProject: (projectId, updated) => {
+    applyMaterialPlanningProject: (projectId, updated, savedByServer = false) => {
       const project = get().projects.find((p) => p.id === projectId);
       if (!project || updated === project) return;
+      if (savedByServer) {
+        set({ projects: get().projects.map((p) => (p.id === projectId ? updated : p)) });
+        return;
+      }
       patch(set, get, (ps) => ps.map((p) => (p.id === projectId ? updated : p)));
     },
 

@@ -60,6 +60,7 @@ import {
   PurchaseOrdersPanel,
   type PoLineInput,
 } from './PurchaseOrdersPanel';
+import { MissingRequirementsList, type MissingRequirementsProject } from './MissingRequirementsList';
 import './purchasing.css';
 
 /** Hardware unit labels (matches catalogs/HardwareCatalog). */
@@ -141,6 +142,8 @@ export type PurchasingScreenProps = {
    */
   readonly planningByProject?: Readonly<Record<string, MaterialPlanningCardView>>;
   readonly planningHandlers?: MaterialPlanningHandlers;
+  /** Engineering ended but the material list is missing (#1965). */
+  readonly missingRequirements?: readonly MissingRequirementsProject[];
   /** `${kind}:${materialId}` → unit label for the coverage table. */
   readonly planningUnits?: Readonly<Record<string, string>>;
 
@@ -306,6 +309,7 @@ export function PurchasingScreen({
   onReleaseMaterials,
   planningByProject,
   planningHandlers,
+  missingRequirements = [],
   planningUnits = {},
   stock = null,
   stockMovements = null,
@@ -537,12 +541,16 @@ export function PurchasingScreen({
 
   const stats = useMemo(
     () => ({
-      projects: projects.filter((p) => p.dispatch?.stage !== 'complete').length,
+      // A list that left for an older release may still be shown for the same obra.
+      projects: new Set([
+        ...projects.filter((p) => p.dispatch?.stage !== 'complete').map((p) => p.projectId),
+        ...missingRequirements.map((p) => p.projectId),
+      ]).size,
       hardwareLines: projectViews.reduce((s, p) => s + p.hardware.length, 0),
       areaM2: projectViews.reduce((s, p) => s + p.totalAreaM2, 0),
       edgeMl: projectViews.reduce((s, p) => s + p.totalEdgeMl, 0),
     }),
-    [projectViews, projects],
+    [projectViews, projects, missingRequirements],
   );
 
   const projectsWithHardware = projectViews.filter((p) => p.hardware.length > 0);
@@ -1152,6 +1160,11 @@ export function PurchasingScreen({
                 recargar la pantalla.
               </div>
             ) : null}
+            <MissingRequirementsList
+              projects={missingRequirements}
+              canManage={canMarkPicked}
+              onDerive={planningHandlers?.onDerive}
+            />
             {canonicalLists(effectiveTab, false).length > 0 ? renderCanonicalCards(effectiveTab, false) : null}
             {effectiveTab === 'herrajes' ? renderHardwareTab() : null}
             {effectiveTab === 'tableros' ? renderTablerosTab() : null}

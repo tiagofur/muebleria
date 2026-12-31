@@ -1138,7 +1138,7 @@ export function AppContent({
             ? result.planning
             : consumePlannedMaterials(project.materialPlanning, debited.map((line) => ({ kind: input.material, ...line })));
           if (materialPlanning && materialPlanning !== project.materialPlanning) {
-            store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning });
+            store.applyMaterialPlanningProject(projectId, { ...project, materialPlanning }, session === 'auth');
           }
         },
       }),
@@ -1480,7 +1480,7 @@ export function AppContent({
   } = useProductionActions({ actorRole, actorRoles });
   // R5 #1072 — material planning actions live in ./materials/useMaterialPlanning
   // (verbatim move; session user + purchasing derivations are the only externals).
-  const { planningByProject, planningHandlers } = useMaterialPlanning({
+  const { missingRequirements, planningByProject, planningHandlers } = useMaterialPlanning({
     authUser,
     requirementLinesFor,
   });
@@ -2083,6 +2083,7 @@ export function AppContent({
     handleAdvanceUnit,
     handleGeneratePartExecutions,
     installationJobHandlers,
+    missingRequirements,
     planningByProject,
     planningHandlers,
     qualityByProject,

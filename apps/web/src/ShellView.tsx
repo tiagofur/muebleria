@@ -160,6 +160,7 @@ import {
   type InstallationJobPanelHandlers,
   type MaterialPlanningCardView,
   type MaterialPlanningHandlers,
+  type MissingRequirementsProject,
   type QualityPanelView,
   type QualityHandlers,
   type CostingPanelView,
@@ -439,6 +440,7 @@ export interface ShellViewCtx {
   readonly handleGeneratePartExecutions: (projectId: string) => void;
   /** #303 — installation job mutations (visits, issues, punch, closeout). */
   readonly installationJobHandlers: InstallationJobPanelHandlers;
+  readonly missingRequirements: readonly MissingRequirementsProject[];
   readonly planningByProject: Readonly<Record<string, MaterialPlanningCardView>>;
   readonly planningHandlers: MaterialPlanningHandlers;
   readonly qualityByProject: Readonly<Record<string, QualityPanelView>>;
@@ -783,6 +785,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
     handleAdvanceUnit,
     handleGeneratePartExecutions,
     installationJobHandlers,
+    missingRequirements,
     planningByProject,
     planningHandlers,
     qualityByProject,
@@ -1635,6 +1638,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
           }
           planningByProject={planningByProject}
           planningHandlers={planningHandlers}
+          missingRequirements={missingRequirements}
           planningUnits={stockCatalog.units}
           stock={stockRows}
           stockMovements={stockMovements}

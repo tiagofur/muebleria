@@ -43,6 +43,19 @@ export interface CanonicalDispatch {
   readonly unrecorded: boolean;
 }
 
+/**
+ * Engineering ended for the exact release, but its material list was never
+ * calculated (#1965): without it the obra has nothing to reserve or dispatch.
+ */
+export function awaitsMaterialRequirements(project: Project): boolean {
+  const authority = releaseAuthorityOf(project);
+  if (project.cancelledAt || authority?.source !== 'canonical' || stoppedAuthorityWorkOf(project)) return false;
+  const engineering = project.releaseEngineering;
+  return engineering?.status === 'completed'
+    && engineering.releaseId === authority.releaseId
+    && !materialEvidenceCorrelatesWithRelease(project.materialPlanning?.requirements, authority);
+}
+
 /** `undefined` = nothing for the warehouse to dispatch or to undo here. */
 export function canonicalDispatchOf(
   project: Project,

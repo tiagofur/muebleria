@@ -8,8 +8,9 @@
  * toast, workspace repository, purchasing stock/POs) are read by the hook.
  */
 
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  awaitsMaterialRequirements,
   canonicalDispatchOf,
   projectProcessStage,
   materializeRequirements,
@@ -26,6 +27,7 @@ import {
   shortagePoLines,
   type MaterialPlanningCardView,
   type MaterialPlanningHandlers,
+  type MissingRequirementsProject,
 } from '@granete/ui';
 import { buildStockCatalog } from '../derivations/stockCatalog';
 import { sessionScopeKey } from '../shared/query/sessionScope';
@@ -88,6 +90,8 @@ export function useMaterialPlanning({
    * local/offline workspace runs the pure domain actions.
    */
   const materialActionEpoch = useRef(new Map<string, number>());
+  /** Running or failed calculation per obra: the reason stays on its card (#1965). */
+  const [derivations, setDerivations] = useState<Readonly<Record<string, { busy: boolean; error?: string }>>>({});
   const runMaterialPlanningAction = useCallback(
     (
       projectId: string,
@@ -133,7 +137,7 @@ export function useMaterialPlanning({
           materialsRelease: planning.release
             ? { releasedAt: planning.release.releasedAt, releasedBy: planning.release.releasedBy! }
             : current.materialsRelease,
-        });
+        }, true);
         toast({ type: 'success', message: successMessage });
       };
       if (kind === 'reserve' && repo.reserveMaterials) {
@@ -163,7 +167,8 @@ export function useMaterialPlanning({
   const planningHandlers = useMemo<MaterialPlanningHandlers>(
     () => ({
       onDerive: (projectId) => {
-        const project = projectActions.projects.find((p) => p.id === projectId);
+        // Fresh: Engineering chains this right after refreshing the workspace.
+        const project = getProjectStoreState().projects.find((p) => p.id === projectId);
         const authority = project ? releaseAuthorityOf(project) : undefined;
         const repo = getRepository();
         const epoch = (materialActionEpoch.current.get(projectId) ?? 0) + 1;
@@ -179,11 +184,18 @@ export function useMaterialPlanning({
           return !!current &&
             releaseAuthorityOf(current)?.releaseId === authority?.releaseId;
         };
+        const settle = (error?: string): void => {
+          if (materialActionEpoch.current.get(projectId) !== epoch) return;
+          setDerivations(({ [projectId]: _done, ...rest }) =>
+            (error ? { ...rest, [projectId]: { busy: false, error } } : rest));
+        };
         // Canonical demand is frozen server-side; never re-resolve mutable catalog here.
         if (authority?.source === 'canonical' && repo.deriveMaterialRequirements) {
-          void repo
+          setDerivations((prev) => ({ ...prev, [projectId]: { busy: true } }));
+          return repo
             .deriveMaterialRequirements(projectId, [], { productionReleaseId: authority.releaseId })
             .then((view) => {
+              settle();
               if (!isCurrent()) return;
               const current = getProjectStoreState().projects.find((p) => p.id === projectId);
               if (!current) return;
@@ -191,23 +203,24 @@ export function useMaterialPlanning({
                 ...current,
                 materialPlanning:
                   (view.planning as Project['materialPlanning']) ?? current.materialPlanning,
-              });
+              }, true);
               toast({
                 type: 'success',
-                message: '✓ Requerimientos derivados de la liberación canónica',
+                message: '✓ Materiales calculados: la obra ya se puede reservar en Almacén',
               });
             })
             .catch((err: unknown) => {
-              if (!isCurrent()) return;
-              toast({
-                type: 'error',
-                message:
-                  err instanceof Error && err.message
-                    ? err.message
-                    : 'No se pudo completar la acción de materiales',
-              });
+              // A TypeError is the browser saying the request never got there.
+              const reason = err instanceof TypeError
+                ? 'No hubo conexión con el servidor para calcular los materiales'
+                : err instanceof Error && err.message ? err.message : 'No se pudieron calcular los materiales';
+              if (!isCurrent()) {
+                settle();
+                return;
+              }
+              settle(reason);
+              toast({ type: 'error', message: `${reason}. La obra queda en Almacén para reintentar.` });
             });
-          return;
         }
         if (authority?.source === 'canonical') {
           toast({ type: 'error', message: 'No se puede leer la revisión liberada en esta conexión' });
@@ -301,7 +314,22 @@ export function useMaterialPlanning({
     ],
   );
 
+  const missingRequirements = useMemo<readonly MissingRequirementsProject[]>(
+    () => projectActions.projects.filter(awaitsMaterialRequirements).map((project) => {
+      const authority = releaseAuthorityOf(project);
+      return {
+        projectId: project.id,
+        projectName: project.name,
+        releaseNumber: authority?.releaseNumber,
+        designRevisionNumber: authority?.designRevisionNumber,
+        ...derivations[project.id],
+      };
+    }),
+    [projectActions.projects, derivations],
+  );
+
   return {
+    missingRequirements,
     planningByProject,
     planningHandlers,
   };

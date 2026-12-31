@@ -396,6 +396,7 @@ export {
   type PoLineInput,
   type MaterialPlanningCardView,
   type MaterialPlanningHandlers,
+  type MissingRequirementsProject,
 } from './purchasing';
 
 export {

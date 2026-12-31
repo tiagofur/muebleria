@@ -3,6 +3,7 @@ export {
   type ActiveProjectMaterial,
   type PurchasingScreenProps,
 } from './PurchasingScreen';
+export type { MissingRequirementsProject } from './MissingRequirementsList';
 export type { CanonicalPickCommand, CanonicalPickHandler } from './CanonicalDispatchCard';
 export {
   WarehouseDashboard,
