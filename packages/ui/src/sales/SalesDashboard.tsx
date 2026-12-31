@@ -24,6 +24,7 @@ import { StatusBadge } from '../projects/components/StatusBadge';
 import {
   daysSince,
   getSalePrice,
+  canCancelFromSales,
   isCancelled,
   isClosed,
   isCurrentMonth,
@@ -71,7 +72,7 @@ export function SalesDashboard({
   readonly vendedores?: readonly VendedorOption[];
   /** Map of userId -> display name. */
   readonly ownerLabels?: Record<string, string>;
-  /** Called when user explicitly cancels a project (sets cancelledAt). */
+  /** Called when user explicitly cancels a project. */
   readonly onCancelProject?: (projectId: string) => void;
   /** #1142: salida contextual del pipeline vacío — ver la vitrina. */
   readonly onOpenShowcase?: () => void;
@@ -411,7 +412,7 @@ export function SalesDashboard({
                       </span>
                     ) : null}
                     <StatusBadge project={row.project} />
-                    {row.project.cancelledAt ? (
+                    {isCancelled(row.project) ? (
                       <span className="status-badge status-badge--cancelled">
                         <span className="status-badge__dot" aria-hidden>
                           ●
@@ -424,7 +425,7 @@ export function SalesDashboard({
                     </span>
                   </div>
                 </button>
-                {onCancelProject && !row.project.cancelledAt && isOpen(row.project) ? (
+                {onCancelProject && canCancelFromSales(row.project) ? (
                   confirmCancelId === row.project.id ? (
                     <span className="sales-list__confirm-cancel">
                       <button

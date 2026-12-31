@@ -2,7 +2,7 @@
  * Types and helper functions for SalesDashboard metrics and filtering.
  */
 
-import type { Project } from '@granete/domain';
+import { projectIsCancelled, releaseAuthorityOf, type Project } from '@granete/domain';
 
 export type ProjectWithCustomer = Project & { readonly customerLabel?: string };
 
@@ -73,17 +73,22 @@ export function isCurrentMonth(iso: string): boolean {
 }
 
 export function isOpen(p: Project): boolean {
-  if (p.cancelledAt) return false;
+  if (isCancelled(p)) return false;
   return p.status === 'draft' || p.status === 'quoted' || p.status === 'accepted';
 }
 
 export function isClosed(p: Project): boolean {
-  if (p.cancelledAt) return false;
+  if (isCancelled(p)) return false;
   return p.status === 'produced';
 }
 
 export function isCancelled(p: Project): boolean {
-  return Boolean(p.cancelledAt);
+  return projectIsCancelled(p);
+}
+
+/** A released obra is already in the plant: it is not dropped from a sales list. */
+export function canCancelFromSales(p: Project): boolean {
+  return isOpen(p) && releaseAuthorityOf(p)?.source !== 'canonical';
 }
 
 const MONTH_LABELS_ES = [
