@@ -23,18 +23,14 @@ import (
 // band-covered hardware are dropped: the fixed "2×BISAGRA" seed stops
 // governing (the issue retires it).
 //
-// Scope: module board parts (FRENTE role, composed expansion sets the
-// catalog component id). Agregado doors keep their authored demand —
+// Scope: module board parts that are doors (placedAsDoor, #1983; the composed
+// expansion sets the catalog component id). Agregado doors keep their authored demand —
 // extending the band there is named remaining work in the ODD.
 //
 // #1579: the count policy per door is FactoryConstructionPolicy.HingeDemandForDoor
 // — component exception, then the chosen hinge's own table, then the factory
 // family. A door taller than the table's last band takes the maximum and the
 // line carries the warning (Notice) instead of clamping silently.
-
-// hingeDemandDoorRole is the canonical door option role (same criterion as
-// isDoorBoard / the layout resolver).
-const hingeDemandDoorRole = "FRENTE"
 
 // collectHingeBandDemand derives band demand lines for a module's doors.
 // placementCounts are the #1210 counts (positions win over the band).
@@ -52,7 +48,7 @@ func collectHingeBandDemand(
 ) (map[string]int, []domain.ResolvedHardwareLine, error) {
 	doors := make([]domain.BoardPart, 0, 2)
 	for _, part := range parts {
-		if strings.EqualFold(strings.TrimSpace(part.OptionRole), hingeDemandDoorRole) {
+		if placedAsDoor(part.Placement, part.OptionRole) {
 			doors = append(doors, part)
 		}
 	}

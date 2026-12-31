@@ -156,7 +156,7 @@ func pruneOpeningHandleHardware(board *layoutBoard, front OpeningResolvedFront) 
 
 // boardIsOpeningFront reports whether a board is a door/drawer-front the
 // opening region constrains: the managed placements plus the FRENTE role
-// criterion the door-swing accessories already own.
+// (hasFrontRole: broader than a door on purpose, drawer fronts shrink too).
 func boardIsOpeningFront(board *layoutBoard) bool {
 	// #1536: an opening STRIP is a real board but never a front of the A3
 	// stack — server-declared at emission, excluded however its role reads.
@@ -165,7 +165,7 @@ func boardIsOpeningFront(board *layoutBoard) bool {
 	}
 	return board.placement == string(domain.PlacementPuerta) ||
 		board.placement == string(domain.PlacementFrenteCajon) ||
-		isDoorBoard(board)
+		hasFrontRole(board.optionRole)
 }
 
 // appendOpeningBetweenProfileHardware (#1536 r2): the BETWEEN profile's
@@ -391,7 +391,7 @@ func stackedFrontsError() *OpeningResolutionError {
 func bomPartIsOpeningFront(part *domain.BoardPart) bool {
 	return part.Placement == string(domain.PlacementPuerta) ||
 		part.Placement == string(domain.PlacementFrenteCajon) ||
-		strings.EqualFold(part.OptionRole, "FRENTE")
+		hasFrontRole(part.OptionRole)
 }
 
 // openingDepthReductionAnnotations (#1317) is the BOM twin of the layout

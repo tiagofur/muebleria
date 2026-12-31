@@ -391,7 +391,7 @@ func ResolveAuthoringLayout(input AuthoringResolveInput) (*AuthoringResolveResul
 	stampDoorAffinity(normalized.HardwarePlacements, doorGroups)
 
 	// Collect the door boards in the same order computeDoorSwingAccessories
-	// uses (FRENTE boards, stable index) so computeDoorSwingMotions can pair
+	// uses (isDoorBoard, stable index) so computeDoorSwingMotions can pair
 	// each motion with its board's component-instance ID.
 	var doorBoardPtrs []*layoutBoard
 	for i := range boards {

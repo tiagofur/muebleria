@@ -131,7 +131,7 @@ export function usedOptionRolesForModule(
   // #1700 — same condition as the option gate (#1078): a module with a placed
   // door consumes the hinge group, so the preview defaults must pick it too or
   // the cost preview is born blocked with «faltan grupos: Bisagras».
-  if (moduleHasPlacedDoor(module, catalogStructures)) {
+  if (moduleHasPlacedDoor(module, catalogStructures, catalogComponents)) {
     usedRoles.add(HINGE_DEMAND_ROLE);
   }
   return usedRoles;
