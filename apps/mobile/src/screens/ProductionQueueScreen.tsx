@@ -12,7 +12,13 @@ import {
 } from 'react-native';
 import { ArrowLeft, Factory, QrCode } from 'lucide-react-native';
 import { apiClient } from '../services/apiClient';
-import { physicalProgress, type PartExecutionsPayload } from './productionQueueProgress';
+import {
+  isQueueProjectInPlant,
+  physicalProgress,
+  queueStatusLabel,
+  type PartExecutionsPayload,
+  type QueueProjectState,
+} from './productionQueueProgress';
 import { useFloorScannerStore } from '../stores/floorScannerStore';
 import { Badge } from '../components/common/Badge';
 import { Button } from '../components/common/Button';
@@ -20,10 +26,9 @@ import { Card } from '../components/common/Card';
 import { Header } from '../components/common/Header';
 import { colors, spacing, typography, radius } from '../theme';
 
-interface QueueProject {
+interface QueueProject extends QueueProjectState {
   id: string;
   name: string;
-  status: string;
   customer_id?: string;
   items: { module_id: string; quantity: number }[];
   updated_at: string;
@@ -34,11 +39,6 @@ export interface ProductionQueueScreenProps {
   /** Navigate to the scanner with the obra pre-selected. */
   onScanProject: (projectId: string) => void;
 }
-
-const STATUS_LABELS: Record<string, string> = {
-  accepted: 'Aceptada',
-  produced: 'En producción',
-};
 
 export function ProductionQueueScreen({
   onBack,
@@ -56,7 +56,7 @@ export function ProductionQueueScreen({
     try {
       const all = await apiClient.get<QueueProject[]>('/projects');
       const queue = all
-        .filter((p) => p.status === 'accepted' || p.status === 'produced')
+        .filter(isQueueProjectInPlant)
         .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1));
       setProjects(queue);
 
@@ -163,7 +163,7 @@ export function ProductionQueueScreen({
                 })()}
               </View>
               <Badge
-                label={STATUS_LABELS[item.status] ?? item.status}
+                label={queueStatusLabel(item)}
                 variant={item.status === 'produced' ? 'info' : 'success'}
               />
             </View>
