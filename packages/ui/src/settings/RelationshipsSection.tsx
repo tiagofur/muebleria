@@ -31,6 +31,7 @@ export type RelationshipsConfig = {
 export type RelationshipsSectionProps = RelationshipsConfig & {
   /** Cambia cuando otra parte de la pantalla creó un vínculo. */
   readonly refreshKey?: number;
+  readonly onChanged?: () => void;
 };
 
 const CAPABILITY_LABELS: Record<OrganizationRelationshipCapability, string> = {
@@ -166,7 +167,7 @@ function actionLabel(action: OrganizationRelationshipAction, relationship: Organ
   return ACTION_LABELS[action];
 }
 
-export function RelationshipsSection({ baseUrl, token, organization, canManage, refreshKey = 0 }: RelationshipsSectionProps): ReactNode {
+export function RelationshipsSection({ baseUrl, token, organization, canManage, refreshKey = 0, onChanged }: RelationshipsSectionProps): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const stepUp = useStepUp({ baseUrl, token });
   const [items, setItems] = useState<readonly OrganizationRelationship[] | null>(null);
@@ -237,6 +238,7 @@ export function RelationshipsSection({ baseUrl, token, organization, canManage, 
       });
       setNotice(done);
       setDialog(null);
+      onChanged?.();
     } catch (cause) {
       setError(errorMessage(cause));
       if (cause instanceof GraneteApiError && cause.status === 409 && dialog && dialog.kind !== 'propose') {

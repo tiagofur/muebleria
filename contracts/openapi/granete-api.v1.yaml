@@ -3550,6 +3550,30 @@
         }
       }
     },
+    "/store-setups": {
+      "get": {
+        "operationId": "listStoreSetups",
+        "description": "How far each store is from quoting with the catalog and prices of its factory (#459). One per open relationship of the active organization, for both sides. It carries no price, person or furniture.",
+        "responses": {
+          "200": {
+            "description": "Setups",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StoreSetup"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/store-prices": {
       "get": {
         "operationId": "listStorePrices",
@@ -20415,6 +20439,129 @@
             "format": "int64",
             "minimum": 0,
             "description": "Furniture of the store copied from this factory."
+          }
+        }
+      },
+      "StoreSetupParty": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "StoreSetupStepKey": {
+        "type": "string",
+        "enum": [
+          "relationship",
+          "team",
+          "catalog_published",
+          "catalog_in_use",
+          "furniture_confirmed",
+          "purchase_prices",
+          "retail_prices"
+        ]
+      },
+      "StoreSetupStepStatus": {
+        "type": "string",
+        "enum": [
+          "done",
+          "waiting",
+          "todo"
+        ],
+        "description": "waiting: somebody acted and it is not in force yet."
+      },
+      "StoreSetupStepOwner": {
+        "type": "string",
+        "enum": [
+          "factory",
+          "store",
+          "either"
+        ]
+      },
+      "StoreSetupStep": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key",
+          "status",
+          "owner"
+        ],
+        "properties": {
+          "key": {
+            "$ref": "#/components/schemas/StoreSetupStepKey"
+          },
+          "status": {
+            "$ref": "#/components/schemas/StoreSetupStepStatus"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/StoreSetupStepOwner"
+          }
+        }
+      },
+      "StoreSetup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "relationship_id",
+          "store",
+          "factory",
+          "steps",
+          "ready",
+          "can_enter_store",
+          "own_costs",
+          "product_count",
+          "sellable_count"
+        ],
+        "properties": {
+          "relationship_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "store": {
+            "$ref": "#/components/schemas/StoreSetupParty"
+          },
+          "factory": {
+            "$ref": "#/components/schemas/StoreSetupParty"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreSetupStep"
+            }
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "The store can quote at least one product of the factory."
+          },
+          "can_enter_store": {
+            "type": "boolean",
+            "description": "The person is also a member of the store."
+          },
+          "own_costs": {
+            "type": "boolean",
+            "description": "The store can also quote with the costs of its own catalog."
+          },
+          "product_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Products in the version the store uses."
+          },
+          "sellable_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Of those, the ones the store confirmed and has a purchase price for."
           }
         }
       },

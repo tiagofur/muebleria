@@ -1931,6 +1931,57 @@ type StoreRecipesReview struct {
 	FurnitureCount int64                 `json:"furniture_count"`
 }
 
+type StoreSetupParty struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+type StoreSetupStepKey string
+
+const (
+	StoreSetupStepKeyRelationship       StoreSetupStepKey = "relationship"
+	StoreSetupStepKeyTeam               StoreSetupStepKey = "team"
+	StoreSetupStepKeyCatalogPublished   StoreSetupStepKey = "catalog_published"
+	StoreSetupStepKeyCatalogInUse       StoreSetupStepKey = "catalog_in_use"
+	StoreSetupStepKeyFurnitureConfirmed StoreSetupStepKey = "furniture_confirmed"
+	StoreSetupStepKeyPurchasePrices     StoreSetupStepKey = "purchase_prices"
+	StoreSetupStepKeyRetailPrices       StoreSetupStepKey = "retail_prices"
+)
+
+type StoreSetupStepStatus string
+
+const (
+	StoreSetupStepStatusDone    StoreSetupStepStatus = "done"
+	StoreSetupStepStatusWaiting StoreSetupStepStatus = "waiting"
+	StoreSetupStepStatusTodo    StoreSetupStepStatus = "todo"
+)
+
+type StoreSetupStepOwner string
+
+const (
+	StoreSetupStepOwnerFactory StoreSetupStepOwner = "factory"
+	StoreSetupStepOwnerStore   StoreSetupStepOwner = "store"
+	StoreSetupStepOwnerEither  StoreSetupStepOwner = "either"
+)
+
+type StoreSetupStep struct {
+	Key    StoreSetupStepKey    `json:"key"`
+	Status StoreSetupStepStatus `json:"status"`
+	Owner  StoreSetupStepOwner  `json:"owner"`
+}
+
+type StoreSetup struct {
+	RelationshipID string           `json:"relationship_id"`
+	Store          StoreSetupParty  `json:"store"`
+	Factory        StoreSetupParty  `json:"factory"`
+	Steps          []StoreSetupStep `json:"steps"`
+	Ready          bool             `json:"ready"`
+	CanEnterStore  bool             `json:"can_enter_store"`
+	OwnCosts       bool             `json:"own_costs"`
+	ProductCount   int64            `json:"product_count"`
+	SellableCount  int64            `json:"sellable_count"`
+}
+
 type StorePriceSummary struct {
 	RelationshipID string                        `json:"relationship_id"`
 	Factory        OrganizationRelationshipParty `json:"factory"`

@@ -34,6 +34,8 @@ export type CatalogPublicationsConfig = {
   readonly products: readonly PublishableProduct[];
   /** Sólo administración publica y retira; ingeniería prepara. */
   readonly canPublish: boolean;
+  /** Algo que puede acercar a una tienda a su primera cotización (#459). */
+  readonly onChanged?: () => void;
 };
 
 const REASON_MAX = 500;
@@ -56,7 +58,7 @@ type DialogState =
   | { readonly kind: 'review'; readonly draft: CatalogPublication; readonly review: CatalogPublicationReview }
   | { readonly kind: 'retire'; readonly publication: CatalogPublication };
 
-export function CatalogPublicationsSection({ baseUrl, token, products, canPublish }: Omit<CatalogPublicationsConfig, 'organizationId'>): ReactNode {
+export function CatalogPublicationsSection({ baseUrl, token, products, canPublish, onChanged }: Omit<CatalogPublicationsConfig, 'organizationId'>): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [items, setItems] = useState<readonly CatalogPublication[] | null>(null);
   const [subscriptions, setSubscriptions] = useState<readonly StoreCatalogSubscription[]>([]);
@@ -138,6 +140,7 @@ export function CatalogPublicationsSection({ baseUrl, token, products, canPublis
       const published = await api.publishCatalogPublication(token, current.id, current.revision, { source_fingerprint: reviewed.source_fingerprint });
       setDialog(null);
       setNotice(`La versión ${published.version} está en oferta. Cada tienda decide cuándo empezar a usarla.`);
+      onChanged?.();
       await load();
     } catch (cause) {
       const code = cause instanceof GraneteApiError ? cause.payload.code : null;
@@ -152,6 +155,7 @@ export function CatalogPublicationsSection({ baseUrl, token, products, canPublis
     await api.retireCatalogPublication(token, publication.id, publication.revision, { reason });
     setDialog(null);
     setNotice(`La versión ${publication.version} ya no se ofrece.`);
+    onChanged?.();
     await load();
   });
 

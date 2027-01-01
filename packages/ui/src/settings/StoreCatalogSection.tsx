@@ -240,7 +240,8 @@ export function StoreCatalogSection({ baseUrl, token, currency, canManage, onCha
         <ProductsDialog api={api} token={token} currency={currency} subscription={dialog.subscription} onClose={close} />
       ) : null}
       {dialog?.kind === 'copies' ? (
-        <StoreCatalogCopiesDialog api={api} token={token} subscription={dialog.subscription} canManage={canManage} onClose={close} />
+        <StoreCatalogCopiesDialog api={api} token={token} subscription={dialog.subscription} canManage={canManage}
+          onClose={() => { close(); onChanged?.(); }} />
       ) : null}
     </section>
   );

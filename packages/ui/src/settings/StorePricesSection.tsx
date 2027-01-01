@@ -31,6 +31,8 @@ export type StorePricesConfig = {
   readonly currency: string;
   /** Sólo administración guarda los precios al público. */
   readonly canCommit: boolean;
+  /** Algo que puede acercar a una tienda a su primera cotización (#459). */
+  readonly onChanged?: () => void;
 };
 
 type FactoryRow = {
@@ -56,7 +58,7 @@ function policyLabel(policy: StoreRetailPolicy): string {
   ].filter(Boolean).join(' · ');
 }
 
-export function StorePricesSection({ baseUrl, token, currency, canCommit }: Omit<StorePricesConfig, 'organizationId'>): ReactNode {
+export function StorePricesSection({ baseUrl, token, currency, canCommit, onChanged }: Omit<StorePricesConfig, 'organizationId'>): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [rows, setRows] = useState<readonly FactoryRow[] | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -137,6 +139,7 @@ export function StorePricesSection({ baseUrl, token, currency, canCommit }: Omit
     setDialog(null);
     setNotice(`Guardaste tus precios al público. Rigen ${saved.state === 'scheduled' ? `desde el ${dateLabel(saved.effective_from)}` : 'desde ahora'}.`);
     refreshProjects();
+    onChanged?.();
     await load();
   });
 

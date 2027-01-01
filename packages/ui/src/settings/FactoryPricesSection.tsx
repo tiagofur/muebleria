@@ -40,6 +40,8 @@ export type FactoryPricesConfig = {
   readonly currency: string;
   /** Sólo administración activa, retira y decide los precios de una tienda. */
   readonly canCommit: boolean;
+  /** Algo que puede acercar a una tienda a su primera cotización (#459). */
+  readonly onChanged?: () => void;
 };
 
 const REASON_MAX = 500;
@@ -52,7 +54,7 @@ type DialogState =
   | { readonly kind: 'costs'; readonly target: StorePrices; readonly review: StoreCostsReview }
   | { readonly kind: 'recipes'; readonly target: StorePrices; readonly review: StoreRecipesReview };
 
-export function FactoryPricesSection({ baseUrl, organizationId, token, currency, canCommit }: FactoryPricesConfig): ReactNode {
+export function FactoryPricesSection({ baseUrl, organizationId, token, currency, canCommit, onChanged }: FactoryPricesConfig): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [books, setBooks] = useState<readonly FactoryPriceBookSummary[] | null>(null);
   const [stores, setStores] = useState<readonly StorePrices[]>([]);
@@ -169,6 +171,7 @@ export function FactoryPricesSection({ baseUrl, organizationId, token, currency,
     await api.retireFactoryPriceBook(token, book.id, book.revision, { reason });
     setDialog(null);
     setNotice(`La lista ${book.version} se retiró.`);
+    onChanged?.();
     await load();
   });
 
@@ -183,6 +186,7 @@ export function FactoryPricesSection({ baseUrl, organizationId, token, currency,
     setNotice(policy.price_book_id === null
       ? `${target.store.name} queda sin precios ${when}.`
       : `${target.store.name} compra con la lista ${policy.price_book_version} ${when}.`);
+    onChanged?.();
     await load();
   });
 
