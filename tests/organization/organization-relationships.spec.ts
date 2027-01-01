@@ -147,4 +147,18 @@ test('#459 la tienda y la fábrica acuerdan, cambian y cortan su vínculo', asyn
     await capture(storePage, 'tienda');
     expect(await manufacturers()).toEqual([]);
   });
+
+  await test.step('cada taller lee el historial del vínculo, y sólo nombra a quien conoce', async () => {
+    const storeHistory = storePage.getByTestId('relationship-history');
+    await storeCard.getByRole('button', { name: /Ver el historial/ }).first().click();
+    // Quien creó la tienda fue parte de su equipo: la tienda la conoce por su nombre.
+    await expect(storeHistory.getByText('Browser Gate A Owner suspendió el vínculo entre los talleres.')).toBeVisible();
+    await expect(storeHistory).toContainText('Vacaciones');
+    await expect(storeHistory.getByText('Administradora 459 propuso un vínculo entre dos talleres.')).toBeVisible();
+    // Lo del vínculo anterior, que terminó, no se mezcla.
+    await expect(storeHistory.getByText(/terminó el vínculo/)).toHaveCount(0);
+    await capture(storePage, 'historial');
+    await factoryCard.getByRole('button', { name: /Ver el historial/ }).first().click();
+    await expect(factoryPage.getByTestId('relationship-history').getByText('Una persona de otro taller propuso un vínculo entre dos talleres.')).toBeVisible();
+  });
 });
