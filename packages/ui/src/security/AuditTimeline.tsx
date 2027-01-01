@@ -31,6 +31,8 @@ export type AuditTimelineProps = {
   /** Personas para filtrar; sin lista no se ofrece el filtro. */
   readonly people?: readonly AuditPerson[];
   readonly emptyDescription: string;
+  /** Sólo lo de un vínculo entre talleres: todo es de la misma área, así que no se ofrece ese filtro. */
+  readonly relationshipId?: string;
 };
 
 const CATEGORY_LABELS: Readonly<Record<AuditCategory, string>> = {
@@ -147,7 +149,7 @@ function saveExport(file: AuditExport, format: AuditExportFormat): void {
   URL.revokeObjectURL(url);
 }
 
-export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescription }: AuditTimelineProps): ReactNode {
+export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescription, relationshipId }: AuditTimelineProps): ReactNode {
   const [form, setForm] = useState<FilterForm>(NO_FILTERS);
   const [events, setEvents] = useState<readonly AuditTimelineEvent[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -159,6 +161,8 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
   // the filters start a new reading.
   const loadRef = useRef(load);
   loadRef.current = load;
+  const filtersRef = useRef((filters: FilterForm): AuditFilters => toFilters(filters));
+  filtersRef.current = (filters) => ({ ...toFilters(filters), ...(relationshipId ? { relationshipId } : {}) });
   const request = useRef<AbortController | null>(null);
   const scopeRef = useRef<string | null>(scopeKey);
   useEffect(() => {
@@ -175,7 +179,7 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
     setStatus(after ? 'more' : 'loading');
     setNotice(null);
     try {
-      const page = await loadRef.current(toFilters(filters), after, controller.signal);
+      const page = await loadRef.current(filtersRef.current(filters), after, controller.signal);
       if (controller.signal.aborted) return;
       setEvents((current) => (after ? [...current, ...page.items] : page.items));
       setCursor(page.next_cursor);
@@ -207,7 +211,7 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
     setExporting(format);
     setNotice(null);
     try {
-      const file = await exportFile(toFilters(form), format);
+      const file = await exportFile(filtersRef.current(form), format);
       // Another origin is on screen: its reader did not ask for this file.
       if (scopeRef.current === scopeKey) saveExport(file, format);
     } catch (error) {
@@ -221,15 +225,17 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
   };
 
   return (
-    <section className="audit-timeline" aria-label="Historial de seguridad">
+    <section className="audit-timeline" aria-label={relationshipId ? 'Historial del vínculo' : 'Historial de seguridad'}>
       <div className="audit-timeline__toolbar">
-        <label className="audit-timeline__field" htmlFor={`${id}-category`}>
-          Área
-          <select id={`${id}-category`} value={form.category} onChange={(e) => update({ category: e.target.value as FilterForm['category'] })}>
-            <option value="">Todas</option>
-            {CATEGORIES.map((category) => <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>)}
-          </select>
-        </label>
+        {relationshipId ? null : (
+          <label className="audit-timeline__field" htmlFor={`${id}-category`}>
+            Área
+            <select id={`${id}-category`} value={form.category} onChange={(e) => update({ category: e.target.value as FilterForm['category'] })}>
+              <option value="">Todas</option>
+              {CATEGORIES.map((category) => <option key={category} value={category}>{CATEGORY_LABELS[category]}</option>)}
+            </select>
+          </label>
+        )}
         {people && (
           <label className="audit-timeline__field" htmlFor={`${id}-person`}>
             Persona
@@ -280,7 +286,7 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
       {notice && <p className="audit-timeline__notice" role="alert">{notice}</p>}
 
       {status === 'loading' ? (
-        <PageLoading label="Cargando el historial de seguridad..." />
+        <PageLoading label={relationshipId ? 'Cargando el historial del vínculo...' : 'Cargando el historial de seguridad...'} />
       ) : status === 'failed' ? (
         <EmptyState
           title="No se pudo cargar el historial"
@@ -291,7 +297,7 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
       ) : events.length === 0 ? (
         <EmptyState
           title={filtered ? 'Ningún evento coincide con los filtros' : 'Todavía no hay eventos'}
-          description={filtered ? 'Probá con otra área, un período más amplio o menos filtros.' : emptyDescription}
+          description={filtered ? relationshipId ? 'Probá con un período más amplio.' : 'Probá con otra área, un período más amplio o menos filtros.' : emptyDescription}
           actionLabel={filtered ? 'Quitar filtros' : undefined}
           onAction={filtered ? () => setForm(NO_FILTERS) : undefined}
         />
@@ -301,7 +307,7 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
             <div key={day.label}>
               <h3 className="audit-timeline__day">{day.label}</h3>
               <ol className="audit-timeline__list">
-                {day.events.map((event) => <AuditEntry key={event.id} event={event} active={form.subjects} onFilter={addSubject} />)}
+                {day.events.map((event) => <AuditEntry key={event.id} event={event} active={form.subjects} relationshipId={relationshipId} onFilter={addSubject} />)}
               </ol>
             </div>
           ))}
@@ -316,13 +322,14 @@ export function AuditTimeline({ scopeKey, load, exportFile, people, emptyDescrip
   );
 }
 
-function AuditEntry({ event, active, onFilter }: {
+function AuditEntry({ event, active, relationshipId, onFilter }: {
+  readonly relationshipId: string | undefined;
   readonly event: AuditTimelineEvent;
   readonly active: readonly AuditSubject[];
   readonly onFilter: (subject: AuditSubject) => void;
 }): ReactNode {
   // Filtrar otra vez por lo que ya está puesto no cambia nada.
-  const subjects = subjectsOf(event).filter((subject) => !active.some((current) => current.key === subject.key && current.id === subject.id));
+  const subjects = subjectsOf(event).filter((subject) => subject.id !== relationshipId && !active.some((current) => current.key === subject.key && current.id === subject.id));
   return (
     <li className="audit-timeline__entry">
       <time className="audit-timeline__time" dateTime={event.occurred_at} title={formatMoment(event.occurred_at)}>

@@ -1545,6 +1545,12 @@ consulta. Cada cambio pide el código de tu app de autenticación.
 - **Terminar:** pide un motivo y muestra cuántas obras abiertas hay. No se
   deshace; para volver a trabajar juntos se propone otro vínculo.
 
+- **Ver historial** (sólo administración): todo lo que pasó en ese vínculo, del más
+  nuevo al más viejo: permisos, catálogo, precios de compra y pedidos. Lo leen los dos
+  talleres, cada uno desde su pantalla, también después de terminado. A quien
+  nunca fue de tu equipo lo nombra «Una persona de otro taller». Filtrás por fechas y lo
+  exportás, igual que el historial de seguridad.
+
 Las obras que ya existen no cambian con ninguno de estos pasos. Hoy el permiso
 que ya cambia lo que se puede hacer es **Encargar obras a la fábrica**; los demás
 quedan acordados para cuando esa parte esté disponible.

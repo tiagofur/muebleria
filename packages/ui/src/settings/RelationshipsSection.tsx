@@ -17,7 +17,7 @@ import {
 } from '@granete/storage';
 import { relationshipCapabilities, relationshipTermsWithin, type RelationshipParty } from '@granete/domain';
 import { EmptyState, InlineLoading, Modal, submitBusyLabel } from '../common';
-import { MFAEnrollmentHint, useStepUp } from '../security';
+import { AuditTimeline, MFAEnrollmentHint, useStepUp } from '../security';
 import './relationships.css';
 
 export type RelationshipsConfig = {
@@ -175,6 +175,7 @@ export function RelationshipsSection({ baseUrl, token, organization, canManage, 
   const [loadError, setLoadError] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [dialog, setDialog] = useState<DialogState | null>(null);
+  const [history, setHistory] = useState<{ readonly id: string; readonly name: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -314,7 +315,7 @@ export function RelationshipsSection({ baseUrl, token, organization, canManage, 
           <summary>Qué puede hacer cada taller</summary>
           <CapabilityGroups type={relationship.type} party={party} counterparty={other.name} granted={relationship.capabilities} />
         </details>
-        {canManage && relationship.actions.length > 0 ? (
+        {canManage ? (
           <div className="relationship-card__actions">
             {relationship.actions.map((action) => (
               <button
@@ -327,6 +328,9 @@ export function RelationshipsSection({ baseUrl, token, organization, canManage, 
                 {actionLabel(action, relationship, organization.id)}
               </button>
             ))}
+            <button type="button" className="btn btn--small btn--ghost" aria-label={`Ver el historial con ${other.name}`} onClick={() => setHistory({ id: relationship.id, name: other.name })}>
+              Ver historial
+            </button>
           </div>
         ) : null}
       </li>
@@ -396,6 +400,17 @@ export function RelationshipsSection({ baseUrl, token, organization, canManage, 
           api={api}
           token={token}
         />
+      ) : null}
+      {history ? (
+        <Modal open onClose={() => setHistory(null)} title={`Historial con ${history.name}`} size="lg" dataTestId="relationship-history">
+          <AuditTimeline
+            scopeKey={`${token}:${history.id}`}
+            relationshipId={history.id}
+            load={(filters, after, signal) => api.listOrganizationAuditPage(token, filters, after, signal)}
+            exportFile={(filters, format) => api.exportOrganizationAuditFile(token, filters, format)}
+            emptyDescription="Acá vas a ver los cambios del vínculo, del catálogo y de los precios, y los pedidos entre los dos talleres."
+          />
+        </Modal>
       ) : null}
       {stepUp.modal}
     </section>

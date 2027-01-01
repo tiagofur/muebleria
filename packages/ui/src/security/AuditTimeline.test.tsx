@@ -77,6 +77,21 @@ describe('AuditTimeline', () => {
     await waitFor(() => expect(load.mock.lastCall![0]).toEqual({}));
   });
 
+  it('keeps to one relationship in every reading and in the file, without offering what repeats it', async () => {
+    const load = vi.fn<AuditTimelineProps['load']>().mockResolvedValue(page([event('1', { category: 'organization', relationship_id: 'r1' })]));
+    const exportFile = vi.fn<AuditTimelineProps['exportFile']>().mockRejectedValue(new TypeError('offline'));
+    const user = userEvent.setup();
+    render(<AuditTimeline scopeKey="a" relationshipId="r1" load={load} exportFile={exportFile} emptyDescription="Nada aún." />);
+    await screen.findByText('Evento 1.');
+    expect(screen.queryByLabelText('Área')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Esta relación entre talleres/ })).toBeNull();
+    await user.type(screen.getByLabelText('Desde'), '2026-03-10');
+    await waitFor(() => expect(load.mock.lastCall![0]).toEqual({ relationshipId: 'r1', from: new Date(2026, 2, 10).toISOString() }));
+    expect(load.mock.calls.every(([filters]) => filters.relationshipId === 'r1')).toBe(true);
+    await user.click(await screen.findByRole('button', { name: 'Exportar CSV' }));
+    expect(exportFile.mock.lastCall![0].relationshipId).toBe('r1');
+  });
+
   it('filters by what an event is about, without codes, and drops it with another origin', async () => {
     const load = vi.fn<AuditTimelineProps['load']>().mockResolvedValue(page([event('1', {
       resources: [{ type: 'project', id: 'obra-1', name: 'Casa Luna' }, { type: 'design', id: 'diseño-1', name: null }],

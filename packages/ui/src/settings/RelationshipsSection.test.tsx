@@ -57,6 +57,19 @@ describe('RelationshipsSection', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 
+  it('el historial de un vínculo terminado se puede leer, y sólo pide el suyo', async () => {
+    const { calls } = setup([relationship({ status: 'terminated', usable: false, actions: [] })], () => json({ next_cursor: null, items: [{
+      id: '30000000-0000-4000-8000-000000000001', event_type: 'relationship_terminated', category: 'organization', known: true, attention: true, restricted: false,
+      occurred_at: '2026-03-10T18:30:00Z', actor_kind: 'external', actor_name: 'Una persona de otro taller', actor_user_id: null,
+      sentence: 'Una persona de otro taller terminó el vínculo entre los talleres.', details: [], ip: null, request_id: null,
+    }] }));
+    await userEvent.click(await screen.findByText('Terminados (1)'));
+    await userEvent.click(screen.getByRole('button', { name: 'Ver el historial con Fábrica Norte' }));
+    const dialog = screen.getByRole('dialog', { name: 'Historial con Fábrica Norte' });
+    expect(await within(dialog).findByText(/terminó el vínculo entre los talleres/)).toBeTruthy();
+    expect(calls.at(-1)!.path).toBe(`/org/audit?relationshipId=${relationship().id}`);
+  });
+
   it('un error de carga no se muestra como «sin vínculos»', async () => {
     let fail = true;
     vi.stubGlobal('fetch', vi.fn(async () => (fail ? apiError('INTERNAL_ERROR', 'x', 500) : json({ items: [], next_cursor: null }))));
