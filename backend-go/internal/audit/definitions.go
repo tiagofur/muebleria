@@ -321,6 +321,7 @@ var definitions = []Definition{
 	{Type: "relationship_prices_withdrawn", Category: CategoryOrganization, Attention: true, Sentence: "{actor} dejó a la tienda sin precios de compra.", Fields: partnerPriceFields},
 	{Type: "relationship_store_costs_removed", Category: CategoryOrganization, Attention: true, Sentence: "{actor} quitó a la tienda los costos de la fábrica.",
 		Fields: fields(relationshipFields, number("removed_count", "Costos quitados"), number("unpriced_count", "Muebles sin precio de compra"))},
+	{Type: "relationship_store_recipes_withheld", Category: CategoryOrganization, Attention: true, Sentence: "{actor} ocultó a la tienda las recetas de la fábrica.", Fields: relationshipFields},
 	{Type: "relationship_order_submitted", Category: CategoryOrganization, Sentence: "{actor} envió un pedido a la fábrica.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_review_started", Category: CategoryOrganization, Sentence: "{actor} empezó a revisar un pedido de la tienda.", Fields: manufacturingOrderFields},
 	{Type: "relationship_order_clarification_requested", Category: CategoryOrganization, Sentence: "{actor} pidió una aclaración sobre un pedido.", Fields: manufacturingOrderFields},

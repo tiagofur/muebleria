@@ -7,19 +7,21 @@ import { openStoreProject } from './support/publishedCatalog';
 
 /**
  * #455 — la fábrica quita sus costos a una tienda creada antes de que las
- * tiendas dejaran de recibirlos. Servidor y base reales.
+ * tiendas dejaran de recibirlos, y después le oculta sus recetas (#454). Servidor y base reales.
  */
 const STORE = { name: 'Tienda Con Costos 455', slug: 'tienda-con-costos-455', admin: 'store-old-costs-admin@example.test' };
 
-/** Deja la tienda como las de antes: con los costos de la copia. */
-async function giveCostsBack(storeId: string, factoryId: string): Promise<void> {
+/** Deja la tienda como las de antes: con los costos y las recetas de la copia. */
+async function giveCopyBack(storeId: string, factoryId: string): Promise<void> {
   const pool = new Pool({ connectionString: required('ORGANIZATION_TEST_DATABASE_URL') });
   const conn = await pool.connect();
   try {
     await conn.query('BEGIN');
     await conn.query('ALTER TABLE workshop_settings DISABLE TRIGGER guard_catalog_costs_withheld');
-    await conn.query('UPDATE workshop_settings SET catalog_costs_withheld = FALSE WHERE organization_id = $1', [storeId]);
+    await conn.query('ALTER TABLE workshop_settings DISABLE TRIGGER guard_catalog_recipes_withheld');
+    await conn.query('UPDATE workshop_settings SET catalog_costs_withheld = FALSE, catalog_recipes_withheld = FALSE WHERE organization_id = $1', [storeId]);
     await conn.query('ALTER TABLE workshop_settings ENABLE TRIGGER guard_catalog_costs_withheld');
+    await conn.query('ALTER TABLE workshop_settings ENABLE TRIGGER guard_catalog_recipes_withheld');
     await conn.query(`UPDATE material_boards mine SET board_price = theirs.board_price FROM material_boards theirs
       WHERE mine.organization_id = $1 AND theirs.organization_id = $2 AND theirs.code = mine.code`, [storeId, factoryId]);
     await conn.query('COMMIT');
@@ -29,11 +31,11 @@ async function giveCostsBack(storeId: string, factoryId: string): Promise<void> 
   }
 }
 
-test('#455 la fábrica quita sus costos a una tienda que ya existía', async ({ page }) => {
+test('#455 y #454 la fábrica quita sus costos y oculta sus recetas a una tienda que ya existía', async ({ page }) => {
   test.setTimeout(240_000);
   const api = new GraneteApiClient(required('ORGANIZATION_API_BASE'));
   const { factory, admin, relationship, call, projectId } = await openStoreProject(api, STORE);
-  await giveCostsBack(relationship.target.id, factory.organization!.id);
+  await giveCopyBack(relationship.target.id, factory.organization!.id);
   const boardPrice = async () => (await call('GET', '/catalog/materials') as { code: string; board_price: number }[]).find((board) => board.code === 'CAT-MEL')!.board_price;
   expect(await boardPrice()).toBe(1000);
 
@@ -44,6 +46,15 @@ test('#455 la fábrica quita sus costos a una tienda que ya existía', async ({ 
     await page.getByRole('button', { name: `Ver si ${STORE.name} tiene tus costos` }).click();
     return page.getByRole('dialog', { name: `Tus costos en ${STORE.name}` });
   };
+
+  const modules = async () => await call('GET', '/catalog/modules') as { recipe_withheld?: boolean }[];
+  const recipeReview = async (on: typeof page) => on.getByRole('button', { name: `Ver si ${STORE.name} ve tus recetas` }).click();
+  expect((await modules()).some((module) => module.recipe_withheld === true)).toBe(false);
+  await page.goto('/settings');
+  await page.getByRole('tab', { name: 'Red de Ventas' }).click();
+  await recipeReview(page);
+  await expect(page.getByText(/Primero quitáselos/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Ocultar las recetas' })).toHaveCount(0);
 
   // La tienda todavía no dijo cuánto cobra: sin costos no podría cotizar.
   let dialog = await review();
@@ -68,6 +79,20 @@ test('#455 la fábrica quita sus costos a una tienda que ya existía', async ({ 
   // La tienda ya no tiene el costo y su obra vale lo mismo: 2 × 2000 + 4000 + 300.
   expect(await boardPrice()).toBe(0);
   await call('POST', `/projects/${projectId}/quote-revisions`, {}, 'store-old-costs-quote-0001');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).last().click();
+
+  // Sin los costos, la receta ya no le hace falta a la tienda para cotizar.
+  await recipeReview(page);
+  await expect(page.getByText(/ya no puede cambiar cómo se arman/)).toBeVisible();
+  const hide = page.getByRole('button', { name: 'Ocultar las recetas' });
+  await expect(hide).toBeDisabled();
+  await captureWidths(page, '454-ocultar-recetas-listo');
+  await page.getByLabel('Entiendo que no se puede deshacer').check();
+  await hide.click();
+  await expect(page.getByText(`${STORE.name} ya no ve tus recetas.`)).toBeVisible();
+  await recipeReview(page);
+  await expect(page.getByText(/Esta tienda no ve tus recetas/)).toBeVisible();
+  expect((await modules()).every((module) => module.recipe_withheld === true)).toBe(true);
   await page.getByRole('dialog').getByRole('button', { name: 'Cerrar', exact: true }).last().click();
   await page.context().clearCookies();
   await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });

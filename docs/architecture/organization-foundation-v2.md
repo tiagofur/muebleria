@@ -627,7 +627,15 @@ recipe (formulas, joints, drillings, hardware lists, cut lists).
   the blocked status stay the same. The answers keep their contract, so installed
   plugins read them: `contracts/withheldAuthoringResolve.contract.json`.
   `/furniture/authoring/preview` is refused.
-- **Pending.** The factory cannot yet mark a store that existed before.
+- **Older stores (migration 000243).** Only an administrator of the factory that
+  created the store, once, with the same shape as removing the costs:
+  `store_catalog_recipes_review` answers what is missing and
+  `withhold_store_catalog_recipes` checks it again and sets the mark of 000242.
+  The costs go first, because a store with costs calculates its prices from the
+  recipe. The mark covers the whole catalog, so it is refused while the store has
+  modules, structures, components or sub-assemblies of its own; the factory learns
+  that there are some, not which. `/furniture/definitions` answers another `ETag`
+  with the mark, so a client does not keep the copy that had the recipe.
 
 ### 5.9 Price ownership
 

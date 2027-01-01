@@ -69,8 +69,12 @@ func (s *Server) HandleFurnitureDefinitions(w http.ResponseWriter, r *http.Reque
 	if !ok {
 		return
 	}
+	// The same revision reads differently with the recipe and without it: a
+	// client that had the recipe must not keep it.
+	etag := `"` + catalog.RevisionID + `"`
 	if withheld {
 		withholdDefinitionRecipes(&catalog)
+		etag = `"` + catalog.RevisionID + `-withheld"`
 	}
 	body, err := json.Marshal(catalog)
 	if err != nil {
@@ -80,11 +84,11 @@ func (s *Server) HandleFurnitureDefinitions(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "private, max-age=300")
-	if r.Header.Get("If-None-Match") == `"`+catalog.RevisionID+`"` {
+	if r.Header.Get("If-None-Match") == etag {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	w.Header().Set("ETag", `"`+catalog.RevisionID+`"`)
+	w.Header().Set("ETag", etag)
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 }

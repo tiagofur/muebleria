@@ -1592,7 +1592,8 @@ las perforaciones, las listas de herrajes ni el despiece, y no puede cambiar có
 se arma un mueble. En SketchUp la tienda recibe las piezas y los herrajes que se
 dibujan, porque el modelo se arma con ellos: ahí puede medir cada pieza. No recibe
 las uniones, las perforaciones ni los herrajes que no se dibujan. Las tiendas que ya
-existían siguen viendo la copia que recibieron.
+existían siguen viendo la copia que recibieron, hasta que tu fábrica se las oculte
+(11.2b).
 
 ### 11.2b Precios para tus tiendas
 
@@ -1644,6 +1645,22 @@ confirmado qué muebles son los tuyos y que haya definido sus precios al públic
 
 Queda anotado en el historial de seguridad de los dos talleres.
 
+**¿Ve tus recetas?**, en la misma fila, dice si esa tienda todavía puede ver cómo se
+arma cada mueble. **Ocultar las recetas** lo hace sólo administración y no se
+deshace. Antes hacen falta tres cosas:
+
+- el vínculo activo;
+- haber quitado los costos, porque una tienda con costos calcula sus precios con la
+  receta;
+- que la tienda no tenga muebles, estructuras, componentes ni agregados creados por
+  ella. Al ocultar las recetas también dejaría de ver las suyas, así que tiene que
+  borrarlos antes.
+
+Desde ese momento la tienda queda como una nueva (11.2): elige, cotiza y ve en 3D tus
+muebles, y ya no puede cambiar cómo se arman. Si había cambiado alguno, conserva el
+cambio pero no lo puede seguir editando. Lo que ya haya copiado o descargado no se
+puede recuperar. Queda anotado en el historial de seguridad de los dos talleres.
+
 ### 11.3 Usar el catálogo de tu fábrica (tiendas)
 
 **Quién:** administración decide qué versión se usa; gerencia de ventas la
@@ -1676,7 +1693,7 @@ Nada de esto cambia tus muebles, tus precios ni las cotizaciones hechas. Para
 cotizar todavía se usan los muebles de tu propio catálogo. Si la fábrica creó tu
 tienda sin sus costos, los catálogos no muestran la columna de costo.
 
-Si la fábrica creó tu tienda sin sus recetas, los muebles se cotizan y se ven en 3D
+Si la fábrica creó tu tienda sin sus recetas, o te las ocultó después, los muebles se cotizan y se ven en 3D
 como siempre. Las pantallas para armar muebles, estructuras, componentes y agregados
 no aparecen, y el despiece y las listas de corte los hace la fábrica. Si necesitás
 que un mueble cambie, pedíselo a ella. En SketchUp, si un mueble tiene algo por

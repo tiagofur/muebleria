@@ -23,12 +23,16 @@ type storeCostsFixture struct {
 	link string
 }
 
-// newStoreCostsFixture is a store that A created before 000231, with its costs.
+// newStoreCostsFixture is a store that A created before 000231, with its costs
+// and its recipes.
 func newStoreCostsFixture(t *testing.T) *storeCostsFixture {
 	t.Helper()
 	fx := &storeCostsFixture{quotePriceFixture: newQuotePriceFixture(t)}
 	fx.link = fx.subscription.Relationship.ID
 	fx.exec(t, `UPDATE organizations SET parent_organization_id=$2 WHERE id=$1`, rlsOrgC, rlsOrgA)
+	fx.exec(t, `ALTER TABLE workshop_settings DISABLE TRIGGER guard_catalog_recipes_withheld`)
+	fx.exec(t, `UPDATE workshop_settings SET catalog_recipes_withheld=FALSE WHERE organization_id=$1`, rlsOrgC)
+	fx.exec(t, `ALTER TABLE workshop_settings ENABLE TRIGGER guard_catalog_recipes_withheld`)
 	return fx
 }
 

@@ -20,12 +20,14 @@ import {
   type PartnerPricePreview,
   type PartnerPriceRequest,
   type StoreCostsReview,
+  type StoreRecipesReview,
 } from '@granete/storage';
 import { EmptyState, InlineLoading, Modal, submitBusyLabel } from '../common';
 import { dateLabel, errorMessage } from './catalogChanges';
 import { FactoryPriceBookForm, FactoryPriceReview } from './FactoryPriceBookForm';
 import { PartnerPricesForm } from './PartnerPricesForm';
 import { StoreCostsDialog } from './StoreCostsDialog';
+import { StoreRecipesDialog } from './StoreRecipesDialog';
 import { allPages, policyLabel, priceBookInForce, storesWithPrices, validityLabel, type StorePrices } from './factoryPrices';
 import './catalogPublications.css';
 import './factoryPrices.css';
@@ -47,7 +49,8 @@ type DialogState =
   | { readonly kind: 'review'; readonly draft: FactoryPriceBook; readonly review: FactoryPriceBookReview }
   | { readonly kind: 'retire'; readonly book: FactoryPriceBookSummary }
   | { readonly kind: 'store'; readonly target: StorePrices; readonly preview: PartnerPricePreview | null }
-  | { readonly kind: 'costs'; readonly target: StorePrices; readonly review: StoreCostsReview };
+  | { readonly kind: 'costs'; readonly target: StorePrices; readonly review: StoreCostsReview }
+  | { readonly kind: 'recipes'; readonly target: StorePrices; readonly review: StoreRecipesReview };
 
 export function FactoryPricesSection({ baseUrl, organizationId, token, currency, canCommit }: FactoryPricesConfig): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
@@ -200,6 +203,22 @@ export function FactoryPricesSection({ baseUrl, organizationId, token, currency,
     }
   });
 
+  const reviewRecipes = (target: StorePrices) => run(async () => {
+    setDialog({ kind: 'recipes', target, review: await api.reviewStoreRecipes(token, target.relationship.id) });
+  });
+
+  const withholdRecipes = (target: StorePrices) => run(async () => {
+    try {
+      await api.withholdStoreRecipes(token, target.relationship.id);
+      setDialog(null);
+      setNotice(`${target.store.name} ya no ve tus recetas.`);
+    } catch (cause) {
+      if (!(cause instanceof GraneteApiError) || cause.status !== 409) throw cause;
+      setDialog({ kind: 'recipes', target, review: await api.reviewStoreRecipes(token, target.relationship.id) });
+      setError(errorMessage(cause));
+    }
+  });
+
   return (
     <section className="catalog-publications" aria-labelledby="factory-prices-title" data-testid="factory-prices">
       <header className="catalog-publications__head">
@@ -271,7 +290,7 @@ export function FactoryPricesSection({ baseUrl, organizationId, token, currency,
               {stores.map((item) => (
                 <StoreRow key={item.relationship.id} item={item} bookOf={bookOf} busy={busy}
                   canChange={(item.open && usable.length > 0) || (canCommit && Boolean((item.next ?? item.current)?.price_book_id))}
-                  onChange={() => open({ kind: 'store', target: item, preview: null })} onCosts={() => void reviewCosts(item)} />
+                  onChange={() => open({ kind: 'store', target: item, preview: null })} onCosts={() => void reviewCosts(item)} onRecipes={() => void reviewRecipes(item)} />
               ))}
             </ul>
           )}
@@ -312,17 +331,22 @@ export function FactoryPricesSection({ baseUrl, organizationId, token, currency,
         <StoreCostsDialog key={JSON.stringify(dialog.review)} storeName={dialog.target.store.name} review={dialog.review} canCommit={canCommit} busy={busy} error={error}
           onClose={close} onRemove={() => void removeCosts(dialog.target, dialog.review)} />
       ) : null}
+      {dialog?.kind === 'recipes' ? (
+        <StoreRecipesDialog key={JSON.stringify(dialog.review)} storeName={dialog.target.store.name} review={dialog.review} canCommit={canCommit} busy={busy} error={error}
+          onClose={close} onWithhold={() => void withholdRecipes(dialog.target)} />
+      ) : null}
     </section>
   );
 }
 
-function StoreRow({ item, bookOf, busy, canChange, onChange, onCosts }: {
+function StoreRow({ item, bookOf, busy, canChange, onChange, onCosts, onRecipes }: {
   readonly item: StorePrices;
   readonly bookOf: (policy: PartnerPricePolicy) => FactoryPriceBookSummary | null;
   readonly busy: boolean;
   readonly canChange: boolean;
   readonly onChange: () => void;
   readonly onCosts: () => void;
+  readonly onRecipes: () => void;
 }): ReactNode {
   const { current, next, store, open } = item;
   const book = current ? bookOf(current) : null;
@@ -348,6 +372,9 @@ function StoreRow({ item, bookOf, busy, canChange, onChange, onCosts }: {
         ) : null}
         <button type="button" className="btn btn--secondary btn--small" disabled={busy} onClick={onCosts} aria-label={`Ver si ${store.name} tiene tus costos`}>
           ¿Tiene tus costos?
+        </button>
+        <button type="button" className="btn btn--secondary btn--small" disabled={busy} onClick={onRecipes} aria-label={`Ver si ${store.name} ve tus recetas`}>
+          ¿Ve tus recetas?
         </button>
       </div>
     </li>

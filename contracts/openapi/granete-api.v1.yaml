@@ -3483,6 +3483,73 @@
         }
       }
     },
+    "/partner-prices/{relationshipId}/recipes": {
+      "get": {
+        "operationId": "reviewStoreRecipes",
+        "description": "Whether the store still reads the recipes it copied from the factory that created it, and what is missing to hide them (#454). Factory only.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRecipesReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
+    "/partner-prices/{relationshipId}/recipes/withhold": {
+      "post": {
+        "operationId": "withholdStoreRecipes",
+        "description": "Administrator of the factory only. The store stops reading the recipes and keeps quoting and drawing. It cannot be undone.",
+        "parameters": [
+          {
+            "name": "relationshipId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The store without recipes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRecipesReview"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/ApiError"
+          }
+        }
+      }
+    },
     "/store-prices": {
       "get": {
         "operationId": "listStorePrices",
@@ -20301,6 +20368,53 @@
             "format": "int64",
             "minimum": 0,
             "description": "The number the person saw and confirmed."
+          }
+        }
+      },
+      "StoreRecipesState": {
+        "type": "string",
+        "enum": [
+          "with_recipes",
+          "without_recipes",
+          "not_copied"
+        ],
+        "description": "not_copied: the catalog of this store did not come from this factory."
+      },
+      "StoreRecipesBlocker": {
+        "type": "string",
+        "enum": [
+          "relationship_not_usable",
+          "costs_not_removed",
+          "store_has_own_recipes"
+        ]
+      },
+      "StoreRecipesReview": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "state",
+          "withholdable",
+          "blockers",
+          "furniture_count"
+        ],
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/StoreRecipesState"
+          },
+          "withholdable": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreRecipesBlocker"
+            }
+          },
+          "furniture_count": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Furniture of the store copied from this factory."
           }
         }
       },
