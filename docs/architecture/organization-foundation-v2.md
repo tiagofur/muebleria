@@ -645,6 +645,19 @@ product: relationship usable, version in use, a confirmed piece of furniture wit
 purchase price, and a retail policy in force. It carries counts, never a price, a
 person or a piece of furniture of the other side.
 
+**Summary of the network (#459).** `GET /sales-network` answers, to who may see the
+team of a factory, one row per store with an open relationship or with orders that
+still count, and the totals of all. Everything is counted from the rows the factory
+already reads (`ListSalesNetwork`); there is no stored counter.
+
+- The orders received in the last 90 days are a cohort: accepted, rejected, cancelled
+  and pending are how those orders are today and add up to the received ones.
+- An answer takes from a submission to the acceptance, rejection or question about it.
+  The time of the store does not count. Without answers there is no average.
+- Amounts are purchase prices, one per currency and tax rule, and only for who may see
+  them. An order without a total is counted apart.
+- Late is decided in the time zone of the factory.
+
 ### 5.9 Price ownership
 
 ```text

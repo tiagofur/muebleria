@@ -2496,8 +2496,58 @@ type TerminateOrganizationRelationshipRequest struct {
 }
 
 type SalesNetworkReadModel struct {
-	OrganizationID string                     `json:"organization_id"`
-	Relationships  []OrganizationRelationship `json:"relationships"`
+	AsOf       string                `json:"as_of"`
+	PeriodDays int64                 `json:"period_days"`
+	Totals     SalesNetworkFigures   `json:"totals"`
+	Partners   []SalesNetworkPartner `json:"partners"`
+}
+
+type SalesNetworkPartner struct {
+	Store          StoreSetupParty           `json:"store"`
+	Status         SalesNetworkPartnerStatus `json:"status"`
+	Ready          bool                      `json:"ready"`
+	CatalogVersion *int64                    `json:"catalog_version,omitempty"`
+	CatalogBehind  bool                      `json:"catalog_behind"`
+	Figures        SalesNetworkFigures       `json:"figures"`
+}
+
+type SalesNetworkPartnerStatus string
+
+const (
+	SalesNetworkPartnerStatusInvited    SalesNetworkPartnerStatus = "invited"
+	SalesNetworkPartnerStatusActive     SalesNetworkPartnerStatus = "active"
+	SalesNetworkPartnerStatusSuspended  SalesNetworkPartnerStatus = "suspended"
+	SalesNetworkPartnerStatusExpired    SalesNetworkPartnerStatus = "expired"
+	SalesNetworkPartnerStatusTerminated SalesNetworkPartnerStatus = "terminated"
+)
+
+type SalesNetworkFigures struct {
+	NeedsAnswer             int64                `json:"needs_answer"`
+	NeedsDate               int64                `json:"needs_date"`
+	WaitsStore              int64                `json:"waits_store"`
+	Underway                int64                `json:"underway"`
+	Late                    int64                `json:"late"`
+	Received                int64                `json:"received"`
+	Accepted                int64                `json:"accepted"`
+	Rejected                int64                `json:"rejected"`
+	Cancelled               int64                `json:"cancelled"`
+	Pending                 int64                `json:"pending"`
+	Answers                 int64                `json:"answers"`
+	InstallationsUnassigned int64                `json:"installations_unassigned"`
+	InstallationsUnanswered int64                `json:"installations_unanswered"`
+	InstallationsScheduled  int64                `json:"installations_scheduled"`
+	OldestUnansweredAt      *string              `json:"oldest_unanswered_at,omitempty"`
+	AverageAnswerHours      *float64             `json:"average_answer_hours,omitempty"`
+	Amounts                 []SalesNetworkAmount `json:"amounts,omitempty"`
+	OrdersWithoutTotal      *int64               `json:"orders_without_total,omitempty"`
+	LastActivityAt          *string              `json:"last_activity_at,omitempty"`
+}
+
+type SalesNetworkAmount struct {
+	Currency    string  `json:"currency"`
+	TaxIncluded bool    `json:"tax_included"`
+	Total       float64 `json:"total"`
+	Orders      int64   `json:"orders"`
 }
 
 type RevokeInvitationResponse struct {

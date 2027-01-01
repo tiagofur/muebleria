@@ -84,6 +84,7 @@ func TestOrganizationRelationshipHTTPProposalLifecycle(t *testing.T) {
 		t.Fatalf("a seller proposed: %d %s", status, raw)
 	}
 	fx.want(t, http.MethodGet, "/api/organization-relationships", sellerToken, nil, http.StatusForbidden)
+	fx.want(t, http.MethodGet, "/api/sales-network", sellerToken, nil, http.StatusForbidden)
 	fx.want(t, http.MethodGet, "/api/organization-relationships", fx.platform.token, nil, http.StatusForbidden)
 
 	fx.pilotStepUp(t, fx.a.admin, fx.mfaFor(t, fx.a.admin), "organization_admin")
@@ -230,6 +231,32 @@ func TestOrganizationRelationshipHTTPProvisionedStoreIsConnected(t *testing.T) {
 	storeToken := fx.scopedToken(t, fx.a.admin.email, created.Organization.Slug)
 	if seen := listRelationships(t, storeToken, ""); len(seen) != 1 || seen[0].ID != items[0].ID {
 		t.Fatalf("the store sees %+v", seen)
+	}
+	// The summary of the network is of the factory (#459).
+	stores := func(token string) map[string]string {
+		var network struct {
+			Partners []struct {
+				Store struct {
+					ID string `json:"id"`
+				} `json:"store"`
+				Status string `json:"status"`
+			} `json:"partners"`
+		}
+		fx.decode(t, http.MethodGet, "/api/sales-network", token, nil, http.StatusOK, &network)
+		out := map[string]string{}
+		for _, partner := range network.Partners {
+			out[partner.Store.ID] = partner.Status
+		}
+		return out
+	}
+	if got := stores(fx.a.admin.token); got[created.Organization.ID] != "active" {
+		t.Fatalf("the network of the factory: %v", got)
+	}
+	if got := stores(storeToken); len(got) != 0 {
+		t.Fatalf("the store has a network: %v", got)
+	}
+	if got := stores(fx.b.admin.token); got[created.Organization.ID] != "" {
+		t.Fatalf("a stranger reads the store: %v", got)
 	}
 	// Another factory does not learn that the store exists.
 	if others := matching(listRelationships(t, fx.b.admin.token, "")); len(others) != 0 {

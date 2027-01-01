@@ -1,0 +1,78 @@
+/* Resumen de la red de ventas (#459) */
+.network-summary {
+  margin: 0 0 var(--space-4);
+}
+
+.network-summary__heading {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.network-summary__now {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.network-summary__figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  background: var(--surface-card);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+}
+
+.network-summary__figure dt,
+.network-summary__period dt {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+
+.network-summary__figure dd {
+  display: grid;
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+
+.network-summary__figure dd > span {
+  font-weight: normal;
+}
+
+.network-summary__figure--alert {
+  border-color: var(--warning-700);
+}
+
+.network-summary__period {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.network-summary__period > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.network-summary__period dd {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.network-summary summary {
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.network-summary__stores {
+  margin-top: var(--space-2);
+}

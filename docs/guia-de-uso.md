@@ -1577,6 +1577,31 @@ Con «Lista para cotizar» la pantalla dice cuántos de los muebles publicados p
 cotizar. La fábrica no ve los precios al público ni quiénes son el equipo de la
 tienda. A la tienda la guía le desaparece cuando termina.
 
+### 11.1c Resumen de la red
+
+**Quién:** administración y gerencia de ventas de una fábrica. **Dónde:** Ajustes →
+**Red de Ventas** → «Resumen de la red». Aparece cuando tenés al menos una tienda.
+
+**Ahora** cuenta los pedidos que esperan tu respuesta (y hace cuánto llegó el más
+viejo), los aceptados a los que falta ponerles fecha, los atrasados, los que esperan
+a la tienda y los que están en marcha. «Atrasado» es un pedido con fecha o en
+producción cuyo día comprometido ya pasó; uno listo para entregar no cuenta. **Ver
+los pedidos** abre la lista.
+
+**Recibidos en los últimos 90 días** dice cuántos pedidos llegaron y cómo están hoy.
+
+- **Aceptados:** de los que ya decidiste, cuántos aceptaste. No cuenta los cancelados
+  ni los que siguen sin resolver.
+- **Valor de los aceptados:** lo que te pagan las tiendas, no lo que ellas cobran. Cada
+  moneda va aparte, y los pedidos sin total se cuentan, no se suman.
+- **Tu respuesta tarda en promedio:** desde que la tienda manda el pedido, o contesta
+  tu pregunta, hasta que aceptás, rechazás o pedís una aclaración. Si no respondiste
+  ninguno dice «Sin datos».
+
+**Ver por tienda** muestra lo mismo de cada una, el estado del vínculo, qué versión del
+catálogo usa y su último movimiento. Una tienda con el vínculo terminado sigue en la
+lista mientras tenga pedidos que contar.
+
 ### 11.2 Catálogo para tus tiendas
 
 **Quién:** en una fábrica, administración e ingeniería lo preparan; sólo

@@ -33,6 +33,7 @@ func registerRelationshipRoutes(server *Server, mux *http.ServeMux, authMW func(
 	mux.Handle("GET /api/organization-relationships/{relationshipId}", authMW(http.HandlerFunc(server.HandleGetOrganizationRelationship)))
 	mux.Handle("GET /api/manufacturers", authMW(http.HandlerFunc(server.HandleListManufacturers)))
 	mux.Handle("GET /api/store-setups", authMW(http.HandlerFunc(server.HandleListStoreSetups)))
+	mux.Handle("GET /api/sales-network", noStoreMiddleware(authMW(http.HandlerFunc(server.HandleGetSalesNetwork))))
 	mux.Handle("POST /api/organization-relationships", command("relationships.propose", server.HandleProposeOrganizationRelationship))
 	mux.Handle("POST /api/organization-relationships/{relationshipCommand}", relationshipCommandRouter(map[string]http.Handler{
 		"accept":        command("relationships.accept", server.HandleAcceptOrganizationRelationship),
