@@ -513,7 +513,7 @@ export interface ShellViewCtx {
   readonly onModuleSelectionChange: (moduleId: string | null) => void;
   readonly onNavigate: (id: AppNavId) => void;
   /** #326: enter a connected sales org (switch org) to invite its team. */
-  readonly onEnterConnectedOrg?: (orgId: string, orgName: string) => void;
+  readonly onEnterConnectedOrg?: (orgId: string, orgName: string, destination?: 'users' | 'settings') => void;
   readonly onProjectSelectionChange: (projectId: string | null) => void;
   readonly onShowcaseUseInQuote: (moduleId: string) => void;
   readonly onShowcaseUseProjectAsReference: (projectId: string) => void;

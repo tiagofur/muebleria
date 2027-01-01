@@ -1549,6 +1549,34 @@ Las obras que ya existen no cambian con ninguno de estos pasos. Hoy el permiso
 que ya cambia lo que se puede hacer es **Encargar obras a la fábrica**; los demás
 quedan acordados para cuando esa parte esté disponible.
 
+### 11.1b Puesta en marcha de una tienda
+
+**Quién:** administración actúa y gerencia de ventas consulta, de los dos lados.
+**Dónde:** Ajustes → **Red de Ventas** (fábricas) o **Talleres vinculados**
+(tiendas) → «Puesta en marcha».
+
+**Para qué sirve.** Dice qué le falta a cada tienda para cotizar con tu catálogo y
+tus precios, y te lleva al lugar donde se hace. Después de crear una tienda, tocá
+**Ver qué le falta para cotizar**. Los pasos son siete:
+
+1. El vínculo entre los dos talleres, activo.
+2. El equipo de la tienda: que haya entrado alguien que no sea de la fábrica. Es
+   recomendado, no frena las cotizaciones.
+3. El catálogo publicado (11.2). Lo hace la fábrica.
+4. La tienda usa el catálogo (11.3).
+5. La tienda confirma qué muebles suyos son los de la fábrica (11.3, «Comparar con
+   los míos»).
+6. Los precios de compra (11.2b). Los asigna la fábrica.
+7. Los precios al público (11.3b). Los define la tienda.
+
+Cada paso dice si está listo, en espera o si falta, y quién lo hace. **Ir** te lleva
+a esa parte de la pantalla. Si también sos parte de la tienda, **Entrar a la tienda**
+te cambia de taller. No hay nada que guardar: podés cerrar y seguir otro día.
+
+Con «Lista para cotizar» la pantalla dice cuántos de los muebles publicados puede
+cotizar. La fábrica no ve los precios al público ni quiénes son el equipo de la
+tienda. A la tienda la guía le desaparece cuando termina.
+
 ### 11.2 Catálogo para tus tiendas
 
 **Quién:** en una fábrica, administración e ingeniería lo preparan; sólo
@@ -1577,7 +1605,8 @@ cotizaciones hechas no cambian. Cada versión dice qué tiendas la usan.
 
 Las tiendas que crees desde ahora arrancan con una copia de tus muebles **sin tus
 costos**: ni el precio de tableros, cantos y herrajes, ni la mano de obra. Por eso
-no pueden cotizar hasta que completes tres pasos:
+no pueden cotizar hasta completar estos pasos, que la pantalla te va marcando
+(11.1b):
 
 1. Publicá el catálogo (esta pantalla) y que la tienda empiece a usarlo (11.3).
 2. Asignale una lista de precios (11.2b).

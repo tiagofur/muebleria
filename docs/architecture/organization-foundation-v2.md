@@ -637,6 +637,14 @@ recipe (formulas, joints, drillings, hardware lists, cut lists).
   that there are some, not which. `/furniture/definitions` answers another `ETag`
   with the mark, so a client does not keep the copy that had the recipe.
 
+**Setup of a store (#459, migration 000244).** `GET /store-setups` answers, to
+both sides of each open relationship, seven steps with their status and who does
+them. Nothing is stored: `store_setups()` reads what each side decided, so the
+guide cannot disagree with it. `ready` means that the store can quote at least one
+product: relationship usable, version in use, a confirmed piece of furniture with a
+purchase price, and a retail policy in force. It carries counts, never a price, a
+person or a piece of furniture of the other side.
+
 ### 5.9 Price ownership
 
 ```text

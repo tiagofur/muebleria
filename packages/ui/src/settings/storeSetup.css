@@ -1,0 +1,38 @@
+/* Puesta en marcha de las tiendas (#459) */
+.store-setup__steps {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.store-setup__step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  color: var(--text-secondary);
+}
+
+.store-setup__step > div {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+
+.store-setup__step > svg {
+  margin-top: 2px;
+}
+
+.store-setup__step--done > svg {
+  color: var(--success-700);
+}
+
+.store-setup__step--waiting > svg {
+  color: var(--warning-700);
+}
+
+.store-setup__name {
+  margin: 0;
+  color: var(--text-primary);
+}

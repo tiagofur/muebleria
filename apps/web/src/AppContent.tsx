@@ -1885,11 +1885,11 @@ export function AppContent({
   // #326: enter a connected sales org — switch the org scope, then land on
   // the team screen to invite the store team.
   const onEnterConnectedOrg = useCallback(
-    async (orgId: string, orgName: string) => {
+    async (orgId: string, orgName: string, destination: 'users' | 'settings' = 'users') => {
       await selectOrg(orgId);
       if (useWorkspaceStore.getState().activeOrg?.id === orgId) {
-        toast({ type: 'info', message: `Estás en ${orgName}. Invitá al equipo del taller.` });
-        navigate(pathForNav('users'));
+        toast({ type: 'info', message: destination === 'users' ? `Estás en ${orgName}. Invitá al equipo del taller.` : `Estás en ${orgName}. Seguí en la pestaña Talleres vinculados.` });
+        navigate(pathForNav(destination));
       } else {
         toast({
           type: 'error',

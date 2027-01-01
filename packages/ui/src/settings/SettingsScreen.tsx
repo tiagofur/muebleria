@@ -18,6 +18,7 @@ import { SalesNetworkSection } from './SalesNetworkSection';
 import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
 import { FactoryPricesSection, type FactoryPricesConfig } from './FactoryPricesSection';
 import { StorePricesSection } from './StorePricesSection';
+import { StoreSetupSection, type StoreDestination } from './StoreSetupSection';
 import { StoreCatalogSection, type StoreCatalogConfig } from './StoreCatalogSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
 import '../catalogs/catalogs.css';
@@ -49,7 +50,7 @@ export type SettingsScreenProps = {
   readonly salesNetwork?: {
     readonly baseUrl: string;
     readonly token: string;
-    readonly onEnterOrg: (orgId: string, orgName: string) => void;
+    readonly onEnterOrg: (orgId: string, orgName: string, destination?: StoreDestination) => void;
   } | null;
   /** Vínculos con otros talleres (#459); null para quien no puede verlos. */
   readonly relationships?: RelationshipsConfig | null;
@@ -144,6 +145,9 @@ export function SettingsScreen({
   const showsNetwork = Boolean(salesNetwork || relationships || catalogPublications || factoryPrices || storeCatalog);
   const [networkRefresh, setNetworkRefresh] = useState(0);
   const [catalogRefresh, setCatalogRefresh] = useState(0);
+  const [setupRefresh, setSetupRefresh] = useState(0);
+  const [setupStoreId, setSetupStoreId] = useState<string | null>(null);
+  const setupChanged = () => setSetupRefresh((value) => value + 1);
   // Una tienda no tiene red de ventas propia: ve los talleres con los que trabaja.
   const tabs = SETTINGS_TABS.filter((tab) => tab.id !== 'red' || showsNetwork)
     .map((tab) => (tab.id === 'red' && !salesNetwork ? { ...tab, label: 'Talleres vinculados' } : tab));
@@ -531,7 +535,8 @@ export function SettingsScreen({
             baseUrl={salesNetwork.baseUrl}
             token={salesNetwork.token}
             onEnterOrg={salesNetwork.onEnterOrg}
-            onCreated={() => setNetworkRefresh((value) => value + 1)}
+            onCreated={() => { setNetworkRefresh((value) => value + 1); setupChanged(); }}
+            onShowSteps={relationships ? setSetupStoreId : undefined}
           />
         ) : null}
 
@@ -740,23 +745,43 @@ export function SettingsScreen({
       {activeTab === 'general' && api && token ? (
         <CustomerNoticesSettingsSection key={token} api={api} token={token} />
       ) : null}
+      {activeTab === 'red' && relationships ? (
+        <StoreSetupSection
+          key={`setup:${relationships.organization.id}`}
+          baseUrl={relationships.baseUrl}
+          token={relationships.token}
+          organizationId={relationships.organization.id}
+          canManage={relationships.canManage}
+          places={{
+            relationship: 'relationships-title',
+            ...(catalogPublications ? { catalog_published: 'catalog-publications-title' } : {}),
+            ...(factoryPrices ? { purchase_prices: 'factory-prices-title' } : {}),
+            ...(storeCatalog ? { catalog_in_use: 'store-catalog-title', furniture_confirmed: 'store-catalog-title', retail_prices: 'store-prices-title' } : {}),
+          }}
+          onEnterStore={salesNetwork?.onEnterOrg}
+          refreshKey={setupRefresh}
+          openStoreId={setupStoreId}
+          onClose={() => setSetupStoreId(null)}
+        />
+      ) : null}
       {activeTab === 'red' && catalogPublications ? (
-        // Una sesión renovada no debe perder lo elegido; otro taller, sí.
-        <CatalogPublicationsSection key={catalogPublications.organizationId} {...catalogPublications} />
+        // Una sesión renovada no debe perder lo elegido; otro taller, sí. Con la misma
+        // clave que otra sección, React las vuelve a montar y se pierde el aviso.
+        <CatalogPublicationsSection key={`publications:${catalogPublications.organizationId}`} {...catalogPublications} onChanged={setupChanged} />
       ) : null}
       {activeTab === 'red' && factoryPrices ? (
-        <FactoryPricesSection key={factoryPrices.organizationId} {...factoryPrices} currency={settings.defaultCurrency} />
+        <FactoryPricesSection key={`prices:${factoryPrices.organizationId}`} {...factoryPrices} currency={settings.defaultCurrency} onChanged={setupChanged} />
       ) : null}
       {activeTab === 'red' && storeCatalog ? (
         <>
           <StoreCatalogSection key={storeCatalog.organizationId} {...storeCatalog} currency={settings.defaultCurrency}
-            onChanged={() => setCatalogRefresh((value) => value + 1)} />
+            onChanged={() => { setCatalogRefresh((value) => value + 1); setupChanged(); }} />
           <StorePricesSection key={`${storeCatalog.organizationId}:${catalogRefresh}`} baseUrl={storeCatalog.baseUrl} token={storeCatalog.token}
-            canCommit={storeCatalog.canManage} currency={settings.defaultCurrency} />
+            canCommit={storeCatalog.canManage} currency={settings.defaultCurrency} onChanged={setupChanged} />
         </>
       ) : null}
       {activeTab === 'red' && relationships ? (
-        <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} />
+        <RelationshipsSection key={relationships.token} {...relationships} refreshKey={networkRefresh} onChanged={setupChanged} />
       ) : null}
     </section>
   );

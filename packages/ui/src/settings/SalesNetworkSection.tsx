@@ -23,6 +23,8 @@ export type SalesNetworkSectionProps = {
   readonly onEnterOrg: (orgId: string, orgName: string) => void;
   /** The new organization is born with a relationship to the factory (#453). */
   readonly onCreated?: () => void;
+  /** Show what the new store still needs before it quotes (#459). */
+  readonly onShowSteps?: (orgId: string) => void;
 };
 
 const TYPE_LABELS: Record<FactoryOrganization['type'], string> = {
@@ -44,6 +46,7 @@ export function SalesNetworkSection({
   token,
   onEnterOrg,
   onCreated,
+  onShowSteps,
 }: SalesNetworkSectionProps): ReactNode {
   const api = useMemo(() => new GraneteApiClient(baseUrl), [baseUrl]);
   const [orgs, setOrgs] = useState<readonly FactoryOrganization[]>([]);
@@ -148,7 +151,7 @@ export function SalesNetworkSection({
             El catálogo de tu fábrica se clonó y sos admin de la nueva organización.
             Entrá para invitar a su equipo.
           </span>
-          <div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
             <button
               type="button"
               className="btn btn--primary"
@@ -157,6 +160,11 @@ export function SalesNetworkSection({
             >
               <LogIn size={13} /> Entrar a {justCreated.name} e invitar equipo
             </button>
+            {onShowSteps ? (
+              <button type="button" className="btn btn--secondary" onClick={() => onShowSteps(justCreated.id)}>
+                Ver qué le falta para cotizar
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
