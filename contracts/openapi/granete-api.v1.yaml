@@ -4939,7 +4939,7 @@
     "/sales-network": {
       "get": {
         "operationId": "getSalesNetwork",
-        "x-future-owner": "#459",
+        "description": "The stores of the active factory, with how each one is doing and the orders between both (#459). A store, or a factory that sells to nobody, gets no partners.",
         "responses": {
           "200": {
             "description": "Sales-network read model",
@@ -22650,18 +22650,239 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "organization_id",
-          "relationships"
+          "as_of",
+          "period_days",
+          "totals",
+          "partners"
         ],
         "properties": {
-          "organization_id": {
-            "type": "string"
+          "as_of": {
+            "type": "string",
+            "format": "date-time"
           },
-          "relationships": {
+          "period_days": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "totals": {
+            "$ref": "#/components/schemas/SalesNetworkFigures"
+          },
+          "partners": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/OrganizationRelationship"
+              "$ref": "#/components/schemas/SalesNetworkPartner"
             }
+          }
+        }
+      },
+      "SalesNetworkPartner": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "store",
+          "status",
+          "ready",
+          "catalog_behind",
+          "figures"
+        ],
+        "properties": {
+          "store": {
+            "$ref": "#/components/schemas/StoreSetupParty"
+          },
+          "status": {
+            "$ref": "#/components/schemas/SalesNetworkPartnerStatus"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "The store can quote at least one product of the factory."
+          },
+          "catalog_version": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1,
+            "description": "The version the store uses. Absent when it uses none."
+          },
+          "catalog_behind": {
+            "type": "boolean",
+            "description": "There is a newer version on offer."
+          },
+          "figures": {
+            "$ref": "#/components/schemas/SalesNetworkFigures"
+          }
+        }
+      },
+      "SalesNetworkPartnerStatus": {
+        "type": "string",
+        "enum": [
+          "invited",
+          "active",
+          "suspended",
+          "expired",
+          "terminated"
+        ],
+        "description": "terminated only comes with orders that still count."
+      },
+      "SalesNetworkFigures": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Orders between a factory and one store, or all of them.",
+        "required": [
+          "needs_answer",
+          "needs_date",
+          "waits_store",
+          "underway",
+          "late",
+          "received",
+          "accepted",
+          "rejected",
+          "cancelled",
+          "pending",
+          "answers",
+          "installations_unassigned",
+          "installations_unanswered",
+          "installations_scheduled"
+        ],
+        "properties": {
+          "needs_answer": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Sent by the store and not yet answered by the factory."
+          },
+          "needs_date": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Accepted, without a committed day."
+          },
+          "waits_store": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "The factory asked and the store has not answered."
+          },
+          "underway": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Scheduled, in production or ready to ship."
+          },
+          "late": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Scheduled or in production, past the committed day."
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Orders created in the period. The next four add up to it, as they are today."
+          },
+          "accepted": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Accepted by the factory and not cancelled."
+          },
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Rejected by the factory."
+          },
+          "cancelled": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Cancelled by either side."
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Still without a decision."
+          },
+          "answers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Times the factory accepted, rejected or asked in the period."
+          },
+          "installations_unassigned": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Nobody was chosen to install yet."
+          },
+          "installations_unanswered": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Waiting for the chosen installer."
+          },
+          "installations_scheduled": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Accepted by the installer, with a day that has not passed."
+          },
+          "oldest_unanswered_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the oldest order without an answer was sent."
+          },
+          "average_answer_hours": {
+            "type": "number",
+            "minimum": 0,
+            "description": "From what the store sent to what the factory answered. Absent when there were no answers."
+          },
+          "amounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesNetworkAmount"
+            },
+            "description": "What the stores pay for the accepted orders of the period, one per currency and tax rule. Absent when there are none."
+          },
+          "orders_without_total": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Accepted orders of the period that have no total and are in no amount. Absent for who may not see purchase prices, who gets no amounts either."
+          },
+          "last_activity_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Last change of an order between both."
+          }
+        }
+      },
+      "SalesNetworkAmount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "tax_included",
+          "total",
+          "orders"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "tax_included": {
+            "type": "boolean"
+          },
+          "total": {
+            "type": "number",
+            "minimum": 0
+          },
+          "orders": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0,
+            "description": "Orders in this amount."
           }
         }
       },

@@ -2231,6 +2231,7 @@ export function ShellView({ ctx }: { readonly ctx: ShellViewCtx }): ReactNode {
                   baseUrl: DEFAULT_API_BASE,
                   token: authToken,
                   onEnterOrg: onEnterConnectedOrg,
+                  onOpenOrders: () => navigate(storeOrdersPath(null)),
                 }
               : null
           }

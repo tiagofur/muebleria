@@ -18,6 +18,7 @@ import { SalesNetworkSection } from './SalesNetworkSection';
 import { CatalogPublicationsSection, type CatalogPublicationsConfig } from './CatalogPublicationsSection';
 import { FactoryPricesSection, type FactoryPricesConfig } from './FactoryPricesSection';
 import { StorePricesSection } from './StorePricesSection';
+import { NetworkSummarySection } from './NetworkSummarySection';
 import { StoreSetupSection, type StoreDestination } from './StoreSetupSection';
 import { StoreCatalogSection, type StoreCatalogConfig } from './StoreCatalogSection';
 import { RelationshipsSection, type RelationshipsConfig } from './RelationshipsSection';
@@ -51,6 +52,8 @@ export type SettingsScreenProps = {
     readonly baseUrl: string;
     readonly token: string;
     readonly onEnterOrg: (orgId: string, orgName: string, destination?: StoreDestination) => void;
+    /** Abre los pedidos que mandan las tiendas. */
+    readonly onOpenOrders?: () => void;
   } | null;
   /** Vínculos con otros talleres (#459); null para quien no puede verlos. */
   readonly relationships?: RelationshipsConfig | null;
@@ -529,6 +532,16 @@ export function SettingsScreen({
           <div className="catalog-form__section" data-testid="settings-grip-styles">
             <GripStylesSection api={api} token={token} />
           </div>
+        ) : null}
+        {activeTab === 'red' && salesNetwork && relationships ? (
+          <NetworkSummarySection
+            key={`summary:${relationships.organization.id}`}
+            baseUrl={salesNetwork.baseUrl}
+            token={salesNetwork.token}
+            refreshKey={setupRefresh}
+            onOpenOrders={salesNetwork.onOpenOrders}
+            onShowSteps={setSetupStoreId}
+          />
         ) : null}
         {activeTab === 'red' && salesNetwork ? (
           <SalesNetworkSection
